@@ -29,6 +29,10 @@ private struct AssetInspectorContent: View {
                 header
                 actions
                 balanceSection
+                if row.chain.ecosystem == .bitcoin, row.id == row.chain.nativeAssetID, let wallet = app.selectedWallet {
+                    BitcoinHistorySection(app: app, asset: row, wallet: wallet)
+                        .id(wallet.id)
+                }
                 priceSection
                 addressSection
                 detailsSection
@@ -219,8 +223,11 @@ private struct AssetInspectorContent: View {
         guard let wallet = app.selectedWallet else { return }
         address = .loading
         do {
-            address = .loaded(try await app.services.wallets.address(of: wallet.id, on: row.chain.id))
+            let value = try await app.services.wallets.receiveAddress(of: wallet.id, on: row.chain.id)
+            guard !Task.isCancelled else { return }
+            address = .loaded(value)
         } catch {
+            guard !Task.isCancelled else { return }
             address = .failed(ErrorText.message(for: error))
         }
     }

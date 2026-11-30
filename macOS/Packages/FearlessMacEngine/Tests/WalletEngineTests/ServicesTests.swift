@@ -93,8 +93,8 @@ final class ServicesTests: XCTestCase {
         let svc = services(), bsc = ChainID("eip155:56")
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
         XCTAssertEqual(chains.first?.id, .soraMainnet)
-        XCTAssertEqual(Set(chains.map(\.id)).count, 11)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 16 + SoraAssetRegistry.bundled.tokens.count)
+        XCTAssertEqual(Set(chains.map(\.id)).count, 12)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 17 + SoraAssetRegistry.bundled.tokens.count)
         let sepoliaAssets = assets.filter { $0.id.chainID == ChainID("eip155:11155111") }
         XCTAssertEqual(sepoliaAssets.first { $0.symbol == "USDC" }?.decimals, 6)
         XCTAssertEqual(sepoliaAssets.first { $0.symbol == "WETH" }?.decimals, 18)
@@ -103,6 +103,13 @@ final class ServicesTests: XCTestCase {
             .deletingLastPathComponent()
         for chain in chains {
             let nodes = await svc.nodes.nodes(for: chain.id)
+            if chain.ecosystem == .bitcoin {
+                XCTAssertTrue(nodes.isEmpty)
+                let bitcoin = try XCTUnwrap(assets.first { $0.id == chain.nativeAssetID })
+                XCTAssertEqual(bitcoin.symbol, "BTC")
+                XCTAssertEqual(bitcoin.decimals, 8)
+                continue
+            }
             XCTAssertFalse(nodes.isEmpty)
             let icon = try XCTUnwrap(chain.iconName)
             XCTAssertTrue(FileManager.default

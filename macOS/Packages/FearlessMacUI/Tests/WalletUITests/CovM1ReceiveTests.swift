@@ -152,5 +152,35 @@ extension CovM1Tests {
             #expect(kusama.has("Send only KSM on the Kusama network"))
             #expect(kusama.button("Supported assets") == nil)
         }
+
+        @Test func bitcoinReceiveUsesThePaymentAddress() async throws {
+            let paymentAddress = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g"
+            let services = CovM1Make.services(wallets: { CovM1Wallets(base: $0, paymentAddress: paymentAddress) })
+            let chainID: ChainID = "bitcoin:mainnet"
+            let assetID = AssetID.native(chainID)
+            let chain = Chain(
+                id: chainID, name: "Bitcoin", ecosystem: .bitcoin, isTestnet: false, nativeAssetID: assetID,
+                explorer: Explorer(
+                    name: "Mempool.space", transactionURLTemplate: nil,
+                    accountURLTemplate: "https://mempool.space/address/{address}"
+                )
+            )
+            let asset = Asset(id: assetID, symbol: "BTC", name: "Bitcoin", decimals: 8, kind: .native)
+            let model = ReceiveModel(wallet: try await wallet(services), chains: [chain], assets: [asset], initialChainID: chainID, services: services)
+            await model.load()
+            #expect(model.address == paymentAddress)
+            #expect(model.explorerURL?.lastPathComponent == paymentAddress)
+            #expect(model.warning.hasPrefix("Send only BTC on the Bitcoin network"))
+            #expect(IconLibrary.chainGlyph(named: "Bitcoin") != nil)
+            #expect(IconLibrary.tokenIcon(named: "BTC") != nil)
+            let row = AssetRow(asset: asset, chain: chain, balance: .loading, price: nil)
+            #expect(row.displayDigits.maximum == 8)
+            let issue = TransferIssueText.message(
+                for: .belowMinimumAmount(minimum: amount("0.00000294", 8)),
+                asset: asset, feeSymbol: "BTC", chain: chain, locale: posix
+            )
+            #expect(issue.field == .amount)
+            #expect(issue.text.contains("0.00000294 BTC"))
+        }
     }
 }

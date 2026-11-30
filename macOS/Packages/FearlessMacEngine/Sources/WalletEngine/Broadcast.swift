@@ -5,6 +5,7 @@ import WalletCore
 struct TrackingSchedule {
     var evmDeadline: TimeInterval = 1800
     var substrateDeadline: TimeInterval = 900
+    var bitcoinDeadline: TimeInterval = 1800
     var firstDelay: TimeInterval = 1
     var maximumDelay: TimeInterval = 15
 }

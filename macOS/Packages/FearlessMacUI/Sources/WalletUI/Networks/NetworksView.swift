@@ -87,7 +87,7 @@ struct NetworksView: View {
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 420)
         }
         .task(id: app.selectedNetworkID) {
-            await app.networkNodes.load(selectedChain)
+            await app.networkNodes.load(selectedChain?.ecosystem == .bitcoin ? nil : selectedChain)
         }
     }
 
@@ -141,8 +141,12 @@ struct NetworkInspector: View {
                         }
                     }
 
-                    InspectorSection("Node") {
-                        NodesEditorView(model: app.networkNodes)
+                    if chain.ecosystem != .bitcoin {
+                        InspectorSection("Node") {
+                            NodesEditorView(model: app.networkNodes)
+                        }
+                    } else if let wallet = app.selectedWallet, wallet.account(for: .bitcoin) == nil {
+                        InlineMessage("Bitcoin is available with a recovery-phrase wallet.", kind: .info)
                     }
 
                     InspectorSection("Details") {
@@ -168,7 +172,7 @@ struct NetworkInspector: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            ContentUnavailableView("No Network Selected", systemImage: "point.3.connected.trianglepath.dotted", description: Text("Select a network to choose its node or add your own."))
+            ContentUnavailableView("No Network Selected", systemImage: "point.3.connected.trianglepath.dotted", description: Text("Select a network to see its details."))
         }
     }
 }

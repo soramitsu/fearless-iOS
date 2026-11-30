@@ -433,7 +433,10 @@ struct AddressPreviewCard: View {
             if let solana = preview.solana {
                 row(name: "Solana", iconName: "Solana", accent: "#9945FF", address: solana)
             }
-            if preview.substrate == nil, preview.evm == nil, preview.solana == nil {
+            if let bitcoin = preview.bitcoin {
+                row(name: "Bitcoin", iconName: "Bitcoin", accent: "#F7931A", address: bitcoin)
+            }
+            if preview.substrate == nil, preview.evm == nil, preview.solana == nil, preview.bitcoin == nil {
                 Text("No address could be derived.").foregroundStyle(.secondary)
             }
         }
@@ -493,7 +496,7 @@ struct ImportSeedStep: View {
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Account type", selection: $model.seedEcosystem) {
-                    ForEach(Ecosystem.allCases, id: \.self) { ecosystem in
+                    ForEach([Ecosystem.substrate, .evm], id: \.self) { ecosystem in
                         Text(ecosystem.displayName).tag(ecosystem)
                     }
                 }

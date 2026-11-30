@@ -229,6 +229,16 @@ extension NetworkServices: BalanceServicing {
                 let head = heads[id.chainID]
                 group.addTask {
                     do {
+                        if id.chainID == Catalog.bitcoinID {
+                            guard id == BitcoinNetworkService.assetID else { throw WalletError.unsupportedAsset }
+                            let descriptor = try await self.store.bitcoinDescriptor(of: walletID)
+                            let reserved = try await self.store.reservedBitcoinInputs()
+                            let balance = try await self.bitcoin.balance(descriptor, excluding: reserved)
+                            guard try await self.store.bitcoinDescriptor(of: walletID) == descriptor else {
+                                throw WalletError.walletNotFound
+                            }
+                            return (id, .success(balance))
+                        }
                         let chain = try Catalog.chain(id.chainID)
                         guard let decimals = chain.id == .soraMainnet ? soraRegistry?.byWalletID[id]?.decimals : chain.assets.first(where: { $0.key == id.key })?.decimals
                         else { throw WalletError.unsupportedAsset }

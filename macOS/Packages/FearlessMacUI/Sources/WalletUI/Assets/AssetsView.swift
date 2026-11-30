@@ -14,10 +14,15 @@ struct AssetsView: View {
         app.portfolio.rows(for: app.selectedWallet)
     }
 
+    private var ecosystems: [Ecosystem] {
+        let supported = app.selectedWallet?.ecosystems ?? []
+        return Ecosystem.allCases.filter { supported.contains($0) }
+    }
+
     private var rows: [AssetRow] {
         var filter = app.assetFilter
         filter.search = app.searchText
-        filter.ecosystem = ecosystem
+        if let ecosystem, ecosystems.contains(ecosystem) { filter.ecosystem = ecosystem }
         return filter.apply(to: allRows).sorted(using: sortOrder)
     }
 
@@ -52,6 +57,9 @@ struct AssetsView: View {
         // The pane beside an inspector is measured on its own: without an explicit
         // minimum, wrapping text in a banner would inflate its minimum height.
         .frame(minWidth: 380, minHeight: 300)
+        .onChange(of: ecosystems) {
+            if let ecosystem, !ecosystems.contains(ecosystem) { self.ecosystem = nil }
+        }
         .inspector(isPresented: inspectorPresented) {
             AssetInspector(app: app, row: selectedRow)
                 .inspectorColumnWidth(min: 260, ideal: 296, max: 400)
@@ -60,17 +68,23 @@ struct AssetsView: View {
 
     private func filterBar(count: Int) -> some View {
         HStack(spacing: 12) {
-            if (app.selectedWallet?.ecosystems.count ?? 0) > 1 {
-                Picker("Networks", selection: $ecosystem) {
+            if ecosystems.count > 1 {
+                let picker = Picker("Networks", selection: $ecosystem) {
                     Text("All").tag(Ecosystem?.none)
-                    Text("Polkadot").tag(Ecosystem?.some(.substrate))
-                    Text("Ethereum & EVM").tag(Ecosystem?.some(.evm))
-                    Text("Solana").tag(Ecosystem?.some(.solana))
+                    ForEach(ecosystems, id: \.self) { ecosystem in
+                        Text(ecosystem == .substrate ? "Polkadot" : ecosystem.displayName).tag(Optional(ecosystem))
+                    }
                 }
-                .pickerStyle(.segmented)
                 .labelsHidden()
-                .fixedSize()
                 .accessibilityLabel("Filter by ecosystem")
+                if ecosystems.count > 2 {
+                    ViewThatFits(in: .horizontal) {
+                        picker.pickerStyle(.segmented).fixedSize()
+                        picker.pickerStyle(.menu)
+                    }
+                } else {
+                    picker.pickerStyle(.segmented).fixedSize()
+                }
             }
             Toggle("Hide zero balances", isOn: Binding(
                 get: { app.settings.hideZeroBalances },

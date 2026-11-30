@@ -24,6 +24,7 @@ struct WalletSecret: Codable {
     var entropy: Data?
     fileprivate var rawSeed: Data?
     fileprivate var keys: [Key]
+    fileprivate(set) var bitcoinAccount: WalletAccount?
 
     fileprivate struct Key: Codable {
         let ecosystem: Ecosystem
@@ -52,7 +53,54 @@ struct WalletSecret: Codable {
     }
 
     func accounts() throws -> [WalletAccount] {
-        try keys.map { try $0.account() }
+        var accounts = try keys.map { try $0.account() }
+        if let bitcoinAccount { accounts.append(bitcoinAccount) }
+        return accounts
+    }
+
+    mutating func provisionBitcoinAccount() throws {
+        guard bitcoinAccount == nil else { return }
+        let (phrase, passphrase) = try bitcoinPhrase()
+        let descriptor = try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: phrase, passphrase: passphrase)
+        bitcoinAccount = WalletAccount(
+            ecosystem: .bitcoin,
+            cryptoType: .ecdsa,
+            publicKey: descriptor.publicKey,
+            derivationPath: BitcoinKeyDerivation.Network.mainnet.accountPath,
+            bitcoinChainCode: descriptor.chainCode
+        )
+    }
+
+    func bitcoinSigningKeys(paths: [String]) throws -> [String: Data] {
+        guard let bitcoinAccount else { throw WalletError.unsupportedChain }
+        let descriptor = try WalletKeys.bitcoinDescriptor(bitcoinAccount)
+        let (phrase, passphrase) = try bitcoinPhrase()
+        let accountPath = BitcoinKeyDerivation.Network.mainnet.accountPath + "/"
+        var signingKeys: [String: Data] = [:]
+        for path in Set(paths) {
+            guard path.hasPrefix(accountPath) else { throw WalletError.invalidSeed }
+            let components = path.dropFirst(accountPath.count).split(separator: "/", omittingEmptySubsequences: false)
+            guard components.count == 2,
+                  let change = UInt32(components[0]), let index = UInt32(components[1]),
+                  let canonicalPath = try? BitcoinKeyDerivation.getReceivePath(index: index, change: change),
+                  path == canonicalPath else { throw WalletError.invalidSeed }
+            let key = try BitcoinKeyDerivation.deriveKey(mnemonic: phrase, passphrase: passphrase, derivationPath: path)
+            guard key.publicKey == (try descriptor.publicKey(change: change, index: index)) else {
+                throw WalletError.storage("Bitcoin signing account failed verification.")
+            }
+            signingKeys[path] = key.privateKey
+        }
+        return signingKeys
+    }
+
+    private func bitcoinPhrase() throws -> (String, String) {
+        guard let entropy else { throw WalletError.invalidMnemonic }
+        let phrase = try IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords().joined(separator: " ")
+        let passphrase = try WalletKeys.bitcoinPassphrase(
+            substratePath: keys.first { $0.ecosystem == .substrate }?.path,
+            evmPath: keys.first { $0.ecosystem == .evm }?.path
+        )
+        return (phrase, passphrase)
     }
 
     func universalWalletKey(children: [UInt32]) throws -> Curve25519.Signing.PrivateKey {
@@ -233,7 +281,7 @@ enum WalletKeys {
             )
             return try imported(keys: [substrate, ethereum], entropy: mnemonic.entropy(), origin: .mnemonic)
         case let .seed(hex, ecosystem, options):
-            guard let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
+            guard ecosystem != .bitcoin, let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
             let key: Key
             if ecosystem == .solana {
                 let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
@@ -382,8 +430,22 @@ enum WalletKeys {
         origin: WalletOrigin
     ) throws -> Imported {
         var secret = WalletSecret(entropy: entropy, rawSeed: rawSeed, keys: keys)
-        if entropy != nil { try secret.provisionSolanaAccount() }
+        if entropy != nil {
+            try secret.provisionSolanaAccount()
+            try secret.provisionBitcoinAccount()
+        }
         return try (secret.accounts(), secret, origin)
+    }
+
+    /// Matches the BIP39 passphrase used by Fearless iOS for universal accounts.
+    fileprivate static func bitcoinPassphrase(substratePath: String?, evmPath: String?) throws -> String {
+        if let substratePath, let password = try junctions(substratePath, ethereum: false).password, !password.isEmpty {
+            return password
+        }
+        if let evmPath, let password = try junctions(evmPath, ethereum: true).password, !password.isEmpty {
+            return password
+        }
+        return ""
     }
 
     fileprivate static func junctions(_ path: String, ethereum: Bool) throws -> JunctionResult {
@@ -554,15 +616,23 @@ enum WalletKeys {
     }
 
     static func address(_ account: WalletAccount, prefix: UInt16?) throws -> String {
-        if account.ecosystem == .solana {
+        switch account.ecosystem {
+        case .solana:
             guard account.publicKey.count == 32 else { throw WalletError.invalidAddress("Invalid Solana public key.") }
             return SolanaWire.base58(account.publicKey)
+        case .evm: return try checksum(account.publicKey)
+        case .bitcoin: return try bitcoinDescriptor(account).address(change: 0, index: 0)
+        case .substrate:
+            guard let prefix, prefix < 16384 else { throw WalletError.unsupportedChain }
+            return try SS58AddressFactory().address(fromAccountId: account.publicKey.publicKeyToAccountId(), type: prefix)
         }
-        if account.ecosystem == .evm {
-            return try checksum(account.publicKey)
-        }
-        guard let prefix, prefix < 16384 else { throw WalletError.unsupportedChain }
-        return try SS58AddressFactory().address(fromAccountId: account.publicKey.publicKeyToAccountId(), type: prefix)
+    }
+
+    static func bitcoinDescriptor(_ account: WalletAccount) throws -> BitcoinKeyDerivation.AccountDescriptor {
+        guard account.ecosystem == .bitcoin, account.cryptoType == .ecdsa, let chainCode = account.bitcoinChainCode,
+              account.derivationPath == BitcoinKeyDerivation.Network.mainnet.accountPath
+        else { throw WalletError.unsupportedChain }
+        return try BitcoinKeyDerivation.AccountDescriptor(network: .mainnet, publicKey: account.publicKey, chainCode: chainCode)
     }
 
     static func validate(_ address: String, on chain: Catalog.Network) -> RecipientValidation {

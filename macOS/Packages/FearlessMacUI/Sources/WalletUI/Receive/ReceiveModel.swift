@@ -88,7 +88,7 @@ final class ReceiveModel: Identifiable {
         let current = generation
         state = .loading
         do {
-            let address = try await services.wallets.address(of: wallet.id, on: chainID)
+            let address = try await services.wallets.receiveAddress(of: wallet.id, on: chainID)
             guard current == generation else { return }
             state = .loaded(address)
         } catch {
