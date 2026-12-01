@@ -1470,7 +1470,7 @@ final class ChainAssetListTests: XCTestCase {
             UniversalWalletRegistry.bitcoinMainnetChainModel.chainAssets.first
         )
 
-        let viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [bitcoin],
             locale: Locale(identifier: "en_US"),
@@ -1481,7 +1481,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
 
         XCTAssertEqual(viewModel.displayState.rows.map(\.chainAsset.assetKey), [bitcoin.assetKey])
         XCTAssertEqual(viewModel.displayState.rows.first?.chainAsset.asset.symbol, "BTC")
@@ -1549,7 +1549,7 @@ final class ChainAssetListTests: XCTestCase {
             UniversalWalletRegistry.bitcoinMainnetChainModel.chainAssets.first
         )
 
-        let viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [bitcoin],
             locale: Locale(identifier: "en_US"),
@@ -1560,7 +1560,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: .chain(bitcoin.chain.chainId),
             search: nil
-        ))
+        )
 
         guard case let .chainHasAccountIssue(chain) = viewModel.displayState else {
             return XCTFail("Bitcoin without a BIP-84 account must offer account setup")
@@ -1722,7 +1722,7 @@ final class ChainAssetListTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount()
         let taira = try XCTUnwrap(UniversalWalletRegistry.tairaChainModel.chainAssets.first)
 
-        let portfolio = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let portfolio = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [taira],
             locale: Locale(identifier: "en_US"),
@@ -1733,8 +1733,8 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
-        let filtered = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        )
+        let filtered = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [taira],
             locale: Locale(identifier: "en_US"),
@@ -1745,7 +1745,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: .chain(taira.chain.chainId),
             search: nil
-        ))
+        )
         let networkPicker = NetworkManagmentViewModelFactoryImpl().createViewModel(
             wallet: wallet,
             chains: [taira.chain],
@@ -1939,7 +1939,7 @@ final class ChainAssetListTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount()
         let accountInfos = balances(wallet: wallet, values: [first: 10, second: 20, third: 30])
 
-        let viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [first, second, third],
             locale: Locale(identifier: "en_US"),
@@ -1950,7 +1950,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
 
         XCTAssertEqual(viewModel.networkSections.filter { $0.kind == .assets }.count, 2)
         XCTAssertEqual(Set(viewModel.displayState.rows.map(\.chainAsset.assetKey)), Set([
@@ -2070,7 +2070,7 @@ final class ChainAssetListTests: XCTestCase {
         let factory = makeFactory()
         AssetTrustResolver.markUnverified(asset)
 
-        var viewModel = factory.buildViewModel(input: ChainAssetListViewModelInput(
+        var viewModel = factory.buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2081,11 +2081,11 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertEqual(viewModel.networkSections.first { $0.kind == .detected }?.rows.map(\.chainAsset.assetKey), [asset.assetKey])
 
         AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: asset.assetKey)
-        viewModel = factory.buildViewModel(input: ChainAssetListViewModelInput(
+        viewModel = factory.buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2096,12 +2096,12 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertNil(viewModel.networkSections.first { $0.kind == .detected })
         XCTAssertEqual(viewModel.networkSections.first { $0.kind == .assets }?.rows.map(\.chainAsset.assetKey), [asset.assetKey])
 
         AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: asset.assetKey)
-        viewModel = factory.buildViewModel(input: ChainAssetListViewModelInput(
+        viewModel = factory.buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2112,7 +2112,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertTrue(viewModel.networkSections.flatMap(\.rows).isEmpty)
         XCTAssertEqual(
             AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey),
@@ -2121,7 +2121,7 @@ final class ChainAssetListTests: XCTestCase {
 
         // A later scan supplies the same positive balance but does not mutate
         // the explicit presentation preference.
-        let rescanned = factory.buildViewModel(input: ChainAssetListViewModelInput(
+        let rescanned = factory.buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2132,7 +2132,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertTrue(rescanned.networkSections.flatMap(\.rows).isEmpty)
 
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey)
@@ -2152,7 +2152,7 @@ final class ChainAssetListTests: XCTestCase {
             AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: priced.assetKey)
         }
 
-        let viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [unpriced, priced],
             locale: Locale(identifier: "en_US"),
@@ -2163,7 +2163,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
 
         let assetSections = viewModel.networkSections.filter { $0.kind == .assets }
         XCTAssertEqual(assetSections.map(\.chainId), [unpricedChain.chainId], "no bare header for the hidden holding")
@@ -2308,7 +2308,7 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(output.updateViewModelCalls, 1)
         XCTAssertEqual(output.lastIsInitSearchState, false)
 
-        let viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [chainAsset],
             locale: Locale(identifier: "en_US"),
@@ -2319,7 +2319,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertTrue(viewModel.networkSections.flatMap(\.rows).isEmpty)
     }
 
@@ -2385,7 +2385,7 @@ final class ChainAssetListTests: XCTestCase {
             values: [pricedZero: 0, unpricedOnPricedChain: 7, unpricedPositive: 5]
         )
 
-        let viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [unpricedPositive, pricedZero, unpricedOnPricedChain],
             locale: Locale(identifier: "en_US"),
@@ -2396,7 +2396,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
 
         let assetSections = viewModel.networkSections.filter { $0.kind == .assets }
         XCTAssertEqual(assetSections.map(\.chainId), [unpricedChain.chainId, pricedChain.chainId])
@@ -2672,7 +2672,7 @@ final class ChainAssetListTests: XCTestCase {
             )
         )
 
-        var viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        var viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2683,12 +2683,12 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertEqual(viewModel.networkSections.map(\.kind), [.detected])
         XCTAssertEqual(viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [asset.assetKey])
 
         AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: asset.assetKey)
-        viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2699,7 +2699,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertEqual(viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [asset.assetKey])
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey)
     }
@@ -2715,7 +2715,7 @@ final class ChainAssetListTests: XCTestCase {
             assetKey: asset.assetKey
         )
 
-        let viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2726,7 +2726,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
 
         XCTAssertEqual(viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [asset.assetKey])
         XCTAssertEqual(
@@ -2751,7 +2751,7 @@ final class ChainAssetListTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount().replacingFavoutites([chain.chainId])
         let accountInfos = balances(wallet: wallet, values: [asset: 0])
 
-        var viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        var viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2762,7 +2762,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertEqual(viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [asset.assetKey])
 
         AssetVisibilityPreferenceStore.setPreference(
@@ -2770,7 +2770,7 @@ final class ChainAssetListTests: XCTestCase {
             walletId: wallet.metaId,
             assetKey: asset.assetKey
         )
-        viewModel = makeFactory().buildViewModel(input: ChainAssetListViewModelInput(
+        viewModel = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [asset],
             locale: Locale(identifier: "en_US"),
@@ -2781,7 +2781,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        ))
+        )
         XCTAssertTrue(viewModel.networkSections.flatMap(\.rows).isEmpty)
         AssetVisibilityPreferenceStore.setPreference(
             .auto,

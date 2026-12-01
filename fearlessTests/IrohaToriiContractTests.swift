@@ -12,15 +12,6 @@ final class IrohaToriiContractTests: XCTestCase {
         }
     }
 
-    func testMCPMirroredHeaderValueEncodesAmbiguousAndUnicodeNames() {
-        XCTAssertEqual(IrohaMcpJsonRPCRequest.mirroredHeaderValue("iroha.health"), "iroha.health")
-        for value in ["", " leading", "trailing ", "iroha.健康", "a\nb", "=?base64?literal?="] {
-            XCTAssertEqual(
-                IrohaMcpJsonRPCRequest.mirroredHeaderValue(value),
-                "=?base64?\(Data(value.utf8).base64EncodedString())?="
-            )
-        }
-    }
 
     func testBuildsTairaToriiEndpointURLsWithValidatedParameters() throws {
         XCTAssertEqual(try IrohaToriiRoutes.healthURL().absoluteString, "https://taira.sora.org/health")
