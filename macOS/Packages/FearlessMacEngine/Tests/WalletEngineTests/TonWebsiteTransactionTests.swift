@@ -63,7 +63,7 @@ final class TonWebsiteTransactionTests: XCTestCase {
                                                          requestID: "disposable/0", parameters: parameters)
         }
         for changes: [String: Any] in [["network": "-239"], ["from": "0:" + String(repeating: "00", count: 32)],
-                                      ["valid_until": 3], ["items": []], ["messages": []]] {
+                                      ["valid_until": 3], ["valid_until": NSNull()], ["items": []], ["messages": []]] {
             do { _ = try await review(changes); XCTFail("Accepted malformed request") } catch {}
         }
         for invalid: [String: Any] in [["address": account.rawAddress, "amount": "42"],
@@ -73,6 +73,9 @@ final class TonWebsiteTransactionTests: XCTestCase {
             do { _ = try await review(message: invalid); XCTFail("Accepted malformed message") } catch {}
         }
 
+        let explicitExpiry = UInt64(Date().timeIntervalSince1970) + 600
+        let explicit = try await review(["valid_until": explicitExpiry])
+        XCTAssertEqual(explicit.expires, explicitExpiry)
         let reviewed = try await review()
         XCTAssertEqual(reviewed.network, .testnet)
         XCTAssertEqual(reviewed.destination, account.testnetDisplayAddress)
