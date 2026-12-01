@@ -1,6 +1,7 @@
 import RobinHood
 @testable import fearless
 
+/// An empty metadata repository for exercising runtime sync events.
 struct CrossChainRuntimeRepository: DataProviderRepositoryProtocol {
     typealias Model = fearless.RuntimeMetadataItem
     func fetchOperation(

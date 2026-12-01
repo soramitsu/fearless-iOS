@@ -4,7 +4,7 @@ import SSFModels
 import XCTest
 @testable import fearless
 
-final class SoraRewardServiceFixture {
+final class SoraRewardPipelineFixture {
     let manager = OperationManager()
     let era = RewardEraService()
     let performer = RewardPrefixPerformer()

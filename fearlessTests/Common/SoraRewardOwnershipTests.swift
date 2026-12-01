@@ -3,14 +3,14 @@ import XCTest
 @testable import fearless
 
 final class SoraRewardOwnershipTests: XCTestCase {
-    private func waitForRequests(_ fixture: SoraRewardServiceFixture, count: Int) {
+    private func waitForRequests(_ fixture: SoraRewardPipelineFixture, count: Int) {
         let completed = expectation(description: "SORA prefix requests captured their inputs")
         fixture.performer.whenCallsReach(count) { completed.fulfill() }
         XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 2), .completed)
     }
 
     func testThrottleFinishesPendingCalculatorWithoutWaitingForRemoteResponse() throws {
-        let fixture = try SoraRewardServiceFixture(); let gate = RewardPrefixGate()
+        let fixture = try SoraRewardPipelineFixture(); let gate = RewardPrefixGate()
         defer { gate.release() }
         fixture.performer.gate = gate
         fixture.service.setup(); waitForRequests(fixture, count: 3)
@@ -30,7 +30,7 @@ final class SoraRewardOwnershipTests: XCTestCase {
     }
 
     func testRestartStartsAnotherReadOnlyFetch() throws {
-        let fixture = try SoraRewardServiceFixture()
+        let fixture = try SoraRewardPipelineFixture()
         _ = try fixture.calculator(start: { fixture.service.setup() })
         fixture.service.throttle()
         try fixture.performer.set(
@@ -43,7 +43,7 @@ final class SoraRewardOwnershipTests: XCTestCase {
     }
 
     private func checkEarlierResponse(failed: Bool) throws {
-        let fixture = try SoraRewardServiceFixture(); let old = RewardPrefixGate(); let current =
+        let fixture = try SoraRewardPipelineFixture(); let old = RewardPrefixGate(); let current =
             RewardPrefixGate()
         defer { old.release(); current.release() }
         fixture.performer.gate = old
@@ -79,7 +79,7 @@ final class SoraRewardOwnershipTests: XCTestCase {
     }
 
     func testConcurrentPendingCalculatorsAllCompleteFromOneFetch() throws {
-        let fixture = try SoraRewardServiceFixture(); let gate = RewardPrefixGate()
+        let fixture = try SoraRewardPipelineFixture(); let gate = RewardPrefixGate()
         defer { gate.release() }
         fixture.performer.gate = gate
         fixture.service.setup(); waitForRequests(fixture, count: 3)
@@ -96,7 +96,7 @@ final class SoraRewardOwnershipTests: XCTestCase {
     }
 
     func testCachedSnapshotStillServesAfterThrottle() throws {
-        let fixture = try SoraRewardServiceFixture()
+        let fixture = try SoraRewardPipelineFixture()
         _ = try fixture.calculator(start: { fixture.service.setup() })
         fixture.service.throttle()
         fixture.assertAverage(try fixture.calculator())

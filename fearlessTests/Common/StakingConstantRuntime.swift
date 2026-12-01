@@ -3,6 +3,7 @@ import SSFRuntimeCodingService
 import SSFUtils
 @testable import fearless
 
+/// A runtime whose metadata holds only the given `u32` constants.
 final class StakingConstantRuntime: RuntimeCodingServiceProtocol {
     let snapshot: RuntimeSnapshot?
     let factory: RuntimeCoderFactoryProtocol
