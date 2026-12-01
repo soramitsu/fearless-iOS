@@ -221,6 +221,7 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
             return (descriptor, key.rawRepresentation)
         }
         let providers = [
+            KeychainIrohaConnectAccountProvider(materialLoader: materialLoader),
             KeychainIrohaConnectAccountProvider(policy: .disabledForTests, materialLoader: materialLoader),
             KeychainIrohaConnectAccountProvider(
                 policy: .disabledForTests,
@@ -241,10 +242,9 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
             "IrohaConnect signing is disabled in this version."
         )
 
-        // The production provider signs, with the key that matches the approved account.
-        let production = KeychainIrohaConnectAccountProvider(materialLoader: materialLoader)
+        let enabled = KeychainIrohaConnectAccountProvider(policy: .enabledForTests, materialLoader: materialLoader)
         let message = Data("payload hash".utf8)
-        let signature = try production.sign(message, for: descriptor)
+        let signature = try enabled.sign(message, for: descriptor)
         XCTAssertTrue(key.publicKey.isValidSignature(signature, for: message))
         XCTAssertEqual(materialLoads, 1)
     }
