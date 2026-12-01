@@ -268,7 +268,39 @@ write_valid_fixture() {
   write_file "$root/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift" \
     "protocol IrohaTransferSigning {}" \
     "struct IrohaTransferSigningRequest {}" \
-    "struct IrohaSignedTransfer {}"
+    "struct IrohaSignedTransfer {}" \
+    "enum TransferServiceError { case tonProductionSendDisabled; case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String) }" \
+    "private final class TonTransferFeeQuoteStore: @unchecked Sendable {" \
+    "  private let lock = NSLock()" \
+    "  var generation: UInt64 = 0" \
+    "  func next() { generation = generation == UInt64.max ? 1 : generation + 1 }" \
+    "  func activate(quote: TonTransferFeeQuote, presentationID: String) {" \
+    "    guard quote.quoteIDHex == presentationID else { return }" \
+    "  }" \
+    "}" \
+    "let quote = sendService.quote(estimateRequest)" \
+    "let consumed = feeQuoteStore.consume(identity: identity)" \
+    "let result = sendService.send(request, feeQuote: feeQuote)" \
+    "try await prepareFee(for: transfer, readyForSubmission: false).fee" \
+    "let presentation = try await self.prepareFee(" \
+    "  for: transfer," \
+    "  readyForSubmission: false" \
+    ")" \
+    "if case let .priorIntentConfirmed(identity, messageHashHex) = error {" \
+    "  throw TransferServiceError.tonPriorTransferConfirmed(" \
+    "    identity: identity," \
+    "    messageHashHex: messageHashHex" \
+    "  )" \
+    "}" \
+    "func unsubscribe() {" \
+    "  feeQuoteStore.invalidate()" \
+    "  feeTask?.cancel()" \
+    "}" \
+    "#if !DEBUG" \
+    "throw TransferServiceError.tonProductionSendDisabled" \
+    "#else" \
+    "let debugTonIntegrationSend = true" \
+    "#endif"
 
   write_file "$root/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift" \
     "enum TransferServiceError { case tonProductionSendDisabled; case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String) }"
