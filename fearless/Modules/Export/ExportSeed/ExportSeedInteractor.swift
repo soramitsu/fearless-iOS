@@ -100,20 +100,19 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
         ) { [weak self] result in
             switch result {
             case let .success(chainRespone):
-                guard let response = chainRespone,
-                      let accountId = wallet.fetch(for: chain.accountRequest())?.accountId else {
+                guard let response = chainRespone else {
                     self?.presenter.didReceive(error: ExportSeedInteractorError.missingAccount)
                     return
                 }
                 self?.fetchExportData(
                     metaId: wallet.metaId,
-                    accountId: response.isChainAccount ? accountId : nil,
+                    accountId: response.isChainAccount ? response.accountId : nil,
                     publicKey: response.publicKey,
                     cryptoType: response.cryptoType,
                     chain: chain
                 )
             case .failure:
-                self?.presenter.didReceive(error: ExportMnemonicInteractorError.missingAccount)
+                self?.presenter.didReceive(error: ExportSeedInteractorError.missingAccount)
             }
         }
     }

@@ -374,7 +374,7 @@ private extension VerifiedSeedExportReaderTests {
         let chainAccounts = seeds.keys.sorted { $0.toHex() < $1.toHex() }.map { key in
             ChainAccountModel(chainId: key.toHex(), accountId: key, publicKey: key, cryptoType: CryptoType.sr25519.rawValue, ethereumBased: false)
         }
-        let wallet = generated.replacingChainAccounts(chainAccounts)
+        let wallet = generated.replacingChainAccounts(Set(chainAccounts))
         let accounts: [ChainAccountInfo] = chainAccounts.compactMap { stored in
             let chain = ChainAccountRecordsFixture.chain(id: stored.chainId)
             return wallet.fetch(for: chain.accountRequest()).map { ChainAccountInfo(chain: chain, account: $0) }

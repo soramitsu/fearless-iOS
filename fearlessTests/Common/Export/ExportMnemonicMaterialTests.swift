@@ -15,7 +15,7 @@ final class ExportMnemonicMaterialTests: XCTestCase {
         await fulfillment(of: [fixture.output.terminal], timeout: 3)
         let models = try XCTUnwrap(fixture.output.mnemonics.first)
         XCTAssertEqual(models.map { $0.mnemonic.toString() }, [zeroEntropyMnemonic, zeroEntropyMnemonic])
-        XCTAssertEqual(models.map(\.derivationPath), ["//reviewed", "m/44'/60'/0'/0/7"])
+        XCTAssertEqual(models.map(\.derivationPath), ["//reviewed", "//44//60//0/0/7"])
         XCTAssertEqual(models.map(\.cryptoType), [.sr25519, nil])
         XCTAssertTrue(fixture.backup.repository.saved.isEmpty)
     }

@@ -97,7 +97,7 @@ final class ExportMaterialFixture {
         let ethereumPublicKey: Data
         if usePhrase {
             substratePublicKey = try derivation.publicKeyForExportEntropy(entropy, derivationPath: path, cryptoType: crypto, ethereumBased: false)
-            ethereumPublicKey = try derivation.publicKeyForExportEntropy(entropy, derivationPath: "m/44'/60'/0'/0/7", cryptoType: .ecdsa, ethereumBased: true)
+            ethereumPublicKey = try derivation.publicKeyForExportEntropy(entropy, derivationPath: "//44//60//0/0/7", cryptoType: .ecdsa, ethereumBased: true)
         } else {
             let isKeyFallback = crypto == .ed25519
             substratePublicKey = try derivation.publicKeyForExportSeed(
@@ -115,6 +115,7 @@ final class ExportMaterialFixture {
             hasBackup: false, favouriteChainIds: []
         )
         backup = try BackupCreateFixture(crypto: crypto, wallet: wallet)
+        if usePhrase { backup.keychain.values[backup.ethereumPathTag] = Data("//44//60//0/0/7".utf8) }
         seed = ExportSeedInteractor(
             seedReader: VerifiedSeedExportReader(keystore: backup.keychain), backupMarker: marker,
             operationManager: backup.manager,
@@ -134,7 +135,7 @@ final class ExportMaterialFixture {
             ? derivation.publicKeyForExportEntropy(Data(repeating: 0, count: 16), derivationPath: "", cryptoType: .sr25519, ethereumBased: false)
             : derivation.publicKeyForExportSeed(Data(repeating: 0x77, count: 32), derivationPath: "", cryptoType: .sr25519, ethereumBased: false)
         return ChainAccountModel(
-            chainId: backup.substrate.chainId, accountId: key, publicKey: key,
+            chainId: mnemonic ? backup.substrate.chainId : "other-reviewed-chain", accountId: key, publicKey: key,
             cryptoType: CryptoType.sr25519.rawValue, ethereumBased: false
         )
     }
