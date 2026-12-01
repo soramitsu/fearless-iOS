@@ -7,7 +7,7 @@ abstract_target 'fearlessAll' do
 
   pod 'SwiftLint'
   pod 'R.swift.Library', '5.3.0', :inhibit_warnings => true
-  pod 'SoraKeystore', :git => 'https://github.com/soramitsu/keystore-iOS.git', :tag => '1.0.2'
+  pod 'SoraKeystore', :git => 'https://github.com/soramitsu/keystore-iOS.git', :commit => '121f5a82bf8d999b5954019ea06811c0922c08c4'
   pod 'SoraUI', '~> 1.10.3', :inhibit_warnings => true
   pod 'SoraFoundation', '~> 1.0.0'
   # Migrated to SPM via Packages/FearlessDependencies
