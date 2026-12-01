@@ -271,7 +271,8 @@ final class AccountCreateScreenContractTests: XCTestCase {
         XCTAssertNotNil(f.screen.target)
         f.screen.viewDidLayoutSubviews()
         XCTAssertTrue(f.screen.shouldApplyKeyboardFrame)
-        XCTAssertEqual(f.screen.offsetFromKeyboardWithInset(0), UIConstants.bigOffset)
-        XCTAssertEqual(f.screen.offsetFromKeyboardWithInset(34), UIConstants.bigOffset)
+        let expectedOffset: CGFloat = FWAppearance.accountCreateRestyled ? 0 : UIConstants.bigOffset
+        XCTAssertEqual(f.screen.offsetFromKeyboardWithInset(0), expectedOffset)
+        XCTAssertEqual(f.screen.offsetFromKeyboardWithInset(34), expectedOffset)
     }
 }
