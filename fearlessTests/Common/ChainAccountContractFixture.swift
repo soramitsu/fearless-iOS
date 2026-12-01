@@ -45,9 +45,9 @@ final class ChainAccountContractFixture {
             enabledAssetFiatBalance: 0,
             dayChangePercent: 0,
             dayChangeValue: 0,
-            currency: wallet.selectedCurrency,
+            totalDayChangePercent: 0, totalDayChangeValue: 0, currency: wallet.selectedCurrency,
             prices: [],
-            accountInfos: accountInfos
+            accountInfos: accountInfos, exclusions: PortfolioExclusions()
         )
     }
 

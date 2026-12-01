@@ -196,8 +196,8 @@ struct BalanceInfoFixture {
     ) -> WalletBalanceInfos {
         [wallet.metaId: WalletBalanceInfo(
             totalFiatValue: 999, enabledAssetFiatBalance: Decimal(string: "12.34") ?? 0,
-            dayChangePercent: change, dayChangeValue: value, currency: wallet.selectedCurrency,
-            prices: [], accountInfos: infos
+            dayChangePercent: change, dayChangeValue: value, totalDayChangePercent: change, totalDayChangeValue: value, currency: wallet.selectedCurrency,
+            prices: [], accountInfos: infos, exclusions: PortfolioExclusions()
         )]
     }
 

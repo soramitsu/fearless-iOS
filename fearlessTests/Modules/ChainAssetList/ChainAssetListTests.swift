@@ -1913,7 +1913,7 @@ final class ChainAssetListTests: XCTestCase {
         let second = makeChainAsset(chain: makeChain(name: "Beta"), id: "b", symbol: "BBB")
         let wallet = AccountGenerator.generateMetaAccount()
         let accountInfos = balances(wallet: wallet, values: [first: 10, second: 20])
-        let input = ChainAssetListViewModelInput(
+        let output = makeFactory().buildViewModel(
             wallet: wallet,
             chainAssets: [second, first],
             locale: Locale(identifier: "en_US"),
@@ -1925,7 +1925,6 @@ final class ChainAssetListTests: XCTestCase {
             networkFilter: nil,
             search: nil
         )
-        let output = makeFactory().buildViewModel(input: input)
         XCTAssertEqual(output.networkSections.map(\.networkName), ["Alpha", "Beta"])
         XCTAssertEqual(Set(output.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey)), [first.assetKey, second.assetKey])
     }

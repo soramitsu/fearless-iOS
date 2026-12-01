@@ -164,7 +164,7 @@ private final class BackupDisplayFixture {
     func balance(total: Decimal = 12, enabled: Decimal = 7, change: Decimal = 0,
                  delta: Decimal = 0, currency: Currency = .defaultCurrency()) -> WalletBalanceInfo {
         WalletBalanceInfo(totalFiatValue: total, enabledAssetFiatBalance: enabled, dayChangePercent: change,
-                          dayChangeValue: delta, currency: currency, prices: [], accountInfos: [:])
+                          dayChangeValue: delta, totalDayChangePercent: change, totalDayChangeValue: delta, currency: currency, prices: [], accountInfos: [:], exclusions: PortfolioExclusions())
     }
 
     func model(wallet supplied: fearless.MetaAccountModel? = nil, locale: Locale = Locale(identifier: "en_US"),

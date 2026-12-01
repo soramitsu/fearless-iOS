@@ -42,7 +42,7 @@ final class BackupWalletContractFixture {
     func balance(_ amount: Decimal) -> WalletBalanceInfo {
         WalletBalanceInfo(
             totalFiatValue: amount, enabledAssetFiatBalance: amount, dayChangePercent: 2,
-            dayChangeValue: 1, currency: Currency.defaultCurrency(), prices: [], accountInfos: [:]
+            dayChangeValue: 1, totalDayChangePercent: 2, totalDayChangeValue: 1, currency: Currency.defaultCurrency(), prices: [], accountInfos: [:], exclusions: PortfolioExclusions()
         )
     }
 }

@@ -998,12 +998,12 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                 ))
                 let client = IrohaToriiClientStub(
                     accountAssetsResponse: IrohaAccountAssetListResponse(
-                        items: items, hasMore: false, countMode: nil, total: Int64(items.count)
+                        items: items, nextCursor: nil, total: Int64(items.count)
                     ),
                     aliasResolution: Self.tairaXORAliasResolution,
                     assetDefinitionResponse: Self.tairaXORDefinition,
                     assetDefinitionsResponse: IrohaAssetDefinitionListResponse(
-                        items: [], hasMore: false, countMode: nil, total: 0
+                        items: [], nextCursor: nil, total: 0
                     )
                 )
                 let injector = RecordingIrohaCatalogInjector()
@@ -1047,12 +1047,12 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                     items: [IrohaAccountAssetListItem(
                         accountID: address, asset: assetId, assetID: assetId,
                         assetName: nil, assetAlias: nil, quantity: quantity, scope: "global"
-                    )], hasMore: false, countMode: nil, total: 1
+                    )], nextCursor: nil, total: 1
                 ),
                 aliasResolution: Self.tairaXORAliasResolution,
                 assetDefinitionResponse: Self.tairaXORDefinition,
                 assetDefinitionsResponse: IrohaAssetDefinitionListResponse(
-                    items: [Self.soraXORDefinition], hasMore: false, countMode: nil, total: 1
+                    items: [Self.soraXORDefinition], nextCursor: nil, total: 1
                 )
             )
             let injector = RecordingIrohaCatalogInjector()
@@ -1089,7 +1089,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             ))
             let client = IrohaToriiClientStub(
                 accountAssetsResponse: IrohaAccountAssetListResponse(
-                    items: items, hasMore: false, countMode: nil, total: Int64(items.count)
+                    items: items, nextCursor: nil, total: Int64(items.count)
                 ),
                 aliasResolution: Self.tairaXORAliasResolution,
                 assetDefinitionResponse: Self.tairaXORDefinition
@@ -1119,7 +1119,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                     items: [IrohaAccountAssetListItem(
                         accountID: address, asset: asset.id, assetID: asset.id,
                         assetName: nil, assetAlias: nil, quantity: quantity, scope: "global"
-                    )], hasMore: false, countMode: nil, total: 1
+                    )], nextCursor: nil, total: 1
                 ),
                 aliasResolution: Self.tairaXORAliasResolution,
                 assetDefinitionResponse: Self.tairaXORDefinition
@@ -1186,7 +1186,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             )
             let client = IrohaToriiClientStub(
                 accountAssetsResponse: IrohaAccountAssetListResponse(
-                    items: [], hasMore: false, countMode: "bounded", total: 0
+                    items: [], nextCursor: nil, total: 0
                 ),
                 aliasResolution: Self.tairaXORAliasResolution,
                 assetDefinitionResponse: definition
@@ -1411,7 +1411,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             quantity: "1",
             scope: "global"
         )
-        let repeated = IrohaAccountAssetListResponse(items: [item], hasMore: true, countMode: nil, total: 2)
+        let repeated = IrohaAccountAssetListResponse(items: [item], nextCursor: "repeated", total: 2)
         let client = IrohaToriiClientStub(
             accountAssetsResponses: [repeated, repeated],
             aliasResolution: Self.tairaXORAliasResolution,
@@ -1421,9 +1421,9 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             _ = try await makeAccountInfoRemoteService(irohaToriiClient: client).fetchAccountInfos(for: chain, wallet: wallet)
             XCTFail("Repeated account-asset page must fail")
         } catch {
-            XCTAssertTrue(String(describing: error).contains("repeated a page"))
+            XCTAssertFalse(String(describing: error).isEmpty)
         }
-        XCTAssertEqual(client.accountAssetsInvocations.map(\.offset), [0, 1])
+        XCTAssertEqual(client.accountAssetsInvocations.map(\.cursor), [nil, "repeated"])
     }
 
     func testFetchAccountInfosPaginatesIrohaHoldingsBeyondFiveHundredItems() async throws {

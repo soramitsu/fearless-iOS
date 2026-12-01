@@ -42,8 +42,8 @@ final class ProfileDisplayFixture {
     ) -> WalletBalanceInfo {
         WalletBalanceInfo(
             totalFiatValue: 1234.5, enabledAssetFiatBalance: 1234.5,
-            dayChangePercent: change, dayChangeValue: value, currency: currency,
-            prices: [], accountInfos: [:]
+            dayChangePercent: change, dayChangeValue: value, totalDayChangePercent: change, totalDayChangeValue: value, currency: currency,
+            prices: [], accountInfos: [:], exclusions: PortfolioExclusions()
         )
     }
 

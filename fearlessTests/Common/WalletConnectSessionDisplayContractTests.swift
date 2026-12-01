@@ -220,7 +220,7 @@ private final class WCSessionDisplayFixture {
 
     func balance(total: Decimal = 12, change: Decimal = 0, delta: Decimal = 0, currency: Currency = .defaultCurrency()) -> WalletBalanceInfo {
         WalletBalanceInfo(totalFiatValue: total, enabledAssetFiatBalance: 9999, dayChangePercent: change,
-            dayChangeValue: delta, currency: currency, prices: [], accountInfos: [:])
+            dayChangeValue: delta, totalDayChangePercent: change, totalDayChangeValue: delta, currency: currency, prices: [], accountInfos: [:], exclusions: PortfolioExclusions())
     }
 
     func model(address: String?, wallets: [fearless.MetaAccountModel]? = nil, chains: [ChainModel]? = nil,
