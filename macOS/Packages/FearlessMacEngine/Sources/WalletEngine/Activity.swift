@@ -13,12 +13,22 @@ struct LocalTransfer: Codable {
     var item: ActivityItem
     var mortality: MortalTransfer?
     var solanaValidity: SolanaBlockhashValidity?
-    enum CodingKeys: String, CodingKey { case mortality, solanaValidity, polkaswap }
+    let bitcoinInputs: [BitcoinOutpoint]?
+    var bitcoinBroadcast: Data?
+    enum CodingKeys: String, CodingKey { case mortality, solanaValidity, polkaswap, bitcoinInputs, bitcoinBroadcast }
 
-    init(item: ActivityItem, mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil) {
+    init(
+        item: ActivityItem,
+        mortality: MortalTransfer?,
+        solanaValidity: SolanaBlockhashValidity? = nil,
+        bitcoinInputs: [BitcoinOutpoint]? = nil,
+        bitcoinBroadcast: Data? = nil
+    ) {
         self.item = item
         self.mortality = mortality
         self.solanaValidity = solanaValidity
+        self.bitcoinInputs = bitcoinInputs
+        self.bitcoinBroadcast = bitcoinBroadcast
     }
 
     init(from decoder: Decoder) throws {
@@ -29,6 +39,8 @@ struct LocalTransfer: Codable {
         }
         solanaValidity = try fields.decodeIfPresent(SolanaBlockhashValidity.self, forKey: .solanaValidity)
         mortality = try fields.decodeIfPresent(MortalTransfer.self, forKey: .mortality)
+        bitcoinInputs = try fields.decodeIfPresent([BitcoinOutpoint].self, forKey: .bitcoinInputs)
+        bitcoinBroadcast = try fields.decodeIfPresent(Data.self, forKey: .bitcoinBroadcast)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -42,6 +54,8 @@ struct LocalTransfer: Codable {
         try stored.encode(to: encoder)
         try fields.encodeIfPresent(solanaValidity, forKey: .solanaValidity)
         try fields.encodeIfPresent(mortality, forKey: .mortality)
+        try fields.encodeIfPresent(bitcoinInputs, forKey: .bitcoinInputs)
+        try fields.encodeIfPresent(bitcoinBroadcast, forKey: .bitcoinBroadcast)
     }
 }
 
@@ -94,15 +108,34 @@ extension EngineStore {
         try localTransfers(shownIn: id).map(\.item)
     }
 
-    func record(_ item: ActivityItem, mortality: MortalTransfer? = nil, solanaValidity: SolanaBlockhashValidity? = nil,
-                approvedGeneration: UInt64? = nil) throws {
+    func record(
+        _ item: ActivityItem,
+        mortality: MortalTransfer? = nil,
+        solanaValidity: SolanaBlockhashValidity? = nil,
+        bitcoinInputs: [BitcoinOutpoint]? = nil,
+        bitcoinBytes: Data? = nil,
+        approvedGeneration: UInt64? = nil
+    ) throws {
         if let approvedGeneration {
             try Task.checkCancellation()
             guard key != nil, generation == approvedGeneration else { throw WalletError.vaultLocked }
         }
         _ = try wallet(item.walletID)
         var all = try localTransfers()
-        let entry = LocalTransfer(item: item, mortality: mortality, solanaValidity: solanaValidity)
+        var encrypted: Data?
+        if let bitcoinInputs, let bitcoinBytes {
+            let reserved = Set(all.lazy.filter { $0.item.status == .pending }.flatMap { $0.bitcoinInputs ?? [] })
+            guard Set(bitcoinInputs).isDisjoint(with: reserved) else {
+                throw WalletError.transferRejected("An input is reserved by a pending Bitcoin transfer. Review again.")
+            }
+            guard let journalKey = try bitcoinJournalKey(create: true) else {
+                throw WalletError.storage("Unable to protect a pending Bitcoin transaction.")
+            }
+            encrypted = try seal(bitcoinBytes, key: journalKey, domain: Self.bitcoinBroadcastDomain(item))
+        }
+        let entry = LocalTransfer(
+            item: item, mortality: mortality, solanaValidity: solanaValidity, bitcoinInputs: bitcoinInputs, bitcoinBroadcast: encrypted
+        )
         if let index = all.firstIndex(where: { $0.item.walletID == item.walletID && $0.item.id == item.id }) {
             guard all[index].item.status == .failed else {
                 throw WalletError.transferRejected("This signed transaction is already in Activity.")
@@ -112,6 +145,21 @@ extension EngineStore {
             all.append(entry)
         }
         try files.write(all, "activity.json")
+    }
+
+    private static func bitcoinBroadcastDomain(_ item: ActivityItem) -> String {
+        "Fearless.bitcoin.broadcast.v1/" + item.walletID.description + "/" + item.id
+    }
+
+    func bitcoinBroadcastBytes(_ item: ActivityItem) throws -> Data? {
+        _ = try wallet(item.walletID)
+        guard let current = try localTransfers().first(where: {
+            $0.item.id == item.id && $0.item.walletID == item.walletID && $0.item.status == .pending
+        }), let sealed = current.bitcoinBroadcast else { return nil }
+        guard let journalKey = try bitcoinJournalKey(create: false) else {
+            throw WalletError.storage("The pending Bitcoin transaction key is missing.")
+        }
+        return try open(sealed, key: journalKey, domain: Self.bitcoinBroadcastDomain(current.item))
     }
 
     func discardUnsent(_ item: ActivityItem) throws {
@@ -132,6 +180,7 @@ extension EngineStore {
         guard let index = all.firstIndex(where: { $0.item.id == item.id && $0.item.walletID == item.walletID }) else { return nil }
         guard all[index].item.status == .pending || status == .failed else { return all[index].item }
         all[index].item.status = status
+        if status != .pending { all[index].bitcoinBroadcast = nil }
         if let actualFee {
             all[index].item.fee = actualFee
         }
@@ -283,6 +332,7 @@ extension NetworkServices: ActivityServicing {
 
     /// Whether the engine can read the network's configured history feed.
     static func readsHistory(of chain: Catalog.Network) -> Bool {
+        if chain.ecosystem == .bitcoin { return true }
         guard let source = chain.history, let url = URL(string: source.url),
               url.scheme == "https", url.host != nil, !chain.assets.isEmpty else { return false }
         if chain.ecosystem == .solana { return source.type == "solana-rpc" }
@@ -449,10 +499,19 @@ extension NetworkServices: ActivityServicing {
             for request in requests {
                 group.addTask {
                     do {
-                        let address = try await self.store.address(of: walletID, on: request.chain.id)
-                        let batch = try await self.historyBatch(
-                            request.chain, wallet: walletID, address: address, assets: filter, after: request.after, limit: pageSize
-                        )
+                        let batch: HistoryBatch
+                        if request.chain.ecosystem == .bitcoin {
+                            let descriptor = try await self.store.bitcoinDescriptor(of: walletID)
+                            batch = try await self.bitcoin.history(
+                                descriptor: descriptor, chain: request.chain,
+                                wallet: walletID, after: request.after, limit: pageSize
+                            )
+                        } else {
+                            let address = try await self.store.address(of: walletID, on: request.chain.id)
+                            batch = try await self.historyBatch(
+                                request.chain, wallet: walletID, address: address, assets: filter, after: request.after, limit: pageSize
+                            )
+                        }
                         return (request.chain.id, .rows(batch))
                     } catch {
                         return (request.chain.id, .failed((error as? WalletError)?.localizedDescription ?? "History indexer unavailable."))
@@ -506,7 +565,8 @@ extension NetworkServices: ActivityServicing {
             guard let hash = item.hash, let index = localItems.indices.first(where: {
                 (item.assetID.chainID == .solanaMainnet ? items[$0].hash == hash : items[$0].hash?.lowercased() == hash.lowercased()) &&
                     items[$0].assetID == item.assetID &&
-                    items[$0].direction == item.direction && items[$0].amount == item.amount
+                    (item.assetID.chainID == Catalog.bitcoinID ||
+                     (items[$0].direction == item.direction && items[$0].amount == item.amount))
             }) else {
                 items.append(item)
                 continue

@@ -34,6 +34,8 @@ final class CovJOnMainWireframe: OnboardingMainWireframeProtocol {
         messages.append((title, message, actions))
     }
     func presentInfo(message _: String?, title _: String, from _: ControllerBackedProtocol?) {}
+    private(set) var fileRestores = 0
+    func showEncryptedBackup(from _: OnboardingMainViewProtocol?) { fileRestores += 1 }
     func showSignup(from _: OnboardingMainViewProtocol?) { signups += 1 }
     func showAccountRestore(defaultSource: AccountImportSource, from _: OnboardingMainViewProtocol?) { restores.append(defaultSource) }
     func showKeystoreImport(from _: OnboardingMainViewProtocol?) { keystoreImports += 1 }
@@ -111,10 +113,14 @@ final class CovJOnMainPresenterTests: XCTestCase {
             R.string.localizable.googleBackupChoiceRaw(preferredLanguages: languages),
             R.string.localizable.googleBackupChoiceJson(preferredLanguages: languages),
             R.string.localizable.googleBackupChoiceGoogle(preferredLanguages: languages),
+            "Encrypted iOS backup file",
             R.string.localizable.commonCancel(preferredLanguages: languages)
         ])
         XCTAssertNotNil(sheet.actions[3].button.imageWithTitleView?.iconImage)
-        XCTAssertNil(sheet.actions[4].handler)
+        XCTAssertNil(sheet.actions[5].handler)
+        XCTAssertTrue(sheet.actions[4].handlerAfterDismissal)
+        sheet.actions[4].handler?()
+        XCTAssertEqual(wireframe.fileRestores, 1)
         for index in 0 ..< 4 { sheet.actions[index].handler?() }
         XCTAssertEqual(wireframe.restores, [.mnemonic, .seed, .keystore])
         XCTAssertEqual(view.loadingStarts, 1)

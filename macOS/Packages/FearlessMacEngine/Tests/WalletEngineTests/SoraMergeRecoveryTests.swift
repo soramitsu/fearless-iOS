@@ -26,7 +26,7 @@ final class SoraMergeRecoveryTests: XCTestCase {
 
     // All three transfers share one block. Pi discovers the two sends in order
     // 3, 2. The archive lists receipt 1 and the same sends in event order 2, 3.
-    private func install(pi: Bool = true, archive: Bool = true, hosts: Locked<[String]>? = nil) {
+    private func install(pi: Bool = true, archive: Bool = true, explorerSigner: Bool = false, hosts: Locked<[String]>? = nil) {
         EngineStubURLProtocol.install { [self] request in
             let url = try XCTUnwrap(request.url)
             hosts?.mutate { $0.append(url.host ?? "") }
@@ -53,6 +53,18 @@ final class SoraMergeRecoveryTests: XCTestCase {
                                  "historyElements": ["edges": edges, "pageInfo": ["hasNextPage": indices.count > limit]]]]
             }
             guard archive else { return unavailable }
+            if url.path == "/history/extrinsics/" + address {
+                guard explorerSigner else { return unavailable }
+                let signed: [[String: Any]] = try [4, 3, 2].map { index in
+                    let args = ["assetId": NetworkServices.soraXorAssetID, "from": address, "to": peer,
+                                "amount": "\(index).000000000000000000"]
+                    return ["time": "29/11/2026 19:38:12", "block": 100, "extrinsic_index": index,
+                            "extrinsic_id": "100-\(index)", "hash": tx(index), "section": "assets", "method": "transfer",
+                            "signer": address, "success": index == 4 ? 0 : 1,
+                            "args_json": String(decoding: try JSONEncoder().encode(args), as: UTF8.self)]
+                }
+                return ["data": signed, "page": 1, "totalPages": 1, "total": signed.count]
+            }
             if url.path.hasPrefix("/history/transfers/") {
                 let summaries: [[String: Any]] = [1, 2, 3].map { index in
                     ["block": 100, "extrinsic_id": "100-\(index)", "hash": tx(index), "time": "29/11/2026 19:38:12",
@@ -61,12 +73,17 @@ final class SoraMergeRecoveryTests: XCTestCase {
                 return ["data": summaries]
             }
             if url.path == "/search" {
+                let hash = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value
+                if hash == tx(4) {
+                    return ["type": "extrinsic", "data": ["block": 100, "hash": tx(4), "extrinsic_id": "100-4",
+                            "time": "29/11/2026 19:38:12", "success": 0, "signer": address, "section": "assets", "method": "transfer"]]
+                }
                 return ["type": "extrinsic", "data": ["block": 100, "hash": tx(1), "extrinsic_id": "100-1", "time": "29/11/2026 19:38:12"]]
             }
             let index = try XCTUnwrap(Int(url.lastPathComponent))
             let sender = index == 1 ? peer : address, receiver = index == 1 ? address : peer
             let args = ["assetId": NetworkServices.soraXorAssetID, "from": sender, "to": receiver, "amount": "\(index).000000000000000000"]
-            return ["block": 100, "hash": tx(index), "section": "assets", "method": "transfer", "signer": sender, "success": 1,
+            return ["block": 100, "hash": tx(index), "section": "assets", "method": "transfer", "signer": sender, "success": index == 4 ? 0 : 1,
                     "args_json": String(decoding: try JSONEncoder().encode(args), as: UTF8.self)]
         }
     }
@@ -87,28 +104,35 @@ final class SoraMergeRecoveryTests: XCTestCase {
 
     func testPiOutageSwitchesToSoraMetricsForTheWholePageIncludingDetails() async throws {
         let hosts = Locked<[String]>([])
-        install(pi: false, hosts: hosts)
+        install(pi: false, explorerSigner: true, hosts: hosts)
         let (service, wallet) = try await watch()
         let page = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
         XCTAssertEqual(hosts.value.first, "pi.soramitsu.io")
         XCTAssertEqual(Set(hosts.value.dropFirst()), ["sorametrics.org"])
-        XCTAssertEqual(page.items.map(\.direction), [.incoming, .outgoing, .outgoing])
-        XCTAssertTrue(page.unavailable[.soraMainnet]?.contains("SoraMetrics") == true)
+        XCTAssertEqual(page.items.compactMap(\.hash), [tx(4), tx(3), tx(2), tx(1)])
+        XCTAssertEqual(page.items.map(\.direction), [.outgoing, .outgoing, .outgoing, .incoming])
+        XCTAssertEqual(page.items.map(\.status), [.failed, .success, .success, .success])
+        XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
     }
 
     func testSoraMetricsChoiceRoutesListingAndHashLookupAndRefreshesAfterChangingProvider() async throws {
         let hosts = Locked<[String]>([])
         let provider = Locked(SoraHistoryProvider.soraMetrics)
-        install(hosts: hosts)
+        install(explorerSigner: true, hosts: hosts)
         let (service, wallet) = try await watch(provider: { provider.value })
         let first = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 1)
         XCTAssertTrue(first.unavailable.isEmpty)
-        XCTAssertEqual(first.items.first?.hash, tx(1))
+        XCTAssertEqual(first.items.first?.hash, tx(4))
+        XCTAssertEqual(first.items.first?.status, .failed)
         let cursor = try XCTUnwrap(first.nextCursor)
         let next = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 1)
-        XCTAssertEqual(next.items.first?.hash, tx(2))
+        XCTAssertEqual(next.items.first?.hash, tx(3))
+        XCTAssertEqual(next.items.first?.status, .success)
         let exact = try await service.soraHistoryByHash(tx(1), chain: Catalog.chain(.soraMainnet), wallet: wallet, address: address)
         XCTAssertEqual(exact.first?.item?.amount.plainString, "1")
+        let failed = try await service.soraHistoryByHash(tx(4), chain: Catalog.chain(.soraMainnet), wallet: wallet, address: address)
+        XCTAssertEqual(failed.first?.item?.status, .failed)
+        XCTAssertEqual(failed.first?.item?.amount.plainString, "4")
         XCTAssertEqual(Set(hosts.value), ["sorametrics.org"])
 
         provider.mutate { $0 = .pi }
@@ -168,5 +192,41 @@ final class SoraMergeRecoveryTests: XCTestCase {
             XCTAssertEqual(Set(refreshed.items.compactMap(\.hash)), Set([tx(1), tx(2), tx(3)]))
             XCTAssertEqual(refreshed.items.count, 3)
         }
+    }
+
+    func testExplorerSignerPagesPreserveFailedSendsAndReceiptsDuringPiOutage() async throws {
+        let hosts = Locked<[String]>([])
+        install(pi: false, explorerSigner: true, hosts: hosts)
+        let (service, wallet) = try await watch()
+        var cursor: ActivityCursor?
+        for index in [4, 3, 2, 1] {
+            // If the primary recovers, keep using the opaque cursor's original source.
+            if index == 3 { install(explorerSigner: true, hosts: hosts) }
+            let page = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 1)
+            XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
+            XCTAssertEqual(page.items.compactMap(\.hash), [tx(index)])
+            XCTAssertEqual(page.items.first?.status, index == 4 ? .failed : .success)
+            XCTAssertEqual(page.items.first?.direction, index == 1 ? .incoming : .outgoing)
+            cursor = page.nextCursor
+            if index != 1 { XCTAssertNotNil(cursor) }
+        }
+        XCTAssertNil(cursor)
+        XCTAssertEqual(hosts.value.first, "pi.soramitsu.io")
+        XCTAssertEqual(Set(hosts.value.dropFirst()), ["sorametrics.org"])
+    }
+
+    func testPiCursorResumesAtExactExtrinsicWhenTheNextPageUsesTheExplorer() async throws {
+        install()
+        let (service, wallet) = try await watch()
+        let first = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 1)
+        XCTAssertTrue(first.unavailable.isEmpty)
+        XCTAssertEqual(first.items.compactMap(\.hash), [tx(3)])
+        let cursor = try XCTUnwrap(first.nextCursor)
+        install(pi: false, explorerSigner: true)
+        let older = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 10)
+        XCTAssertTrue(older.unavailable.isEmpty, "\(older.unavailable)")
+        XCTAssertEqual(Set(older.items.compactMap(\.hash)), Set([tx(2), tx(1)]))
+        XCTAssertEqual(older.items.count, 2)
+        XCTAssertNil(older.nextCursor)
     }
 }

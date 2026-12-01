@@ -150,7 +150,7 @@ final class Fix101EngineImportTests: XCTestCase {
         }
     }
 
-    // MARK: #12 Accounts already held across two wallets
+    // MARK: #12 Accounts already held across multiple wallets
 
     func testAPhraseWhoseAccountsAreHeldByOtherWalletsAddsNoWallet() async throws {
         let store = try await unlockedStore()
@@ -174,23 +174,27 @@ final class Fix101EngineImportTests: XCTestCase {
         XCTAssertEqual(accounts.first { $0.ecosystem == .substrate }, substrate.account(for: .substrate), "fixture precondition")
         XCTAssertEqual(accounts.first { $0.ecosystem == .evm }?.publicKey, evm.account(for: .evm)?.publicKey, "fixture precondition")
         XCTAssertEqual(accounts.first { $0.ecosystem == .solana }?.publicKey, solana.account(for: .solana)?.publicKey)
+        let phrase = try await store.addWallet(name: "Phrase", source: source)
+        let bitcoin = try XCTUnwrap(phrase.account(for: .bitcoin))
+        try await store.deleteWallet(phrase.id)
+
+        // The same passphrase opens an existing Bitcoin account under a different Polkadot path.
+        let kusamaSource = WalletImportSource.mnemonic(
+            words: words, options: DerivationOptions(substrateDerivationPath: "//kusama///TREZOR")
+        )
+        let kusama = try await store.addWallet(name: "Kusama path", source: kusamaSource)
+        XCTAssertEqual(kusama.account(for: .evm)?.publicKey, evm.account(for: .evm)?.publicKey)
+        XCTAssertEqual(kusama.account(for: .bitcoin), bitcoin)
         do {
             _ = try await store.addWallet(name: "Phrase", source: source)
             XCTFail("a phrase whose every account is already held was added")
         } catch { XCTAssertEqual(error as? WalletError, .duplicateWallet(existing: substrate.id)) }
         let stored = try await store.wallets()
-        XCTAssertEqual(stored.map(\.id), [substrate.id, evm.id, solana.id])
+        XCTAssertEqual(stored.map(\.id), [substrate.id, evm.id, solana.id, kusama.id])
 
-        // A path that opens a new Polkadot account is still a new wallet.
-        let kusama = try await store.addWallet(
-            name: "Kusama path", source: .mnemonic(words: words, options: DerivationOptions(substrateDerivationPath: "//kusama"))
-        )
-        XCTAssertEqual(kusama.account(for: .evm)?.publicKey, evm.account(for: .evm)?.publicKey)
         // One wallet holding every account is still reported as the duplicate.
         do {
-            _ = try await store.addWallet(
-                name: "Again", source: .mnemonic(words: words, options: DerivationOptions(substrateDerivationPath: "//kusama"))
-            )
+            _ = try await store.addWallet(name: "Again", source: kusamaSource)
             XCTFail("the same phrase and path were added twice")
         } catch { XCTAssertEqual(error as? WalletError, .duplicateWallet(existing: kusama.id)) }
     }

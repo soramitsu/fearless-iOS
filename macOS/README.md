@@ -16,11 +16,33 @@ on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
 
 Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for tokens registered on SORA 2 and swap pairs with available liquidity. The wallet compares exact-input quotes across registered DEXes. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
 
+## Back up a wallet with a YubiKey or passphrase
+
+In **Settings → Wallets**, select a signing wallet and choose **Back Up Wallet…**.
+Add each FIDO2 YubiKey you want to use, including a spare. USB security keys
+must support the WebAuthn PRF extension and require macOS 26.4 or later.
+You can also set a backup passphrase and save it in iCloud Keychain. Each
+enrolled key and the passphrase can open the file independently.
+
+Approve the export with your app password or Touch ID. Save the
+`.fearlessmacbackup` file somewhere you can access from a replacement Mac.
+On that Mac, choose **Encrypted Wallet Backup** when adding a wallet, select
+the file and unlock it. Check the displayed addresses and finish importing.
+To add a key to an existing backup, select **Add a spare YubiKey to this file**
+before unlocking it and save the updated file. The iPhone app uses a separate
+backup format.
+
 ## Connect a TON website
 
 On TONSWAP Testnet, choose **Connect Wallet → Fearless Wallet for Mac**. If the
 browser asks, allow it to open Fearless. The wallet shows **Testnet** automatically.
 The same picker also displays a QR code for the connection. [Open TONSWAP Testnet](https://test.tonswap.org/)
+
+In Telegram on this Mac, open a Mini App’s **Connect Wallet** picker and choose
+**Fearless Wallet for Mac** when available. If Telegram opens a handoff page,
+choose **Open Fearless Wallet**, review the requesting domain in Fearless, then
+return to the same Mini App. If its picker does not list Fearless yet, use its
+general TON Connect QR code. The shared listing is [under review](https://github.com/ton-connect/wallets-list/pull/373).
 
 To use a QR code, open **TON Connect** in the Mac sidebar. Choose **Scan Screen…**
 and select the browser window or display, choose **Open QR Image…** for a saved
@@ -114,9 +136,23 @@ openFearlessLink.href = `fearless://wc?uri=${encodeURIComponent(pairingUri)}`
 
 Use `fearless://` to reopen the wallet for an existing session. A plain `wc:` link opens the Mac’s preferred WalletConnect handler. For websites using an AppKit wallet picker, the desktop native link in the wallet listing is `fearless://`. Appearance in that picker depends on the website’s configuration and the published listing. [WalletConnect Explorer submission guide](https://docs.walletconnect.com/wallets/ios/cloud/explorer-submission)
 
+## Bitcoin
+
+BTC mainnet is available in Portfolio and Assets for wallets created or restored
+from a recovery phrase. Unlocking an existing phrase wallet adds its Bitcoin
+account. The app uses BIP84 account 0 and scans both its receive and change
+addresses. Receive offers the next unused address and Send spends confirmed,
+mature outputs after fee review and wallet approval. Activity includes indexed
+payments and tracks locally submitted transactions. When an indexer loses a
+submission reply, Fearless can retry the same signed transaction after unlock.
+
+The Mac uses the public Blockstream and mempool.space Esplora endpoints for
+Bitcoin. Balance and history requests send individual public addresses.
+Recovery phrases and private keys stay in the wallet engine.
+
 ## Build and run
 
-Requirements: Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requirements: Xcode 26.4 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 cd macOS
@@ -172,4 +208,6 @@ the rules each part follows.
 
 Debug builds are signed to run locally. Touch ID unlock needs the
 data-protection keychain, which needs a build signed with the team's
-provisioning profile; without it the app offers password unlock only.
+provisioning profile. YubiKey backup also requires the team-signed build with
+the `webcredentials:fearlesswallet.io` associated domain. An ad-hoc Debug build
+can exercise export and restore with a manually entered backup passphrase.

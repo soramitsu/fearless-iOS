@@ -62,6 +62,7 @@ struct OnboardingStepView: View {
             case .phraseVerify: PhraseVerifyStep(model: model, compact: compact)
             case .importPhrase: ImportPhraseStep(model: model, compact: compact, onCancel: onCancel)
             case .importSeed: ImportSeedStep(model: model, compact: compact)
+            case .encryptedFile: WalletFileRestoreStep(model: model, compact: compact, onCancel: onCancel)
             case .importJSON: ImportJSONStep(model: model, compact: compact)
             case .watchOnly: WatchOnlyStep(model: model, compact: compact)
             case .confirm: ConfirmStep(model: model, compact: compact)
@@ -277,7 +278,7 @@ struct PhraseRevealStep: View {
     var body: some View {
         StepScaffold(
             title: "Write Down Your Recovery Phrase",
-            subtitle: "These words are your wallet. Write them on paper, in order, and keep the paper somewhere safe. Anyone who has them can take your funds, and nobody can restore them for you.",
+            subtitle: "Write the words on paper and store them safely, or choose Back Up Later to create an encrypted file with a YubiKey or passphrase in Settings → Wallets.",
             compact: compact
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -317,7 +318,7 @@ struct PhraseRevealStep: View {
             StepProgress(isWorking: model.isWorking)
             Button("Back Up Later") { Task { await model.backUpLater() } }
                 .disabled(model.phrase.isEmpty || model.isWorking)
-                .help("Create the wallet now. Fearless keeps reminding you until the phrase is backed up.")
+                .help("Create the wallet now. You can back it up in Settings → Wallets.")
             Button("I Wrote It Down") { model.beginVerification() }
                 .brandProminentButton()
                 .keyboardShortcut(.defaultAction)

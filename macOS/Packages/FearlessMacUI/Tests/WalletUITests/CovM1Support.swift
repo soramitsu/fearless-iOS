@@ -449,6 +449,7 @@ struct CovM1Wallets: WalletServicing {
     var failAddress: WalletError?
     var addressGate: CovM1Gate?
     var walletsGate: CovM1Gate?
+    var paymentAddress: String?
 
     func wallets() async throws -> [Wallet] {
         if let walletsGate { await walletsGate.wait() }
@@ -471,6 +472,10 @@ struct CovM1Wallets: WalletServicing {
         if let addressGate { await addressGate.wait() }
         if let failAddress { throw failAddress }
         return try await base.address(of: id, on: chainID)
+    }
+    func receiveAddress(of id: WalletID, on chainID: ChainID) async throws -> String {
+        if let paymentAddress { return paymentAddress }
+        return try await address(of: id, on: chainID)
     }
 }
 

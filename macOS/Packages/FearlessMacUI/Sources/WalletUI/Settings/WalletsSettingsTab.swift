@@ -82,6 +82,9 @@ private struct WalletsSettingsContent: View {
         .sheet(isPresented: Binding(get: { model.secretAction != nil }, set: { if !$0 { model.finishSecretAction() } })) {
             WalletSecretSheet(model: model) { model.finishSecretAction() }
         }
+        .sheet(item: Binding(get: { model.fileBackup }, set: { if $0 == nil { model.closeFileBackup() } })) { backup in
+            WalletFileBackupSheet(model: backup, biometrics: model.canUseBiometrics) { model.closeFileBackup() }
+        }
         .confirmationDialog(
             "Delete “\(model.walletPendingDeletion?.name ?? "")”?",
             isPresented: Binding(get: { model.walletPendingDeletion != nil }, set: { if !$0 { model.walletPendingDeletion = nil } }),
@@ -116,7 +119,7 @@ private struct WalletsSettingsContent: View {
                 Section("About") {
                     LabeledContent("Kind", value: wallet.origin.displayName)
                     LabeledContent("Added", value: wallet.createdAt.formatted(date: .abbreviated, time: .omitted))
-                    LabeledContent("Accounts", value: wallet.accounts.map { $0.ecosystem.displayName }.joined(separator: ", "))
+                    LabeledContent("Accounts", value: wallet.accounts.map(\.ecosystem.displayName).joined(separator: ", "))
                 }
                 if wallet.hasRecoveryPhrase {
                     Section {
@@ -140,7 +143,14 @@ private struct WalletsSettingsContent: View {
                         FormFootnote("Showing the phrase asks for your app password or Touch ID.")
                     }
                 }
-                if !wallet.isWatchOnly, wallet.accounts.contains(where: { $0.ecosystem != .solana }) {
+                if !wallet.isWatchOnly {
+                    Section("Encrypted wallet backup") {
+                        LabeledContent("YubiKey or backup passphrase") {
+                            Button("Back Up Wallet…") { model.beginFileBackup(wallet) }
+                        }
+                    }
+                }
+                if !model.exportEcosystems(for: wallet).isEmpty {
                     Section("Export") {
                         LabeledContent("JSON backup file") {
                             Button("Export JSON…") { model.begin(.exportJSON(wallet)) }
@@ -236,7 +246,7 @@ struct WalletSecretSheet: View {
                     DerivationDetailsView(
                         options: derivation,
                         isRevealed: model.isPhraseVisible,
-                        exportAccount: { model.begin(.exportJSON(wallet)) }
+                        exportAccount: { model.begin(.exportJSON(wallet), account: $0) }
                     )
                 }
                 footer {
@@ -264,9 +274,10 @@ struct WalletSecretSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if wallet.accounts.filter({ $0.ecosystem != .solana }).count > 1 {
+                let ecosystems = model.exportEcosystems(for: wallet)
+                if ecosystems.count > 1 {
                     Picker("Account", selection: $model.exportEcosystem) {
-                        ForEach(wallet.accounts.map(\.ecosystem).filter { $0 != .solana }, id: \.self) { ecosystem in
+                        ForEach(ecosystems, id: \.self) { ecosystem in
                             Text(ecosystem.displayName).tag(ecosystem)
                         }
                     }
@@ -356,30 +367,39 @@ struct WalletSecretSheet: View {
 /// follow the same reveal rule as the words: hidden until the user reveals
 /// the phrase, hidden again when it is hidden.
 ///
-/// When a written copy cannot record the Polkadot path exactly
-/// (`PaperBackup`), the view does not ask for one: it says so and offers the
-/// encrypted backup of that account instead.
+/// When a written copy cannot record a path exactly (`PaperBackup`), the
+/// view does not ask for one: it gives one warning naming the account and
+/// one action, the encrypted backup of that account (the Polkadot one first
+/// when both are at risk; the export sheet can switch accounts).
 struct DerivationDetailsView: View {
     let options: DerivationOptions
     let isRevealed: Bool
     /// For tests; nil copies to the shared clipboard.
     var clipboard: Clipboard?
-    /// Opens the encrypted backup of the Polkadot account.
-    var exportAccount: (() -> Void)?
+    /// Opens the encrypted backup of the given account.
+    var exportAccount: ((Ecosystem) -> Void)?
 
     static let writeDownAdvice = "This wallet also needs these settings to be restored. Write them down with the words."
-    static let paperWarning = "The words and these settings may not restore this wallet's Polkadot account: its derivation path has "
-        + "characters that look the same on paper but are stored differently. Keep an encrypted backup file of that account as well."
+
+    /// The warning for paths paper may not record, naming `accounts`.
+    static func paperWarning(for accounts: [Ecosystem]) -> String {
+        let both = accounts.count > 1
+        let names = both ? "Polkadot and Ethereum accounts" : "\(accounts.first == .evm ? "Ethereum" : "Polkadot") account"
+        return "The words and these settings may not restore this wallet's \(names): "
+            + (both ? "their derivation paths have " : "its derivation path has ")
+            + "characters that may not be typed back exactly from paper, such as accents, spaces or invisible characters. "
+            + "Keep an encrypted backup file of \(both ? "each" : "that account") as well."
+    }
 
     var body: some View {
-        let paperRestores = PaperBackup.restoresPolkadotAccount(options)
+        let atRisk = PaperBackup.accountsAtRisk(options)
         VStack(alignment: .leading, spacing: 8) {
-            Label(paperRestores ? Self.writeDownAdvice : Self.paperWarning, systemImage: "exclamationmark.triangle.fill")
+            Label(atRisk.isEmpty ? Self.writeDownAdvice : Self.paperWarning(for: atRisk), systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(BrandColor.warning)
                 .fixedSize(horizontal: false, vertical: true)
-            if !paperRestores, let exportAccount {
-                Button("Export JSON Backup…", action: exportAccount)
+            if let account = atRisk.first, let exportAccount {
+                Button("Export JSON Backup…") { exportAccount(account) }
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 row("Polkadot key type", options.substrateCryptoType.displayName)

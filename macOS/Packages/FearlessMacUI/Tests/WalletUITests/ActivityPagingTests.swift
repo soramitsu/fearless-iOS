@@ -153,6 +153,71 @@ struct ActivityPagingTests {
         #expect(!store.hasOlder && !store.canLoadOlder)
     }
 
+    @Test func bitcoinHistoryPagesIndependentlyOfOtherAssetsAndWallets() async throws {
+        let ledger = PreviewStore(scenario: PreviewScenario.longHistory.instant())
+        let setup = try await setup { _ in PreviewActivityService(store: ledger) }
+        let bitcoin = AssetID.native(ChainID("bitcoin:mainnet"))
+        let request = TransferRequest(walletID: setup.main.id, assetID: bitcoin, recipient: "recipient", amount: amount("0.01", 8))
+        let first = await ledger.beginTransfer(request, fee: nil)
+        let second = await ledger.beginTransfer(request, fee: nil)
+        let dot = TransferRequest(walletID: setup.main.id, assetID: PreviewCatalog.dot.id, recipient: "recipient", amount: amount("1", 10))
+        _ = await ledger.beginTransfer(dot, fee: nil)
+
+        let store = ActivityStore(services: setup.services, assetID: bitcoin, pageSize: 1)
+        await store.refresh(wallet: setup.main)
+        #expect(store.items.map(\.assetID) == [bitcoin])
+        #expect(store.canLoadOlder)
+        await store.loadOlder()
+        #expect(Set(store.items.map(\.id)) == [first.id, second.id])
+        #expect(!store.hasOlder)
+
+        await store.refresh(wallet: setup.savings)
+        #expect(store.state == .loaded)
+        #expect(store.items.isEmpty)
+        #expect(!store.hasOlder)
+    }
+
+    @Test func aBitcoinIndexerOutagePreservesRowsAndCursorWhileUpdatingLocalTransfers() async throws {
+        let bitcoin = AssetID.native(ChainID("bitcoin:mainnet"))
+        func transfer(_ id: String, _ time: TimeInterval, _ status: ActivityStatus = .success) -> ActivityItem {
+            ActivityItem(id: id, walletID: PreviewSampleData.mainWalletID, assetID: bitcoin, direction: .outgoing,
+                         counterparty: nil, amount: amount("0.01", 8), fee: nil, timestamp: Date(timeIntervalSince1970: time),
+                         status: status, hash: nil, explorerURL: nil)
+        }
+        let local = transfer("local", 100, .pending)
+        let confirmed = transfer("local", 100, .success)
+        let indexed = transfer("indexed", 80)
+        let older = transfer("older", 60)
+        let cursor = ActivityCursor(state: Data("btc-older".utf8))
+        let service = Fix101Activity(newest: ActivityPage(items: [local, indexed], nextCursor: cursor),
+                                     older: ActivityPage(items: [older]))
+        let setup = try await setup { _ in service }
+        let store = ActivityStore(services: setup.services, assetID: bitcoin)
+        await store.refresh(wallet: setup.main)
+
+        let outage = [bitcoin.chainID: "Indexer unavailable"]
+        service.setNewest(ActivityPage(items: [confirmed], unavailable: outage))
+        await store.refresh(wallet: setup.main)
+        #expect(store.items == [confirmed, indexed])
+        #expect(store.firstPageUnavailable == outage)
+        #expect(store.canLoadOlder)
+        await store.loadOlder()
+        #expect(service.cursors == [nil, nil, cursor])
+        #expect(store.items == [confirmed, indexed, older])
+
+        let newest = transfer("newest", 120)
+        service.setNewest(ActivityPage(items: [newest, confirmed], nextCursor: cursor))
+        await store.refresh(wallet: setup.main)
+        #expect(store.items == [newest, confirmed])
+        #expect(store.firstPageUnavailable.isEmpty)
+        #expect(store.canLoadOlder)
+
+        service.setNewest(ActivityPage(items: [], unavailable: outage))
+        await store.refresh(wallet: setup.savings)
+        #expect(store.items.isEmpty)
+        #expect(!store.hasOlder)
+    }
+
     @Test func anOlderPageArrivingAfterARefreshIsDropped() async throws {
         var gate: OlderPageGate?
         let setup = try await setup { base in

@@ -58,10 +58,14 @@ public protocol WalletServicing: Sendable {
     func markBackedUp(_ id: WalletID) async throws
     /// Re-verifies the user, then returns the phrase with its derivation options.
     func exportMnemonic(_ id: WalletID, approval: UserApproval) async throws -> MnemonicBackup
+    /// Complete, re-importable signing material after fresh approval.
+    func backupMaterial(_ id: WalletID, approval: UserApproval) async throws -> WalletFileMaterial
     /// Polkadot.js-compatible JSON keystore of the wallet's account for `ecosystem`.
     func exportJSON(_ id: WalletID, ecosystem: Ecosystem, approval: UserApproval, exportPassword: String) async throws -> Data
-    /// The wallet's address on `chainID`, formatted for that chain.
+    /// The wallet's stable address on `chainID`, formatted for that chain.
     func address(of id: WalletID, on chainID: ChainID) async throws -> String
+    /// An address for a new payment. Bitcoin can use a fresh address as its account is used.
+    func receiveAddress(of id: WalletID, on chainID: ChainID) async throws -> String
 }
 
 public protocol ChainCatalogServicing: Sendable {
@@ -136,6 +140,10 @@ public extension ActivityServicing {
 }
 
 extension WalletServicing {
+    public func receiveAddress(of id: WalletID, on chainID: ChainID) async throws -> String {
+        try await address(of: id, on: chainID)
+    }
+
     /// One candidate: the source as given.
     public func importCandidates(for source: WalletImportSource) async throws -> [WalletImportCandidate] {
         let preview = try await previewAddresses(for: source)

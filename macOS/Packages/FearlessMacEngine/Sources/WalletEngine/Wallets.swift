@@ -55,7 +55,9 @@ extension EngineStore: WalletServicing {
         try WalletAddressPreview(
             substrate: accounts.first(where: { $0.ecosystem == .substrate }).map { try WalletKeys.address($0, prefix: 0) },
             evm: accounts.first(where: { $0.ecosystem == .evm }).map { try WalletKeys.address($0, prefix: nil) },
-            solana: accounts.first(where: { $0.ecosystem == .solana }).map { try WalletKeys.address($0, prefix: nil) }
+            solana: accounts.first(where: { $0.ecosystem == .solana }).map { try WalletKeys.address($0, prefix: nil) },
+            bitcoin: accounts.first(where: { $0.ecosystem == .bitcoin })
+                .map { try WalletKeys.address($0, prefix: nil) }
         )
     }
 
@@ -169,6 +171,10 @@ extension EngineStore: WalletServicing {
         return secret
     }
 
+    func backupMaterial(_ id: WalletID, approval: UserApproval) async throws -> WalletFileMaterial {
+        try await approvedSecret(id, approval).fileMaterial(name: wallet(id).name)
+    }
+
     func exportMnemonic(_ id: WalletID, approval: UserApproval) async throws -> MnemonicBackup {
         try await approvedSecret(id, approval).mnemonicBackup()
     }
@@ -196,6 +202,15 @@ extension EngineStore: WalletServicing {
         guard let account = record.account(for: chain.ecosystem)
         else { throw WalletError.unsupportedChain }
         return try WalletKeys.address(account, prefix: chain.prefix)
+    }
+
+    func bitcoinDescriptor(of id: WalletID) throws -> BitcoinKeyDerivation.AccountDescriptor {
+        guard let account = try wallet(id).account(for: .bitcoin) else { throw WalletError.unsupportedChain }
+        return try WalletKeys.bitcoinDescriptor(account)
+    }
+
+    func bitcoinSigningKeys(of id: WalletID, paths: [String], approval: UserApproval) async throws -> [String: Data] {
+        try await approvedSecret(id, approval).bitcoinSigningKeys(paths: paths)
     }
 }
 

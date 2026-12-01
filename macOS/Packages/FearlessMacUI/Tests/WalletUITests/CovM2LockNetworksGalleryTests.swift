@@ -209,7 +209,8 @@ extension CovM2 {
             #expect(await waitUntil { model.step == .importSeed })
             #expect(await gallery.window.waitFor { $0.hasFragment("Import a Raw Seed") })
             var tree = gallery.tree
-            #expect(tree.elements(role: .radioButton).count == Ecosystem.allCases.count)
+            let seedAccounts = tree.elements(role: .radioButton).map(\.label)
+            #expect(seedAccounts == [Ecosystem.substrate, .evm, .solana].map(\.displayName))
             #expect(tree.elements.contains { $0.label == "Show seed" })
             #expect(tree.button("Continue")?.enabled == false)
             #expect(tree.hasFragment("Stop any screen sharing or recording"))

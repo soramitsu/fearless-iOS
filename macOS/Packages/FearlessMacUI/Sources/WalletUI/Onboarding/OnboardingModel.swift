@@ -21,6 +21,7 @@ final class OnboardingModel: Identifiable {
         case importPhrase
         case importSeed
         case importJSON
+        case encryptedFile
         case watchOnly
 
         var id: String { rawValue }
@@ -30,6 +31,7 @@ final class OnboardingModel: Identifiable {
             case .create: return "Create a New Wallet"
             case .importPhrase: return "Recovery Phrase"
             case .importSeed: return "Raw Seed"
+            case .encryptedFile: return "Encrypted Wallet Backup"
             case .importJSON: return "JSON Backup File"
             case .watchOnly: return "Watch-Only Address"
             }
@@ -40,6 +42,7 @@ final class OnboardingModel: Identifiable {
             case .create: return "Get a new recovery phrase for Polkadot, Ethereum and Solana accounts."
             case .importPhrase: return "12 to 24 words from Fearless or another wallet."
             case .importSeed: return "A 32-byte seed or private key as hex."
+            case .encryptedFile: return "A Fearless Mac backup saved with a YubiKey or passphrase."
             case .importJSON: return "A keystore file exported from Polkadot.js or Fearless."
             case .watchOnly: return "Follow balances of an address without its keys."
             }
@@ -50,6 +53,7 @@ final class OnboardingModel: Identifiable {
             case .create: return "plus.circle.fill"
             case .importPhrase: return "text.word.spacing"
             case .importSeed: return "number"
+            case .encryptedFile: return "key.fill"
             case .importJSON: return "doc.badge.arrow.up"
             case .watchOnly: return "eye"
             }
@@ -60,6 +64,7 @@ final class OnboardingModel: Identifiable {
             case .create: return .phraseReveal
             case .importPhrase: return .importPhrase
             case .importSeed: return .importSeed
+            case .encryptedFile: return .encryptedFile
             case .importJSON: return .importJSON
             case .watchOnly: return .watchOnly
             }
@@ -75,6 +80,7 @@ final class OnboardingModel: Identifiable {
         case importPhrase
         case importSeed
         case importJSON
+        case encryptedFile
         case watchOnly
         case confirm
 
@@ -87,6 +93,7 @@ final class OnboardingModel: Identifiable {
             case .phraseVerify: return "Check Your Backup"
             case .importPhrase: return "Recovery Phrase"
             case .importSeed: return "Raw Seed"
+            case .encryptedFile: return "Encrypted Backup"
             case .importJSON: return "JSON Backup"
             case .watchOnly: return "Watch-Only"
             case .confirm: return "Your Wallet"
@@ -655,6 +662,21 @@ final class OnboardingModel: Identifiable {
         addressPreviewKey = nil
         accountChoices = []
         selectedPasswordRule = nil
+    }
+
+    func confirmFile(_ file: MacWalletRecoveryFile, generation: Int) async throws {
+        guard step == .encryptedFile, !isWorking, confirmationGeneration == generation else { throw CancellationError() }
+        isWorking = true
+        defer { isWorking = false }
+        let preview = try await services.wallets.previewAddresses(for: file.material.source)
+        guard generation == confirmationGeneration, step == .encryptedFile else { throw CancellationError() }
+        guard preview == file.addresses else { throw WalletError.storage("The backup did not reproduce its saved accounts.") }
+        pendingSource = file.material.source
+        addressPreview = preview
+        selectedPasswordRule = pendingSource?.derivationOptions?.substratePasswordRule
+        accountChoices = []
+        walletName = file.name
+        go(to: .confirm)
     }
 
     func wipeSecrets() {

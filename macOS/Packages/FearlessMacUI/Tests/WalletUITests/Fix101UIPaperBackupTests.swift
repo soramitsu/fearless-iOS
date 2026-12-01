@@ -16,14 +16,20 @@ enum Fix101UIPaperPaths {
     /// The same password as a Mac keyboard types it (ä and ö precomposed).
     static let composed = "//polkadot///p\u{E4}ssw\u{F6}rd \u{FF26}\u{FF37}"
 
-    /// Settings a written copy does restore.
+    /// Settings a written copy does restore: a Polkadot path of printable
+    /// ASCII only (round 2; see `Fix102UIPaperBackupTests`).
     static let recordable: [DerivationOptions] = [
-        // As typed, but already the spelling a keyboard produces: the NFC candidate opens it.
+        DerivationOptions(substrateDerivationPath: "//polkadot///preview-only", evmDerivationPath: "m/44'/60'/0'/0/1"),
+        DerivationOptions(substrateDerivationPath: "//hard/soft///P@ss~w0rd!", substratePasswordRule: .asTyped),
+        DerivationOptions(substrateCryptoType: .ed25519)
+    ]
+
+    /// Settings round 1 still left to paper. Each is non-ASCII; round 2
+    /// sends them to the encrypted backup too.
+    static let leftToPaperInRound1: [DerivationOptions] = [
         DerivationOptions(substrateDerivationPath: composed, substratePasswordRule: .asTyped),
-        // Read by a normalising rule: every spelling gives the same bytes.
         DerivationOptions(substrateDerivationPath: decomposed, substratePasswordRule: .nfc),
-        DerivationOptions(substrateDerivationPath: decomposed),
-        DerivationOptions(substrateDerivationPath: "//polkadot///preview-only", evmDerivationPath: "m/44'/60'/0'/0/1")
+        DerivationOptions(substrateDerivationPath: decomposed)
     ]
 }
 
@@ -53,15 +59,20 @@ extension Fix101UI {
                 #expect(PaperBackup.restoresPolkadotAccount(options))
             }
             #expect(PaperBackup.restoresPolkadotAccount(.standard))
-            // As typed, and already the NFKD spelling: the first candidate opens it.
+            // Round 2: only printable ASCII is left to paper. Round 1 also
+            // left these, which a likely retyping may not restore.
+            for options in Fix101UIPaperPaths.leftToPaperInRound1 {
+                #expect(!PaperBackup.restoresPolkadotAccount(options))
+            }
             let nfkdSpelling = DerivationOptions(substrateDerivationPath: "//polkadot///pa\u{308}sswo\u{308}rd FW", substratePasswordRule: .asTyped)
-            #expect(PaperBackup.restoresPolkadotAccount(nfkdSpelling))
+            #expect(!PaperBackup.restoresPolkadotAccount(nfkdSpelling))
+            #expect(!PaperBackup.restoresPolkadotAccount(DerivationOptions(substrateDerivationPath: "//caf\u{E9}///secret")))
 
             // Junctions are used as typed under every rule, and no candidate covers another spelling.
             #expect(!PaperBackup.restoresPolkadotAccount(DerivationOptions(substrateDerivationPath: "//cafe\u{301}")))
             #expect(!PaperBackup.restoresPolkadotAccount(DerivationOptions(substrateDerivationPath: "//cafe\u{301}///secret", substratePasswordRule: .nfc)))
-            #expect(PaperBackup.restoresPolkadotAccount(DerivationOptions(substrateDerivationPath: "//caf\u{E9}///secret")))
-            // The Ethereum password is a BIP-39 passphrase: always normalised.
+            #expect(PaperBackup.restoresPolkadotAccount(DerivationOptions(substrateDerivationPath: "//cafe///secret")))
+            // The Polkadot check ignores the Ethereum path; `restoresEthereumAccount` checks it (round 2).
             #expect(PaperBackup.restoresPolkadotAccount(DerivationOptions(evmDerivationPath: "m/44'/60'/0'/0/1///pa\u{308}ss")))
         }
 
@@ -69,11 +80,11 @@ extension Fix101UI {
             let options = DerivationOptions(substrateDerivationPath: "//cafe\u{301}")
             let exports = CovM2Flag(false)
             let host = CovM2Host(
-                DerivationDetailsView(options: options, isRevealed: false, exportAccount: { exports.value = true }),
+                DerivationDetailsView(options: options, isRevealed: false, exportAccount: { exports.value = $0 == .substrate }),
                 size: CGSize(width: 520, height: 260)
             )
             defer { host.close() }
-            #expect(await host.waitFor { $0.hasFragment(DerivationDetailsView.paperWarning) })
+            #expect(await host.waitFor { $0.hasFragment(DerivationDetailsView.paperWarning(for: [.substrate])) })
             #expect(!host.tree.hasFragment(DerivationDetailsView.writeDownAdvice))
             #expect(host.tree.elements.contains { $0.label == "Polkadot derivation path" && $0.value == "Hidden" }, "the path itself stays hidden until the phrase is revealed")
             #expect(await host.press("Export JSON Backup…"))
@@ -82,7 +93,7 @@ extension Fix101UI {
             // Without an export action (a preview, a snapshot) the warning stands alone.
             let plain = CovM2Host(DerivationDetailsView(options: options, isRevealed: false), size: CGSize(width: 520, height: 260))
             defer { plain.close() }
-            #expect(await plain.waitFor { $0.hasFragment(DerivationDetailsView.paperWarning) })
+            #expect(await plain.waitFor { $0.hasFragment(DerivationDetailsView.paperWarning(for: [.substrate])) })
             #expect(plain.tree.button("Export JSON Backup…") == nil)
         }
 

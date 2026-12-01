@@ -15,6 +15,7 @@ protocol OnboardingMainPresenterProtocol: AnyObject {
 }
 
 protocol OnboardingMainWireframeProtocol: WebPresentable, ErrorPresentable, SheetAlertPresentable, WarningPresentable, PresentDismissable, AppUpdatePresentable {
+    func showEncryptedBackup(from view: OnboardingMainViewProtocol?)
     func showSignup(from view: OnboardingMainViewProtocol?)
     func showAccountRestore(
         defaultSource: AccountImportSource,
@@ -44,4 +45,13 @@ protocol OnboardingMainViewFactoryProtocol {
     static func createViewForOnboarding() -> OnboardingMainViewProtocol?
     static func createViewForAdding() -> OnboardingMainViewProtocol?
     static func createViewForAccountSwitch() -> OnboardingMainViewProtocol?
+}
+
+extension OnboardingMainWireframeProtocol {
+    func showEncryptedBackup(from view: OnboardingMainViewProtocol?) {
+        WalletBackupNavigation.present(from: view) { [weak view] in
+            guard let navigation = view?.controller.navigationController else { return }
+            MainTransitionHelper.transitToMainTabBarController(closing: navigation, animated: true)
+        }
+    }
 }

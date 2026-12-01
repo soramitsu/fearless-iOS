@@ -103,6 +103,16 @@ final class WalletsManagmentPresenter {
             }
         }
 
+        let fileAction = SheetAlertPresentableAction(
+            title: NSLocalizedString("Encrypted iOS backup file", comment: ""),
+            button: UIFactory.default.createDisabledButton(),
+            handlerAfterDismissal: true
+        ) { [weak self] in
+            WalletBackupNavigation.present(from: self?.view) { [weak self] in
+                self?.router.dissmis(view: self?.view) {}
+            }
+        }
+
         let googleButton = TriangularedButton()
         googleButton.imageWithTitleView?.iconImage = R.image.googleBackup()
         googleButton.applyDisabledStyle()
@@ -137,7 +147,7 @@ final class WalletsManagmentPresenter {
             style: .pinkBackgroundWhiteText
         )
 
-        var actions = [mnemonicAction, rawAction, jsonAction, googleAction]
+        var actions = [mnemonicAction, rawAction, jsonAction, googleAction, fileAction]
         if PreinstalledWalletImportPolicy.isAvailable(remote: featureToggleConfig) {
             actions.append(preinstalledAction)
         }
@@ -149,7 +159,7 @@ final class WalletsManagmentPresenter {
             message: nil,
             actions: actions,
             closeAction: nil,
-            icon: nil
+            icon: nil, scrollableContent: true
         )
 
         router.present(viewModel: viewModel, from: view)

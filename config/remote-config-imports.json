@@ -160,7 +160,7 @@
       "commit": "f2ed4ccf1d3a6376b60ebd69d823a3f7748ddc4b",
       "sourcePath": "chains/v13/chains_dev.json",
       "upstreamSha256": "5726b01a5364d955e250939c71082c03f97da0dc9512ac9d120c6a2085173d05",
-      "ownedSha256": "26b9dc290ad22588888dee433f6d6f7dfbe2b3541d1cf738fadef37ceca14310"
+      "ownedSha256": "e3be2285df099305f81ae2a7627a849b849d4f28154b362e510b4cd64649fa11"
     },
     {
       "path": "development/chains/v9/chains_dev.json",
@@ -168,7 +168,7 @@
       "commit": "f2ed4ccf1d3a6376b60ebd69d823a3f7748ddc4b",
       "sourcePath": "chains/v9/chains_dev.json",
       "upstreamSha256": "628b6749b14ee787323ba3d72c1c351f2cbff02ca47782796f4dce81bad34a07",
-      "ownedSha256": "7179283066163e94cd4d94eb8d20f1212cf25a014eb4459d690ca8c91a9c4d8a"
+      "ownedSha256": "7d8b6def30327ffb762fd7c7fc672f15578f5b801ad332ac25d0fa8fa1550f67"
     },
     {
       "path": "development/fiat/fiats.json",
@@ -3424,7 +3424,7 @@
       "commit": "ca1c2655ff541ae5942d820423962d34fd29d7f9",
       "sourcePath": "chains/v13/chains.json",
       "upstreamSha256": "79a583f08f71139a31e00c825c746891cef50c04aa81318aaa492807757b9cec",
-      "ownedSha256": "0b29946aaae9602656a8aab7fbcf1b5cd1b4422225fc661bc88ec7ec2ad3d90e"
+      "ownedSha256": "95c06c8a25586c14bf44eba3476910db771e271acf1f5134da23eedf9b74f6cb"
     },
     {
       "path": "production/chains/v2/chains.json",
@@ -3440,7 +3440,7 @@
       "commit": "ca1c2655ff541ae5942d820423962d34fd29d7f9",
       "sourcePath": "chains/v9/chains.json",
       "upstreamSha256": "7bf099748b92db438635025bb5009bb77e966b3473008a48969a261da7998f57",
-      "ownedSha256": "a643de06cfbc5d24796a7112661aa7c6e7d4026d70c8db2e6520786b2488d135"
+      "ownedSha256": "75ebccf882798e378330f5391072e264808d48c0667555fc56c9ea4812bb22c5"
     },
     {
       "path": "production/fiat/fiats.json",
@@ -7733,6 +7733,18 @@
       ],
       "changes": [
         "Add Dwellir's wss://liberland-rpc.n.dwellir.com as Liberland's second node, after wss://mainnet.liberland.org, so Liberland no longer depends on one node. On 2026-11-16 it returned Liberland's genesis 6bd89e052d67a45bb60a9a23e8581053d5e0d619f15cb9865946937e690c42d6, was not syncing, had 10 peers and accepted the WebSocket upgrade. Only Liberland's node list changes"
+      ]
+    },
+    {
+      "files": [
+        "remote-config/production/chains/v13/chains.json",
+        "remote-config/production/chains/v9/chains.json",
+        "remote-config/development/chains/v13/chains_dev.json",
+        "remote-config/development/chains/v9/chains_dev.json",
+        "fearless/Modules/LiquidityPools/LiquidityPoolDetails/Resources/chains.json"
+      ],
+      "changes": [
+        "Use the SORA v2 Hashi ERC-20 contract 0x1D03EbBd6bE00B805702dDe42313dcF44aC1a6Eb for Ethereum mainnet XOR. SORA announced the contract at https://t.me/sora_announcements/1452. The bridge registered it in Ethereum transaction 0xe6f241e0ef2355c5c6906e54d6e71f6e0215bbb0d6115d8b223f71ad94ebe2fd."
       ]
     }
   ]

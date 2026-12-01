@@ -230,17 +230,34 @@ ends a sheet's secrets however the sheet goes, including when a menu
 command opens another sheet over it. A save panel left open cannot save a
 later export under its own file name.
 
+**The backup password is confirmed byte for byte.** The JSON keystore is
+sealed with the export password's exact UTF-8 bytes (scrypt), and opens only
+with them. Swift's `==` calls two spellings of one accented letter equal (ä
+as one code point, or a + ◌̈), so the export sheet compares the password and
+its confirmation with `ExactText.same` and says they must match exactly
+otherwise. A keystore, being approved or ready to save, belongs to the
+account and the exact bytes the sheet held when approval began: other bytes
+in either field, or another account, disown the approval and drop a ready
+keystore (wiped), so a keystore sealed with earlier bytes is never "ready"
+and a save panel opened for it saves nothing. Writing the same bytes back
+(a field ending its editing) keeps it.
+
 **Paper is not always enough.** Derivation reads the Polkadot path byte for
-byte, and one spelling can have several encodings (ä as one code point, or
-a + ◌̈). A restore from paper retypes the keyboard's spelling (NFC), and the
-import derives that text's account under each password rule. The backup
-sheet therefore asks for a written copy of the settings only when that
-gives the wallet's bytes again (`PaperBackup`): junctions already NFC, and a
-`///password` that is either read by a normalising rule or, when read as
-typed, equal to its own NFC or NFKD form. Otherwise it says the words and
-settings may not restore the Polkadot account and offers Export JSON
-Backup, which opens the encrypted export of that account in the same sheet
-(`docs/substrate-password-vectors.json`, "default24-unicode-decomposed-input").
+byte, and a restore from paper types what the paper shows. Only printable
+ASCII (U+0021–U+007E) is sure to come back as the same bytes: one spelling on
+every keyboard, read alike by every password rule. Anything else may not:
+an accent has a precomposed and a decomposed spelling (`//café///é` read by
+NFKD does not open from a decomposed retyping), a space does not show how
+many there are, and a control or zero-width character does not show at all.
+The Ethereum `///password` is a BIP-39 passphrase read as NFKD, which folds
+accents but keeps a zero-width character, so the same rule applies to it.
+So the backup sheet asks for a written copy of the settings only when both
+paths are printable ASCII (`PaperBackup`). Otherwise it gives one warning,
+naming the account (or both) that the words and settings may not restore,
+and one action, Export JSON Backup, which opens the encrypted export of that
+account (the Polkadot one when both are at risk; the sheet can switch) in
+the same sheet. The engine's `Fix102EngineRetypingTests` derive each refused
+case from its retyped path and show that no import candidate opens it.
 
 **The fee is always in view.** A fee can be paid in a token the user has
 hidden in Settings (ETH under a USDC transfer). Send looks the fee token up

@@ -16,6 +16,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../WalletCore"),
+        .package(path: "../../../Packages/FearlessWalletBackup"),
         .package(path: "../FearlessMacConnect")
     ],
     targets: [
@@ -33,7 +34,7 @@ let package = Package(
         .target(
             name: "WalletUI",
             dependencies: [
-                "WalletCore", "DesignSystem",
+                "WalletCore", "DesignSystem", "FearlessWalletBackup",
                 .product(name: "SolanaConnect", package: "FearlessMacConnect"),
                 .product(name: "TonConnect", package: "FearlessMacConnect"),
                 .product(name: "IrohaConnect", package: "FearlessMacConnect"),
@@ -66,7 +67,7 @@ let package = Package(
         ),
         .testTarget(
             name: "WalletUITests",
-            dependencies: ["WalletUI", "WalletPreviewSupport", "DesignSystem"]
+            dependencies: ["WalletUI", "WalletPreviewSupport", "DesignSystem", "FearlessWalletBackup"]
         )
     ],
     swiftLanguageModes: [.v6]

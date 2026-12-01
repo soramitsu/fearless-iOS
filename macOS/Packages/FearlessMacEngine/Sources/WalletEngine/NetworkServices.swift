@@ -44,6 +44,7 @@ actor NetworkServices: NodeServicing {
     let soraDetailCache = NSCache<NSString, NSData>()
     let soraHistoryProvider: @Sendable () -> SoraHistoryProvider
     let tracking: TrackingSchedule
+    let bitcoin: BitcoinNetworkService
     private var sockets: [ChainID: RPCSocket] = [:]
     private var verified: [ChainID: [URL: Date]] = [:]
     private var coolingDown: [ChainID: [URL: Date]] = [:]
@@ -63,6 +64,7 @@ actor NetworkServices: NodeServicing {
         soraDetailCache.totalCostLimit = 4 * 1024 * 1024
         self.tracking = tracking
         self.store = store; self.session = session
+        bitcoin = store.bitcoin
     }
 
     func nodes(for chainID: ChainID) async -> [ChainNode] {
@@ -76,7 +78,7 @@ actor NetworkServices: NodeServicing {
     /// The network's nodes and the user's pick among them, from one look at
     /// the preferences.
     private func endpoints(_ chainID: ChainID) async -> (all: [ChainNode], selected: ChainNode?) {
-        guard let network = try? Catalog.chain(chainID) else { return ([], nil) }
+        guard let network = try? Catalog.chain(chainID), network.ecosystem != .bitcoin else { return ([], nil) }
         let preferences = await store.preferences()
         let all = network.nodes + (preferences.custom[chainID.rawValue] ?? [])
         let url = preferences.selected[chainID.rawValue]
@@ -93,6 +95,7 @@ actor NetworkServices: NodeServicing {
 
     func addCustomNode(name: String, url: URL, for chainID: ChainID) async throws -> ChainNode {
         let chain = try Catalog.chain(chainID)
+        guard chain.ecosystem != .bitcoin else { throw WalletError.unsupportedChain }
         guard ["wss", "https"].contains(url.scheme?.lowercased()), url.host != nil, url.user == nil,
               url.password == nil else { throw WalletError.network("Enter a secure RPC endpoint for this network.") }
         guard chain.ecosystem != .solana || url.scheme == "https" else {
@@ -189,6 +192,7 @@ actor NetworkServices: NodeServicing {
         let method: String
         let params: [Any]
         switch chain.ecosystem {
+        case .bitcoin: throw WalletError.unsupportedChain
         case .solana: (method, params) = ("getGenesisHash", [])
         case .evm: (method, params) = ("eth_chainId", [])
         case .substrate: (method, params) = ("chain_getBlockHash", [0])

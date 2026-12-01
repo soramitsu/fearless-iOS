@@ -16,10 +16,15 @@ private struct SoraHistoryPage: Decodable {
     let next_before: String?
 }
 
+private struct SoraSignerSearch: Decodable {
+    let data: SoraSignerExtrinsic
+}
+
 private struct SoraHistorySearch: Decodable {
     struct Transaction: Decodable {
         let block: Int64
         let hash, extrinsic_id, time: String
+        let success: Int?
     }
     let type: String?
     let data: Transaction?
@@ -30,12 +35,21 @@ extension NetworkServices {
 
     func soraExplorerRows(
         _ chain: Catalog.Network, url: URL, wallet: WalletID, address: String,
-        hash: String?, after: HistoryBoundary?, limit: Int, usePiForDetails: Bool
+        hash: String?, after: HistoryBoundary?, limit: Int, enrichWithPi: Bool = true
     ) async throws -> [HistoryRow] {
         if let hash {
             let data = try await historyHTTPData(at: url.appending(path: "search"), query: [.init(name: "q", value: hash)], retryRateLimit: true)
             let search = try JSONDecoder().decode(SoraHistorySearch.self, from: data)
             guard search.type == "extrinsic", let transaction = search.data, transaction.hash.lowercased() == hash.lowercased() else { return [] }
+            if transaction.success == 0 {
+                // Failed sends have no transfer event. Legacy local sends reconcile by hash.
+                let signed = try JSONDecoder().decode(SoraSignerSearch.self, from: data).data
+                guard signed.signer == address,
+                      signed.section.lowercased() == "assets", signed.method.lowercased() == "transfer" else { return [] }
+                let date = try Self.soraExplorerDate(signed.time)
+                let call = try await soraExplorerSignerDetail(signed, url: url, timestamp: Int64(date.timeIntervalSince1970))
+                return call.map { [$0.historyRow(chain: chain, wallet: wallet, address: address)] } ?? []
+            }
             return try await soraExtrinsicRows(chain, url: url, wallet: wallet, address: address, block: transaction.block,
                                                hash: transaction.hash, extrinsicID: transaction.extrinsic_id, time: transaction.time)
         }
@@ -89,7 +103,7 @@ extension NetworkServices {
             // Pi accepts a bounded list of extrinsic hashes for either account role. Ask once per
             // listing page, then use event or archived call details for hashes outside its coverage.
             let hashes = transactions.map { page.data[$0].hash }
-            let indexed = usePiForDetails ? try await soraCallsIfAvailable(hashes, chain: chain) : [:]
+            let indexed = enrichWithPi ? try await soraCallsIfAvailable(hashes, chain: chain) : [:]
             var start = transactions.startIndex
             while start < transactions.endIndex && rows.count < limit {
                 let end = min(transactions.endIndex, start + min(4, limit - rows.count))
@@ -202,12 +216,7 @@ extension NetworkServices {
             }
         }
         if !searchedByHash { soraDetailCache.setObject(detail as NSData, forKey: cacheKey, cost: detail.count) }
-        // The explorer's wall-clock times use Europe/Madrid, including the historical summer-time rules.
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.timeZone = TimeZone(identifier: "Europe/Madrid")
-        format.dateFormat = "dd/MM/yyyy HH:mm:ss"
-        guard let date = format.date(from: time) else { throw WalletError.network("Invalid SORA transfer timestamp.") }
+        let date = try Self.soraExplorerDate(time)
         return legs.map { leg in
             let ordinal = legs.count == 1 ? 0 : leg.ordinal
             let order = hash + String(format: "/%010ld", ordinal)

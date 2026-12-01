@@ -33,23 +33,32 @@ public enum WalletOrigin: String, Codable, Sendable, Hashable {
     }
 }
 
-/// One signing account of a wallet. A wallet usually has a Substrate, an EVM and
-/// a Solana account.
+/// One account of a wallet. A phrase wallet has Substrate, EVM, Solana and Bitcoin accounts.
 public struct WalletAccount: Hashable, Codable, Sendable {
     public var ecosystem: Ecosystem
     public var cryptoType: CryptoType
     /// Substrate: the account public key (32 bytes, 33 for ECDSA).
     /// EVM: the 20-byte account address. Solana: the 32-byte Ed25519 public key.
+    /// Bitcoin: the 33-byte compressed BIP84 account public key.
     public var publicKey: Data
     /// Hard/soft derivation path (e.g. `//polkadot`); never contains the
     /// `///password` part. Nil when empty.
     public var derivationPath: String?
+    /// Public BIP32 chain code of a Bitcoin account. Absent on other ecosystems.
+    public var bitcoinChainCode: Data?
 
-    public init(ecosystem: Ecosystem, cryptoType: CryptoType, publicKey: Data, derivationPath: String?) {
+    public init(
+        ecosystem: Ecosystem,
+        cryptoType: CryptoType,
+        publicKey: Data,
+        derivationPath: String?,
+        bitcoinChainCode: Data? = nil
+    ) {
         self.ecosystem = ecosystem
         self.cryptoType = cryptoType
         self.publicKey = publicKey
         self.derivationPath = derivationPath
+        self.bitcoinChainCode = bitcoinChainCode
     }
 }
 
@@ -183,7 +192,7 @@ public enum WalletImportSource: Sendable, Hashable {
     /// A phrase this Mac just generated with `generateMnemonic`. Stored with
     /// origin `.created` and `isBackedUp == false` until `markBackedUp`.
     case created(words: [String], options: DerivationOptions)
-    /// An existing BIP-39 phrase; gives Substrate, EVM and Solana accounts.
+    /// An existing BIP-39 phrase; gives Substrate, EVM, Solana and Bitcoin accounts.
     /// Stored with origin `.mnemonic` and counted as backed up.
     case mnemonic(words: [String], options: DerivationOptions)
     /// Raw 32-byte seed (Substrate or Solana) or private key (EVM), hex with or without `0x`.
@@ -211,19 +220,22 @@ public struct MnemonicBackup: Hashable, Sendable {
 }
 
 /// Addresses a source would produce, shown before the user commits an import.
-public struct WalletAddressPreview: Hashable, Sendable {
+public struct WalletAddressPreview: Hashable, Codable, Sendable {
     /// Substrate address formatted for Polkadot (SS58 prefix 0).
     public var substrate: String?
     /// EIP-55 checksummed EVM address.
     public var evm: String?
+    /// First Bitcoin mainnet receive address.
+    public var bitcoin: String?
 
     /// Base58 Solana account address.
     public var solana: String?
 
-    public init(substrate: String?, evm: String?, solana: String? = nil) {
+    public init(substrate: String?, evm: String?, solana: String? = nil, bitcoin: String? = nil) {
         self.substrate = substrate
         self.evm = evm
         self.solana = solana
+        self.bitcoin = bitcoin
     }
 }
 

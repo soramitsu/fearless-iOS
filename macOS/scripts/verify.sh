@@ -9,7 +9,7 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 out="${FEARLESS_MAC_REPORTS:-$here/build/reports/$stamp}"
 mkdir -p "$out"
 commit="$(git -C "$repo" rev-parse HEAD)"
-dirty="$(git -C "$repo" status --porcelain -- macOS Native config | wc -l | tr -d ' ')"
+dirty="$(git -C "$repo" status --porcelain -- macOS Native Packages/FearlessWalletBackup config | wc -l | tr -d ' ')"
 echo "commit $commit (uncommitted paths: $dirty)" | tee "$out/source.txt"
 
 run() {
@@ -22,6 +22,7 @@ run() {
   fi
 }
 
+run wallet-backup-test swift test --package-path "$repo/Packages/FearlessWalletBackup" --scratch-path "$here/.build-verify/backup"
 run walletcore-test swift test --package-path "$here/Packages/WalletCore" --scratch-path "$here/.build-verify/core"
 run solana-connect-test swift test --package-path "$here/Packages/FearlessMacConnect" --scratch-path "$here/.build-verify/connect"
 run ui-test swift test --package-path "$here/Packages/FearlessMacUI" --scratch-path "$here/.build-verify/ui"

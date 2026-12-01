@@ -22,6 +22,9 @@ struct SoraFeedPosition: Codable, Hashable, Sendable {
     var piThrough: Int64
     var piCursor: String?
     var piEnded = false
+    // Signer cursors belong to one API. Older saved positions used Pi.
+    var explorerSigner: Bool?
+    var lastSignerExtrinsic: String?
     var archive: Archive?
     var archiveEnded = false
     // A source recovering on a later page starts at its tip. Resume it on Refresh so it cannot
@@ -34,6 +37,26 @@ struct SoraFeedPosition: Codable, Hashable, Sendable {
 }
 
 extension NetworkServices {
+    private func soraSignerPage(
+        _ chain: Catalog.Network, address: String, pi: URL, archive: URL, position: SoraFeedPosition, limit: Int
+    ) async throws -> (calls: [(cursor: String, call: SoraIndexedCall)], explorer: Bool) {
+        if position.explorerSigner != true {
+            do {
+                let calls = try await soraAccountCalls(address: address, chain: chain, url: pi, after: position.piCursor,
+                                                       through: position.piThrough, limit: limit)
+                return (calls, false)
+            } catch {
+                try Task.checkCancellation()
+                // The explorer must find our last Pi extrinsic before yielding older calls.
+                guard position.piCursor == nil || position.lastSignerExtrinsic != nil else { throw error }
+            }
+        }
+        let after = position.explorerSigner == true ? position.piCursor : position.lastSignerExtrinsic
+        let calls = try await soraExplorerAccountCalls(address: address, chain: chain, url: archive, after: after,
+                                                       through: position.piThrough, limit: limit)
+        return (calls, true)
+    }
+
     func soraActivityBatch(
         _ chain: Catalog.Network, wallet: WalletID, address: String, after: HistoryBoundary?, limit: Int
     ) async throws -> HistoryBatch {
@@ -49,36 +72,40 @@ extension NetworkServices {
             archive: after.map { .init($0) }
         )
         state.provider = provider
+        if provider == .soraMetrics { state.explorerSigner = true }
         var rows: [HistoryRow] = []
-        var piAvailable = provider == .pi && !state.piUnavailable
-        var archiveAvailable = !state.archiveUnavailable
+        var signerAvailable = !state.piUnavailable, archiveAvailable = !state.archiveUnavailable
         while rows.count <= limit {
             try Task.checkCancellation()
             let take = min(100, limit + 1)
             let start = state
-            let readPi = !start.piEnded && piAvailable, readArchive = !start.archiveEnded && archiveAvailable
-            let piResult = !readPi ? [] : try? await soraAccountCalls(
-                address: address, chain: chain, url: pi, after: start.piCursor, through: start.piThrough, limit: take
+            let readSigner = !start.piEnded && signerAvailable, readArchive = !start.archiveEnded && archiveAvailable
+            let signerResult = !readSigner ? nil : try? await soraSignerPage(
+                chain, address: address, pi: pi, archive: archiveURL, position: start, limit: take
             )
             try Task.checkCancellation()
-            if piResult == nil {
-                piAvailable = false
+            if readSigner, signerResult == nil {
+                signerAvailable = false
                 state.piUnavailable = true
             }
-            // Pi's account query covers signed calls. The archive discovers recipient-side
-            // and older transfers. Once Pi is offline, resolve those details directly.
+            if let signerResult, signerResult.explorer {
+                if state.explorerSigner != true { state.piCursor = state.lastSignerExtrinsic }
+                state.explorerSigner = true
+            }
+            // Pi discovers sends by signer. Discover incoming and older transfers in the
+            // archive, using Pi for details only while its account feed is available.
             let archiveResult = !readArchive ? [] : try? await soraExplorerRows(
-                chain, url: archiveURL, wallet: wallet, address: address, hash: nil,
-                after: start.archive?.boundary, limit: take, usePiForDetails: piAvailable
+                chain, url: archiveURL, wallet: wallet, address: address, hash: nil, after: start.archive?.boundary,
+                limit: take, enrichWithPi: signerAvailable && state.explorerSigner != true
             )
             try Task.checkCancellation()
             if archiveResult == nil {
                 archiveAvailable = false
                 state.archiveUnavailable = true
             }
-            let calls = piResult ?? []
+            let calls = signerResult?.calls ?? []
             let transfers = archiveResult ?? []
-            if piAvailable && calls.isEmpty { state.piEnded = true }
+            if signerAvailable && calls.isEmpty { state.piEnded = true }
             if archiveAvailable && transfers.isEmpty { state.archiveEnded = true }
             if state.archive == nil, let head = transfers.first {
                 state.archive = .init(head.key, inclusive: true)
@@ -90,14 +117,14 @@ extension NetworkServices {
                 if p == take || a == take { break }
                 let call = p < calls.count ? calls[p].call : nil
                 let indexed = a < transfers.count ? transfers[a] : nil
-                let fromPi = call?.historyRow(chain: chain, wallet: wallet, address: address)
-                let same = fromPi?.item != nil && fromPi?.item?.id == indexed?.item?.id &&
-                    fromPi?.item?.amount == indexed?.item?.amount && fromPi?.item?.counterparty == indexed?.item?.counterparty
-                let usePi = call.map { Int64($0.block) >= (indexed?.key.block ?? .min) } ?? false
+                let fromSigner = call?.historyRow(chain: chain, wallet: wallet, address: address)
+                let same = fromSigner?.item != nil && fromSigner?.item?.id == indexed?.item?.id &&
+                    fromSigner?.item?.amount == indexed?.item?.amount && fromSigner?.item?.counterparty == indexed?.item?.counterparty
+                let useSigner = call.map { Int64($0.block) >= (indexed?.key.block ?? .min) } ?? false
                 let before = state
                 var selected: HistoryRow?
-                if usePi || same {
-                    selected = fromPi
+                if useSigner || same {
+                    selected = fromSigner
                     if !same, let call, let height = indexed?.key.block, Int64(call.block) == height {
                         if state.overlapBlock != height {
                             state.unpairedPiHashes = []
@@ -106,10 +133,11 @@ extension NetworkServices {
                         state.unpairedPiHashes.insert(call.hash)
                     }
                     state.piCursor = calls[p].cursor
+                    state.lastSignerExtrinsic = "\(calls[p].call.block)/\(calls[p].call.hash.lowercased())"
                     p += 1
                     if p == calls.count && p < take { state.piEnded = true }
                 }
-                if !usePi || same, let indexed {
+                if !useSigner || same, let indexed {
                     state.archive = .init(indexed.key)
                     a += 1
                     if a == transfers.count && a < take { state.archiveEnded = true }
@@ -120,7 +148,7 @@ extension NetworkServices {
                         state.unpairedPiHashes = []
                     }
                     let alreadyShown = indexed.item?.hash.flatMap { state.unpairedPiHashes.remove($0) } != nil
-                    if !same && !alreadyShown && (!indexed.soraIndexedSend || !piAvailable) { selected = indexed }
+                    if !same && !alreadyShown && (!indexed.soraIndexedSend || !signerAvailable || state.explorerSigner == true) { selected = indexed }
                 }
                 if let selected {
                     var key = selected.key
@@ -129,15 +157,14 @@ extension NetworkServices {
                     rows.append(HistoryRow(key: key, item: selected.item))
                 }
             }
-            if (state.piEnded || !piAvailable) && (state.archiveEnded || !archiveAvailable) { break }
+            if (state.piEnded || !signerAvailable) && (state.archiveEnded || !archiveAvailable) { break }
             if state == start { throw WalletError.network("SORA history could not advance. Refresh Activity.") }
         }
         let warning: String?
-        switch (piAvailable, archiveAvailable) {
+        switch (signerAvailable, archiveAvailable) {
         case (true, true): warning = nil
-        case (false, true):
-            warning = provider == .soraMetrics ? nil : "Pi is unavailable. Showing transfers from SoraMetrics. Refresh Activity to retry."
-        case (true, false): warning = "SoraMetrics is unavailable. Showing the sends indexed by Pi. Refresh Activity to retry."
+        case (false, true): warning = "The SORA signer history is unavailable. Showing transfers from SoraMetrics. Refresh Activity to retry."
+        case (true, false): warning = "The SoraMetrics transfer history is unavailable. Showing indexed sends. Refresh Activity to retry."
         case (false, false): throw WalletError.network("SORA transaction history is unavailable.")
         }
         return HistoryBatch(rows: Array(rows.prefix(limit)), hasMore: rows.count > limit, warning: warning)

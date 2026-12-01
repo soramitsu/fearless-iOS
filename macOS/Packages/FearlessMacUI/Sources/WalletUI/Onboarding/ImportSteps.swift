@@ -433,7 +433,10 @@ struct AddressPreviewCard: View {
             if let solana = preview.solana {
                 row(name: "Solana", iconName: "Solana", accent: "#9945FF", address: solana)
             }
-            if preview.substrate == nil, preview.evm == nil, preview.solana == nil {
+            if let bitcoin = preview.bitcoin {
+                row(name: "Bitcoin", iconName: "Bitcoin", accent: "#F7931A", address: bitcoin)
+            }
+            if preview.substrate == nil, preview.evm == nil, preview.solana == nil, preview.bitcoin == nil {
                 Text("No address could be derived.").foregroundStyle(.secondary)
             }
         }
@@ -493,7 +496,7 @@ struct ImportSeedStep: View {
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Account type", selection: $model.seedEcosystem) {
-                    ForEach(Ecosystem.allCases, id: \.self) { ecosystem in
+                    ForEach([Ecosystem.substrate, .evm, .solana], id: \.self) { ecosystem in
                         Text(ecosystem.displayName).tag(ecosystem)
                     }
                 }
@@ -792,7 +795,7 @@ struct ConfirmStep: View {
                     AddressPreviewCard(preview: preview)
                 }
                 if model.path == .create, !model.backupVerified {
-                    InlineMessage("This wallet is not backed up yet. Fearless will remind you until you confirm the recovery phrase.", kind: .warning, boxed: true)
+                    InlineMessage("After creating this wallet, open Settings → Wallets to save an encrypted backup or verify the recovery phrase.", kind: .warning, boxed: true)
                 }
                 if let error = model.errorMessage {
                     InlineMessage(error, kind: .error)

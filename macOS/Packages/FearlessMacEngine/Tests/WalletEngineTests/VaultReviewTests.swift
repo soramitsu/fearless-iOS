@@ -22,19 +22,25 @@ final class VaultReviewTests: XCTestCase {
         }
     }
 
+    private func legacySecret(_ secret: WalletSecret) throws -> WalletSecret {
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(secret)) as? [String: Any])
+        fields.removeValue(forKey: "bitcoinAccount")
+        return try JSONDecoder().decode(WalletSecret.self, from: JSONSerialization.data(withJSONObject: fields))
+    }
+
     func testLegacyCostsRawPasswordAndAuthenticatedPathMigration() async throws {
         let files = EngineFiles(directory: root)
         let typed = "Cafe\u{0301}-Fixture-2026"
         let composed = typed.precomposedStringWithCanonicalMapping
         let options = DerivationOptions(substrateCryptoType: .ed25519, substrateDerivationPath: "//hard///fixture")
         let imported = try WalletKeys.importSource(.mnemonic(words: words, options: options))
-        let legacyAccounts = imported.accounts.filter { $0.ecosystem != .solana }.map { account -> WalletAccount in
+        let legacyAccounts = imported.accounts.filter { $0.ecosystem != .solana && $0.ecosystem != .bitcoin }.map { account -> WalletAccount in
             var old = account
             old.derivationPath = nil
             return old
         }
         let record = Wallet(name: "Fixture", origin: .mnemonic, accounts: legacyAccounts, isBackedUp: true)
-        let encoded = try JSONEncoder().encode(XCTUnwrap(imported.secret))
+        let encoded = try JSONEncoder().encode(legacySecret(XCTUnwrap(imported.secret)))
         var oldSecret = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         let oldKeys = try XCTUnwrap(oldSecret["keys"] as? [[String: Any]])
         oldSecret["keys"] = oldKeys.filter { ($0["ecosystem"] as? String) != "solana" }
@@ -74,6 +80,83 @@ final class VaultReviewTests: XCTestCase {
             let backup = try await store.exportMnemonic(record.id, approval: .password(typed))
             XCTAssertTrue(backup == MnemonicBackup(words: words, options: options))
         }
+    }
+
+    func testAuthenticatedUpgradeAddsBitcoinToOlderPhraseWalletAndSurvivesRelaunch() async throws {
+        let store = EngineStore(configuration: configuration)
+        try await store.initialize(password: password)
+        let wallet = try await store.addWallet(name: "Phrase", source: .mnemonic(words: words, options: .standard))
+        let watch = try await store.addWallet(name: "Watch", source: .watchOnly(substrateAddress: nil, evmAddress: publicEVM))
+        var records = [wallet, watch]
+        records[0].accounts.removeAll { $0.ecosystem == .bitcoin }
+        let activeKey = await store.key
+        let key = try XCTUnwrap(activeKey)
+        var doc = try await store.document()
+        let entries = try await store.secrets(doc, using: key)
+        let legacy = try legacySecret(XCTUnwrap(entries[wallet.id.description]))
+        doc.secrets = try await store.seal(
+            JSONEncoder().encode([wallet.id.description: legacy]), key: key, domain: "Fearless.wallets.v2"
+        )
+        var damaged = records
+        damaged[0].accounts[0].publicKey[0] ^= 1
+        try await store.commit(damaged, document: doc, using: key)
+        await store.lock()
+        do {
+            try await store.unlock(.password(password))
+            XCTFail("Migrated a mismatched signing account")
+        } catch {
+            guard case WalletError.storage = error else { return XCTFail("Expected a wallet integrity failure") }
+        }
+
+        try await store.commit(records, document: doc, using: key)
+        try await store.unlock(.password(password))
+        let restored = try await store.wallet(wallet.id)
+        XCTAssertEqual(restored, wallet)
+        let restoredWatch = try await store.wallet(watch.id)
+        XCTAssertEqual(restoredWatch, watch)
+        let upgraded = try await store.document()
+        await store.lock()
+        let reopened = EngineStore(configuration: configuration)
+        try await reopened.unlock(.password(password))
+        let reopenedDocument = try await reopened.document()
+        XCTAssertEqual(reopenedDocument.secrets, upgraded.secrets, "An already upgraded vault needs no rewrite")
+        let address = try await reopened.address(of: wallet.id, on: Catalog.bitcoinID)
+        XCTAssertEqual(address, "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
+        let exported = try await reopened.exportMnemonic(wallet.id, approval: .password(password))
+        XCTAssertEqual(exported.words, words)
+    }
+
+    func testBitcoinApprovalOnlyDerivesChildrenOfTheStoredAccount() async throws {
+        let store = EngineStore(configuration: configuration)
+        try await store.initialize(password: password)
+        let passphrase = "TREZOR"
+        let options = DerivationOptions(
+            substrateDerivationPath: "//polkadot///\(passphrase)",
+            evmDerivationPath: "m/44'/60'/0'/0/0///ignored-for-bitcoin"
+        )
+        let source = WalletImportSource.mnemonic(words: words, options: options)
+        let wallet = try await store.addWallet(name: "Protected", source: source)
+        let descriptor = try await store.bitcoinDescriptor(of: wallet.id)
+        let expected = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: words.joined(separator: " "), passphrase: passphrase
+        )
+        XCTAssertEqual(descriptor, expected)
+        let preview = try await store.previewAddresses(for: source)
+        XCTAssertEqual(preview.bitcoin, try expected.address(change: 0, index: 0))
+        let path = try BitcoinKeyDerivation.getReceivePath(index: 5, change: 1)
+        do {
+            _ = try await store.bitcoinSigningKeys(of: wallet.id, paths: [path], approval: .password("Incorrect"))
+            XCTFail("Returned Bitcoin signing keys without authorization")
+        } catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
+        let keys = try await store.bitcoinSigningKeys(of: wallet.id, paths: [path], approval: .password(password))
+        let key = try XCTUnwrap(keys[path])
+        XCTAssertEqual(try BitcoinKeyDerivation.publicKey(fromPrivateKey: key), try descriptor.publicKey(change: 1, index: 5))
+        do {
+            _ = try await store.bitcoinSigningKeys(
+                of: wallet.id, paths: ["m/84'/1'/0'/0/0"], approval: .password(password)
+            )
+            XCTFail("Returned signing keys from outside the stored Bitcoin account")
+        } catch { XCTAssertEqual(error as? WalletError, .invalidSeed) }
     }
 
     func testNewPasswordsUseNFCAndNewVaultUses131072() async throws {
@@ -150,6 +233,24 @@ final class VaultReviewTests: XCTestCase {
         XCTAssertTrue(backup == MnemonicBackup(words: words, options: options))
         let recovered = try WalletKeys.importSource(.mnemonic(words: backup.words, options: backup.options))
         XCTAssertEqual(recovered.accounts, wallet.accounts)
+    }
+
+    func testWalletFileBackupRequiresFreshApprovalAndImportsInANewVault() async throws {
+        let store = EngineStore(configuration: configuration)
+        try await store.initialize(password: password)
+        let source = WalletImportSource.mnemonic(words: words, options: .standard)
+        let original = try await store.addWallet(name: "Source", source: source)
+        let destination = EngineStore(configuration: .init(storageDirectory: root.appendingPathComponent("replacement"),
+                                                          keychainService: UUID().uuidString, urlSession: .shared))
+        try await destination.initialize(password: "Replacement-Password-42")
+        let service: any WalletServicing = store
+        let material = try await service.backupMaterial(original.id, approval: .password(password))
+        let restored = try await destination.addWallet(name: "Recovered", source: material.source)
+        XCTAssertEqual(restored.accounts, original.accounts)
+        do {
+            _ = try await service.backupMaterial(original.id, approval: .password("Incorrect-password"))
+            XCTFail("An unlocked wallet still requires fresh approval to export")
+        } catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
     }
 
     func testJSONExportRejectsEmptyAndWeakPasswords() async throws {

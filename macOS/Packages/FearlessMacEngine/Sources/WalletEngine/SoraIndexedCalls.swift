@@ -21,6 +21,9 @@ struct SoraIndexedCall: Sendable {
         return TokenAmount(units: units, decimals: 18)
     }
 
+}
+
+extension SoraIndexedCall {
     init?(row: JSON, indexedBlock: UInt32) {
         guard row.type?.stringValue == "CALL", row.module?.stringValue == "assets", row.method?.stringValue == "transfer",
               let id = row.id?.stringValue, let height = row.blockHeight?.unsignedIntValue.flatMap(UInt32.init(exactly:)),
@@ -128,6 +131,6 @@ extension NetworkServices {
             return call.from == address || call.to == address ? [call.historyRow(chain: chain, wallet: wallet, address: address)] : []
         }
         guard let archive = chain.history?.archiveURL else { throw WalletError.unsupportedChain }
-        return try await soraExplorerRows(chain, url: archive, wallet: wallet, address: address, hash: hash, after: nil, limit: 1, usePiForDetails: false)
+        return try await soraExplorerRows(chain, url: archive, wallet: wallet, address: address, hash: hash, after: nil, limit: 1, enrichWithPi: false)
     }
 }

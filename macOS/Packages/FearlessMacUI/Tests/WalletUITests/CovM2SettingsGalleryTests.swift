@@ -125,6 +125,7 @@ extension CovM2 {
             #expect(tree.hasFragment("Not backed up"))
             #expect(tree.button("Show Recovery Phrase…") != nil)
             #expect(tree.button("Export JSON…") != nil)
+            #expect(tree.button("Back Up Wallet…")?.enabled == true)
             #expect(tree.hasFragment("Showing the phrase asks for your app password or Touch ID."))
 
             #expect(await gallery.window.press("Mark as Backed Up"))
@@ -135,6 +136,7 @@ extension CovM2 {
             #expect(await gallery.window.waitFor { $0.button("Export JSON…") == nil })
             tree = gallery.tree
             #expect(tree.button("Show Recovery Phrase…") == nil)
+            #expect(tree.button("Back Up Wallet…") == nil)
             #expect(tree.button("Delete Wallet…") != nil)
 
             model.select(nil)
@@ -332,7 +334,7 @@ extension CovM2 {
 
             model.exportPassword = "File-Password-2026"
             model.exportPasswordConfirmation = "File-Password-202"
-            #expect(await sheet.waitFor { $0.hasFragment("do not match") })
+            #expect(await sheet.waitFor { $0.hasFragment("must match exactly") })
 
             model.exportPasswordConfirmation = model.exportPassword
             model.approvalPassword = PreviewWalletServices.samplePassword
