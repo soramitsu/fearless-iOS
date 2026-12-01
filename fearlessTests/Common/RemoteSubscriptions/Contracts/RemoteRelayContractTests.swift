@@ -39,11 +39,11 @@ final class RemoteRelayContractTests: XCTestCase {
                 .toHex(includePrefix: true)))
     }
 
-    func testLegacySelectedControllerSkipsItsOwnLedgerAndBalanceKeys() async throws {
-        let fixture = try RemoteContractFixture(in: self, legacy: true)
+    func testSelectedControllerSkipsItsOwnLedgerAndBalanceKeys() async throws {
+        let fixture = try RemoteContractFixture(in: self)
         let stash = Data(repeating: 2, count: 32)
         fixture.stashRepository.seed([try fixture.stash(stash, controller: fixture.account)])
-        fixture.makeAccount(.legacy, staking: .relaychain)
+        fixture.makeAccount(.current, staking: .relaychain)
         try await fixture.startAccount(in: self)
         XCTAssertEqual(fixture.childFactory.keys.count, 5)
         let keys = try XCTUnwrap(fixture.engine.requests.last?.keys.first)

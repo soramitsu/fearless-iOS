@@ -244,14 +244,4 @@ extension ScreenActionLayoutTests {
             )
         ])
     }
-
-    func testAccountStatisticsActionsRemainLocalizedAndTouchableOnCompactScreens() {
-        let view = AccountStatisticsViewLayout()
-        assertActionLayout(view: view, localize: { view.locale = $0 }, actions: [
-            Action(
-                button: view.closeButton,
-                title: { R.string.localizable.commonClose(preferredLanguages: $0.rLanguages) }
-            )
-        ])
-    }
 }

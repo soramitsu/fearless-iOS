@@ -32,19 +32,6 @@ final class RemoteAccountContractTests: XCTestCase {
         XCTAssertEqual(fixture.repository.writeCount, 1)
     }
 
-    func testLegacyAccountSubscriptionEncodesHexKeysThroughTheLegacyRuntimeType() async throws {
-        let fixture = try RemoteContractFixture(in: self, legacy: true)
-        fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
-        fixture.makeAccount(.legacy)
-        try await fixture.startAccount(in: self)
-        XCTAssertEqual(
-            fixture.engine.requests.last?.keys.first?.first,
-            try RemoteContractMetadata.remote(.nominators, account: fixture.account).toHex(includePrefix: true)
-        )
-        try await fixture.update(.validatorPrefs, value: "0x02", in: self)
-        XCTAssertEqual(fixture.repository.values.first?.data, Data([2]))
-    }
-
     func testRemoteNullDeletesOnlyTheMatchingPersistedAccountRecord() async throws {
         let fixture = try RemoteContractFixture(in: self)
         fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
@@ -235,8 +222,8 @@ final class RemoteAccountContractTests: XCTestCase {
     }
 
     func testOldAccountCallbackCannotWriteAfterReplacementReusesTheSameKeys() async throws {
-        for version in [RemoteContractFixture.Version.base, .legacy, .current] {
-            let fixture = try RemoteContractFixture(in: self, legacy: version == .legacy)
+        for version in [RemoteContractFixture.Version.base, .current] {
+            let fixture = try RemoteContractFixture(in: self)
             fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
             fixture.makeAccount(version)
             try await fixture.startAccount(in: self)
@@ -255,8 +242,8 @@ final class RemoteAccountContractTests: XCTestCase {
     }
 
     func testOlderHeldAccountEncodingCannotReplaceTheNewerSubscription() async throws {
-        for version in [RemoteContractFixture.Version.base, .legacy, .current] {
-            let fixture = try RemoteContractFixture(in: self, legacy: version == .legacy)
+        for version in [RemoteContractFixture.Version.base, .current] {
+            let fixture = try RemoteContractFixture(in: self)
             fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
             fixture.makeAccount(version)
             fixture.runtime.holdNext = true

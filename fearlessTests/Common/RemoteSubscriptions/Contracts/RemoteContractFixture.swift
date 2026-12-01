@@ -45,7 +45,7 @@ final class RemoteContractBatchSelection {
 
 @MainActor
 final class RemoteContractFixture {
-    enum Version { case base, legacy, current }
+    enum Version { case base, current }
     let account = Data(repeating: 1, count: 32)
     let asset: ChainAsset
     let queue = RemoteContractQueue()
@@ -66,7 +66,7 @@ final class RemoteContractFixture {
     private var usesLocalStash = false
     private var acknowledgedStashObserver = false
 
-    init(in test: XCTestCase, legacy: Bool = false, omit: fearless.StorageCodingPath? = nil) throws {
+    init(in test: XCTestCase, omit: fearless.StorageCodingPath? = nil) throws {
         let model = AssetModel(
             id: "0",
             name: "Synthetic",
@@ -91,7 +91,7 @@ final class RemoteContractFixture {
             identityChain: nil
         )
         asset = ChainAsset(chain: chain, asset: model)
-        runtime = try RemoteContractRuntime(legacyHex: legacy, omit: omit)
+        runtime = try RemoteContractRuntime(omit: omit)
         registry = RemoteContractRegistry(runtime: runtime)
         queue.maxConcurrentOperationCount = 4
         manager = OperationManager(operationQueue: queue)
@@ -114,19 +114,13 @@ final class RemoteContractFixture {
             accountSubscription = BaseStakingAccountSubscription(
                 accountId: account, chainAsset: asset, chainFormat: .substrate(42), chainRegistry: registry,
                 provider: provider, childSubscriptionFactory: childFactory, operationQueue: queue,
-                logger: logger, stakingType: staking
-            )
-        case .legacy:
-            accountSubscription = StakingAccountSubscriptionV13(
-                accountId: account, chainAsset: asset, chainFormat: .substrate(42), chainRegistry: registry,
-                provider: provider, childSubscriptionFactory: childFactory, operationQueue: queue,
-                logger: logger, stakingType: staking
+                logger: logger
             )
         case .current:
             accountSubscription = StakingAccountSubscriptionV14(
                 accountId: account, chainAsset: asset, chainFormat: .substrate(42), chainRegistry: registry,
                 provider: provider, childSubscriptionFactory: childFactory, operationQueue: queue,
-                logger: logger, stakingType: staking
+                logger: logger
             )
         }
     }

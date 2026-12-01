@@ -34,21 +34,13 @@ struct WCProposalData {
     }
 
     func proposal(optional: Bool = true, method: String = "polkadot_signMessage") throws -> Session.Proposal {
-        let seed = try JSONEncoder().encode(ScreenSessionFixture.proposal())
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: seed) as? [String: Any])
-        let required: [String: Any] = [
-            "polkadot": ["chains": [caip(0)], "methods": [method], "events": ["accountsChanged"]]
-        ]
-        let extra: [String: Any] = [
-            "polkadot": ["chains": [caip(1)], "methods": ["polkadot_signTransaction"], "events": ["chainChanged"]]
-        ]
-        json["requiredNamespaces"] = required
-        json["optionalNamespaces"] = optional ? extra : nil
-        var internalProposal = try XCTUnwrap(json["proposal"] as? [String: Any])
-        internalProposal["requiredNamespaces"] = required
-        internalProposal["optionalNamespaces"] = optional ? extra : nil
-        json["proposal"] = internalProposal
-        return try JSONDecoder().decode(Session.Proposal.self, from: JSONSerialization.data(withJSONObject: json))
+        let required = ProposalNamespace(
+            chains: [try XCTUnwrap(Blockchain(caip(0)))], methods: [method], events: ["accountsChanged"]
+        )
+        let extra = ProposalNamespace(
+            chains: [try XCTUnwrap(Blockchain(caip(1)))], methods: ["polkadot_signTransaction"], events: ["chainChanged"]
+        )
+        return ScreenSessionFixture.proposal(required: ["polkadot": required], optional: optional ? ["polkadot": extra] : nil)
     }
 
     func session(wallet: Int = 0) throws -> Session {
@@ -56,13 +48,13 @@ struct WCProposalData {
         let blockchain = try XCTUnwrap(Blockchain(caip(0)))
         let account = try XCTUnwrap(Account(blockchain: blockchain, address: address(wallet)))
         return Session(
-            topic: "fixture-topic", pairingTopic: "fixture-pair", peer: try ScreenSessionFixture.session().peer,
-            requiredNamespaces: proposal.requiredNamespaces,
+            topic: "fixture-topic", pairingTopic: "fixture-pair", peer: ScreenSessionFixture.metadata,
+            requiredNamespaces: proposal.requiredNamespaces, optionalNamespaces: nil,
             namespaces: ["polkadot": SessionNamespace(
                 chains: [blockchain], accounts: [account], methods: ["polkadot_signMessage"],
                 events: ["accountsChanged"]
             )],
-            sessionProperties: nil, scopedProperties: nil, expiryDate: Date(timeIntervalSince1970: 1_800_000_000)
+            sessionProperties: nil, expiryDate: Date(timeIntervalSince1970: 1_800_000_000)
         )
     }
 }

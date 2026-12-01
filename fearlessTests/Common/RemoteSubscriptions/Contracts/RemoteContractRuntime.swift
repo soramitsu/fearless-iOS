@@ -18,9 +18,9 @@ enum RemoteContractMetadata {
         .maxNominatorsCount, .counterForNominators, .blockNumber
     ]
 
-    static func coder(legacyHex: Bool = false, omit: fearless.StorageCodingPath? = nil) throws
+    static func coder(omit: fearless.StorageCodingPath? = nil) throws
         -> RuntimeCoderFactoryProtocol {
-        let accountType = legacyHex ? "H256" : "AccountId32"
+        let accountType = "AccountId32"
         let paths = (accountPaths + globalPaths).filter { $0 != omit }
         let groups = Dictionary(grouping: paths, by: { $0.moduleName })
         let modules = groups.keys.sorted().enumerated().map { index, name in
@@ -51,20 +51,15 @@ enum RemoteContractMetadata {
             Data(#"{"types":{"AccountId32":"[u8; 32]"}}"#.utf8), runtimeMetadata: metadata, usedRuntimePaths: [:]
         )
         let factory = TestRuntimeCoderFactory(catalog: catalog, specVersion: 1, txVersion: 1, metadata: metadata)
-        try validateAccountEncoding(factory, type: accountType, legacyHex: legacyHex)
+        try validateAccountEncoding(factory, type: accountType)
         return factory
     }
 
     private static func validateAccountEncoding(
-        _ factory: RuntimeCoderFactoryProtocol, type: String, legacyHex: Bool
+        _ factory: RuntimeCoderFactoryProtocol, type: String
     ) throws {
         let account = Data((0 ..< 32).map { UInt8($0) })
-        let json: JSON
-        if legacyHex {
-            json = try account.toHex(includePrefix: true).toScaleCompatibleJSON()
-        } else {
-            json = try account.toScaleCompatibleJSON()
-        }
+        let json = try account.toScaleCompatibleJSON()
         let encoder = factory.createEncoder()
         try encoder.append(json: json, type: type)
         let encoded = try encoder.encode()
@@ -90,8 +85,8 @@ final class RemoteContractRuntime: RuntimeProviderProtocol {
     private var gates: [BlockOperation] = []
     private(set) var fetchCount = 0
 
-    init(legacyHex: Bool = false, omit: fearless.StorageCodingPath? = nil) throws {
-        factory = try RemoteContractMetadata.coder(legacyHex: legacyHex, omit: omit)
+    init(omit: fearless.StorageCodingPath? = nil) throws {
+        factory = try RemoteContractMetadata.coder(omit: omit)
     }
 
     func setup() {}

@@ -236,7 +236,7 @@ private final class WCSessionDisplayFixture {
             params = AnyCodable(fields)
         }
         let request = try Request(topic: "fixture-session", method: override ?? method, params: params,
-                                  chainId: XCTUnwrap(Blockchain(blockchain)), ttl: 300)
+                                  chainId: XCTUnwrap(Blockchain(blockchain)), expiryTimestamp: UInt64(Date().timeIntervalSince1970) + 300)
         let authorized = try self.session(url: "https://fixture.example.invalid")
         let reviewed = try await WalletConnectRequestPreparer().prepare(
             request: request, session: authorized, wallets: wallets ?? [first], chains: chains ?? [chain]

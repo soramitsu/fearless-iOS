@@ -127,7 +127,7 @@ extension IrohaSessionContractCase.Fixture {
             makeRequestID: { UUID().uuidString },
             queue: queue
         )
-        let delegate = DelegateSpy()
+        let delegate = IrohaSessionContractCase.DelegateSpy()
         service.delegate = delegate
         return Self(service: service, transport: transport, signer: signer, delegate: delegate, queue: queue)
     }

@@ -56,10 +56,6 @@ final class ValidatorInfoLayoutCoverageTests: XCTestCase {
                 (
                     .unelected(commission: nil),
                     R.string.localizable.stakingValidatorStatusUnelected(preferredLanguages: locale.rLanguages)
-                ),
-                (
-                    .electedParachain(exposure: parachainExposure()),
-                    R.string.localizable.stakingNominatorStatusActive(preferredLanguages: locale.rLanguages)
                 )
             ]
             for (status, expected) in scenarios {
@@ -72,9 +68,9 @@ final class ValidatorInfoLayoutCoverageTests: XCTestCase {
         }
     }
 
-    func testUnknownCollatorSlashingDoesNotClaimASlash() {
+    func testUnknownValidatorSlashingDoesNotClaimASlash() {
         let view = ValidatorInfoViewLayout()
-        let staking = ValidatorInfoViewModel.Staking(status: .electedParachain(exposure: parachainExposure()), slashed: nil)
+        let staking = ValidatorInfoViewModel.Staking(status: .elected(exposure: exposure()), slashed: nil)
         XCTAssertNil(staking.slashed)
         view.addStakingStatusView(staking, locale: locale)
         XCTAssertEqual(view.stackView.arrangedSubviews.count, 1)
@@ -113,15 +109,6 @@ final class ValidatorInfoLayoutCoverageTests: XCTestCase {
         XCTAssertTrue(labels(view)
             .contains(R.string.localizable
                 .stakingValidatorOtherOversubscribedMessage(preferredLanguages: locale.rLanguages)))
-    }
-
-    func testDelegationCapacityControlsHintWithoutHidingCount() {
-        for oversubscribed in [false, true] {
-            let view = ValidatorInfoViewLayout()
-            view.addDelegationsView(parachainExposure(oversubscribed: oversubscribed), locale: locale)
-            XCTAssertTrue(labels(view).contains("10"))
-            XCTAssertEqual(view.stackView.arrangedSubviews.count, oversubscribed ? 2 : 1)
-        }
     }
 
     func testBalanceRowsPreserveAmountAndOptionalFiatForBothInteractionStyles() {

@@ -107,33 +107,24 @@ private extension ScreenBindingStateTests {
 }
 
 enum ScreenSessionFixture {
-    static func session() throws -> Session {
-        let json = """
-        {"topic":"test","pairingTopic":"pair",
-        "peer":{"name":"Fixture","description":"Local test","url":"https://example.invalid","icons":[]},
-        "requiredNamespaces":{},"namespaces":{},"expiryDate":0}
-        """
-        return try JSONDecoder().decode(Session.self, from: Data(json.utf8))
+    static let metadata = AppMetadata(
+        name: "Fixture", description: "Local test", url: "https://example.invalid", icons: []
+    )
+
+    static func session() -> Session {
+        Session(
+            topic: "test", pairingTopic: "pair", peer: metadata,
+            requiredNamespaces: [:], optionalNamespaces: nil, namespaces: [:],
+            sessionProperties: nil, expiryDate: Date(timeIntervalSince1970: 1_800_000_000)
+        )
     }
 
-    static func proposal() throws -> Session.Proposal {
-        let metadata: [String: Any] = [
-            "name": "Fixture",
-            "description": "Local test",
-            "url": "https://example.invalid",
-            "icons": []
-        ]
-        let json: [String: Any] = [
-            "id": "test", "pairingTopic": "pair", "proposer": metadata, "requiredNamespaces": [:],
-            "proposal": [
-                "relays": [],
-                "proposer": ["publicKey": "test", "metadata": metadata],
-                "requiredNamespaces": [:]
-            ]
-        ]
-        return try JSONDecoder().decode(
-            Session.Proposal.self,
-            from: JSONSerialization.data(withJSONObject: json)
+    static func proposal(
+        required: [String: ProposalNamespace] = [:], optional: [String: ProposalNamespace]? = nil
+    ) -> Session.Proposal {
+        Session.Proposal(
+            id: 1, pairingTopic: "pair", proposer: metadata, requiredNamespaces: required,
+            optionalNamespaces: optional, sessionProperties: nil, expiryDate: Date(timeIntervalSince1970: 1_800_000_000)
         )
     }
 }
