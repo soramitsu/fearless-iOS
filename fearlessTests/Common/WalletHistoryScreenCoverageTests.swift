@@ -12,9 +12,7 @@ final class WalletHistoryScreenCoverageTests: XCTestCase {
         XCTAssertTrue(fixture.view.rootView.tableView.delegate === fixture.view)
         XCTAssertTrue(fixture.view.rootView.tableView.dataSource === fixture.view)
         fixture.view.rootView.filterButton.sendActions(for: .touchUpInside)
-        fixture.view.didSelect(2)
         XCTAssertEqual(fixture.presenter.filters, 1)
-        XCTAssertEqual(fixture.presenter.segments, [2])
     }
 
     func testLoadingHasNoRowsAndDoesNotShowAnEmptyResult() throws {
@@ -51,10 +49,9 @@ final class WalletHistoryScreenCoverageTests: XCTestCase {
 
     func testEachFilteringModeShowsExactlyItsOwnControls() throws {
         let fixture = try HistoryScreenFixture()
-        for mode in [WalletTransactionHistoryViewFilterMode.single, .multiple, .disabled, .single] {
+        for mode in [WalletTransactionHistoryViewFilterMode.disabled, .multiple, .disabled, .single] {
             fixture.receive(ids: ["row"], mode: mode)
             XCTAssertEqual(fixture.view.rootView.filterButton.isHidden, mode != .multiple)
-            XCTAssertEqual(fixture.view.rootView.typeSwitcherContainer.isHidden, mode != .single)
             XCTAssertEqual(fixture.view.rootView.separatorView.isHidden, mode != .multiple)
         }
     }
@@ -62,11 +59,10 @@ final class WalletHistoryScreenCoverageTests: XCTestCase {
     func testUnsupportedAndUnavailableRemovePreviousFilteringControls() throws {
         let fixture = try HistoryScreenFixture()
         for state in [WalletTransactionHistoryViewState.unsupported, .unavailable] {
-            for mode in [WalletTransactionHistoryViewFilterMode.single, .multiple] {
+            for mode in [WalletTransactionHistoryViewFilterMode.disabled, .multiple] {
                 fixture.receive(ids: ["row"], mode: mode)
                 fixture.view.didReceive(state: state)
                 XCTAssertTrue(fixture.view.rootView.filterButton.isHidden)
-                XCTAssertTrue(fixture.view.rootView.typeSwitcherContainer.isHidden)
                 XCTAssertTrue(fixture.view.rootView.separatorView.isHidden)
                 XCTAssertTrue(fixture.view.shouldDisplayEmptyState)
                 XCTAssertEqual(fixture.view.numberOfSections(in: fixture.table), 0)

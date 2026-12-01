@@ -12,7 +12,7 @@ final class AssetManagementScreenContractTests: XCTestCase {
         XCTAssertTrue(f.screen.rootView.tableView.delegate === f.screen)
         XCTAssertTrue(f.screen.rootView.tableView.dataSource === f.screen)
         XCTAssertEqual(f.screen.numberOfSections(in: f.screen.rootView.tableView), 0)
-        XCTAssertFalse(f.screen.shouldDisplayEmptyState)
+        XCTAssertTrue(f.screen.rootView.emptyResultsLabel.isHidden)
     }
 
     func testNativeDoneAndNetworkButtonsForwardOneActionEach() throws {
@@ -46,11 +46,11 @@ final class AssetManagementScreenContractTests: XCTestCase {
 
     func testEmptyResultShowsPlaceholderAndPopulatedResultRemovesIt() throws {
         let f = try AssetManagementScreenFixture(); f.bind([])
-        XCTAssertTrue(f.screen.shouldDisplayEmptyState)
-        XCTAssertTrue(f.screen.contentViewForEmptyState === f.screen.rootView.container)
-        XCTAssertNotNil(f.screen.viewForEmptyState)
+        XCTAssertFalse(f.screen.rootView.emptyResultsLabel.isHidden)
+        XCTAssertNotNil(f.screen.rootView.emptyResultsLabel.superview)
+        XCTAssertFalse(f.screen.rootView.emptyResultsLabel.text.or("").isEmpty)
         f.bind([AssetManagementScreenFixture.section()])
-        XCTAssertFalse(f.screen.shouldDisplayEmptyState)
+        XCTAssertTrue(f.screen.rootView.emptyResultsLabel.isHidden)
     }
 
     func testBindingUpdatesNetworkAccessibilityAndAddAssetVisibility() throws {

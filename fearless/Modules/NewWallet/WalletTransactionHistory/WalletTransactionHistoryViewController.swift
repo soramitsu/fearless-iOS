@@ -124,6 +124,7 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
         case .unsupported, .unavailable, .explorerOnly:
             rootView.tableView.isHidden = false
             rootView.filterButton.isHidden = true
+            rootView.separatorView.isHidden = true
             reloadContent()
         }
 

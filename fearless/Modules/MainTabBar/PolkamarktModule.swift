@@ -2081,8 +2081,12 @@ final class PolkamarktMarketListViewController: UIViewController, UISearchResult
     private var query = ""
     private var openedInitialMarket = false
 
-    init(wallet: MetaAccountModel, chain: ChainModel, marketId: String? = nil) {
-        service = PolkamarktLiveService(wallet: wallet, chain: chain)
+    convenience init(wallet: MetaAccountModel, chain: ChainModel, marketId: String? = nil) {
+        self.init(service: PolkamarktLiveService(wallet: wallet, chain: chain), marketId: marketId)
+    }
+
+    init(service: PolkamarktLiveService, marketId: String? = nil) {
+        self.service = service
         initialMarketId = marketId
         super.init(nibName: nil, bundle: nil)
     }
@@ -2366,6 +2370,13 @@ final class PolkamarktMarketDetailViewController: UIViewController {
             return
         }
 
+        presentTradeInput(isBuy: isBuy, outcome: outcome, rpc: rpc, mutationService: mutationService)
+    }
+
+    private func presentTradeInput(
+        isBuy: Bool, outcome: PolkamarktOutcome,
+        rpc: PolkamarktRPCClient, mutationService: PolkamarktMutationService
+    ) {
         let alert = UIAlertController(
             title: isBuy ? "Buy \(outcome.rawValue)" : "Sell \(outcome.rawValue)",
             message: isBuy ? "Enter KUSD collateral." : "Enter outcome shares.",
@@ -2377,64 +2388,95 @@ final class PolkamarktMarketDetailViewController: UIViewController {
         }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.addAction(UIAlertAction(title: "Get quote", style: .default) { [weak self, weak alert] _ in
-            guard let self,
-                  let text = alert?.textFields?.first?.text,
-                  let decimal = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")),
-                  decimal > .zero,
-                  let planks = decimal.toSubstrateAmount(precision: Int16(PolkamarktConstants.precision)) else {
-                self?.presentMessage(title: "Invalid amount", message: "Enter a positive decimal amount.")
-                return
-            }
-            Task {
-                do {
-                    let mutation: PolkamarktMutation
-                    let quoteSummary: String
-                    if isBuy {
-                        let quote = try await rpc.quoteBuy(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            collateralIn: planks.description
-                        )
-                        let minimum = ((BigUInt(quote.sharesOut, radix: 10) ?? .zero) * 99 / 100).description
-                        mutation = .buy(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            collateralIn: quote.collateralIn,
-                            minSharesOut: minimum
-                        )
-                        quoteSummary = "Receive about \(Self.natural(quote.sharesOut)) shares\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
-                    } else {
-                        let quote = try await rpc.quoteSell(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            sharesIn: planks.description
-                        )
-                        let minimum = ((BigUInt(quote.collateralOut, radix: 10) ?? .zero) * 99 / 100).description
-                        mutation = .sell(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            sharesIn: quote.sharesIn,
-                            minCollateralOut: minimum
-                        )
-                        quoteSummary = "Receive about \(Self.natural(quote.collateralOut)) KUSD\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
-                    }
-                    let fee = try await mutationService.estimateFee(for: mutation)
-                    await MainActor.run {
-                        self.confirm(
-                            mutation: mutation,
-                            mutationService: mutationService,
-                            requiredFee: BigUInt(fee.fee, radix: 10) ?? .zero,
-                            summary: "\(quoteSummary)\nSORA network fee: \(Self.natural(fee.fee)) XOR"
-                        )
-                    }
-                } catch {
-                    await MainActor.run {
-                        self.presentMessage(title: "Quote unavailable", message: error.localizedDescription)
-                    }
-                }
-            }
+            guard let self else { return }
+            self.quoteTrade(
+                text: alert?.textFields?.first?.text,
+                isBuy: isBuy,
+                outcome: outcome,
+                rpc: rpc,
+                mutationService: mutationService
+            )
         })
         present(alert, animated: true)
+    }
+
+    func quoteTrade(
+        text: String?, isBuy: Bool, outcome: PolkamarktOutcome,
+        rpc: PolkamarktRPCClient, mutationService: PolkamarktMutationService
+    ) {
+        guard let text,
+              let decimal = PolkamarktDisplayFormatting.decimal(text),
+              decimal > .zero,
+              let planks = decimal.toSubstrateAmount(precision: Int16(PolkamarktConstants.precision)),
+              planks > .zero else {
+            presentMessage(title: "Invalid amount", message: "Enter a positive decimal amount.")
+            return
+        }
+        Task {
+            do {
+                let (mutation, quoteSummary) = try await Self.tradeQuote(
+                    isBuy: isBuy, marketId: self.market.marketId, outcome: outcome, planks: planks, rpc: rpc
+                )
+                let fee = try await mutationService.estimateFee(for: mutation)
+                await MainActor.run {
+                    self.confirm(
+                        mutation: mutation,
+                        mutationService: mutationService,
+                        requiredFee: BigUInt(fee.fee, radix: 10) ?? .zero,
+                        summary: "\(quoteSummary)\nSORA network fee: \(Self.natural(fee.fee)) XOR"
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.presentMessage(title: "Quote unavailable", message: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    static func tradeQuote(
+        isBuy: Bool,
+        marketId: String,
+        outcome: PolkamarktOutcome,
+        planks: BigUInt,
+        rpc: PolkamarktRPCClient
+    ) async throws -> (mutation: PolkamarktMutation, summary: String) {
+        let mutation: PolkamarktMutation
+        let quoteSummary: String
+        if isBuy {
+            let quote = try await rpc.quoteBuy(
+                marketId: marketId,
+                outcome: outcome,
+                collateralIn: planks.description
+            )
+            let minimum = ((BigUInt(quote.sharesOut, radix: 10) ?? .zero) * 99 / 100).description
+            mutation = .buy(
+                marketId: marketId,
+                outcome: outcome,
+                collateralIn: quote.collateralIn,
+                minSharesOut: minimum
+            )
+            quoteSummary =
+                "Receive about \(Self.natural(quote.sharesOut)) shares" +
+                "\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
+        } else {
+            let quote = try await rpc.quoteSell(
+                marketId: marketId,
+                outcome: outcome,
+                sharesIn: planks.description
+            )
+            let minimum = ((BigUInt(quote.collateralOut, radix: 10) ?? .zero) * 99 / 100).description
+            mutation = .sell(
+                marketId: marketId,
+                outcome: outcome,
+                sharesIn: quote.sharesIn,
+                minCollateralOut: minimum
+            )
+            quoteSummary =
+                "Receive about \(Self.natural(quote.collateralOut)) KUSD" +
+                "\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
+        }
+        return (mutation, quoteSummary)
     }
 
     private func confirm(
