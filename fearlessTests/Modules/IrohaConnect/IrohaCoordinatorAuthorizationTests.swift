@@ -7,11 +7,11 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
     func testCanonicalPairingCreatesExactSessionAndWaitsForAuthorizationBeforeSigning() async throws {
         let f = try fixture()
         let session = try await f.pair()
-        XCTAssertEqual(f.requestedHandoffs, [session.session.handoff])
+        XCTAssertEqual(f.requestedHandoffs, [session.service.handoff])
         XCTAssertEqual(f.visiblePrompts.count, 1)
         XCTAssertTrue(f.authorizations.isEmpty)
-        XCTAssertTrue(session.provider.signed.isEmpty)
-        XCTAssertTrue(session.io.sent.isEmpty)
+        XCTAssertTrue(session.signer.signedMessages.isEmpty)
+        XCTAssertTrue(session.transport.sent.isEmpty)
     }
 
     func testCancelledAuthorizationRestoresBothActionsWithoutSigning() async throws {
@@ -23,8 +23,8 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         await f.settle()
         XCTAssertTrue(try f.button("Connect with PIN", in: prompt).isEnabled)
         XCTAssertTrue(try f.button("Reject", in: prompt).isEnabled)
-        XCTAssertTrue(session.provider.signed.isEmpty)
-        XCTAssertTrue(session.io.sent.isEmpty)
+        XCTAssertTrue(session.signer.signedMessages.isEmpty)
+        XCTAssertTrue(session.transport.sent.isEmpty)
     }
 
     func testApprovedConnectionSignsExactApprovalAndDismissesOnlyAfterSendCompletes() async throws {
@@ -33,8 +33,8 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         try f.requestApproval()
         try XCTUnwrap(f.authorizations.last?.1)(true)
         await f.settle()
-        XCTAssertEqual(session.provider.signed.count, 1)
-        XCTAssertEqual(session.io.sent, try [XCTUnwrap(Data(hex: IrohaSessionVectors.approvalFrameHex))])
+        XCTAssertEqual(session.signer.signedMessages.count, 1)
+        XCTAssertEqual(session.transport.sent, [IrohaSessionVectors.walletFrames[0]])
         XCTAssertEqual(f.visiblePrompts.count, 1)
         try await session.completeSend()
         await f.settle()
@@ -45,15 +45,15 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         let f = try fixture()
         let session = try await f.pair()
         try await f.approveConnection(session)
-        try await session.frame(IrohaSessionVectors.requestFrameHex)
+        await session.frame(IrohaSessionVectors.appFrames[1])
         await f.settle()
-        XCTAssertEqual(session.provider.signed.count, 1)
+        XCTAssertEqual(session.signer.signedMessages.count, 1)
         XCTAssertEqual(f.authorizations.count, 1)
         try f.requestApproval(signature: true)
         try XCTUnwrap(f.authorizations.last?.1)(true)
         await f.settle()
-        XCTAssertEqual(session.provider.signed.count, 2)
-        XCTAssertEqual(session.provider.signed.last?.0, Data("canonical Uranai contract call".utf8))
+        XCTAssertEqual(session.signer.signedMessages.count, 2)
+        XCTAssertEqual(session.signer.signedMessages.last, IrohaConnectWebVectors.bytes("session", "transferPayloadHashHex"))
         try await session.completeSend()
         await f.settle()
         XCTAssertTrue(f.visiblePrompts.isEmpty)
@@ -65,9 +65,9 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         let session = try await f.pair()
         try f.button("Reject", in: f.prompt()).sendActions(for: .touchUpInside)
         await f.settle()
-        XCTAssertEqual(session.io.cancelled.count, 1)
-        XCTAssertNil(session.session.delegate)
-        XCTAssertTrue(session.provider.signed.isEmpty)
+        XCTAssertEqual(session.transport.closeCount, 1)
+        XCTAssertNil(session.service.delegate)
+        XCTAssertTrue(session.signer.signedMessages.isEmpty)
         XCTAssertTrue(f.authorizations.isEmpty)
         XCTAssertTrue(f.visiblePrompts.isEmpty)
     }
@@ -76,17 +76,17 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         let f = try fixture()
         let first = try await f.pair()
         try await f.approveConnection(first)
-        try await first.frame(IrohaSessionVectors.requestFrameHex)
+        await first.frame(IrohaSessionVectors.appFrames[1])
         await f.settle()
         try f.requestApproval(signature: true)
         let oldCompletion = try XCTUnwrap(f.authorizations.last?.1)
         let replacement = try await f.pair()
         oldCompletion(true)
         await f.settle()
-        XCTAssertEqual(first.io.cancelled.count, 1)
-        XCTAssertEqual(first.provider.signed.count, 1)
-        XCTAssertTrue(replacement.provider.signed.isEmpty, "PIN approval for a signature must not authorize a replacement connection")
-        XCTAssertTrue(replacement.io.sent.isEmpty)
+        XCTAssertEqual(first.transport.closeCount, 1)
+        XCTAssertEqual(first.signer.signedMessages.count, 1)
+        XCTAssertTrue(replacement.signer.signedMessages.isEmpty, "PIN approval for a signature must not authorize a replacement connection")
+        XCTAssertTrue(replacement.transport.sent.isEmpty)
     }
 
     func testAuthorizationAfterRemoteClosureCannotSign() async throws {
@@ -94,11 +94,11 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         let session = try await f.pair()
         try f.requestApproval()
         let completion = try XCTUnwrap(f.authorizations.last?.1)
-        try await session.remoteClose()
+        await session.remoteClose()
         completion(true)
         await f.settle()
-        XCTAssertTrue(session.provider.signed.isEmpty)
-        XCTAssertTrue(session.io.sent.isEmpty)
+        XCTAssertTrue(session.signer.signedMessages.isEmpty)
+        XCTAssertTrue(session.transport.sent.isEmpty)
         XCTAssertTrue(f.visiblePrompts.isEmpty)
     }
 
@@ -112,7 +112,7 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         f.center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
         await f.settle()
         XCTAssertEqual(f.visiblePrompts.count, 1)
-        XCTAssertTrue(session.provider.signed.isEmpty)
+        XCTAssertTrue(session.signer.signedMessages.isEmpty)
     }
 
     func testMissingWindowDefersPromptUntilAnActiveWindowExists() async throws {
@@ -124,7 +124,7 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         f.center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
         await f.settle()
         XCTAssertEqual(f.visiblePrompts.count, 1)
-        XCTAssertTrue(session.provider.signed.isEmpty)
+        XCTAssertTrue(session.signer.signedMessages.isEmpty)
     }
 
     func testOldSessionClosureCannotDismissReplacementPrompt() async throws {
@@ -132,22 +132,21 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         let first = try await f.pair()
         let replacement = try await f.pair()
         let prompt = try f.prompt()
-        try XCTUnwrap(f.coordinator).irohaConnectSession(first.session, didCloseWith: NSError(domain: "obsolete-session", code: 1))
+        try XCTUnwrap(f.coordinator).irohaConnectSession(first.service, didCloseWith: NSError(domain: "obsolete-session", code: 1))
         await f.settle()
         XCTAssertTrue(try f.prompt() === prompt)
         XCTAssertTrue(f.errors.isEmpty)
-        XCTAssertTrue(replacement.provider.signed.isEmpty)
+        XCTAssertTrue(replacement.signer.signedMessages.isEmpty)
     }
 
-    func testCurrentSessionFailureDismissesPromptAndPreservesErrorDescription() async throws {
+    func testCurrentSessionFailureDismissesPromptAndShowsTransportUnavailable() async throws {
         let f = try fixture()
         let session = try await f.pair()
-        let error = NSError(domain: "transport-fixture", code: 8, userInfo: [NSLocalizedDescriptionKey: "Synthetic connection loss"])
-        try await session.receive(.failure(error))
+        await session.remoteClose()
         await f.settle()
         XCTAssertTrue(f.visiblePrompts.isEmpty)
-        XCTAssertEqual(f.errors, ["Synthetic connection loss"])
-        XCTAssertTrue(session.provider.signed.isEmpty)
+        XCTAssertEqual(f.errors, [IrohaConnectSessionServiceError.transportUnavailable.localizedDescription])
+        XCTAssertTrue(session.signer.signedMessages.isEmpty)
     }
 
     func testInvalidLinkDoesNotConstructSessionOrDestroyPendingValidPairing() async throws {
@@ -159,7 +158,7 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         XCTAssertEqual(f.requestedHandoffs.count, 1)
         XCTAssertEqual(f.errors.count, 1)
         XCTAssertTrue(try f.prompt() === prompt)
-        XCTAssertTrue(session.io.cancelled.isEmpty)
+        XCTAssertEqual(session.transport.closeCount, 0)
     }
 
     func testScannerAcceptsOnlyCanonicalPairingLinks() throws {
@@ -187,17 +186,17 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         let session = try await f.pair()
         try await f.approveConnection(session)
         let oldCompletion = try XCTUnwrap(f.authorizations.first?.1)
-        try await session.frame(IrohaSessionVectors.requestFrameHex)
+        await session.frame(IrohaSessionVectors.appFrames[1])
         await f.settle()
         oldCompletion(true)
         await f.settle()
-        XCTAssertEqual(session.provider.signed.count, 1)
-        XCTAssertEqual(session.io.sent.count, 1)
+        XCTAssertEqual(session.signer.signedMessages.count, 1)
+        XCTAssertEqual(session.transport.sent.count, 1)
         try f.requestApproval(signature: true)
         try XCTUnwrap(f.authorizations.last?.1)(true)
         await f.settle()
-        XCTAssertEqual(session.provider.signed.count, 2)
-        XCTAssertEqual(session.provider.signed.last?.0, Data("canonical Uranai contract call".utf8))
+        XCTAssertEqual(session.signer.signedMessages.count, 2)
+        XCTAssertEqual(session.signer.signedMessages.last, IrohaConnectWebVectors.bytes("session", "transferPayloadHashHex"))
         try await session.completeSend()
         await f.settle()
         XCTAssertTrue(f.visiblePrompts.isEmpty)
@@ -216,12 +215,12 @@ final class IrohaCoordinatorAuthorizationTests: IrohaCoordinatorContractCase {
         await f.settle()
         XCTAssertFalse(try f.button("Connect with PIN", in: prompt).isEnabled)
         XCTAssertFalse(try f.button("Reject", in: prompt).isEnabled)
-        XCTAssertTrue(first.provider.signed.isEmpty)
-        XCTAssertTrue(replacement.provider.signed.isEmpty)
+        XCTAssertTrue(first.signer.signedMessages.isEmpty)
+        XCTAssertTrue(replacement.signer.signedMessages.isEmpty)
         try XCTUnwrap(f.authorizations.last?.1)(true)
         await f.settle()
-        XCTAssertEqual(replacement.provider.signed.count, 1)
-        XCTAssertEqual(replacement.io.sent, try [XCTUnwrap(Data(hex: IrohaSessionVectors.approvalFrameHex))])
+        XCTAssertEqual(replacement.signer.signedMessages.count, 1)
+        XCTAssertEqual(replacement.transport.sent, [IrohaSessionVectors.walletFrames[0]])
         try await replacement.completeSend()
         await f.settle()
         XCTAssertTrue(f.visiblePrompts.isEmpty)

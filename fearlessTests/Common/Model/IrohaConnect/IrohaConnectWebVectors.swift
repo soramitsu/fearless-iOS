@@ -994,6 +994,7 @@ final class IrohaConnectFakeTransport: IrohaConnectTransport {
     private(set) var openCount = 0
     private(set) var closeCount = 0
     var sendError: Error?
+    var onSend: ((Data, @escaping (Error?) -> Void) -> Void)?
 
     var sent: [Data] {
         lock.lock()
@@ -1009,7 +1010,11 @@ final class IrohaConnectFakeTransport: IrohaConnectTransport {
         lock.lock()
         storedSent.append(data)
         lock.unlock()
-        completion(sendError)
+        if let onSend {
+            onSend(data, completion)
+        } else {
+            completion(sendError)
+        }
     }
 
     func close() {
@@ -1023,6 +1028,7 @@ final class IrohaConnectFixedSigner: IrohaConnectAccountProviding {
     var signatures: [Data: Data]
     private(set) var signedMessages: [Data] = []
     var selectionError: Error?
+    var signingError: Error?
 
     init(account: IrohaConnectAccountDescriptor, signatures: [Data: Data] = [:]) {
         self.account = account
@@ -1036,6 +1042,7 @@ final class IrohaConnectFixedSigner: IrohaConnectAccountProviding {
 
     func sign(_ message: Data, for requested: IrohaConnectAccountDescriptor) throws -> Data {
         guard requested == account else { throw IrohaConnectAccountProviderError.accountMismatch }
+        if let signingError { throw signingError }
         signedMessages.append(message)
         return signatures[message] ?? Data(repeating: 0x5A, count: 64)
     }

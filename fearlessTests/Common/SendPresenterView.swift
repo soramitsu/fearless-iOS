@@ -4,6 +4,10 @@ import SoraFoundation
 @testable import fearless
 
 final class SendPresenterView: UIViewController, SendViewInput, Localizable {
+    private(set) var recipientAddress: String?
+
+    func didReceive(recipientAddress: String) { self.recipientAddress = recipientAddress }
+
     var assetModel: AssetBalanceViewModelProtocol?
     var inputModel: IAmountInputViewModel?
     var network: SelectNetworkViewModel?

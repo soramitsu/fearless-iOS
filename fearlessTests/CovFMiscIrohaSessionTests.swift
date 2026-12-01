@@ -2,61 +2,7 @@ import XCTest
 @testable import fearless
 
 /// Drives `IrohaConnectSessionService` over an in-memory relay with the recorded web session.
-final class CovFMiscIrohaSessionTests: XCTestCase {
-    private typealias Vectors = IrohaConnectWebVectors
-
-    private final class DelegateSpy: IrohaConnectSessionServiceDelegate {
-        var connections: [(IrohaConnectOpenFrame, IrohaConnectAccountDescriptor)] = []
-        var approvals = 0
-        var signatures: [IrohaConnectPendingSignature] = []
-        var completions = 0
-        var notices: [IrohaConnectNotice] = []
-        var closes: [Error?] = []
-
-        func irohaConnectSession(
-            _: IrohaConnectSessionService,
-            requestsConnection open: IrohaConnectOpenFrame,
-            account: IrohaConnectAccountDescriptor
-        ) {
-            connections.append((open, account))
-        }
-
-        func irohaConnectSessionDidApprove(_: IrohaConnectSessionService) {
-            approvals += 1
-        }
-
-        func irohaConnectSession(_: IrohaConnectSessionService, requestsSignature request: IrohaConnectPendingSignature) {
-            signatures.append(request)
-        }
-
-        func irohaConnectSessionDidCompleteSignature(_: IrohaConnectSessionService) {
-            completions += 1
-        }
-
-        func irohaConnectSession(_: IrohaConnectSessionService, didRefuse notice: IrohaConnectNotice) {
-            notices.append(notice)
-        }
-
-        func irohaConnectSession(_: IrohaConnectSessionService, didCloseWith error: Error?) {
-            closes.append(error)
-        }
-    }
-
-    private struct Fixture {
-        let service: IrohaConnectSessionService
-        let transport: IrohaConnectFakeTransport
-        let signer: IrohaConnectFixedSigner
-        let delegate: DelegateSpy
-    }
-
-    private var appFrames: [Data] {
-        Vectors.transcript.filter { $0.direction == "app-to-wallet" }.map(\.frame)
-    }
-
-    private var walletFrames: [Data] {
-        Vectors.transcript.filter { $0.direction == "wallet-to-app" }.map(\.frame)
-    }
-
+final class CovFMiscIrohaSessionTests: IrohaSessionContractCase {
     func testErrorsDescribeEveryFailureDistinctly() {
         let errors: [IrohaConnectSessionServiceError] = [.transportUnavailable, .authenticationFailed, .connectTimedOut, .unexpectedMessage]
         let descriptions = errors.compactMap(\.errorDescription)
@@ -231,47 +177,6 @@ final class CovFMiscIrohaSessionTests: XCTestCase {
             return XCTFail("expected the sealed Close")
         }
         XCTAssertEqual(fixture.transport.closeCount, 1)
-    }
-
-    // MARK: - Helpers
-
-    private func makeFixture(timings: IrohaConnectSessionTimings = IrohaConnectSessionTimings()) -> Fixture {
-        let transport = IrohaConnectFakeTransport()
-        let account = Vectors.sessionAccount
-        let walletFrames = walletFrames
-        let walletKeyPair = { () -> IrohaConnectWalletKeyPair in
-            // swiftlint:disable:next force_try
-            try! IrohaConnectWalletKeyPair(rawPrivateKey: Vectors.bytes("session", "walletPrivateKeyHex"))
-        }
-        let signer = IrohaConnectFixedSigner(account: account)
-        // The web wallet's signatures, keyed by the bytes the iOS wallet must ask to sign.
-        let engine = IrohaConnectProtocolEngine(link: Vectors.sessionLink)
-        _ = try? engine.receive(appFrames[0]) { account }
-        if let preimage = try? engine.approvalPreimage(walletKeyPair: walletKeyPair()) {
-            signer.signatures[preimage] = Vectors.approveSignature(walletFrames[0])
-        }
-        signer.signatures[Data(irohaConnectHex: Vectors.string("session", "transferPayloadHashHex")) ?? Data()] =
-            Vectors.bytes("session", "transferSignatureHex")
-        let service = IrohaConnectSessionService(
-            handoff: Vectors.sessionLink,
-            accountProvider: signer,
-            transport: transport,
-            timings: timings,
-            makeWalletKeyPair: walletKeyPair,
-            makeRequestID: { UUID().uuidString }
-        )
-        let delegate = DelegateSpy()
-        service.delegate = delegate
-        return Fixture(service: service, transport: transport, signer: signer, delegate: delegate)
-    }
-
-    private func openAndApprove(_ fixture: Fixture) throws {
-        fixture.service.start()
-        XCTAssertTrue(CovJWait.until { fixture.transport.openCount == 1 })
-        fixture.transport.onMessage?(appFrames[0])
-        XCTAssertTrue(CovJWait.until { fixture.delegate.connections.count == 1 })
-        fixture.service.approveConnection(for: Vectors.sessionAccount)
-        XCTAssertTrue(CovJWait.until { fixture.delegate.approvals == 1 })
     }
 }
 

@@ -2,6 +2,48 @@
 import UIKit
 import XCTest
 
+private typealias SessionFixture = IrohaSessionContractCase.Fixture
+
+final class IrohaCoordinatorPairing {
+    private let fixture = SessionFixture.make()
+    private var delivery: ((Error?) -> Void)?
+    var service: IrohaConnectSessionService { fixture.service }
+    var transport: IrohaConnectFakeTransport { fixture.transport }
+    var signer: IrohaConnectFixedSigner { fixture.signer }
+
+    init() {
+        // Hold the two approvals until the test acknowledges relay delivery. Rejections and
+        // wallet closes are sent immediately, as they are by the normal in-memory transport.
+        let approvals = Array(IrohaSessionVectors.walletFrames.prefix(2))
+        transport.onSend = { [weak self] frame, completion in
+            if approvals.contains(frame) {
+                self?.delivery = completion
+            } else {
+                completion(nil)
+            }
+        }
+    }
+
+    func settle() async { await fixture.settle() }
+
+    func frame(_ frame: Data) async {
+        transport.onMessage?(frame)
+        await settle()
+    }
+
+    func completeSend() async throws {
+        let complete = try XCTUnwrap(delivery)
+        delivery = nil
+        complete(nil)
+        await settle()
+    }
+
+    func remoteClose() async {
+        transport.onClose?(nil)
+        await settle()
+    }
+}
+
 @MainActor
 final class IrohaCoordinatorFixture {
     let scene: UIWindowScene
@@ -14,8 +56,8 @@ final class IrohaCoordinatorFixture {
     var authorizations: [(IrohaConnectPromptViewController, AuthorizationCompletionBlock)] = []
     var errors: [String] = []
     var coordinator: IrohaConnectCoordinator?
-    private var available: [IrohaSessionFixture] = []
-    private var sessions: [IrohaSessionFixture] = []
+    private var available: [IrohaCoordinatorPairing] = []
+    private var sessions: [IrohaCoordinatorPairing] = []
     private weak var previousKeyWindow: UIWindow?
     private let previousAnimationState = UIView.areAnimationsEnabled
 
@@ -27,39 +69,41 @@ final class IrohaCoordinatorFixture {
         window.rootViewController = UIViewController()
         window.makeKeyAndVisible()
         UIView.setAnimationsEnabled(false)
+        let sessionFactory: (IrohaConnectWalletURI) throws -> IrohaConnectSessionService = { [weak self] handoff in
+            guard let self else { throw NSError(domain: "coordinator.fixture.released", code: 1) }
+            self.requestedHandoffs.append(handoff)
+            if let error = self.factoryError {
+                throw error
+            }
+            guard !self.available.isEmpty else {
+                XCTFail("Unexpected session construction")
+                throw NSError(domain: "coordinator.fixture.unexpected-session", code: 2)
+            }
+            return self.available.removeFirst().service
+        }
         let environment = IrohaConnectCoordinatorEnvironment(
-            createSession: { [weak self] handoff in
-                guard let self else { throw NSError(domain: "coordinator.fixture.released", code: 1) }
-                self.requestedHandoffs.append(handoff)
-                if let error = self.factoryError {
-                    throw error
-                }
-                guard !self.available.isEmpty else {
-                    XCTFail("Unexpected session construction")
-                    throw NSError(domain: "coordinator.fixture.unexpected-session", code: 2)
-                }
-                return self.available.removeFirst().session
-            },
             isApplicationActive: { [weak self] in self?.isActive ?? false },
             activeWindow: { [weak self] in self?.exposesWindow == true ? self?.window : nil },
             requestAuthorization: { [weak self] controller, completion in
                 self?.authorizations.append((controller, completion))
             },
-            showError: { [weak self] message, _ in self?.errors.append(message) },
-            notificationCenter: center
+            showError: { [weak self] message, _ in self?.errors.append(message) }
         )
-        coordinator = IrohaConnectCoordinator(environment: environment)
+        coordinator = IrohaConnectCoordinator(
+            policy: .enabledForTests, sessionFactory: sessionFactory,
+            notificationCenter: center, environment: environment
+        )
     }
 
-    func pair() async throws -> IrohaSessionFixture {
-        let fixture = try IrohaSessionFixture()
+    func pair() async throws -> IrohaCoordinatorPairing {
+        let fixture = IrohaCoordinatorPairing()
         sessions.append(fixture)
         available.append(fixture)
         try XCTUnwrap(coordinator).start(with: XCTUnwrap(URL(string: IrohaSessionVectors.walletURI)))
-        XCTAssertEqual(fixture.io.started.wait(timeout: .now() + 3), .success)
         await fixture.settle()
-        try await fixture.open()
-        try await fixture.frame(IrohaSessionVectors.openFrameHex)
+        XCTAssertEqual(fixture.transport.openCount, 1)
+        fixture.transport.onOpen?(fixture.service.handoff.webSocketSubprotocol)
+        await fixture.frame(IrohaSessionVectors.appFrames[0])
         await settle()
         return fixture
     }
@@ -96,10 +140,10 @@ final class IrohaCoordinatorFixture {
 
     func requestApproval(signature: Bool = false) throws {
         let prompt = try prompt()
-        try button(signature ? "Review with PIN" : "Connect with PIN", in: prompt).sendActions(for: .touchUpInside)
+        try button(signature ? "Sign with PIN" : "Connect with PIN", in: prompt).sendActions(for: .touchUpInside)
     }
 
-    func approveConnection(_ fixture: IrohaSessionFixture) async throws {
+    func approveConnection(_ fixture: IrohaCoordinatorPairing) async throws {
         try requestApproval()
         let completion = try XCTUnwrap(authorizations.last?.1)
         completion(true)
@@ -110,7 +154,8 @@ final class IrohaCoordinatorFixture {
 
     func cleanup() async {
         for fixture in sessions {
-            await fixture.close()
+            fixture.service.close()
+            await fixture.settle()
         }
         await settle()
         coordinator = nil

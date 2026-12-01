@@ -1,10 +1,10 @@
 import UIKit
 
-/// IrohaConnect is on: the wallet speaks the current Iroha Connect v1, signs only wallet-built approval
+/// The wallet implements the current Iroha Connect v1, signs only wallet-built approval
 /// preimages and the hashes of Taira transactions it decoded and showed the person, and refuses raw requests
 /// (`docs/irohaconnect-safe-signing.md`). The constant stays the single switch for the coordinator, the
 /// Profile row and the account provider. There is intentionally no environment-variable, remote-config, or
-/// runtime-toggle override.
+/// runtime-toggle override. Production pairing stays disabled pending release review.
 struct IrohaConnectReleasePolicy: Equatable {
     let isEnabled: Bool
 
@@ -57,6 +57,13 @@ final class IrohaConnectURLHandler: URLHandlingServiceProtocol {
     }
 }
 
+struct IrohaConnectCoordinatorEnvironment {
+    var isApplicationActive: () -> Bool = { UIApplication.shared.applicationState == .active }
+    var activeWindow: () -> UIWindow? = { SceneWindowFinder.activeWindow() }
+    var requestAuthorization: ((IrohaConnectPromptViewController, @escaping AuthorizationCompletionBlock) -> Void)?
+    var showError: ((String, UIViewController?) -> Void)?
+}
+
 final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     static let shared = IrohaConnectCoordinator()
 
@@ -65,6 +72,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
         case signature(IrohaConnectPendingSignature)
     }
 
+    private let environment: IrohaConnectCoordinatorEnvironment
     private let policy: IrohaConnectReleasePolicy
     private let sessionFactory: (IrohaConnectWalletURI) throws -> IrohaConnectSessionService
     private let unavailableNotice: IrohaConnectUnavailableNoticePresenting
@@ -72,7 +80,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     private let pasteboard: PasteboardStringAccessing
 
     private var session: IrohaConnectSessionService?
-    private var pendingApproval: PendingApproval?
+    private var pendingApproval: PendingApproval? {
+        didSet { pendingApprovalID = UUID() }
+    }
+
+    private var pendingApprovalID = UUID()
     private var coveringWindow: UIWindow?
     private weak var previousKeyWindow: UIWindow?
     private weak var promptViewController: IrohaConnectPromptViewController?
@@ -89,8 +101,10 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
         },
         unavailableNotice: IrohaConnectUnavailableNoticePresenting = IrohaConnectUnavailableNoticePresenter(),
         notificationCenter: NotificationCenter = .default,
-        pasteboard: PasteboardStringAccessing = UIPasteboard.general
+        pasteboard: PasteboardStringAccessing = UIPasteboard.general,
+        environment: IrohaConnectCoordinatorEnvironment = .init()
     ) {
+        self.environment = environment
         self.policy = policy
         self.sessionFactory = sessionFactory
         self.unavailableNotice = unavailableNotice
@@ -216,7 +230,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func presentPendingApprovalIfPossible() {
-        guard UIApplication.shared.applicationState == .active,
+        guard environment.isApplicationActive(),
               !ApplicationLockState.shared.isLocked,
               coveringWindow == nil,
               let pendingApproval else {
@@ -257,14 +271,19 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func authorizePendingApproval(from controller: IrohaConnectPromptViewController) {
-        authorize(animated: true, cancellable: true, from: controller) { [weak self, weak controller] approved in
-            guard let self else { return }
-            guard approved else {
-                controller?.setActionsEnabled(true)
+        guard let session, let pendingApproval, controller === promptViewController else {
+            return
+        }
+        let approvalID = pendingApprovalID
+        let completion: AuthorizationCompletionBlock = { [weak self, weak controller, weak session] approved in
+            guard let self, let controller, let session,
+                  self.session === session,
+                  self.promptViewController === controller,
+                  self.pendingApprovalID == approvalID else {
                 return
             }
-            guard let session else {
-                dismissPrompt()
+            guard approved else {
+                controller.setActionsEnabled(true)
                 return
             }
 
@@ -273,9 +292,12 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
                 session.approveConnection(for: account)
             case let .signature(request):
                 session.approveSignature(requestID: request.requestID)
-            case .none:
-                dismissPrompt()
             }
+        }
+        if let requestAuthorization = environment.requestAuthorization {
+            requestAuthorization(controller, completion)
+        } else {
+            authorize(animated: true, cancellable: true, from: controller, with: completion)
         }
     }
 
@@ -297,11 +319,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
 
     private func showCoveringWindow(controller: UIViewController) {
         guard coveringWindow == nil,
-              let scene = SceneWindowFinder.activeWindow()?.windowScene else {
+              let scene = environment.activeWindow()?.windowScene else {
             return
         }
 
-        previousKeyWindow = SceneWindowFinder.activeWindow()
+        previousKeyWindow = environment.activeWindow()
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.backgroundColor = .black
@@ -337,6 +359,10 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func presentError(message: String, from viewController: UIViewController? = nil) {
+        if let showError = environment.showError {
+            showError(message, viewController)
+            return
+        }
         let presenter = viewController ?? UIApplication.topViewController()
         guard let presenter else {
             return

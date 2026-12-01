@@ -12,6 +12,7 @@ struct IrohaConnectPrompt: Equatable {
         let value: String
         /// Rows that must never be truncated.
         var isFullText = false
+        var accessibilityValue: String?
     }
 
     let kind: Kind
@@ -51,7 +52,7 @@ struct IrohaConnectPrompt: Equatable {
             rows.append(Row(label: "CLAIMED ORIGIN", value: appURL.host ?? appURL.absoluteString))
         }
         rows.append(Row(label: "NETWORK", value: networkName))
-        rows.append(Row(label: "ACCOUNT", value: Self.shortenedAccountID(accountID)))
+        rows.append(Row(label: "ACCOUNT", value: Self.shortenedAccountID(accountID), accessibilityValue: accountID))
         switch kind {
         case let .connection(permissions):
             let methods = permissions?.methods ?? []
@@ -105,7 +106,7 @@ struct IrohaConnectPrompt: Equatable {
         if let metadata = review.metadata {
             rows.append(Row(label: "METADATA", value: metadata, isFullText: true))
         }
-        rows.append(Row(label: "PAYLOAD HASH", value: "\(review.payloadHashHex.prefix(16))…\(review.payloadHashHex.suffix(8))"))
+        rows.append(Row(label: "PAYLOAD HASH", value: "\(review.payloadHashHex.prefix(16))…\(review.payloadHashHex.suffix(8))", accessibilityValue: review.payloadHashHex))
         return rows
     }
 
@@ -390,24 +391,26 @@ final class IrohaConnectPromptViewController: UIViewController, ControllerBacked
 
     private func detailRows() -> [UIView] {
         prompt.rows.map { row in
-            makeDetailRow(label: row.label, value: row.value, numberOfLines: row.isFullText ? 0 : 2)
+            makeDetailRow(row)
         }
     }
 
-    private func makeDetailRow(label: String, value: String, numberOfLines: Int = 2) -> UIView {
-        let key = makeLabel(text: label, style: .caption2, weight: .semibold)
+    private func makeDetailRow(_ detailRow: IrohaConnectPrompt.Row) -> UIView {
+        let key = makeLabel(text: detailRow.label, style: .caption2, weight: .semibold)
         key.textColor = UIColor.white.withAlphaComponent(0.48)
         key.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let detail = makeLabel(text: value, style: .subheadline, weight: .medium)
-        detail.numberOfLines = numberOfLines
+        let detail = makeLabel(text: detailRow.value, style: .subheadline, weight: .medium)
+        detail.numberOfLines = detailRow.isFullText ? 0 : 2
         detail.textAlignment = .right
 
         let row = UIStackView(arrangedSubviews: [key, detail])
         row.axis = .horizontal
         row.alignment = .firstBaseline
         row.spacing = 12
-        row.accessibilityLabel = "\(label), \(value)"
+        row.isAccessibilityElement = true
+        row.accessibilityLabel = detailRow.label
+        row.accessibilityValue = detailRow.accessibilityValue ?? detailRow.value
         return row
     }
 

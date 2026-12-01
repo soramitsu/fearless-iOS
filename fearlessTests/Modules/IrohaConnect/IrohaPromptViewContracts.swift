@@ -10,8 +10,12 @@ class IrohaPromptContractCase: XCTestCase {
         ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { descendants(type, in: $0) }
     }
 
+    var transfer: IrohaConnectTransactionReview {
+        IrohaConnectWebVectors.reviewedTransaction("transfer xor").review
+    }
+
     func makePrompt(
-        kind: IrohaConnectPrompt.Kind = .connection,
+        kind: IrohaConnectPrompt.Kind = .connection(permissions: nil),
         origin: URL? = URL(string: "https://uranai.example.test/contracts?credential=not-for-display")
     ) -> IrohaConnectPromptViewController {
         let controller = IrohaConnectPromptViewController(prompt: IrohaConnectPrompt(
@@ -43,10 +47,10 @@ class IrohaPromptContractCase: XCTestCase {
 
 @MainActor
 final class IrohaPromptDisclosureTests: IrohaPromptContractCase {
-    func testConnectionDisclosesClaimNetworkAccountAndRestrictedPermission() {
+    func testConnectionDisclosesClaimNetworkAccountAndRequestedPermissions() {
         let controller = makePrompt()
         let text = labels(controller)
-        for expected in ["Connect your SORA wallet", "APP CLAIM", "Synthetic dApp claim", "NETWORK", "Taira Testnet", "ACCOUNT", "0123456789ab…opqrstuvwx", "PERMISSION", "Sign Uranai contract calls only"] {
+        for expected in ["Connect your SORA wallet", "APP CLAIM", "Synthetic dApp claim", "NETWORK", "Taira Testnet", "ACCOUNT", "0123456789ab…opqrstuvwx", "ASKS TO", "Any request"] {
             XCTAssertTrue(text.contains(expected), expected)
         }
         XCTAssertFalse(text.contains("PAYLOAD"))
@@ -72,19 +76,20 @@ final class IrohaPromptDisclosureTests: IrohaPromptContractCase {
         XCTAssertEqual((origin.arrangedSubviews.last as? UILabel)?.text, "urn:synthetic-origin")
     }
 
-    func testSignatureDisclosesExactByteCountAndKnownSHA256Digest() throws {
-        let controller = makePrompt(kind: .signature(payload: Data("abc".utf8)))
-        XCTAssertTrue(labels(controller).contains("Approve contract signature"))
-        XCTAssertEqual(try (row("PAYLOAD", in: controller).arrangedSubviews.last as? UILabel)?.text, "3 bytes")
-        XCTAssertEqual(try (row("SHA-256", in: controller).arrangedSubviews.last as? UILabel)?.text, "ba7816bf8f01cfea…ff61f20015ad")
-        XCTAssertEqual(try button("Review with PIN", in: controller).accessibilityHint, "Opens wallet authorization before any signature is created.")
+    func testTransactionDisclosesDecodedTransferAndPayloadFingerprint() throws {
+        let controller = makePrompt(kind: .transaction(transfer))
+        XCTAssertTrue(labels(controller).contains("Approve transfer"))
+        XCTAssertEqual(try (row("TO", in: controller).arrangedSubviews.last as? UILabel)?.text, transfer.transfer?.destination)
+        let hash = transfer.payloadHashHex
+        XCTAssertEqual(try (row("PAYLOAD HASH", in: controller).arrangedSubviews.last as? UILabel)?.text, "\(hash.prefix(16))…\(hash.suffix(8))")
+        XCTAssertEqual(try button("Sign with PIN", in: controller).accessibilityHint, "Opens wallet authorization before any signature is created.")
     }
 
-    func testEmptySignatureRemainsASignatureWithZeroByteDisclosure() throws {
-        let controller = makePrompt(kind: .signature(payload: Data()))
-        XCTAssertEqual(try (row("PAYLOAD", in: controller).arrangedSubviews.last as? UILabel)?.text, "0 bytes")
-        XCTAssertEqual(try (row("SHA-256", in: controller).arrangedSubviews.last as? UILabel)?.text, "e3b0c44298fc1c14…991b7852b855")
-        XCTAssertNotNil(try button("Review with PIN", in: controller))
+    func testContractCallWithNoArgumentsShowsAnEmptyArgumentList() throws {
+        let review = IrohaConnectWebVectors.reviewedTransaction("two contract calls").review
+        let controller = makePrompt(kind: .transaction(review))
+        XCTAssertEqual(try (row("CALL 1 ARGUMENTS", in: controller).arrangedSubviews.last as? UILabel)?.text, "None")
+        XCTAssertNotNil(try button("Sign with PIN", in: controller))
     }
 
     func testAccountAccessibilityRetainsFullIdentityForVerification() throws {
@@ -95,15 +100,15 @@ final class IrohaPromptDisclosureTests: IrohaPromptContractCase {
     }
 
     func testSignatureAccessibilityRetainsFullDigestForVerification() throws {
-        let digest = try row("SHA-256", in: makePrompt(kind: .signature(payload: Data("abc".utf8))))
+        let digest = try row("PAYLOAD HASH", in: makePrompt(kind: .transaction(transfer)))
         XCTAssertTrue(digest.isAccessibilityElement)
         let accessibilityText = [digest.accessibilityLabel, digest.accessibilityValue].compactMap { $0 }.joined(separator: " ")
-        XCTAssertTrue(accessibilityText.contains("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+        XCTAssertTrue(accessibilityText.contains(transfer.payloadHashHex))
     }
 
     func testDetailRowsExposeOneAccessibilityElementWithTheExactLabelAndValue() throws {
         let controller = makePrompt()
-        for (key, value) in [("APP CLAIM", "Synthetic dApp claim"), ("CLAIMED ORIGIN", "uranai.example.test"), ("NETWORK", "Taira Testnet"), ("PERMISSION", "Sign Uranai contract calls only")] {
+        for (key, value) in [("APP CLAIM", "Synthetic dApp claim"), ("CLAIMED ORIGIN", "uranai.example.test"), ("NETWORK", "Taira Testnet"), ("ASKS TO", "Any request")] {
             let detail = try row(key, in: controller)
             XCTAssertTrue(detail.isAccessibilityElement)
             XCTAssertEqual(detail.accessibilityLabel, key)
@@ -112,7 +117,7 @@ final class IrohaPromptDisclosureTests: IrohaPromptContractCase {
     }
 
     func testPromptContentUsesScrollableSafeAreaAndScalableText() throws {
-        let controller = makePrompt(kind: .signature(payload: Data("abc".utf8)))
+        let controller = makePrompt(kind: .transaction(transfer))
         let scroll = try XCTUnwrap(descendants(UIScrollView.self, in: controller.view).first)
         XCTAssertTrue(scroll.alwaysBounceVertical)
         XCTAssertGreaterThan(scroll.bounds.width, 0)
@@ -120,7 +125,7 @@ final class IrohaPromptDisclosureTests: IrohaPromptContractCase {
         XCTAssertFalse(contentLabels.isEmpty)
         XCTAssertTrue(contentLabels.allSatisfy(\.adjustsFontForContentSizeCategory))
         let headers = descendants(UILabel.self, in: scroll).filter { $0.accessibilityTraits.contains(.header) }
-        XCTAssertEqual(Set(headers.compactMap(\.text)), ["IROHA CONNECT", "Approve contract signature"])
+        XCTAssertEqual(Set(headers.compactMap(\.text)), ["IROHA CONNECT", "Approve transfer"])
     }
 }
 
@@ -128,7 +133,7 @@ final class IrohaPromptDisclosureTests: IrohaPromptContractCase {
 final class IrohaPromptActionTests: IrohaPromptContractCase {
     func testLoadingAndLayoutCannotAuthorizeOrReject() {
         let controller = IrohaConnectPromptViewController(prompt: IrohaConnectPrompt(
-            kind: .connection, appName: "Synthetic app", appURL: nil, networkName: "Taira Testnet", accountID: accountID
+            kind: .connection(permissions: nil), appName: "Synthetic app", appURL: nil, networkName: "Taira Testnet", accountID: accountID
         ))
         var approvals = 0
         var rejections = 0
@@ -158,8 +163,8 @@ final class IrohaPromptActionTests: IrohaPromptContractCase {
     }
 
     func testCancelledAuthorizationCanRestoreBothActions() throws {
-        let controller = makePrompt(kind: .signature(payload: Data([0x01])))
-        let approve = try button("Review with PIN", in: controller)
+        let controller = makePrompt(kind: .transaction(transfer))
+        let approve = try button("Sign with PIN", in: controller)
         let reject = try button("Reject", in: controller)
         approve.sendActions(for: .touchUpInside)
         controller.setActionsEnabled(true)
@@ -177,7 +182,7 @@ final class IrohaPromptActionTests: IrohaPromptContractCase {
         controller.onApprove = { approvals += 1 }
         controller.onReject = { rejections += 1 }
         let reject = try button("Reject", in: controller)
-        XCTAssertEqual(reject.accessibilityHint, "Closes this IrohaConnect request without signing.")
+        XCTAssertEqual(reject.accessibilityHint, "Declines this IrohaConnect request without signing.")
         reject.sendActions(for: .touchUpInside)
         XCTAssertEqual(rejections, 1)
         XCTAssertEqual(approvals, 0)
@@ -200,7 +205,7 @@ final class IrohaLandingViewTests: IrohaPromptContractCase {
         XCTAssertEqual(controller.navigationItem.largeTitleDisplayMode, .never)
         XCTAssertTrue(labels(controller).contains("Connect to SORA dApps"))
         XCTAssertTrue(labels(controller).contains { $0.contains("Every signature still needs your approval.") })
-        XCTAssertTrue(labels(controller).contains { $0.contains("canonical Taira endpoint") })
+        XCTAssertTrue(labels(controller).contains { $0.contains("the Taira node") })
     }
 
     func testScanRequestsOnlyScanning() throws {

@@ -67,7 +67,7 @@ final class IrohaConnectSessionService {
     private let transport: IrohaConnectTransport
     private let timings: IrohaConnectSessionTimings
     private let makeWalletKeyPair: () -> IrohaConnectWalletKeyPair
-    private let queue = DispatchQueue(label: "jp.co.soramitsu.fearlesswallet.irohaconnect.session")
+    private let queue: DispatchQueue
     private var connectTimeout: DispatchWorkItem?
     private var keepAlive: DispatchWorkItem?
     private var requestTimeout: DispatchWorkItem?
@@ -80,8 +80,10 @@ final class IrohaConnectSessionService {
         transport: IrohaConnectTransport? = nil,
         timings: IrohaConnectSessionTimings = IrohaConnectSessionTimings(),
         makeWalletKeyPair: @escaping () -> IrohaConnectWalletKeyPair = { IrohaConnectWalletKeyPair() },
-        makeRequestID: @escaping () -> String = { UUID().uuidString.lowercased() }
+        makeRequestID: @escaping () -> String = { UUID().uuidString.lowercased() },
+        queue: DispatchQueue = DispatchQueue(label: "jp.co.soramitsu.fearlesswallet.irohaconnect.session")
     ) {
+        self.queue = queue
         self.handoff = handoff
         self.accountProvider = accountProvider
         self.transport = transport ?? URLSessionIrohaConnectTransport(handoff: handoff)
@@ -266,7 +268,7 @@ final class IrohaConnectSessionService {
         guard !isClosed else { return }
         transport.send(data) { [weak self] error in
             self?.queue.async {
-                guard let self else { return }
+                guard let self, !self.isClosed else { return }
                 if let error {
                     self.finish(error: error)
                 } else {

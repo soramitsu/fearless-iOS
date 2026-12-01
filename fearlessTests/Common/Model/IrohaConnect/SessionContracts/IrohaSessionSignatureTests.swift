@@ -1,142 +1,83 @@
-import Foundation
 import XCTest
 @testable import fearless
 
-@MainActor
 final class IrohaSessionSignatureTests: IrohaSessionContractCase {
-    func testEncryptedRequestPublishesExactDomainMessageAndAccount() async throws {
-        let f = try fixture()
-        try await f.pending()
-        XCTAssertEqual(f.output.signatureRequests.count, 1)
-        XCTAssertEqual(f.output.signatureRequests[0].0.domain, IrohaConnectPermissions.contractCallSignatureDomain)
-        XCTAssertEqual(f.output.signatureRequests[0].0.message, Data("canonical Uranai contract call".utf8))
-        XCTAssertEqual(f.output.signatureRequests[0].1, f.provider.descriptor)
-        XCTAssertEqual(f.io.timers.map(\.delay), [20, 900, 90])
-        XCTAssertFalse(try XCTUnwrap(f.io.timers.last).item.isCancelled)
-        XCTAssertEqual(f.provider.signed.count, 1)
-        XCTAssertTrue(f.output.callbacksOnMain.allSatisfy { $0 })
+    func testRequestBeforeConnectionApprovalCannotSign() {
+        let fixture = makeFixture()
+        receiveOpen(fixture)
+        fixture.transport.onMessage?(appFrames[1])
+        XCTAssertTrue(CovJWait.until { fixture.delegate.closes.count == 1 })
+        XCTAssertTrue(fixture.delegate.signatures.isEmpty)
+        XCTAssertTrue(fixture.signer.signedMessages.isEmpty)
     }
 
-    func testSignatureApprovalSignsOnlyPendingMessageAndSendsCanonicalResult() async throws {
-        let f = try fixture()
-        try await f.pending()
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        XCTAssertEqual(f.provider.signed.count, 2)
-        XCTAssertEqual(f.provider.signed[1].0, Data("canonical Uranai contract call".utf8))
-        XCTAssertEqual(f.provider.signed[1].1, f.provider.descriptor)
-        XCTAssertEqual(f.io.sent.last, try XCTUnwrap(Data(hex: IrohaSessionVectors.resultFrameHex)))
-        XCTAssertTrue(try XCTUnwrap(f.io.timers.last).item.isCancelled)
-        XCTAssertEqual(f.output.completed, 0)
-        try await f.completeSend()
-        XCTAssertEqual(f.output.completed, 1)
-        XCTAssertTrue(f.output.closures.isEmpty)
+    func testWrongRequestIdentifierCannotAuthorizeTheOnscreenTransaction() throws {
+        let fixture = makeFixture()
+        try openAndApprove(fixture)
+        let request = try receiveTransfer(fixture)
+        fixture.service.approveSignature(requestID: request.requestID + "-stale")
+        XCTAssertTrue(CovJWait.until { fixture.delegate.closes.count == 1 })
+        XCTAssertEqual(fixture.signer.signedMessages.count, 1)
+        XCTAssertEqual(fixture.transport.sent, [walletFrames[0]])
+        XCTAssertEqual(fixture.delegate.completions, 0)
     }
 
-    func testRequestDeadlineClosesAndPreventsFurtherSigning() async throws {
-        let f = try fixture()
-        try await f.pending()
-        try await f.fire(90)
-        f.assertClosed(.requestTimedOut)
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        XCTAssertEqual(f.provider.signed.count, 1)
-        XCTAssertEqual(f.output.completed, 0)
+    func testSecondRequestCannotReplaceThePendingTransaction() throws {
+        let fixture = makeFixture()
+        try openAndApprove(fixture)
+        let first = try receiveTransfer(fixture)
+        fixture.transport.onMessage?(appFrames[2])
+        XCTAssertTrue(CovJWait.until { fixture.delegate.notices == [.requestInProgress] })
+        XCTAssertEqual(fixture.delegate.signatures.count, 1)
+        fixture.service.approveSignature(requestID: first.requestID)
+        XCTAssertTrue(CovJWait.until { fixture.delegate.completions == 1 })
+        XCTAssertEqual(fixture.signer.signedMessages.last, first.payloadHash)
     }
 
-    func testConcurrentSecondRequestIsRejectedWithoutReplacingPendingApproval() async throws {
-        let f = try fixture()
-        try await f.pending()
-        try await f.frame(IrohaSessionVectors.requestFrameHex)
-        XCTAssertEqual(f.output.signatureRequests.count, 1)
-        XCTAssertEqual(f.output.closures[0] as? IrohaConnectError, .invalidState)
-        XCTAssertEqual(f.provider.signed.count, 1)
+    func testRepeatedApprovalCannotSignTheSameTransactionTwice() throws {
+        let fixture = makeFixture()
+        try openAndApprove(fixture)
+        let request = try receiveTransfer(fixture)
+        fixture.service.approveSignature(requestID: request.requestID)
+        XCTAssertTrue(CovJWait.until { fixture.delegate.completions == 1 })
+        fixture.service.approveSignature(requestID: request.requestID)
+        XCTAssertTrue(CovJWait.until { fixture.delegate.closes.count == 1 })
+        XCTAssertEqual(fixture.signer.signedMessages.filter { $0 == request.payloadHash }.count, 1)
+        XCTAssertEqual(fixture.transport.sent, Array(walletFrames.prefix(2)))
+        XCTAssertEqual(fixture.delegate.completions, 1)
     }
 
-    func testEncryptedRequestBeforeConnectionApprovalCannotRequestSignature() async throws {
-        let f = try fixture()
-        try await f.start()
-        try await f.open()
-        try await f.frame(IrohaSessionVectors.openFrameHex)
-        try await f.frame(IrohaSessionVectors.requestFrameHex)
-        XCTAssertTrue(f.output.signatureRequests.isEmpty)
-        XCTAssertTrue(f.provider.signed.isEmpty)
-        XCTAssertEqual(f.output.closures[0] as? IrohaConnectError, .invalidState)
+    func testSigningFailureCannotReportAResultToTheApp() throws {
+        let fixture = makeFixture()
+        try openAndApprove(fixture)
+        let request = try receiveTransfer(fixture)
+        fixture.signer.signingError = IrohaConnectAccountProviderError.accountMismatch
+        fixture.service.approveSignature(requestID: request.requestID)
+        XCTAssertTrue(CovJWait.until { fixture.delegate.closes.count == 1 })
+        XCTAssertEqual(fixture.delegate.closes.first as? IrohaConnectAccountProviderError, .accountMismatch)
+        XCTAssertEqual(fixture.transport.sent, [walletFrames[0]])
+        XCTAssertEqual(fixture.delegate.completions, 0)
     }
 
-    func testSignatureApprovalWithoutPendingRequestDoesNotSign() async throws {
-        let f = try fixture()
-        try await f.ready()
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        XCTAssertEqual(f.provider.signed.count, 1)
-        XCTAssertEqual(f.output.completed, 0)
-        XCTAssertEqual(f.output.closures[0] as? IrohaConnectError, .invalidState)
+    func testSignatureResultSendFailureIsReportedWithoutCompletion() throws {
+        let fixture = makeFixture()
+        try openAndApprove(fixture)
+        let request = try receiveTransfer(fixture)
+        fixture.transport.sendError = URLError(.timedOut)
+        fixture.service.approveSignature(requestID: request.requestID)
+        XCTAssertTrue(CovJWait.until { fixture.delegate.closes.count == 1 })
+        XCTAssertEqual((fixture.delegate.closes.first as? URLError)?.code, .timedOut)
+        XCTAssertEqual(fixture.transport.sent, Array(walletFrames.prefix(2)))
+        XCTAssertEqual(fixture.delegate.completions, 0)
     }
 
-    func testSignatureApprovalRejectsSubstitutedAccount() async throws {
-        let f = try fixture()
-        try await f.pending()
-        let other = IrohaConnectAccountDescriptor(walletName: "Changed", accountID: f.provider.descriptor.accountID, publicKey: f.provider.descriptor.publicKey)
-        f.session.approveSignature(for: other)
-        await f.settle()
-        XCTAssertEqual(f.provider.signed.count, 1)
-        XCTAssertEqual(f.output.closures[0] as? IrohaConnectAccountProviderError, .accountMismatch)
-    }
-
-    func testSignatureProviderFailureDoesNotSendResultOrComplete() async throws {
-        let f = try fixture()
-        try await f.pending()
-        f.provider.signError = IrohaConnectAccountProviderError.signingFailed
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        XCTAssertEqual(f.io.sent.count, 1)
-        XCTAssertEqual(f.output.completed, 0)
-        XCTAssertEqual(f.output.closures[0] as? IrohaConnectAccountProviderError, .signingFailed)
-    }
-
-    func testInvalidSignatureResultIsRejectedByRealProtocolEngine() async throws {
-        let f = try fixture()
-        try await f.pending()
-        f.provider.invalidSignature = true
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        XCTAssertEqual(f.io.sent.count, 1)
-        XCTAssertEqual(f.output.completed, 0)
-        XCTAssertEqual(f.output.closures[0] as? IrohaConnectError, .invalidSignature)
-    }
-
-    func testResultSendFailurePreservesErrorAndDoesNotComplete() async throws {
-        let f = try fixture()
-        try await f.pending()
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        let error = NSError(domain: "session.result", code: 49)
-        try await f.completeSend(error)
-        XCTAssertEqual(f.output.completed, 0)
-        XCTAssertTrue((f.output.closures[0] as NSError?) === error)
-    }
-
-    func testResultSendCompletionAfterCloseCannotReportSuccess() async throws {
-        let f = try fixture()
-        try await f.pending()
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        await f.close()
-        try await f.completeSend()
-        XCTAssertEqual(f.output.completed, 0)
-        XCTAssertEqual(f.output.closures.count, 1)
-    }
-
-    func testRepeatedSignatureApprovalCannotSignTheSameRequestTwice() async throws {
-        let f = try fixture()
-        try await f.pending()
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        f.session.approveSignature(for: f.provider.descriptor)
-        await f.settle()
-        XCTAssertEqual(f.provider.signed.count, 2)
-        XCTAssertEqual(f.io.sent.count, 2)
-        XCTAssertEqual(f.output.closures[0] as? IrohaConnectError, .invalidState)
+    func testSignatureResultDeliveryAfterRemoteCloseCannotAnnounceSuccess() throws {
+        let fixture = makeFixture()
+        try openAndApprove(fixture)
+        let request = try receiveTransfer(fixture)
+        try assertLateDeliveryIsIgnored(fixture, onSuccess: { fixture.delegate.onComplete = $0 }) {
+            fixture.service.approveSignature(requestID: request.requestID)
+        }
+        XCTAssertEqual(fixture.delegate.completions, 0)
     }
 }
