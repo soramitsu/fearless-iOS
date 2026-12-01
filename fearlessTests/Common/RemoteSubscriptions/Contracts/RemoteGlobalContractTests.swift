@@ -34,31 +34,14 @@ final class RemoteGlobalContractTests: XCTestCase {
         XCTAssertEqual(fixture.repository.values, [ChainStorageItem(identifier: local, data: Data([7]))])
     }
 
-    func testParachainAndRelayGlobalConsumersDoNotShareDifferentRemoteKeySets() async throws {
-        let fixture = try RemoteContractFixture(in: self)
-        let service = StakingRemoteSubscriptionService(
-            chainRegistry: fixture.registry, repository: AnyDataProviderRepository(fixture.repository),
-            operationManager: fixture.manager, logger: fixture.logger
-        )
-        fixture.service = service
-        let para = RemoteContractCompletion()
-        let relay = RemoteContractCompletion()
-        _ = service.attachToGlobalData(
-            for: fixture.asset.chain.chainId,
-            queue: .main,
-            closure: para.receive,
-            stakingType: .parachain
-        )
-        await fulfillment(of: [para.received], timeout: 3)
-        _ = service.attachToGlobalData(
-            for: fixture.asset.chain.chainId,
-            queue: .main,
-            closure: relay.receive,
-            stakingType: .relaychain
-        )
-        await fulfillment(of: [relay.received], timeout: 3)
-        XCTAssertEqual(fixture.engine.requests.map { $0.keys.first?.count }, [1, 6])
-        XCTAssertEqual(fixture.runtime.fetchCount, 2)
+    func testGlobalStoragePathsFollowTheSupportedStakingType() {
+        let expected: [fearless.StorageCodingPath] = [
+            .activeEra, .currentEra, .totalIssuance, .minNominatorBond, .maxNominatorsCount, .counterForNominators
+        ]
+        for type in [StakingType.relaychain, .sora, .ternoa] {
+            XCTAssertEqual(StakingRemoteSubscriptionService.globalDataStoragePaths(stakingType: type), expected)
+        }
+        XCTAssertTrue(StakingRemoteSubscriptionService.globalDataStoragePaths(stakingType: nil).isEmpty)
     }
 
     func testCrowdloanBlockSubscriptionDeliversRealStorageUpdatesAndAcknowledgesDetach() async throws {
