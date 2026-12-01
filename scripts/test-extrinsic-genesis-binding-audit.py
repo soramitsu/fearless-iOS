@@ -64,8 +64,11 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(self.audit("let service = createExtrinsicService(for: account, chainAsset: chainAsset)\n"), [])
 
     def test_repository_is_clean_and_has_sites(self):
-        sites = [s for s in AUDIT.compiled_sources(ROOT) if AUDIT.CONSTRUCTORS.search(s[1].read_text())]
-        self.assertGreaterEqual(len(sites), 40)
+        site_count = sum(
+            1 for _, path in AUDIT.compiled_sources(ROOT)
+            for _ in AUDIT.construction_sites(path.read_text())
+        )
+        self.assertGreaterEqual(site_count, 40)
         self.assertEqual(AUDIT.main(ROOT), 0)
 
 

@@ -47,13 +47,16 @@ def chain_of_format(expression):
     return match.group(1).removeprefix("self.") if match else None
 
 
+def construction_sites(source):
+    for match in CONSTRUCTORS.finditer(source):
+        arguments = call_arguments(source, match.end())
+        if "chainFormat:" in arguments and "engine:" in arguments:
+            yield source.count("\n", 0, match.start()) + 1, arguments
+
+
 def audit_source(name, source):
     problems = []
-    for match in CONSTRUCTORS.finditer(source):
-        line = source.count("\n", 0, match.start()) + 1
-        arguments = call_arguments(source, match.end())
-        if "chainFormat:" not in arguments or "engine:" not in arguments:
-            continue  # a function named ...ExtrinsicService(, not a construction
+    for line, arguments in construction_sites(source):
         expected = argument(arguments, "expectedGenesisHash")
         if expected is None:
             problems.append(f"{name}:{line}: no expectedGenesisHash")
@@ -88,14 +91,14 @@ def main(root):
         source = path.read_text()
         if not CONSTRUCTORS.search(source):
             continue
-        sites += len(CONSTRUCTORS.findall(source))
+        sites += sum(1 for _ in construction_sites(source))
         problems.extend(audit_source(relative, source))
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
         print(f"[extrinsic-genesis-binding] {len(problems)} problem(s)", file=sys.stderr)
         return 1
-    print(f"[extrinsic-genesis-binding] OK ({sites} candidate sites)")
+    print(f"[extrinsic-genesis-binding] OK ({sites} construction sites)")
     return 0
 
 
