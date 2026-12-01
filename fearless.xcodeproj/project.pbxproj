@@ -2864,7 +2864,6 @@
 		C63468E228F2C964005CB1F1 /* ContactTableCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63468E128F2C964005CB1F1 /* ContactTableCell.swift */; };
 		C63468E428F3530A005CB1F1 /* AddressBookViewModelFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63468E328F3530A005CB1F1 /* AddressBookViewModelFactory.swift */; };
 		C63468E628F37912005CB1F1 /* CDContact + CoreDataCodable.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63468E528F37912005CB1F1 /* CDContact + CoreDataCodable.swift */; };
-		C6380D610161EF5D4613C1D9 /* RewardExplorerRoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 246712316F605598C9A5B3DC /* RewardExplorerRoundTests.swift */; };
 		C6398F38287FE988008EF3BE /* StakingBondMoreViewModelFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6398F37287FE988008EF3BE /* StakingBondMoreViewModelFactory.swift */; };
 		C63CB3252851C5C90071AF26 /* StakingMainFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63CB3242851C5C90071AF26 /* StakingMainFlow.swift */; };
 		C63FE88A29000EB500E97E8E /* FearlessKeyboardHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63FE88929000EB500E97E8E /* FearlessKeyboardHandler.swift */; };
@@ -5205,7 +5204,6 @@
 		23F68CB97FC8645E92C74275 /* RuntimeProviderAsyncLifecycleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RuntimeProviderAsyncLifecycleTests.swift; sourceTree = "<group>"; };
 		241A42E2C78B6C4B67F439AC /* ExplorerHistoryRepository.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExplorerHistoryRepository.swift; sourceTree = "<group>"; };
 		245A286112099689F7F41D80 /* StoredWalletRecordsInspectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredWalletRecordsInspectorTests.swift; sourceTree = "<group>"; };
-		246712316F605598C9A5B3DC /* RewardExplorerRoundTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RewardExplorerRoundTests.swift; sourceTree = "<group>"; };
 		248399F118EC070B3ED561D4 /* SoraRewardPipelineTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SoraRewardPipelineTests.swift; sourceTree = "<group>"; };
 		249959555D68BFF6F91941D9 /* UnbondConfirmationPresenterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UnbondConfirmationPresenterTests.swift; sourceTree = "<group>"; };
 		25229481A3D6885947DCFF86 /* StartupRecoveryViewLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupRecoveryViewLayout.swift; sourceTree = "<group>"; };
@@ -11248,7 +11246,6 @@
 		443F82BCB8087A21A9A8A57D /* RewardExplorer */ = {
 			isa = PBXGroup;
 			children = (
-				246712316F605598C9A5B3DC /* RewardExplorerRoundTests.swift */,
 				C80AC40A0AF89443DB9D98CA /* RewardExplorerResponseTests.swift */,
 				DFE5157F4DBFFED6D1DCE4AD /* RewardExplorerRequestTests.swift */,
 				B6CEFDFC6D3A79FDF135637A /* RewardExplorerFixture.swift */,
@@ -26176,7 +26173,6 @@
 				F8D275C7C5003029013457AA /* LocksPresentationFixture.swift in Sources */,
 				F020C58E36A1ACAE4BED1928 /* LocksPresentationContractTests.swift in Sources */,
 				4BF5683550076F3CD6647B29 /* FeePresentationContractTests.swift in Sources */,
-				C6380D610161EF5D4613C1D9 /* RewardExplorerRoundTests.swift in Sources */,
 				0FE141C75955169E94EA7D76 /* RewardExplorerResponseTests.swift in Sources */,
 				C76AB16FE9EFE2F4839EE38E /* RewardExplorerRequestTests.swift in Sources */,
 				EAA6D67E67B46E09C5529EAD /* RewardExplorerFixture.swift in Sources */,

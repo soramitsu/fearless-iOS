@@ -230,7 +230,7 @@ final class CovJFinBalanceInfoFactoryTests: XCTestCase {
 }
 
 final class CovJFinBalanceInfoModuleTests: XCTestCase {
-    func testInteractorSubscribesForEachNonAssetTypeAndForwardsResults() {
+    func testInteractorSubscribesForEachNonAssetTypeAndForwardsResults() async throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let adapter = CovJFinWalletBalanceAdapter()
         let interactor = BalanceInfoInteractor(
@@ -241,9 +241,8 @@ final class CovJFinBalanceInfoModuleTests: XCTestCase {
         )
         let output = CovJFinBalanceInfoOutput()
         interactor.setup(with: output)
-        XCTAssertEqual(adapter.calls, ["unsubscribe", "wallet:\(wallet.metaId)"])
-        XCTAssertTrue(adapter.listeners.first === interactor)
-        guard case let .wallet(listenerWallet) = interactor.type else { return XCTFail("wallet listener expected") }
+        XCTAssertEqual(adapter.calls, ["wallet:\(wallet.metaId)"])
+        guard case let .wallet(listenerWallet) = try XCTUnwrap(adapter.listeners.last).type else { return XCTFail("wallet listener expected") }
         XCTAssertEqual(listenerWallet.metaId, wallet.metaId)
 
         let chainAsset = CovJFixture.chainAsset()
@@ -252,17 +251,20 @@ final class CovJFinBalanceInfoModuleTests: XCTestCase {
         interactor.balanceInfoType = .networkManagement(wallet: wallet)
         interactor.fetchBalanceInfo()
         XCTAssertEqual(adapter.calls.suffix(4), ["unsubscribe", "chainAssets:\(wallet.metaId):2", "unsubscribe", "network:\(wallet.metaId)"])
-        guard case .networkManagement = interactor.type else { return XCTFail("network listener expected") }
+        guard case .networkManagement = try XCTUnwrap(adapter.listeners.last).type else { return XCTFail("network listener expected") }
 
         interactor.balanceInfoType = .chainAsset(wallet: wallet, chainAsset: chainAsset)
-        guard case let .chainAsset(_, listenerAsset) = interactor.type else { return XCTFail("chain asset listener expected") }
+        interactor.fetchBalanceInfo()
+        guard case let .chainAsset(_, listenerAsset) = try XCTUnwrap(adapter.listeners.last).type else { return XCTFail("chain asset listener expected") }
         XCTAssertEqual(listenerAsset.chainAssetId, chainAsset.chainAssetId)
         interactor.balanceInfoType = .chainAssets(chainAssets: [chainAsset], wallet: wallet)
-        guard case let .chainAssets(assets, _) = interactor.type else { return XCTFail("chain assets listener expected") }
+        interactor.fetchBalanceInfo()
+        guard case let .chainAssets(assets, _) = try XCTUnwrap(adapter.listeners.last).type else { return XCTFail("chain assets listener expected") }
         XCTAssertEqual(assets.count, 1)
 
-        interactor.handle(result: .success([wallet.metaId: CovJFinBalanceFixture.info()]))
-        interactor.handle(result: .failure(CovJError("balances")))
+        try XCTUnwrap(adapter.listeners.last).handle(result: .success([wallet.metaId: CovJFinBalanceFixture.info()]))
+        try XCTUnwrap(adapter.listeners.last).handle(result: .failure(CovJError("balances")))
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
         XCTAssertEqual(output.balances.count, 2)
         if case let .success(infos) = output.balances.first {
             XCTAssertEqual(infos[wallet.metaId]?.enabledAssetFiatBalance, 50)

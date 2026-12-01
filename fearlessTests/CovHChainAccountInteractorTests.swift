@@ -185,14 +185,18 @@ final class CovHChainAccountInteractorTests: XCTestCase {
         XCTAssertEqual(context.output.wallets.map(\.metaId), [replacement.metaId])
     }
 
+    @MainActor
     func testBalanceListenerDescribesItselfAndForwardsResults() throws {
-        let context = try CovHChainAccountInteractorContext.bitcoin()
-        guard case let .chainAsset(wallet, chainAsset) = context.interactor.type else {
+        let fixture = ChainAccountDataFixture()
+        fixture.start()
+        fixture.dependencies.account.complete(0)
+        let listener = try XCTUnwrap(fixture.adapter.latest)
+        guard case let .chainAsset(wallet, chainAsset) = listener.type else {
             return XCTFail("The chain account screen listens to one chain asset")
         }
-        XCTAssertEqual(wallet.metaId, context.wallet.metaId)
-        XCTAssertEqual(chainAsset.chain.chainId, UniversalWalletRegistry.bitcoinMainnet.chainId)
-        context.interactor.handle(result: .success([:]))
-        XCTAssertEqual(context.output.events, ["balances"])
+        XCTAssertEqual(wallet.metaId, fixture.wallet.metaId)
+        XCTAssertEqual(chainAsset.chainAssetId, fixture.asset.chainAssetId)
+        listener.handle(result: .success([:]))
+        XCTAssertEqual(fixture.output.balances.count, 1)
     }
 }
