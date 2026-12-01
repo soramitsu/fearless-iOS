@@ -1,5 +1,5 @@
 import SSFModels
-import WalletConnectSign
+import FearlessWalletConnect
 
 typealias WalletConnectProposalModuleCreationResult = (
     view: WalletConnectProposalViewInput,
