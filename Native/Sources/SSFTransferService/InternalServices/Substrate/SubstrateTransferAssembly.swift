@@ -1,10 +1,12 @@
 import Foundation
+import RobinHood
 import SSFChainConnection
 import SSFChainRegistry
 import SSFCrypto
 import SSFExtrinsicKit
 import SSFModels
 import SSFNetwork
+import SSFRuntimeCodingService
 import SSFSigner
 import SSFUtils
 
@@ -27,14 +29,13 @@ final class SubstrateTransferAssembly {
             runtimeItem: nil
         )
 
-        let operationManager = OperationManagerFacade.sharedManager
-        let extrinsicService = SSFExtrinsicKit.ExtrinsicService(
+        let extrinsicService = makeExtrinsicService(
             accountId: accountResponse.accountId,
-            chainFormat: chain.chainFormat,
             cryptoType: accountResponse.cryptoType,
-            runtimeRegistry: runtimeService,
-            engine: connection,
-            operationManager: operationManager
+            chain: chain,
+            runtimeService: runtimeService,
+            connection: connection,
+            operationManager: OperationManagerFacade.sharedManager
         )
 
         let callFactory = SubstrateTransferCallFactoryDefault(runtimeService: runtimeService)
@@ -47,6 +48,27 @@ final class SubstrateTransferAssembly {
             extrinsicService: extrinsicService,
             callFactory: callFactory,
             signer: signer
+        )
+    }
+
+    /// Extrinsics are signed against the catalog id of `chain`. The node behind `connection` is
+    /// only compared with it, so a node that serves another network cannot get a signature.
+    func makeExtrinsicService(
+        accountId: AccountId,
+        cryptoType: CryptoType,
+        chain: ChainModel,
+        runtimeService: RuntimeCodingServiceProtocol,
+        connection: JSONRPCEngine,
+        operationManager: OperationManagerProtocol
+    ) -> SSFExtrinsicKit.ExtrinsicServiceProtocol {
+        SSFExtrinsicKit.ExtrinsicService(
+            accountId: accountId,
+            chainFormat: chain.chainFormat,
+            cryptoType: cryptoType,
+            runtimeRegistry: runtimeService,
+            engine: connection,
+            expectedGenesisHash: chain.chainId,
+            operationManager: operationManager
         )
     }
 }

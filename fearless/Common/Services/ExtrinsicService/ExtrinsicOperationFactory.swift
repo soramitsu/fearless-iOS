@@ -98,6 +98,7 @@ final class ExtrinsicOperationFactory {
     /// A genesis hash the caller has already checked against the chain it means, such as the catalog chain id. When
     /// set, extrinsics are signed against it and block 0 is not asked again: a second answer could come from another
     /// node than the one that was checked.
+    let expectedGenesisHash: String?
     let pinnedGenesisHash: String?
     let eraOperationFactory: ExtrinsicEraOperationFactoryProtocol
 
@@ -107,6 +108,7 @@ final class ExtrinsicOperationFactory {
         cryptoType: CryptoType,
         runtimeRegistry: RuntimeCodingServiceProtocol,
         engine: JSONRPCEngine,
+        expectedGenesisHash: String? = nil,
         pinnedGenesisHash: String? = nil,
         eraOperationFactory: ExtrinsicEraOperationFactoryProtocol = MortalEraOperationFactory()
     ) {
@@ -115,6 +117,7 @@ final class ExtrinsicOperationFactory {
         self.cryptoType = cryptoType
         self.runtimeRegistry = runtimeRegistry
         self.engine = engine
+        self.expectedGenesisHash = expectedGenesisHash
         self.pinnedGenesisHash = pinnedGenesisHash
         self.eraOperationFactory = eraOperationFactory
     }
@@ -438,6 +441,10 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
     func createGenesisBlockHashOperation() -> BaseOperation<String> {
         if let genesisHash = pinnedGenesisHash ?? assetHubStakingRoute?.stakingChainId {
             return ClosureOperation { genesisHash }
+        }
+
+        if let expectedGenesisHash {
+            return VerifiedGenesisHashOperation(engine: engine, expectedGenesisHash: expectedGenesisHash)
         }
 
         return createBlockHashOperation(

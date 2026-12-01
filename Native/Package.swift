@@ -448,9 +448,18 @@ let package = Package(
             "SSFChainConnection",
             "SSFNetwork"
         ]),
+        .target(name: "RPCTestSupport", dependencies: ["SSFUtils"]),
+        .testTarget(
+            name: "SSFExtrinsicKitTests",
+            dependencies: [
+                "SSFExtrinsicKit", "SSFModels", "SSFUtils", "SSFCrypto", "SSFSigner", "SSFEraKit",
+                "SSFRuntimeCodingService", "IrohaCrypto", "RobinHood", "RPCTestSupport"
+            ]
+        ),
         .testTarget(
             name: "SSFTransferServiceTests",
             dependencies: [
+                "SSFCrypto", "SSFSigner", "IrohaCrypto", "RobinHood", "RPCTestSupport",
                 .product(name: "Web3", package: "web3-swift"),
                 .product(name: "Web3ContractABI", package: "web3-swift"),
                 "SSFTransferService",

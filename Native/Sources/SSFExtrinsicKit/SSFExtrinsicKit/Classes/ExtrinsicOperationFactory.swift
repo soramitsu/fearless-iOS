@@ -104,6 +104,9 @@ final class ExtrinsicOperationFactory {
     let chainFormat: SFChainFormat
     let runtimeRegistry: RuntimeCodingServiceProtocol
     let engine: JSONRPCEngine
+    /// Genesis hash of the chain the wallet means to sign for (the catalog chain id). The node
+    /// that answers the connection is only compared with it, it never supplies it.
+    let expectedGenesisHash: String
     let eraOperationFactory: ExtrinsicEraOperationFactoryProtocol
 
     init(
@@ -112,6 +115,7 @@ final class ExtrinsicOperationFactory {
         cryptoType: CryptoType,
         runtimeRegistry: RuntimeCodingServiceProtocol,
         engine: JSONRPCEngine,
+        expectedGenesisHash: String,
         eraOperationFactory: ExtrinsicEraOperationFactoryProtocol = MortalEraOperationFactory()
     ) {
         self.accountId = accountId
@@ -119,6 +123,7 @@ final class ExtrinsicOperationFactory {
         self.cryptoType = cryptoType
         self.runtimeRegistry = runtimeRegistry
         self.engine = engine
+        self.expectedGenesisHash = expectedGenesisHash
         self.eraOperationFactory = eraOperationFactory
     }
 
@@ -185,9 +190,10 @@ final class ExtrinsicOperationFactory {
         eraBlockOperation.addDependency(eraWrapper.targetOperation)
 
         let extrinsicsOperation = ClosureOperation<[Data]> {
+            // A node that serves another network fails here, before anything is built or signed.
+            let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
             let nonce = try nonceOperation.extractNoCancellableResultData()
             let codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
-            let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
             let era = try eraWrapper.targetOperation.extractNoCancellableResultData().extrinsicEra
             let eraBlockHash = try eraBlockOperation.extractNoCancellableResultData()
 
@@ -417,9 +423,9 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
     }
 
     func createGenesisBlockHashOperation() -> BaseOperation<String> {
-        createBlockHashOperation(
-            connection: engine,
-            for: { 0 }
+        VerifiedGenesisHashOperation(
+            engine: engine,
+            expectedGenesisHash: expectedGenesisHash
         )
     }
 }

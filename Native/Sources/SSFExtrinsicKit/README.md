@@ -79,6 +79,10 @@ ExtrinsicOperationFactory - basic implementation of ExtrinsicOperationFactoryPro
 
 ExtrinsicService - basic implementation of ExtrinsicServiceProtocol. It uses ExtrinsicOperationFactoryProtocol to create extrinsic and then submit it to network via provided websocket.
 
+### Genesis hash binding
+
+A signed extrinsic commits to the genesis hash of its chain, so the hash must not be taken from whichever node answers the connection: a node that serves another network (or the same network after a re-genesis) would receive a valid signature for that network. `expectedGenesisHash` is the catalog chain id (the 32-byte genesis hash, with or without `0x`). `createGenesisBlockHashOperation()` returns a `VerifiedGenesisHashOperation`, which asks the node for `chain_getBlockHash(0)` and fails with `ExtrinsicGenesisHashError.mismatch` (or `.malformedReportedHash` / `.malformedExpectedHash`) unless the answer equals the expected hash. Fee estimation and submission use that operation, check it before anything else is built, and sign against the canonical expected hash, so nothing is signed or sent when the node does not match.
+
 ### Usage example
 
 ```
@@ -86,7 +90,7 @@ let extrinsicBuilderClosure = { builder in
     try builder.adding(call: #YOUR_RUNTIMECALLABLE_IMPL) 
 }
 
-let extrinsicService = ExtrinsicOperationFactory(accountId: #YOUR_ACCOUNT_ID, chainFormat: #SSFMODELS_ChainFormat, cryptoType: #SSFCrypto_CryptoType, runtimeRegistry: #SSFRuntimeCodingService_RuntimeCodingServiceProtocol, engine: #SSFChainConnection_ChainConnection, operationManager: #RobinHood_OperationManagerProtocol)
+let extrinsicService = ExtrinsicService(accountId: #YOUR_ACCOUNT_ID, chainFormat: #SSFMODELS_ChainFormat, cryptoType: #SSFCrypto_CryptoType, runtimeRegistry: #SSFRuntimeCodingService_RuntimeCodingServiceProtocol, engine: #SSFChainConnection_ChainConnection, expectedGenesisHash: #CATALOG_CHAIN_ID, operationManager: #RobinHood_OperationManagerProtocol)
 
 // Estimate fee
 extrinsicService.estimateFee(extrinsicBuilderClosure, runningIn: .main, completion: { result in

@@ -62,12 +62,17 @@ public final class ExtrinsicService {
     private let operationFactory: ExtrinsicOperationFactoryProtocol
     private let operationManager: OperationManagerProtocol
 
+    /// - Parameter expectedGenesisHash: Genesis hash of the chain the extrinsics are meant for,
+    ///   i.e. the catalog chain id of the chain `engine` is connected to. Every extrinsic is
+    ///   signed against this hash; fee estimates and submissions fail when the node reports
+    ///   another one.
     public init(
         accountId: AccountId,
         chainFormat: SFChainFormat,
         cryptoType: CryptoType,
         runtimeRegistry: RuntimeCodingServiceProtocol,
         engine: JSONRPCEngine,
+        expectedGenesisHash: String,
         operationManager: OperationManagerProtocol
     ) {
         operationFactory = ExtrinsicOperationFactory(
@@ -75,7 +80,8 @@ public final class ExtrinsicService {
             chainFormat: chainFormat,
             cryptoType: cryptoType,
             runtimeRegistry: runtimeRegistry,
-            engine: engine
+            engine: engine,
+            expectedGenesisHash: expectedGenesisHash
         )
 
         self.operationManager = operationManager

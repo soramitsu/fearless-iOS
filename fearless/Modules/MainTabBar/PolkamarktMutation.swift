@@ -526,6 +526,7 @@ final class PolkamarktMutationSubmissionAuthorizer: PolkamarktMutationSubmission
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         return Context(
@@ -749,6 +750,7 @@ final class PolkamarktMutationService {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         let callBuilder = PolkamarktMutationCallBuilder()
