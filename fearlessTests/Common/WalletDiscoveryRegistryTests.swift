@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class WalletDiscoveryRegistryTests: WalletDiscoveryLifecycleCase {
-    func testRegistryUpdateUsesCompletePersistedModelForPresentationDefaults() async throws {
+    func testRegistryUpdateScansCompletePersistedModelWithoutChangingVisibility() async throws {
         let canonical = DiscoveryPipelineFixture.asset("same", rank: 1)
         let stale = DiscoveryPipelineFixture.asset("same")
         let f = try fixture(chains: [canonical.chain], initialComplete: true)
@@ -15,7 +15,8 @@ final class WalletDiscoveryRegistryTests: WalletDiscoveryLifecycleCase {
         try await f.registryChanges([.update(newItem: stale.chain)])
         let calls = await f.scans.calls
         XCTAssertEqual(calls.first?.trigger, .registryUpdated)
-        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: f.wallet.metaId, assetKey: canonical.assetKey), .shown)
+        XCTAssertEqual(calls.first?.chains.first?.rank, canonical.chain.rank)
+        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: f.wallet.metaId, assetKey: canonical.assetKey), .auto)
     }
 
     func testRegistryUsesDeliveredModelWhenCatalogNotificationWinsRepositoryRace() async throws {

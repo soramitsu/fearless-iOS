@@ -88,7 +88,8 @@ actor DiscoveryCatalogProbe: AssetDiscoveryChainCatalogProviding {
 actor DiscoveryScanProbe: AssetDiscoveryService {
     struct Call {
         let walletId: String
-        let chainIds: [String]
+        let chains: [ChainModel]
+        var chainIds: [String] { chains.map(\.chainId) }
         let includeTestnets: Bool
         let trigger: AssetDiscoveryTrigger
     }
@@ -99,7 +100,7 @@ actor DiscoveryScanProbe: AssetDiscoveryService {
     ) async -> AssetDiscoveryScanResult {
         calls.append(Call(
             walletId: wallet.metaId,
-            chainIds: chains.map(\.chainId),
+            chains: chains,
             includeTestnets: includeTestnets,
             trigger: trigger
         ))

@@ -89,7 +89,7 @@ final class AssetManagementScreenContractTests: XCTestCase {
         let cell = try XCTUnwrap(f.screen.tableView(table, cellForRowAt: IndexPath(row: 1, section: 0)) as? AssetManagementTableCell)
         XCTAssertEqual(cell.symbolLabel.text, "UNIT"); XCTAssertEqual(cell.chainNameLabel.text, "Test network")
         XCTAssertEqual(cell.balanceLabel.text, "17 UNIT"); XCTAssertEqual(cell.fiatBalanceLabel.text, "$34")
-        XCTAssertFalse(cell.switchView.isOn); XCTAssertTrue(cell.balanceTextsContainer.isHidden)
+        XCTAssertFalse(cell.switchView.isOn); XCTAssertFalse(cell.balanceTextsContainer.isHidden)
     }
 
     func testSelectionBeforeAnyModelDoesNotReachOutput() throws {
@@ -162,10 +162,10 @@ final class AssetManagementScreenContractTests: XCTestCase {
         XCTAssertEqual(output.events, ["load"]); XCTAssertTrue(output.searches.isEmpty)
     }
 
-    func testCellRebindRestoresVisibleBalanceAfterHiddenAsset() {
+    func testCellRebindKeepsBalancesInspectableAsVisibilityChanges() {
         let cell = AssetManagementTableCell(style: .default, reuseIdentifier: nil)
         cell.bind(viewModel: AssetManagementScreenFixture.cell(hidden: true, grouped: true))
-        XCTAssertFalse(cell.switchView.isOn); XCTAssertTrue(cell.balanceTextsContainer.isHidden)
+        XCTAssertFalse(cell.switchView.isOn); XCTAssertFalse(cell.balanceTextsContainer.isHidden)
         cell.bind(viewModel: AssetManagementScreenFixture.cell())
         XCTAssertTrue(cell.switchView.isOn); XCTAssertFalse(cell.balanceTextsContainer.isHidden)
         XCTAssertEqual(cell.symbolLabel.textColor, R.color.colorWhite())

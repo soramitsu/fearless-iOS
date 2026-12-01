@@ -40,11 +40,11 @@ final class CoordinatorLifecycleTests: CoordinatorContractCase {
         XCTAssertTrue(f.account.wallets.isEmpty)
     }
 
-    func testObserversRegisterForUnlockAndForegroundOnlyOnce() throws {
+    func testObserversRegisterForAuthorizedUnlockProtectedDataAndForegroundOnlyOnce() throws {
         let f = try fixture()
         try XCTUnwrap(f.coordinator).setup()
         try XCTUnwrap(f.coordinator).setup()
-        XCTAssertEqual(f.center.names, [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification])
+        XCTAssertEqual(f.center.names, [.walletAuthorizedUnlock, UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification])
         XCTAssertEqual(f.center.removed, 0)
     }
 
@@ -57,7 +57,7 @@ final class CoordinatorLifecycleTests: CoordinatorContractCase {
         XCTAssertEqual(f.connections.throttles, 1)
         XCTAssertEqual(f.assets.throttles, 1)
         XCTAssertEqual(f.legacyStops, 1)
-        XCTAssertEqual(f.center.removed, 2)
+        XCTAssertEqual(f.center.removed, 3)
         XCTAssertEqual(f.scam.calls, 1)
         XCTAssertEqual(f.polkaswap.calls, 1)
     }
@@ -67,26 +67,27 @@ final class CoordinatorLifecycleTests: CoordinatorContractCase {
         try XCTUnwrap(f.coordinator).setup()
         try XCTUnwrap(f.coordinator).throttle()
         try XCTUnwrap(f.coordinator).throttle()
-        XCTAssertEqual(f.center.removed, 2)
+        XCTAssertEqual(f.center.removed, 3)
     }
 
-    func testSetupAfterThrottleRestoresBothRetryObservers() throws {
+    func testSetupAfterThrottleRestoresAllRetryObservers() throws {
         let f = try fixture()
         try XCTUnwrap(f.coordinator).setup()
         try XCTUnwrap(f.coordinator).throttle()
         try XCTUnwrap(f.coordinator).setup()
-        XCTAssertEqual(f.center.names.count, 4)
-        XCTAssertEqual(f.center.removed, 2)
+        XCTAssertEqual(f.center.names.count, 6)
+        XCTAssertEqual(f.center.removed, 3)
         XCTAssertEqual(f.registryStarts, 2)
     }
 
-    func testReleasingInactiveCoordinatorRemovesObservers() throws {
+    func testReleasingInactiveCoordinatorRemovesObservers() async throws {
         let f = try fixture()
         try XCTUnwrap(f.coordinator).setup()
         weak var observed = f.coordinator
         f.coordinator = nil
+        await f.wait { observed == nil }
         XCTAssertNil(observed)
-        XCTAssertEqual(f.center.removed, 2)
+        XCTAssertEqual(f.center.removed, 3)
     }
 
     func testAccountChangeWithoutSelectionDoesNotUpdateOrProvision() async throws {

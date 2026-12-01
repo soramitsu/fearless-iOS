@@ -169,6 +169,7 @@ final class CoordinatorProvisionProbe {
 final class CoordinatorLifecycleFixture {
     let queue = OperationQueue()
     let background = DispatchQueue(label: "coordinator.fixture.provisioning", qos: .utility)
+    let provisioningTasks = DispatchGroup()
     let settings: SelectedWalletSettings
     let account = CoordinatorAccountInfoProbe()
     let phishing = CoordinatorApplicationProbe()
@@ -193,6 +194,7 @@ final class CoordinatorLifecycleFixture {
         }
         let provisioner = provisioning
         let work = background
+        let tasks = provisioningTasks
         let unlock = WalletAuthorizedUnlock(notificationCenter: NotificationCenter())
         unlock.recordUnlock()
         let environment = ServiceCoordinatorEnvironment(
@@ -200,7 +202,15 @@ final class CoordinatorLifecycleFixture {
             startLegacyTon: { [weak self] in self?.legacyStarts += 1 },
             stopLegacyTon: { [weak self] in self?.legacyStops += 1 },
             provisionAccounts: { wallet, root, _ in try provisioner.provision(wallet, mnemonic: root.mnemonic) },
-            launchProvisioning: { operation in work.async { Task { await operation() } } }
+            launchProvisioning: { operation in
+                tasks.enter()
+                work.async {
+                    Task {
+                        defer { tasks.leave() }
+                        await operation()
+                    }
+                }
+            }
         )
         coordinator = ServiceCoordinator(
             walletSettings: settings, accountInfoService: account, githubPhishingService: phishing,
@@ -241,7 +251,7 @@ final class CoordinatorLifecycleFixture {
 
     func drain() async {
         await withCheckedContinuation { continuation in
-            background.async { [queue] in
+            provisioningTasks.notify(queue: background) { [queue] in
                 queue.waitUntilAllOperationsAreFinished()
                 DispatchQueue.main.async { continuation.resume() }
             }
