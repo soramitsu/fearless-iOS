@@ -226,6 +226,12 @@ public final class TonWebsitesModel {
         transferTask = Task {
             defer { if generation == version { busy = false } }
             do {
+                guard review.expires > UInt64(Date().timeIntervalSince1970) else {
+                    let message = "The TON transaction expired before confirmation."
+                    failure = message
+                    try await transport.finish(request, outcome: .invalid(message))
+                    return
+                }
                 let boc = try await signer.sendTonTransaction(walletID: request.session.walletID, review: review, approval: approval)
                 guard !Task.isCancelled, transaction == request, generation == version else { return }
                 try await transport.finish(request, outcome: .sent(boc: boc))
