@@ -4,6 +4,7 @@ import SSFUtils
 import IrohaCrypto
 import SSFModels
 import SSFRuntimeCodingService
+import class SSFExtrinsicKit.VerifiedGenesisHashOperation
 
 typealias ExtrinsicBuilderClosure = (ExtrinsicBuilderProtocol) throws -> (ExtrinsicBuilderProtocol)
 typealias ExtrinsicBuilderIndexedClosure = (ExtrinsicBuilderProtocol, Int) throws -> (ExtrinsicBuilderProtocol)
@@ -188,9 +189,10 @@ final class ExtrinsicOperationFactory {
         eraBlockOperation.addDependency(eraWrapper.targetOperation)
 
         let extrinsicsOperation = ClosureOperation<[Data]> {
+            // A node that serves another network fails here, before anything is built or signed.
+            let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
             let nonce = try nonceOperation.extractNoCancellableResultData()
             let codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
-            let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
             let era = try eraWrapper.targetOperation.extractNoCancellableResultData().extrinsicEra
             let eraBlockHash = try eraBlockOperation.extractNoCancellableResultData()
 

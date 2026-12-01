@@ -95,6 +95,7 @@ final class StakingRewardDestSetupInteractor: AccountFetching {
             cryptoType: accountItem.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 

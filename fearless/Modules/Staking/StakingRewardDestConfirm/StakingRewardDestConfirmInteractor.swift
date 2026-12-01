@@ -68,6 +68,7 @@ final class StakingRewardDestConfirmInteractor: AccountFetching {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 

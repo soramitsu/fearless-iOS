@@ -81,6 +81,7 @@ struct ControllerAccountConfirmationViewFactory {
             cryptoType: accountResponse.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: operationManager
         )
 

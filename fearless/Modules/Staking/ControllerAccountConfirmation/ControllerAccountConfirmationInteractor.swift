@@ -196,6 +196,7 @@ extension ControllerAccountConfirmationInteractor: ControllerAccountConfirmation
                         cryptoType: accountItem.cryptoType,
                         runtimeRegistry: self.runtimeService,
                         engine: self.engine,
+                        expectedGenesisHash: self.chainAsset.chain.chainId,
                         operationManager: self.operationManager
                     )
 

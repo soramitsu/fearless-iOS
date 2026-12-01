@@ -527,6 +527,7 @@ Seed: %@";
 "network.issue.main" = "Connection Error: Unable to connect to the network. Please try again.";
 "network.issue.network.unavailible" = "Jaringan tidak tersedia";
 "network.issue.node.unavailable" = "Node tidak tersedia";
+"network.issue.node.wrong.network" = "Node ini melayani jaringan yang berbeda dari yang dipilih, sehingga tidak ada yang ditandatangani atau dikirim. Coba lagi nanti atau pilih node lain.";
 "network.issue.notofication" = "Pemberitahuan";
 "network.issue.stub" = "Masalah jaringan";
 "network.issue.unavailable" = "Jaringan tidak tersedia, Anda dapat menunggu atau meminta dukungan komunitas";

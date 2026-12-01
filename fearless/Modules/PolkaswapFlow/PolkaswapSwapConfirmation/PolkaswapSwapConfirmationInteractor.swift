@@ -341,6 +341,7 @@ final class PolkaswapSubmissionAuthorizer: PolkaswapSubmissionAuthorizing {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         return Context(

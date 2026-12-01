@@ -531,6 +531,7 @@ Euro cash";
 "network.issue.main" = "Connection Error: Unable to connect to the network. Please try again.";
 "network.issue.network.unavailible" = "Сеть не доступа";
 "network.issue.node.unavailable" = "Нода не доступна";
+"network.issue.node.wrong.network" = "Этот узел обслуживает не ту сеть, которая выбрана, поэтому ничего не было подписано или отправлено. Повторите попытку позже или выберите другой узел.";
 "network.issue.notofication" = "Уведомления";
 "network.issue.stub" = "Проблемы с сетью";
 "network.issue.unavailable" = "Сеть недоступна, вы можете подождать или задать вопрос сообществу";

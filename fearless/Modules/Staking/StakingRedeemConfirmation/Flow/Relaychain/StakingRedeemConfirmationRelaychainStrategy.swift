@@ -77,6 +77,7 @@ final class StakingRedeemConfirmationRelaychainStrategy: RuntimeConstantFetching
             cryptoType: accountItem.cryptoType,
             runtimeRegistry: runtimeService,
             engine: engine,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 

@@ -532,6 +532,7 @@ Kaynak: %@";
 "network.issue.main" = "Connection Error: Unable to connect to the network. Please try again.";
 "network.issue.network.unavailible" = "Ağ kullanılamıyor";
 "network.issue.node.unavailable" = "Düğüm kullanılamıyor";
+"network.issue.node.wrong.network" = "Bu düğüm seçilen ağdan farklı bir ağa hizmet veriyor; bu yüzden hiçbir şey imzalanmadı veya gönderilmedi. Daha sonra tekrar deneyin veya başka bir düğüm seçin.";
 "network.issue.notofication" = "Bildiri";
 "network.issue.stub" = "Ağ Sorunları";
 "network.issue.unavailable" = "Ağ kullanılamıyor, bekleyebilir veya topluluk desteği talep edebilirsiniz";

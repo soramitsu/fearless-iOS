@@ -535,6 +535,7 @@ This is your transaction hash:";
 "network.issue.main" = "Connection Error: Unable to connect to the network. Please try again.";
 "network.issue.network.unavailible" = "Network is unavailable";
 "network.issue.node.unavailable" = "Node is unavailable";
+"network.issue.node.wrong.network" = "This node serves a different network than the one selected, so nothing was signed or sent. Try again later or choose another node.";
 "network.issue.notofication" = "Notification";
 "network.issue.stub" = "Network Issues";
 "network.issue.unavailable" = "The network is unavailable, you can wait or request community support";
