@@ -419,6 +419,40 @@ private final class ReviewedPoolExtrinsicExecutor {
     }
 }
 
+struct ReviewedPoolServiceDependencies {
+    let makeExtrinsic: (ChainAccountResponse, ChainModel, RuntimeProviderProtocol, JSONRPCEngine) -> ExtrinsicServiceProtocol
+    let makeDataService: (ChainModel, SSFChainRegistry.ChainRegistryProtocol) -> PolkaswapLiquidityPoolService
+    let makeAccountService: (SSFChainRegistry.ChainRegistryProtocol) -> AccountInfoRemoteService
+
+    static let live = ReviewedPoolServiceDependencies(
+        makeExtrinsic: { account, chain, runtime, connection in
+            ExtrinsicService(
+                accountId: account.accountId,
+                chainFormat: chain.chainFormat,
+                cryptoType: account.cryptoType,
+                runtimeRegistry: runtime,
+                engine: connection,
+                expectedGenesisHash: chain.chainId,
+                operationManager: OperationManagerFacade.sharedManager
+            )
+        },
+        makeDataService: { chain, registry in
+            let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(chainRegistry: registry)
+            return PolkaswapLiquidityPoolService(
+                upstream: SSFPolkaswap.PolkaswapLiquidityPoolServiceAssembly.buildService(
+                    for: chain, chainRegistry: registry, apyIndexerURL: ApplicationConfig.shared.polkaswapIndexerURL
+                ),
+                poolStorage: PoolXykStorageDefaultL(storageRequestPerformer: performer),
+                chain: chain
+            )
+        },
+        makeAccountService: { registry in
+            let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(chainRegistry: registry)
+            return AccountInfoRemoteServiceDefault(storagePerformer: performer)
+        }
+    )
+}
+
 /// Exact, fail-closed mutation boundary for SORA PoolXYK.
 ///
 /// Every submission is rebuilt from current metadata and storage twice. The
@@ -455,6 +489,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
     private let keystore: KeystoreProtocol
     private let selectedWallet: () -> MetaAccountModel?
     private let mutationsEnabled: () -> Bool
+    private let dependencies: ReviewedPoolServiceDependencies
     private let disclaimerAccepted: () -> Bool
 
     init?(
@@ -466,7 +501,8 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         mutationsEnabled: @escaping () -> Bool = {
             MultiChainFeaturePolicy.current.polkaswapMutationsEnabled
         },
-        disclaimerAccepted: @escaping () -> Bool = { PolkaswapDisclaimerPolicy.isAccepted() }
+        disclaimerAccepted: @escaping () -> Bool = { PolkaswapDisclaimerPolicy.isAccepted() },
+        dependencies: ReviewedPoolServiceDependencies = .live
     ) {
         guard chain.chainId == PolkamarktConstants.soraChainId, !chain.isTestnet else { return nil }
         expectedWalletId = wallet.metaId
@@ -477,6 +513,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         self.selectedWallet = selectedWallet
         self.mutationsEnabled = mutationsEnabled
         self.disclaimerAccepted = disclaimerAccepted
+        self.dependencies = dependencies
     }
 
     func estimateFee(liquidityOperation: PoolOperation) async throws -> BigUInt {
@@ -554,27 +591,8 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
             metaId: wallet.metaId,
             accountResponse: account
         )
-        let extrinsic = ExtrinsicService(
-            accountId: account.accountId,
-            chainFormat: chain.chainFormat,
-            cryptoType: account.cryptoType,
-            runtimeRegistry: runtime,
-            engine: connection,
-            expectedGenesisHash: chain.chainId,
-            operationManager: OperationManagerFacade.sharedManager
-        )
-        let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(
-            chainRegistry: sharedRegistry
-        )
-        let dataService = PolkaswapLiquidityPoolService(
-            upstream: SSFPolkaswap.PolkaswapLiquidityPoolServiceAssembly.buildService(
-                for: chain,
-                chainRegistry: sharedRegistry,
-                apyIndexerURL: ApplicationConfig.shared.polkaswapIndexerURL
-            ),
-            poolStorage: PoolXykStorageDefaultL(storageRequestPerformer: performer),
-            chain: chain
-        )
+        let extrinsic = dependencies.makeExtrinsic(account, chain, runtime, connection)
+        let dataService = dependencies.makeDataService(chain, sharedRegistry)
         return Context(
             wallet: wallet,
             chain: chain,
@@ -619,16 +637,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
                 targetAsset: model.targetAsset,
                 chain: context.chain
             )
-            guard model.baseAssetAmount > .zero,
-                  model.targetAssetAmount > .zero,
-                  model.slippage >= .zero,
-                  model.slippage < 100,
-                  model.baseAssetAmount.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  model.targetAssetAmount.toSubstrateAmount(precision: model.targetAsset.precision) != nil,
-                  model.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  model.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
-                throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
-            }
+            try Self.validateSupplyAmounts(model)
             let pools = try await fetchExactAvailablePools(
                 baseAssetId: model.baseAsset.id,
                 targetAssetId: model.targetAsset.id,
@@ -709,28 +718,50 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
                   currentIssuance > .zero else {
                 throw ReviewedPolkaswapPoolSubmissionError.positionUnavailable
             }
-            let currentModel = RemoveLiquidityInfo(
-                dexId: model.dexId,
-                baseAsset: model.baseAsset,
-                targetAsset: model.targetAsset,
-                baseAssetAmount: model.baseAssetAmount,
-                targetAssetAmount: model.targetAssetAmount,
-                baseAssetReserves: currentBaseReserves,
-                totalIssuances: currentIssuance,
-                slippage: model.slippage
+            let currentModel = try Self.validatedCurrentWithdrawal(
+                model, currentBaseReserves: currentBaseReserves, currentIssuance: currentIssuance
             )
-            guard currentModel.assetDesired > .zero,
-                  currentModel.assetDesired.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  currentModel.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  currentModel.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
-                throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
-            }
             return BoundOperation(
                 operation: .substrateRemoveLiquidity(currentModel),
                 poolExists: true,
                 capabilities: capabilities
             )
         }
+    }
+
+    static func validateSupplyAmounts(_ model: SupplyLiquidityInfo) throws {
+        guard model.baseAssetAmount > .zero,
+              model.targetAssetAmount > .zero,
+              model.slippage >= .zero,
+              model.slippage < 100,
+              model.baseAssetAmount.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              model.targetAssetAmount.toSubstrateAmount(precision: model.targetAsset.precision) != nil,
+              model.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              model.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
+            throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
+        }
+    }
+
+    static func validatedCurrentWithdrawal(
+        _ model: RemoveLiquidityInfo, currentBaseReserves: Decimal, currentIssuance: Decimal
+    ) throws -> RemoveLiquidityInfo {
+        let currentModel = RemoveLiquidityInfo(
+            dexId: model.dexId,
+            baseAsset: model.baseAsset,
+            targetAsset: model.targetAsset,
+            baseAssetAmount: model.baseAssetAmount,
+            targetAssetAmount: model.targetAssetAmount,
+            baseAssetReserves: currentBaseReserves,
+            totalIssuances: currentIssuance,
+            slippage: model.slippage
+        )
+        guard currentModel.assetDesired > .zero,
+              currentModel.assetDesired.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              currentModel.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              currentModel.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
+            throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
+        }
+        return currentModel
     }
 
     private func makeBuilder(for bound: BoundOperation) throws -> ExtrinsicBuilderClosure {
@@ -819,10 +850,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         fee: BigUInt,
         context: Context
     ) async throws {
-        let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(
-            chainRegistry: sharedRegistry
-        )
-        let accountService = AccountInfoRemoteServiceDefault(storagePerformer: performer)
+        let accountService = dependencies.makeAccountService(sharedRegistry)
         guard let accountInfos = try? await accountService.fetchAccountInfos(
             for: context.chain,
             wallet: context.wallet
