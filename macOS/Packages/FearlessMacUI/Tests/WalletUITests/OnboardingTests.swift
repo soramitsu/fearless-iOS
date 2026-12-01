@@ -1,3 +1,4 @@
+import FearlessWalletBackup
 import Foundation
 import Testing
 import WalletCore
@@ -76,6 +77,75 @@ struct OnboardingTests {
         #expect(!wallet.isBackedUp)
         let stored = try #require(try await services.wallets.wallets().first { $0.id == wallet.id })
         #expect(!stored.isBackedUp, "nothing marks the wallet backed up until the check passes")
+    }
+
+    @Test func firstRunCreatesAnEncryptedFileWithoutRevealingOrCheckingWords() async throws {
+        let (model, services, finished) = makeModel()
+        await model.choose(.create)
+        model.password = PreviewWalletServices.samplePassword
+        model.passwordConfirmation = model.password
+        await model.submitPassword()
+        await model.skipBiometrics()
+        #expect(model.step == .phraseReveal)
+        #expect(!model.isPhraseRevealed)
+        await model.useEncryptedBackup()
+        #expect(model.step == .confirm)
+        #expect(model.verification == nil)
+        model.walletName = "Travel"
+        await model.finish()
+
+        let backup = try #require(model.fileBackup)
+        #expect(model.step == .saveBackup)
+        #expect(model.phrase.isEmpty)
+        #expect(finished.value == nil)
+        #expect(!backup.wallet.isBackedUp)
+        model.back()
+        await model.choose(.importJSON)
+        await model.finish()
+        #expect(model.step == .saveBackup)
+        #expect(try await services.wallets.wallets().count == 1)
+
+        let passphrase = "Onboarding backup fixture"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        backup.passphrase = passphrase
+        backup.confirmation = passphrase
+        await backup.save(approval: .password(PreviewWalletServices.samplePassword)) { url }
+        #expect(backup.done)
+        let saved = try WalletBackupFile.read(WalletBackupDocument.read(url))
+        let key = try WalletBackupFile.passphraseSecret(passphrase, salt: saved.salt)
+        let file = try MacWalletRecoveryFile.decode(saved.unlock(credential: Data(), secret: key).payload)
+        let (restore, _, restored) = makeModel(.emptyWalletList, mode: .firstWallet)
+        await restore.choose(.encryptedFile)
+        try await restore.confirmFile(file, generation: restore.confirmationGeneration)
+        await restore.finish()
+        model.finishFileBackup()
+        let original = try #require(finished.value)
+        #expect(original.isBackedUp)
+        #expect(restored.value?.accounts == original.accounts)
+        #expect(restored.value?.name == "Travel")
+    }
+
+    @Test func cancelAfterFailedOnboardingExportKeepsOneUnbackedWallet() async throws {
+        let (model, services, finished) = makeModel(.emptyWalletList, mode: .addWallet)
+        await model.choose(.create)
+        await model.useEncryptedBackup()
+        await model.finish()
+        let backup = try #require(model.fileBackup)
+        backup.passphrase = "Onboarding backup fixture"
+        backup.confirmation = backup.passphrase
+        await backup.save(approval: .password("wrong password")) {
+            Issue.record("Failed authorization opened the save panel")
+            return nil
+        }
+        #expect(!backup.done)
+        #expect(finished.value == nil)
+        model.finishFileBackup()
+        #expect(finished.value?.id == backup.wallet.id)
+        #expect(finished.value?.isBackedUp == false)
+        #expect(model.fileBackup == nil)
+        #expect(backup.passphrase.isEmpty)
+        #expect(try await services.wallets.wallets().map(\.isBackedUp) == [false])
     }
 
     @Test func weakOrMismatchedPasswordsCannotBeSubmitted() async {

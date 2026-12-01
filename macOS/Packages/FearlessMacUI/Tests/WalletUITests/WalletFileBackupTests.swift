@@ -52,6 +52,40 @@ struct WalletFileBackupTests {
         #expect(installed.accounts == wallet.accounts)
     }
 
+    @Test func requestedKeychainFailureLeavesBackupIncompleteAndCanBeRetried() async throws {
+        let services = PreviewWalletServices.make(scenario: PreviewScenario.emptyWalletList.instant())
+        let wallet = try await services.wallets.addWallet(name: "Travel", source: .created(
+            words: PreviewWalletServices.samplePhrase(.words12), options: .standard
+        ))
+        var attempts = 0
+        var completions = 0
+        var savedSalt: Data?
+        let backup = WalletFileBackupModel(wallet: wallet, services: services, savePassphrase: { value, salt in
+            attempts += 1
+            if attempts == 1 { throw WalletBackupFileError.keychain }
+            #expect(value == passphrase)
+            savedSalt = salt
+        }, didSave: { completions += 1 })
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        backup.passphrase = passphrase
+        backup.confirmation = passphrase
+        backup.saveToKeychain = true
+        let approval = UserApproval.password(PreviewWalletServices.samplePassword)
+        await backup.save(approval: approval) { url }
+        #expect(!backup.done && backup.canSave && completions == 0)
+        #expect(backup.message?.contains("Keychain") == true)
+        #expect(try await services.wallets.wallets().first?.isBackedUp == false)
+        await backup.save(approval: approval) { url }
+        #expect(backup.done && completions == 1 && attempts == 2)
+        #expect(try await services.wallets.wallets().first?.isBackedUp == true)
+        let encrypted = try WalletBackupFile.read(WalletBackupDocument.read(url))
+        #expect(savedSalt == encrypted.salt)
+        let secret = try WalletBackupFile.passphraseSecret(passphrase, salt: encrypted.salt)
+        let opened = try MacWalletRecoveryFile.decode(encrypted.unlock(credential: Data(), secret: secret).payload)
+        #expect(opened.name == wallet.name)
+    }
+
     @Test func closedBackupAndMismatchedAccountsCannotCommit() async throws {
         let services = PreviewWalletServices.make(scenario: PreviewScenario.emptyWalletList.instant())
         let words = PreviewWalletServices.samplePhrase(.words12)
@@ -71,7 +105,6 @@ struct WalletFileBackupTests {
         let model = OnboardingModel(mode: .firstWallet, services: services) { _ in }
         await model.choose(.encryptedFile)
         let file = MacWalletRecoveryFile(
-            format: "fearless-mac-wallet-v1",
             name: "Mismatch",
             addresses: .init(substrate: nil, evm: nil),
             material: .phrase(words: words, options: .standard)

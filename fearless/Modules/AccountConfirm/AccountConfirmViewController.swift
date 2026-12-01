@@ -87,6 +87,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     }
 
     var skipButtonTitle: LocalizableResource<String>?
+    var useEncryptedBackup: (() -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -193,6 +194,9 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
             preferredLanguages: locale.rLanguages
         )
 
+        if useEncryptedBackup != nil {
+            navigationItem.rightBarButtonItems?.last?.title = RecoveryText.string("export_create", locale: locale.identifier)
+        }
         detailsLabel.text = showsExactMnemonicSpacing
             ? R.string.localizable.confirmationExactDetails(preferredLanguages: locale.rLanguages)
             : R.string.localizable.accountConfirmationDetails(preferredLanguages: locale.rLanguages)
@@ -272,7 +276,14 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         let resetButton = UIButton(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
         resetButton.setImage(R.image.iconRetry(), for: .normal)
         resetButton.addTarget(self, action: #selector(actionRetry), for: .touchUpInside)
-        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: resetButton)
+        let reset = UIBarButtonItem(customView: resetButton)
+        if let useEncryptedBackup {
+            let backup = UIBarButtonItem(primaryAction: UIAction { _ in useEncryptedBackup() })
+            backup.accessibilityIdentifier = "onboardingEncryptedBackup"
+            navigationItem.rightBarButtonItems = [reset, backup]
+        } else {
+            navigationItem.rightBarButtonItem = reset
+        }
     }
 
     private func createSkipButton() {

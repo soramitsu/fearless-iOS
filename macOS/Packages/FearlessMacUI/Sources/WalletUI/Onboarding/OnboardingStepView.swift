@@ -60,6 +60,12 @@ struct OnboardingStepView: View {
             case .biometrics: BiometricsStep(model: model, compact: compact)
             case .phraseReveal: PhraseRevealStep(model: model, compact: compact, onCancel: onCancel)
             case .phraseVerify: PhraseVerifyStep(model: model, compact: compact)
+            case .saveBackup:
+                if let backup = model.fileBackup {
+                    ScrollView {
+                        WalletFileBackupSheet(model: backup, biometrics: model.biometrics == .enabled, close: model.finishFileBackup)
+                    }
+                }
             case .importPhrase: ImportPhraseStep(model: model, compact: compact, onCancel: onCancel)
             case .importSeed: ImportSeedStep(model: model, compact: compact)
             case .encryptedFile: WalletFileRestoreStep(model: model, compact: compact, onCancel: onCancel)
@@ -157,7 +163,7 @@ struct PasswordStep: View {
     var body: some View {
         StepScaffold(
             title: "Choose an App Password",
-            subtitle: "It unlocks Fearless on this Mac and encrypts every key. Nobody can reset it: if you forget it, you restore your wallets from their recovery phrases.",
+            subtitle: "It unlocks Fearless on this Mac and encrypts every key. If you forget it, you can restore your wallets from encrypted backups or recovery phrases.",
             compact: compact
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -277,11 +283,14 @@ struct PhraseRevealStep: View {
 
     var body: some View {
         StepScaffold(
-            title: "Write Down Your Recovery Phrase",
-            subtitle: "Write the words on paper and store them safely, or choose Back Up Later to create an encrypted file with a YubiKey or passphrase in Settings → Wallets.",
+            title: "Back Up Your New Wallet",
+            subtitle: "Create an encrypted file with a YubiKey or passphrase, or write down your recovery phrase and verify it.",
             compact: compact
         ) {
             VStack(alignment: .leading, spacing: 14) {
+                Button("Use Encrypted Backup") { Task { await model.useEncryptedBackup() } }
+                    .brandProminentButton()
+                    .disabled(model.phrase.isEmpty || model.isWorking)
                 Picker("Length", selection: Binding(
                     get: { model.phraseLength },
                     set: { length in Task { await model.setPhraseLength(length) } }
@@ -320,8 +329,6 @@ struct PhraseRevealStep: View {
                 .disabled(model.phrase.isEmpty || model.isWorking)
                 .help("Create the wallet now. You can back it up in Settings → Wallets.")
             Button("I Wrote It Down") { model.beginVerification() }
-                .brandProminentButton()
-                .keyboardShortcut(.defaultAction)
                 .disabled(model.phrase.isEmpty || model.isWorking)
         }
     }

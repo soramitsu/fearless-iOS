@@ -70,6 +70,33 @@ struct WalletBackupForm {
         return lines.joined(separator: "\n\n")
     }
 
+    /// Report completion only after every recovery method the user requested is available.
+    static func finishExport(
+        wallet: MetaAccountModel?, passphrase: String?, salt: Data,
+        savePassphrase: (String, Data) throws -> Void = WalletBackupPassphraseStore().save,
+        markBackedUp: (MetaAccountModel) async -> Bool = { wallet in
+            await withCheckedContinuation { continuation in
+                SelectedWalletSettings.shared.recordBackup(of: wallet) { result in
+                    continuation.resume(returning: (try? result.get()) != nil)
+                }
+            }
+        }
+    ) async throws -> String {
+        var status = NSLocalizedString("Backup saved and verified.", comment: "")
+        if let passphrase {
+            try savePassphrase(passphrase, salt)
+            status += " " + NSLocalizedString("Passphrase saved in iCloud Keychain.", comment: "")
+        }
+        if let wallet, await markBackedUp(wallet) == false {
+            status += " " + NSLocalizedString(
+                "Wallet details changed or could not be updated. " +
+                    "Check the wallet before relying on this file.",
+                comment: ""
+            )
+        }
+        return status
+    }
+
     static func authenticatedPassphraseSecret(for file: WalletBackupFile) async throws -> Data {
         let context = LAContext()
         guard try await context.evaluatePolicy(

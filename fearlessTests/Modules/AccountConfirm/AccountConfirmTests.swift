@@ -144,6 +144,14 @@ class AccountConfirmTests: XCTestCase {
     }
 
     func testMnemonicConfirm() throws {
+        try assertFirstWalletCreation(usingEncryptedFile: false)
+    }
+
+    func testFileBackupCreatesAndBindsTheUnbackedWallet() throws {
+        try assertFirstWalletCreation(usingEncryptedFile: true)
+    }
+
+    private func assertFirstWalletCreation(usingEncryptedFile: Bool) throws {
         // given
 
         let view = MockAccountConfirmViewProtocol()
@@ -185,9 +193,15 @@ class AccountConfirmTests: XCTestCase {
                                                   operationManager: OperationManager(),
                                                   eventCenter: eventCenter)
 
-        let presenter = AccountConfirmPresenter(interactor: interactor,
-                                                wireframe: wireframe,
-                                                localizationManager: LocalizationManager.shared)
+        let expectation = XCTestExpectation(description: "Wallet persisted and routed")
+        var walletForFile: MetaAccountModel?
+        let presenter = AccountConfirmPresenter(
+            interactor: interactor, wireframe: wireframe, localizationManager: LocalizationManager.shared,
+            proceedToFileBackup: { _ in
+                walletForFile = interactor.savedWallet
+                expectation.fulfill()
+            }
+        )
         interactor.presenter = presenter
 
         let setupExpectation = XCTestExpectation()
@@ -199,8 +213,6 @@ class AccountConfirmTests: XCTestCase {
                 setupExpectation.fulfill()
             }
         }
-
-        let expectation = XCTestExpectation()
 
         stub(wireframe) { stub in
             when(stub.proceed(from: any(AccountConfirmViewProtocol?.self),
@@ -225,7 +237,11 @@ class AccountConfirmTests: XCTestCase {
 
         wait(for: [setupExpectation], timeout: Constants.defaultExpectationDuration)
 
-        presenter.confirm(words: mnemonic.allWords())
+        if usingEncryptedFile {
+            presenter.useEncryptedBackup()
+        } else {
+            presenter.confirm(words: mnemonic.allWords())
+        }
 
         // then
 
@@ -237,6 +253,8 @@ class AccountConfirmTests: XCTestCase {
         }
 
         XCTAssertEqual(selectedAccount.name, newAccountRequest.username)
+        XCTAssertEqual(selectedAccount.hasBackup, !usingEncryptedFile)
+        XCTAssertEqual(walletForFile?.metaId, usingEncryptedFile ? selectedAccount.metaId : nil)
 
         let metaId = selectedAccount.metaId
 

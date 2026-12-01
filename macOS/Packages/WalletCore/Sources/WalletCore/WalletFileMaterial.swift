@@ -21,3 +21,34 @@ public extension WalletServicing {
         return .phrase(words: backup.words, options: backup.options)
     }
 }
+
+public struct MacWalletRecoveryFile: Codable, Sendable {
+    public let format: String
+    public let name: String
+    public let addresses: WalletAddressPreview
+    public let material: WalletFileMaterial
+
+    public init(name: String, addresses: WalletAddressPreview, material: WalletFileMaterial) {
+        format = "fearless-mac-wallet-v1"
+        self.name = name
+        self.addresses = addresses
+        self.material = material
+    }
+
+    public func matches(_ derived: WalletAddressPreview) -> Bool {
+        var expected = derived
+        // The first v1 phrase backups predate Bitcoin. Check every address that version could record.
+        if case .phrase = material, addresses.bitcoin == nil {
+            expected.bitcoin = nil
+        }
+        return addresses == expected
+    }
+
+    public static func decode(_ data: Data) throws -> Self {
+        guard let file = try? JSONDecoder().decode(Self.self, from: data),
+              file.format == "fearless-mac-wallet-v1" else {
+            throw WalletError.storage("Choose an encrypted backup created by Fearless for Mac.")
+        }
+        return file
+    }
+}

@@ -766,7 +766,7 @@ struct ConfirmStep: View {
 
     private var actionTitle: String {
         switch model.path {
-        case .create?: return "Create Wallet"
+        case .create?: return model.createBackup == .encryptedFile ? "Create Wallet and Back Up" : "Create Wallet"
         case .watchOnly?: return "Add Wallet"
         default: return "Import Wallet"
         }
@@ -794,7 +794,9 @@ struct ConfirmStep: View {
                 if let preview = model.addressPreview {
                     AddressPreviewCard(preview: preview)
                 }
-                if model.path == .create, !model.backupVerified {
+                if model.path == .create, model.createBackup == .encryptedFile {
+                    Text("Next, choose your recovery methods and save the encrypted file.")
+                } else if model.path == .create, !model.backupVerified {
                     InlineMessage("After creating this wallet, open Settings → Wallets to save an encrypted backup or verify the recovery phrase.", kind: .warning, boxed: true)
                 }
                 if let error = model.errorMessage {

@@ -104,6 +104,38 @@ final class CovJAcctConfirmPresenterTests: XCTestCase {
         return (presenter, view, interactor, wireframe)
     }
 
+    func testEncryptedFileWaitsForPersistenceThenRoutesOnce() {
+        let interactor = CovJAcctConfirmInteractorStub()
+        let wireframe = CovJAcctConfirmWireframeStub()
+        let view = CovJAcctConfirmViewStub()
+        var routes = 0
+        let presenter = AccountConfirmPresenter(
+            interactor: interactor, wireframe: wireframe, localizationManager: LocalizationManager.shared,
+            proceedToFileBackup: { host in
+                XCTAssertTrue(host === view)
+                routes += 1
+            }
+        )
+        presenter.didLoad(view: view)
+        presenter.useEncryptedBackup()
+        presenter.useEncryptedBackup()
+        presenter.confirm(words: [])
+        XCTAssertEqual(interactor.skips, 1)
+        XCTAssertTrue(interactor.confirmations.isEmpty)
+        XCTAssertEqual(routes, 0)
+        presenter.didReceive(error: CovJError("save"))
+        XCTAssertEqual(routes, 0)
+        presenter.useEncryptedBackup()
+        XCTAssertEqual(interactor.skips, 2)
+        presenter.willLeaveView()
+        presenter.didCompleteConfirmation()
+        XCTAssertEqual(routes, 0)
+        presenter.didCancelLeavingView()
+        presenter.didCompleteConfirmation()
+        XCTAssertEqual(routes, 1)
+        XCTAssertTrue(wireframe.proceeds.isEmpty)
+    }
+
     func testSkipAsksBeforeSkippingAndRequestsWords() throws {
         let (presenter, _, interactor, wireframe) = make()
         XCTAssertEqual(interactor.wordRequests, 1)

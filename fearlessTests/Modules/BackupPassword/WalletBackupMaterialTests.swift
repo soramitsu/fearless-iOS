@@ -213,6 +213,32 @@ final class WalletBackupMaterialTests: XCTestCase {
 
 @MainActor
 final class WalletBackupFileScreenTests: XCTestCase {
+    func testKeychainFailureKeepsWalletUnmarkedUntilRetrySucceeds() async throws {
+        let salt = try WalletBackupFile.Draft().salt
+        let wallet = AccountGenerator.generateMetaAccount()
+        let password = "Synthetic backup passphrase"
+        var marked = 0
+        var saved = 0
+        do {
+            _ = try await WalletBackupForm.finishExport(wallet: wallet, passphrase: password, salt: salt, savePassphrase: { _, _ in
+                throw WalletBackupFileError.keychain
+            }, markBackedUp: { _ in marked += 1; return true })
+            XCTFail("A failed Keychain write must leave the export incomplete")
+        } catch WalletBackupFileError.keychain {}
+        XCTAssertEqual(marked, 0)
+        _ = try await WalletBackupForm.finishExport(wallet: wallet, passphrase: password, salt: salt, savePassphrase: { value, fileSalt in
+            XCTAssertEqual(value, password)
+            XCTAssertEqual(fileSalt, salt)
+            saved += 1
+        }, markBackedUp: { markedWallet in
+            XCTAssertEqual(markedWallet.metaId, wallet.metaId)
+            XCTAssertEqual(saved, 1)
+            marked += 1
+            return true
+        })
+        XCTAssertEqual(marked, 1)
+    }
+
     func testChoosingAnEncryptedFileShowsItsPassphraseRecoveryMethods() throws {
         var draft = try WalletBackupFile.Draft()
         let secret = try WalletBackupFile.passphraseSecret("Synthetic backup fixture", salt: draft.salt)

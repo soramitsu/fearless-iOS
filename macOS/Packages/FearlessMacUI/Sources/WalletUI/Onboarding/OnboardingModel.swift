@@ -71,12 +71,15 @@ final class OnboardingModel: Identifiable {
         }
     }
 
+    enum CreateBackup { case later, verifiedPhrase, encryptedFile }
+
     enum Step: Hashable {
         case welcome
         case password
         case biometrics
         case phraseReveal
         case phraseVerify
+        case saveBackup
         case importPhrase
         case importSeed
         case importJSON
@@ -91,6 +94,7 @@ final class OnboardingModel: Identifiable {
             case .biometrics: return "Touch ID"
             case .phraseReveal: return "Recovery Phrase"
             case .phraseVerify: return "Check Your Backup"
+            case .saveBackup: return "Save Encrypted Backup"
             case .importPhrase: return "Recovery Phrase"
             case .importSeed: return "Raw Seed"
             case .encryptedFile: return "Encrypted Backup"
@@ -124,7 +128,9 @@ final class OnboardingModel: Identifiable {
     private(set) var phrase: [String] = []
     var isPhraseRevealed = false
     private(set) var verification: PhraseVerification?
-    private(set) var backupVerified = false
+    private(set) var createBackup: CreateBackup = .later
+    private(set) var fileBackup: WalletFileBackupModel?
+    var backupVerified: Bool { createBackup == .verifiedPhrase }
 
     // Import
     let phraseEntry: PhraseEntryModel
@@ -197,10 +203,11 @@ final class OnboardingModel: Identifiable {
         if mode == .firstRun { steps += [.password] }
         if let path {
             switch path {
-            case .create: steps += [.phraseReveal, .phraseVerify]
+            case .create: steps += createBackup == .encryptedFile ? [.phraseReveal] : [.phraseReveal, .phraseVerify]
             default: steps += [path.firstStep]
             }
             steps += [.confirm]
+            if path == .create, createBackup == .encryptedFile { steps += [.saveBackup] }
         }
         return steps
     }
@@ -284,6 +291,8 @@ final class OnboardingModel: Identifiable {
     /// over into another flow, and a wallet created here always uses the
     /// standard ones (the create flow has no Advanced options).
     func choose(_ path: Path) async {
+        guard step != .saveBackup, !isWorking else { return }
+        createBackup = .later
         self.path = path
         derivation = .standard
         addressPreview = nil
@@ -376,7 +385,7 @@ final class OnboardingModel: Identifiable {
         defer { isWorking = false }
         isPhraseRevealed = false
         verification = nil
-        backupVerified = false
+        createBackup = .later
         do {
             phrase = try await services.wallets.generateMnemonic(length: phraseLength)
             errorMessage = nil
@@ -400,6 +409,7 @@ final class OnboardingModel: Identifiable {
     func beginVerification() {
         guard !phrase.isEmpty else { return }
         isPhraseRevealed = false
+        createBackup = .later
         verification = PhraseVerification(words: phrase, wordList: phraseEntry.wordList)
         go(to: .phraseVerify)
     }
@@ -407,14 +417,23 @@ final class OnboardingModel: Identifiable {
     /// The check passed: the wallet will be marked as backed up.
     func completeVerification() async {
         guard verification?.isComplete == true else { return }
-        backupVerified = true
-        await prepareConfirmation(source: .created(words: phrase, options: .standard), current: createdSource)
+        await confirmCreatedWallet(backup: .verifiedPhrase)
+    }
+
+    func useEncryptedBackup() async {
+        await confirmCreatedWallet(backup: .encryptedFile)
     }
 
     /// Skip the check; the wallet keeps a backup warning until it is done.
     func backUpLater() async {
-        backupVerified = false
-        await prepareConfirmation(source: .created(words: phrase, options: .standard), current: createdSource)
+        await confirmCreatedWallet(backup: .later)
+    }
+
+    private func confirmCreatedWallet(backup: CreateBackup) async {
+        guard !isWorking, step == .phraseReveal || step == .phraseVerify, let source = createdSource() else { return }
+        isPhraseRevealed = false
+        createBackup = backup
+        await prepareConfirmation(source: source, current: createdSource)
     }
 
     // MARK: Import
@@ -631,13 +650,14 @@ final class OnboardingModel: Identifiable {
 
     /// Stores the wallet. The engine stores a phrase created here as not
     /// backed up and everything else as backed up; a created wallet is
-    /// marked backed up only when the check passed.
+    /// marked backed up after phrase verification or a successful file backup.
     func finish() async {
         guard canFinish, let source = pendingSource else { return }
         isWorking = true
         defer { isWorking = false }
         do {
             let name = walletName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let generation = confirmationGeneration
             var wallet = try await services.wallets.addWallet(name: name, source: source)
             if path == .create, backupVerified, !wallet.isBackedUp {
                 do {
@@ -647,14 +667,30 @@ final class OnboardingModel: Identifiable {
                     // The wallet exists; the reminder simply stays until the check is repeated.
                 }
             }
-            wipeSecrets()
-            onFinished(wallet)
+            if path == .create, createBackup == .encryptedFile {
+                let availability = await services.vault.biometricsAvailability()
+                guard generation == confirmationGeneration else { return }
+                wipeSecrets()
+                biometrics = availability
+                // The wallet is already committed. Finish or cancel the export without creating it again.
+                history.removeAll()
+                fileBackup = WalletFileBackupModel(wallet: wallet, services: services, didSave: {})
+                step = .saveBackup
+            } else {
+                wipeSecrets()
+                onFinished(wallet)
+            }
         } catch {
             errorMessage = ErrorText.message(for: error)
         }
     }
 
-    /// Drops every secret the flow held.
+    func finishFileBackup() {
+        guard let wallet = fileBackup?.wallet else { return }
+        wipeSecrets()
+        onFinished(wallet)
+    }
+
     /// Drops the address preview and the words and options it came from.
     private func forgetPreview() {
         previewGeneration += 1
@@ -670,7 +706,7 @@ final class OnboardingModel: Identifiable {
         defer { isWorking = false }
         let preview = try await services.wallets.previewAddresses(for: file.material.source)
         guard generation == confirmationGeneration, step == .encryptedFile else { throw CancellationError() }
-        guard preview == file.addresses else { throw WalletError.storage("The backup did not reproduce its saved accounts.") }
+        guard file.matches(preview) else { throw WalletError.storage("The backup did not reproduce its saved accounts.") }
         pendingSource = file.material.source
         addressPreview = preview
         selectedPasswordRule = pendingSource?.derivationOptions?.substratePasswordRule
@@ -680,6 +716,8 @@ final class OnboardingModel: Identifiable {
     }
 
     func wipeSecrets() {
+        fileBackup?.close()
+        fileBackup = nil
         forgetPreview()
         confirmationGeneration += 1
         derivation = .standard

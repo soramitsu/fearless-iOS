@@ -10,6 +10,7 @@ final class WalletBackupViewController: UITableViewController, UIDocumentPickerD
     private let wallet: MetaAccountModel?
     private let onboarding: Bool
     private let onRestored: (() -> Void)?
+    var onFinishSetup: ((WalletBackupViewController) -> Void)?
     private var file: WalletBackupFile?
     private var draft: WalletBackupFile.Draft?
     private var unlockedPayload: Data?
@@ -39,7 +40,9 @@ final class WalletBackupViewController: UITableViewController, UIDocumentPickerD
     override func viewDidLoad() {
         super.viewDidLoad()
         title = tr("Encrypted iOS wallet backup")
-        navigationItem.leftBarButtonItem = .init(barButtonSystemItem: .close, target: self, action: #selector(close))
+        navigationItem.leftBarButtonItem = .init(
+            barButtonSystemItem: onFinishSetup == nil ? .close : .done, target: self, action: #selector(close)
+        )
         if wallet != nil {
             resetDraft()
         }
@@ -75,7 +78,11 @@ final class WalletBackupViewController: UITableViewController, UIDocumentPickerD
     @objc private func close() {
         guard !installing else { return }
         work?.cancel()
-        dismiss(animated: true)
+        if let onFinishSetup {
+            onFinishSetup(self)
+        } else {
+            dismiss(animated: true)
+        }
     }
 
     @objc private func backgrounded() {
@@ -327,27 +334,18 @@ extension WalletBackupViewController {
             try Task.checkCancellation()
             if let digest {
                 guard SHA256.hash(data: bytes) == digest else { throw WalletBackupFileError.invalidFile }
-                var status = self.tr("Backup saved and verified.")
-                if let passphrase = self.pendingPassphrase, let salt = self.draft?.salt {
-                    do {
-                        try WalletBackupPassphraseStore().save(passphrase, salt: salt)
-                        status += " " + self.tr("Passphrase saved in iCloud Keychain.")
-                    } catch {
-                        status += " " + self.tr("Keychain could not save the passphrase. Keep a separate copy.")
-                    }
+                guard let salt = self.draft?.salt else { throw WalletBackupFileError.invalidFile }
+                let status: String
+                do {
+                    status = try await WalletBackupForm.finishExport(
+                        wallet: self.wallet, passphrase: self.pendingPassphrase, salt: salt
+                    )
+                } catch {
+                    self.message = self.tr("File saved. Retry the backup to save the passphrase in Keychain.")
+                    return
                 }
+                try Task.checkCancellation()
                 self.pendingPassphrase = nil
-                if let wallet = self.wallet {
-                    let marked: Bool = await withCheckedContinuation { continuation in
-                        SelectedWalletSettings.shared.recordBackup(of: wallet) { result in
-                            continuation.resume(returning: (try? result.get()) != nil)
-                        }
-                    }
-                    if !marked {
-                        status += " " + self.tr("Wallet details changed or could not be updated. " +
-                            "Check the wallet before relying on this file.")
-                    }
-                }
                 self.modified = false
                 self.message = status
             } else {

@@ -24,8 +24,10 @@ struct OnboardingView: View {
         }
         .ignoresSafeArea()
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            JSONDrop.handle(providers) { url in
+            guard model.step != .saveBackup else { return false }
+            return JSONDrop.handle(providers) { url in
                 Task {
+                    guard model.step != .saveBackup else { return }
                     if model.step != .importJSON, model.step != .password, model.step != .biometrics {
                         await model.choose(.importJSON)
                     }
