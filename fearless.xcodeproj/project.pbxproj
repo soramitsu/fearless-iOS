@@ -331,7 +331,6 @@
 		11B305B8670B53147F7719A2 /* CovEDetailsTriangularedViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77FEEFBC761132BD1653C251 /* CovEDetailsTriangularedViewTests.swift */; };
 		11C5D670B915C699C3808207 /* RelaychainValidatorOperationFactory+ValidatorMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCBD7D4DA6BE310BE56B73CA /* RelaychainValidatorOperationFactory+ValidatorMapping.swift */; };
 		11D4069EE2939D821AE22E0D /* CovJSelAssetSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97E6CFCA06FAF19D815F501E /* CovJSelAssetSelectionTests.swift */; };
-		11EA01CBCB05B080ABC921F3 /* ReefHistoryPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9B877BA7A09DD4B3F072310 /* ReefHistoryPipelineTests.swift */; };
 		11F96C39435FF30AB3C64193 /* CovEMiscViewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B8E73A10A4BF5FCBA1509F /* CovEMiscViewsTests.swift */; };
 		12057640F27448082413A882 /* ProtectedWalletSecretMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 782908978AAED22D7CC70B80 /* ProtectedWalletSecretMigrationTests.swift */; };
 		121A69D3C9BB2FECD8417E1A /* CovEHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBBDEF23E1457EE7673B43C0 /* CovEHelpers.swift */; };
@@ -7730,7 +7729,6 @@
 		C98EBD8A3E862C8E91A66BCC /* EthereumBalanceFixture.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EthereumBalanceFixture.swift; sourceTree = "<group>"; };
 		C9B0B188A9812A40F6CDD5B1 /* CovCUBUnbondSetupStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovCUBUnbondSetupStateTests.swift; sourceTree = "<group>"; };
 		C9B1DBFCFD34DC781A244D5A /* CovGAccountManagementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovGAccountManagementTests.swift; sourceTree = "<group>"; };
-		C9B877BA7A09DD4B3F072310 /* ReefHistoryPipelineTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReefHistoryPipelineTests.swift; sourceTree = "<group>"; };
 		C9D2FBD112489136F50F0DD9 /* EraPagingRuntime.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EraPagingRuntime.swift; sourceTree = "<group>"; };
 		CA317A8D219696629EBD10EC /* PoolMainStorageSubscription.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PoolMainStorageSubscription.swift; sourceTree = "<group>"; };
 		CA59D9F646CE96B564AB0476 /* HistoryInteractorLifecycleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HistoryInteractorLifecycleTests.swift; sourceTree = "<group>"; };
@@ -16280,7 +16278,6 @@
 				800C9F17196D555B7F2ADD40 /* DeFiSourceProbe.swift */,
 				241A42E2C78B6C4B67F439AC /* ExplorerHistoryRepository.swift */,
 				9C07E99956FCF699F81C500E /* HistoryMergeContractTests.swift */,
-				C9B877BA7A09DD4B3F072310 /* ReefHistoryPipelineTests.swift */,
 				606B2A4D852E94DB7193A701 /* SoraHistoryPipelineTests.swift */,
 				91C3F139C930E9F2DCB33C92 /* SubqueryHistoryPaginationTests.swift */,
 				97D5C1DA7F200D7260A7ABA6 /* SubqueryHistoryPipelineFixture.swift */,
@@ -26827,7 +26824,6 @@
 				C71BAEA4660139A36A86B84E /* DeFiSourceProbe.swift in Sources */,
 				3BC4F5136715215CBD9F160F /* ExplorerHistoryRepository.swift in Sources */,
 				21F908CBAEC8772A5BEE99F7 /* HistoryMergeContractTests.swift in Sources */,
-				11EA01CBCB05B080ABC921F3 /* ReefHistoryPipelineTests.swift in Sources */,
 				603C8A10944EFD23A793BA84 /* SoraHistoryPipelineTests.swift in Sources */,
 				706746709194ADEAF93DFDFD /* SubqueryHistoryPaginationTests.swift in Sources */,
 				1F5F453826829328239CC7FE /* SubqueryHistoryPipelineFixture.swift in Sources */,
