@@ -393,6 +393,22 @@ final class EtherscanHistoryOperationFactoryTests: XCTestCase {
         XCTAssertFalse(controller.rootView.explorerButton.isHidden)
     }
 
+    func testVicscanMapsZeroValueFailuresAndRejectsUnknownStatus() throws {
+        XCTAssertEqual(BlockExplorerType(rawValue: "vicscan"), .vicscan)
+        let chain = try avalancheChain()
+        let fixture = #"{"hash":"0xabc","from":"0x01","to":"0x02","value":"0","fee":5250000000000,"timestamp":1659979377,"status":"STATUS"}"#
+        for (raw, expected) in [("fail", AssetTransactionStatus.rejected), ("error", .rejected), ("success", .commited)] {
+            let data = Data(fixture.replacingOccurrences(of: "STATUS", with: raw).utf8)
+            let item = try GithubJSONDecoder().decode(ViscanHistoryElement.self, from: data)
+            let tx = AssetTransactionData.createTransaction(from: item, address: "0x01", chain: chain, asset: native)
+            XCTAssertEqual(tx.status, expected)
+            XCTAssertEqual(tx.transactionId, "0xabc")
+            XCTAssertEqual(tx.amount.decimalValue, .zero)
+            XCTAssertEqual(tx.fees.first?.amount.decimalValue, Decimal(string: "0.00000525"))
+        }
+        XCTAssertThrowsError(try GithubJSONDecoder().decode(ViscanHistoryElement.self, from: Data(fixture.utf8)))
+    }
+
     private func makeFactory() -> (EtherscanHistoryOperationFactory, URLSession) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [EtherscanURLProtocol.self]
