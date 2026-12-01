@@ -40,7 +40,7 @@ class StakingInfoTests: XCTestCase {
     // MARK: - Private
 
     private func performCalculatorServiceTest(
-        chainName _: String,
+        chainName: String,
         chainId: ChainModel.Id,
         assetSymbol: String,
         address: String,

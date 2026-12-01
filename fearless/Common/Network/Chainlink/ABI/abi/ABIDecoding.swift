@@ -9,7 +9,13 @@ import CryptoSwift
 
 // swiftlint:disable identifier_name
 
-public struct ABIDecoder {}
+public enum ABIDecoder {
+    /// Bounds zero-byte output expansion in one public decode operation.
+    /// Each zero-width array entry, tuple member, and top-level field consumes one unit.
+    /// Ordinary byte-backed values remain bounded by input size. Exceeding this limit
+    /// rejects the entire decode without truncating values or affecting later calls.
+    public static let maximumZeroWidthElements: UInt64 = 4096
+}
 
 public extension ABIDecoder {
     static func decode(types: [ABI.Element.InOut], data: Data) -> [AnyObject]? {
@@ -23,18 +29,46 @@ public extension ABIDecoder {
         //        print("Full data: \n" + data.toHexString())
         var toReturn = [AnyObject]()
         var consumed: UInt64 = 0
+        var remainingZeroWidthElements = maximumZeroWidthElements
         for i in 0 ..< types.count {
-            let (v, c) = decodeSignleType(type: types[i], data: data, pointer: consumed)
+            if types[i].isStatic, types[i].memoryUsage == 0 {
+                guard consumeZeroWidthElements(1, remaining: &remainingZeroWidthElements) else { return nil }
+            }
+            let (v, c) = decodeSignleType(
+                type: types[i], data: data, pointer: consumed,
+                remainingZeroWidthElements: &remainingZeroWidthElements
+            )
             guard let valueUnwrapped = v, let consumedUnwrapped = c else { return nil }
             toReturn.append(valueUnwrapped)
+            guard consumedUnwrapped <= UInt64(data.count) - consumed else { return nil }
             consumed += consumedUnwrapped
         }
         guard toReturn.count == types.count else { return nil }
         return toReturn
     }
 
-    // swiftlint:disable:next function_body_length cyclomatic_complexity
     static func decodeSignleType(type: ABI.Element.ParameterType, data: Data, pointer: UInt64 = 0) -> (value: AnyObject?, bytesConsumed: UInt64?) {
+        var remainingZeroWidthElements = maximumZeroWidthElements
+        return decodeSignleType(
+            type: type, data: data, pointer: pointer,
+            remainingZeroWidthElements: &remainingZeroWidthElements
+        )
+    }
+
+    private static func consumeZeroWidthElements(_ count: UInt64, remaining: inout UInt64) -> Bool {
+        guard count <= remaining else { return false }
+        remaining -= count
+        return true
+    }
+
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
+    private static func decodeSignleType(
+        type: ABI.Element.ParameterType,
+        data: Data,
+        pointer: UInt64,
+        remainingZeroWidthElements: inout UInt64
+    ) -> (value: AnyObject?, bytesConsumed: UInt64?) {
+        guard type.isValid else { return (nil, nil) }
         let (elData, nextPtr) = followTheData(type: type, data: data, pointer: pointer)
         guard let elementItself = elData, let nextElementPointer = nextPtr else {
             return (nil, nil)
@@ -69,15 +103,9 @@ public extension ABIDecoder {
             let dataSlice = elementItself[0 ..< 32]
             let v = BigUInt(dataSlice)
             //            print("Address element is: \n" + String(v))
-            if v == BigUInt(36) ||
-                v == BigUInt(32) ||
-                v == BigUInt(28) ||
-                v == BigUInt(1) {
+            if v == BigUInt(1) {
                 return (true as AnyObject, type.memoryUsage)
-            } else if v == BigUInt(35) ||
-                v == BigUInt(31) ||
-                v == BigUInt(27) ||
-                v == BigUInt(0) {
+            } else if v == BigUInt(0) {
                 return (false as AnyObject, type.memoryUsage)
             }
         case let .bytes(length):
@@ -90,8 +118,8 @@ public extension ABIDecoder {
             //            print("String element itself: \n" + elementItself.toHexString())
             guard elementItself.count >= 32 else { break }
             var dataSlice = elementItself[0 ..< 32]
-            let length = UInt64(BigUInt(dataSlice))
-            guard elementItself.count >= 32 + length else { break }
+            guard let length = UInt64(exactly: BigUInt(dataSlice)),
+                  length <= UInt64(elementItself.count - 32) else { break }
             dataSlice = elementItself[32 ..< 32 + length]
             guard let string = String(data: dataSlice, encoding: .utf8) else { break }
             //            print("String element is: \n" + String(string))
@@ -100,8 +128,8 @@ public extension ABIDecoder {
             //            print("Bytes element itself: \n" + elementItself.toHexString())
             guard elementItself.count >= 32 else { break }
             var dataSlice = elementItself[0 ..< 32]
-            let length = UInt64(BigUInt(dataSlice))
-            guard elementItself.count >= 32 + length else { break }
+            guard let length = UInt64(exactly: BigUInt(dataSlice)),
+                  length <= UInt64(elementItself.count - 32) else { break }
             dataSlice = elementItself[32 ..< 32 + length]
             //            print("Bytes element is: \n" + String(dataSlice.toHexString()))
             return (dataSlice as AnyObject, type.memoryUsage)
@@ -112,15 +140,23 @@ public extension ABIDecoder {
                 if subType.isStatic {
                     // uint[] like, expect length and elements
                     guard elementItself.count >= 32 else { break }
-                    var dataSlice = elementItself[0 ..< 32]
-                    let length = UInt64(BigUInt(dataSlice))
-                    guard elementItself.count >= 32 + subType.memoryUsage * length else { break }
-                    dataSlice = elementItself[32 ..< 32 + subType.memoryUsage * length]
+                    let dataSlice = elementItself[0 ..< 32]
+                    let width = subType.memoryUsage
+                    guard let length = UInt64(exactly: BigUInt(dataSlice)) else { break }
+                    if length == 0 { return ([AnyObject]() as AnyObject, type.memoryUsage) }
+                    if width == 0 {
+                        guard consumeZeroWidthElements(length, remaining: &remainingZeroWidthElements) else { break }
+                    } else {
+                        guard length <= UInt64(elementItself.count - 32) / width else { break }
+                    }
                     var subpointer: UInt64 = 32
                     var toReturn = [AnyObject]()
                     for _ in 0 ..< length {
-                        let (v, c) = decodeSignleType(type: subType, data: elementItself, pointer: subpointer)
-                        guard let valueUnwrapped = v, let consumedUnwrapped = c else { break }
+                        let (v, c) = decodeSignleType(
+                            type: subType, data: elementItself, pointer: subpointer,
+                            remainingZeroWidthElements: &remainingZeroWidthElements
+                        )
+                        guard let valueUnwrapped = v, let consumedUnwrapped = c else { return (nil, nil) }
                         toReturn.append(valueUnwrapped)
                         subpointer += consumedUnwrapped
                     }
@@ -128,28 +164,39 @@ public extension ABIDecoder {
                 } else {
                     // in principle is true for tuple[], so will work for string[] too
                     guard elementItself.count >= 32 else { break }
-                    var dataSlice = elementItself[0 ..< 32]
-                    let length = UInt64(BigUInt(dataSlice))
-                    guard elementItself.count >= 32 else { break }
-                    dataSlice = Data(elementItself[32 ..< elementItself.count])
+                    guard let length = UInt64(exactly: BigUInt(elementItself[0 ..< 32])),
+                          length <= UInt64(elementItself.count - 32) / 32 else { break }
+                    let dataSlice = Data(elementItself[32 ..< elementItself.count])
                     var subpointer: UInt64 = 0
                     var toReturn = [AnyObject]()
                     //                    print("Dynamic array sub element itself: \n" + dataSlice.toHexString())
                     for _ in 0 ..< length {
-                        let (v, c) = decodeSignleType(type: subType, data: dataSlice, pointer: subpointer)
-                        guard let valueUnwrapped = v, let consumedUnwrapped = c else { break }
+                        let (v, c) = decodeSignleType(
+                            type: subType, data: dataSlice, pointer: subpointer,
+                            remainingZeroWidthElements: &remainingZeroWidthElements
+                        )
+                        guard let valueUnwrapped = v, let consumedUnwrapped = c else { return (nil, nil) }
                         toReturn.append(valueUnwrapped)
                         subpointer += consumedUnwrapped
                     }
-                    return (toReturn as AnyObject, nextElementPointer)
+                    return (toReturn as AnyObject, nextElementPointer - pointer)
                 }
             case let .staticSize(staticLength):
                 //                print("Static array element itself: \n" + elementItself.toHexString())
                 guard length == staticLength else { break }
+                let width = subType.memoryUsage
+                if width == 0 {
+                    guard consumeZeroWidthElements(length, remaining: &remainingZeroWidthElements) else { break }
+                } else {
+                    guard length <= UInt64(elementItself.count) / width else { break }
+                }
                 var toReturn = [AnyObject]()
                 var consumed: UInt64 = 0
                 for _ in 0 ..< length {
-                    let (v, c) = decodeSignleType(type: subType, data: elementItself, pointer: consumed)
+                    let (v, c) = decodeSignleType(
+                        type: subType, data: elementItself, pointer: consumed,
+                        remainingZeroWidthElements: &remainingZeroWidthElements
+                    )
                     guard let valueUnwrapped = v, let consumedUnwrapped = c else { return (nil, nil) }
                     toReturn.append(valueUnwrapped)
                     consumed += consumedUnwrapped
@@ -157,17 +204,22 @@ public extension ABIDecoder {
                 if subType.isStatic {
                     return (toReturn as AnyObject, consumed)
                 } else {
-                    return (toReturn as AnyObject, nextElementPointer)
+                    return (toReturn as AnyObject, nextElementPointer - pointer)
                 }
             case .notArray:
                 break
             }
         case let .tuple(types: subTypes):
+            let zeroWidthMembers = UInt64(subTypes.lazy.filter { $0.isStatic && $0.memoryUsage == 0 }.count)
+            guard consumeZeroWidthElements(zeroWidthMembers, remaining: &remainingZeroWidthElements) else { break }
             //            print("Tuple element itself: \n" + elementItself.toHexString())
             var toReturn = [AnyObject]()
             var consumed: UInt64 = 0
             for i in 0 ..< subTypes.count {
-                let (v, c) = decodeSignleType(type: subTypes[i], data: elementItself, pointer: consumed)
+                let (v, c) = decodeSignleType(
+                    type: subTypes[i], data: elementItself, pointer: consumed,
+                    remainingZeroWidthElements: &remainingZeroWidthElements
+                )
                 guard let valueUnwrapped = v, let consumedUnwrapped = c else { return (nil, nil) }
                 toReturn.append(valueUnwrapped)
                 consumed += consumedUnwrapped
@@ -176,12 +228,12 @@ public extension ABIDecoder {
             if type.isStatic {
                 return (toReturn as AnyObject, consumed)
             } else {
-                return (toReturn as AnyObject, nextElementPointer)
+                return (toReturn as AnyObject, nextElementPointer - pointer)
             }
         case .function:
             //            print("Function element itself: \n" + elementItself.toHexString())
             guard elementItself.count >= 32 else { break }
-            let dataSlice = elementItself[8 ..< 32]
+            let dataSlice = elementItself[0 ..< 24]
             //            print("Function element is: \n" + String(dataSlice.toHexString()))
             return (dataSlice as AnyObject, type.memoryUsage)
         }
@@ -191,15 +243,15 @@ public extension ABIDecoder {
     fileprivate static func followTheData(type: ABI.Element.ParameterType, data: Data, pointer: UInt64 = 0) -> (elementEncoding: Data?, nextElementPointer: UInt64?) {
         //        print("Follow the data: \n" + data.toHexString())
         //        print("At pointer: \n" + String(pointer))
+        let available = UInt64(data.count)
+        guard pointer <= available, type.memoryUsage <= available - pointer else { return (nil, nil) }
         if type.isStatic {
-            guard data.count >= pointer + type.memoryUsage else { return (nil, nil) }
             let elementItself = data[pointer ..< pointer + type.memoryUsage]
             let nextElement = pointer + type.memoryUsage
             //            print("Got element itself: \n" + elementItself.toHexString())
             //            print("Next element pointer: \n" + String(nextElement))
             return (Data(elementItself), nextElement)
         } else {
-            guard data.count >= pointer + type.memoryUsage else { return (nil, nil) }
             let dataSlice = data[pointer ..< pointer + type.memoryUsage]
             let bn = BigUInt(dataSlice)
             if bn > UINT64_MAX || bn >= data.count {
@@ -225,10 +277,9 @@ public extension ABIDecoder {
     }
 
     static func decodeLog(event: ABI.Element.Event, eventLogTopics: [Data], eventLogData: Data) -> [String: Any]? {
-        let signatureTopicCount = event.anonymous ? 0 : 1
-        if !event.anonymous, eventLogTopics.first != event.topic {
-            return nil
-        }
+        let topicOffset = event.anonymous ? 0 : 1
+        if !event.anonymous, eventLogTopics.first != event.topic { return nil }
+        guard eventLogTopics.allSatisfy({ $0.count == 32 }) else { return nil }
         var eventContent = [String: Any]()
         eventContent["name"] = event.name
         let logs = eventLogTopics
@@ -242,12 +293,12 @@ public extension ABIDecoder {
         let nonIndexedTypes = nonIndexedInputs.compactMap { (inp) -> ABI.Element.ParameterType in
             inp.type
         }
-        guard logs.count == indexedInputs.count + signatureTopicCount else { return nil }
+        guard logs.count == indexedInputs.count + topicOffset else { return nil }
         var indexedValues = [AnyObject]()
         for i in 0 ..< indexedInputs.count {
-            let data = logs[i + signatureTopicCount]
+            let data = logs[i + topicOffset]
             let input = indexedInputs[i]
-            if !input.type.isStatic || input.type.isArray || input.type.memoryUsage != 32 {
+            if !input.type.isStatic || input.type.isArray || input.type.isTuple || input.type.memoryUsage != 32 {
                 let (v, _) = ABIDecoder.decodeSignleType(type: .bytes(length: 32), data: data)
                 guard let valueUnwrapped = v else { return nil }
                 indexedValues.append(valueUnwrapped)
