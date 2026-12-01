@@ -53,7 +53,7 @@ struct ActivityView: View {
                             .controlSize(.small)
                             .disabled(!app.activity.canLoadOlder)
                     } else {
-                        // A SORA refresh restarts both sources together after either was unavailable.
+                        // SORA history may switch providers only on a fresh snapshot.
                         Button("Retry") { Task { await app.refresh() } }
                             .controlSize(.small)
                     }

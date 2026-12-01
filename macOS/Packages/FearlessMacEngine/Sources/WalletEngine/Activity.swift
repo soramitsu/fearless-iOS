@@ -225,7 +225,6 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
 struct HistoryRow: Sendable {
     let key: HistoryBoundary
     let item: ActivityItem?
-    var soraIndexedSend = false
 }
 
 /// A network's rows for one page, newest first, and whether it has older ones.

@@ -304,7 +304,7 @@ struct NetworksSettingsTab: View {
                             }
                             .accessibilityIdentifier("sora-history-provider")
                             Text(app.settings.soraHistoryProvider == .pi
-                                 ? "Fearless checks pi.soramitsu.io first. SoraMetrics fills gaps in incoming and older transfers and takes over if Pi is unavailable."
+                                 ? "Pi provides incoming and outgoing XOR history. Fearless uses SoraMetrics if Pi is unavailable."
                                  : "Fearless uses SoraMetrics directly for incoming and outgoing XOR transfers.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)

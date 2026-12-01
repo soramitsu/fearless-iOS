@@ -35,7 +35,7 @@ extension NetworkServices {
 
     func soraExplorerRows(
         _ chain: Catalog.Network, url: URL, wallet: WalletID, address: String,
-        hash: String?, after: HistoryBoundary?, limit: Int, enrichWithPi: Bool = true
+        hash: String?, after: HistoryBoundary?, limit: Int
     ) async throws -> [HistoryRow] {
         if let hash {
             let data = try await historyHTTPData(at: url.appending(path: "search"), query: [.init(name: "q", value: hash)], retryRateLimit: true)
@@ -100,10 +100,6 @@ extension NetworkServices {
                 previousHash = tx.hash
                 return true
             }
-            // Pi accepts a bounded list of extrinsic hashes for either account role. Ask once per
-            // listing page, then use event or archived call details for hashes outside its coverage.
-            let hashes = transactions.map { page.data[$0].hash }
-            let indexed = enrichWithPi ? try await soraCallsIfAvailable(hashes, chain: chain) : [:]
             var start = transactions.startIndex
             while start < transactions.endIndex && rows.count < limit {
                 let end = min(transactions.endIndex, start + min(4, limit - rows.count))
@@ -111,12 +107,6 @@ extension NetworkServices {
                     for index in transactions[start..<end] {
                         let tx = page.data[index]
                         group.addTask {
-                            if let call = indexed[tx.hash], call.block == tx.block, call.from == tx.from, call.to == tx.to {
-                                var result = call.historyRow(chain: chain, wallet: wallet, address: address,
-                                                             position: .init(before: anchor, offset: index))
-                                result.soraIndexedSend = call.from == address
-                                return (index, [result])
-                            }
                             let result = try await self.soraExtrinsicRows(
                                 chain, url: url, wallet: wallet, address: address, block: tx.block,
                                 hash: tx.hash, extrinsicID: tx.extrinsic_id, time: tx.time,
