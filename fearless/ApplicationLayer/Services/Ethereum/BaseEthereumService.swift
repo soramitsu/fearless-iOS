@@ -101,6 +101,10 @@ class BaseEthereumService {
         }
     }
 
+    func checkChainSupportEip1559() async -> Bool {
+        (try? await querySupportedPriorityFee()) != nil
+    }
+
     func querySupportedPriorityFee() async throws -> EthereumQuantity? {
         try Task.checkCancellation()
         do {

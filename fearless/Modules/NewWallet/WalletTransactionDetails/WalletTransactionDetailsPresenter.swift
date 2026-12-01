@@ -7,7 +7,7 @@ final class WalletTransactionDetailsPresenter {
     weak var view: WalletTransactionDetailsViewProtocol?
     let wireframe: WalletTransactionDetailsWireframeProtocol
     let interactor: WalletTransactionDetailsInteractorInputProtocol
-    let viewModelFactory: TransactionDetailsViewModelBuilding
+    let viewModelFactory: WalletTransactionDetailsViewModelFactoryProtocol
     let chain: ChainModel
 
     private var viewModel: WalletTransactionDetailsViewModel?
@@ -15,7 +15,7 @@ final class WalletTransactionDetailsPresenter {
     init(
         interactor: WalletTransactionDetailsInteractorInputProtocol,
         wireframe: WalletTransactionDetailsWireframeProtocol,
-        viewModelFactory: TransactionDetailsViewModelBuilding,
+        viewModelFactory: WalletTransactionDetailsViewModelFactoryProtocol,
         localizationManager: LocalizationManagerProtocol,
         chain: ChainModel
     ) {

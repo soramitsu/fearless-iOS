@@ -36,7 +36,7 @@ final class EraValidatorService {
     /// discard the newer read's data.
     private var readGeneration = 0
     private let requestTimeout: TimeInterval
-    private var eraDataProvider: StreamableProvider<ChainStorageItem>?
+    private var eraDataProvider: ChainStorageProviderProtocol?
     private var pendingRequests: [PendingRequest] = []
 
     let chain: ChainModel
@@ -195,8 +195,7 @@ final class EraValidatorService {
                 self,
                 deliverOn: syncQueue,
                 executing: updateClosure,
-                failing: failureClosure,
-                options: StreamableProviderObserverOptions.substrateSource()
+                failing: failureClosure
             )
 
             self.eraDataProvider = eraDataProvider

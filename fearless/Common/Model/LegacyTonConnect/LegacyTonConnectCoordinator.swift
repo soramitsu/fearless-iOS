@@ -475,7 +475,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         }
         return try TonConnectTransferRequest(
             publicKey: account.publicKey, senderAddress: account.address, network: network == "-3" ? .testnet : .mainnet,
-            validUntil: value.valid_until, replayIdentifier: session.identifier + "/" + requestId,
+            validUntil: value.validUntil, replayIdentifier: session.identifier + "/" + requestId,
             messages: try value.messages.map {
                 try TonConnectTransferMessage(
                     recipientAddress: $0.address,

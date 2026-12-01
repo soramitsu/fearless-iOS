@@ -4,7 +4,6 @@ import SnapKit
 
 protocol CrossChainViewOutput: AnyObject {
     func didLoad(view: CrossChainViewInput)
-    func didAppear()
     func didTapSelectAsset()
     func didTapSelectDestNetwoek()
     func updateAmount(_ newValue: Decimal)
@@ -63,7 +62,6 @@ final class CrossChainViewController: UIViewController, ViewHolder, HiddableBarW
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        output.didAppear()
 
         if keyboardHandler == nil {
             setupKeyboardHandler()

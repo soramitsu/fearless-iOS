@@ -17,7 +17,7 @@ enum AboutRow: CaseIterable {
     case telegramMain
     case telegramAnnouncements
     case telegramSupport
-    case helpSupport
+    case email
     case terms
     case privacy
     case fontLicenses
@@ -117,13 +117,13 @@ final class AboutViewModelFactory: AboutViewModelFactoryProtocol {
                     icon: R.image.iconAboutSupport(),
                     url: about.telegram.fearlessHappiness
                 )
-            case .helpSupport:
+            case .email:
                 return createAboutItem(
                     title: R.string.localizable
-                        .aboutHelpSupport(preferredLanguages: rLanguages),
-                    subtitle: createSubtitle(from: about.supportUrl),
-                    icon: R.image.iconAboutWebsite(),
-                    url: about.supportUrl
+                        .aboutContactEmail(preferredLanguages: rLanguages),
+                    subtitle: about.writeUs.email,
+                    icon: R.image.iconAboutEmail(),
+                    url: nil
                 )
             case .terms:
                 return createAboutItem(
