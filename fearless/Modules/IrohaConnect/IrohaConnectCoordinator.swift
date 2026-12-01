@@ -12,7 +12,7 @@ struct IrohaConnectReleasePolicy: Equatable {
         self.isEnabled = isEnabled
     }
 
-    static let production = IrohaConnectReleasePolicy(isEnabled: true)
+    static let production = IrohaConnectReleasePolicy(isEnabled: false)
     #if DEBUG
         static let enabledForTests = IrohaConnectReleasePolicy(isEnabled: true)
         static let disabledForTests = IrohaConnectReleasePolicy(isEnabled: false)

@@ -1,6 +1,8 @@
 # IrohaConnect Safe Signing (iOS)
 
-Status: **ON** (`IrohaConnectReleasePolicy.production` is `isEnabled: true`). The wallet speaks
+The iOS production release keeps Iroha Connect disabled in `IrohaConnectReleasePolicy.production`. Debug tests exercise the v1 implementation. Enabling production requires the existing independent signing-policy review, including a decision on the supported asset transfers and contract calls.
+
+The wallet speaks
 the current Iroha Connect v1, the protocol Torii relays on SORA Taira and that
 `@iroha/iroha-js/connect-browser` and `@iroha/connect-widget` speak on the dApp side. It is a
 port of the web wallet's implementation (fearless-wallet-web PR #1122,

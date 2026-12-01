@@ -212,9 +212,8 @@ Use this checklist for every release PR from `develop` to `master`.
   - deployed-node compatibility and funded Taira and Nexus broadcast evidence.
   A local unpublished upstream correction is diagnostic only and cannot satisfy
   a release criterion.
-- Confirm IrohaConnect v1 on the release build (`docs/irohaconnect-safe-signing.md`):
-  `IrohaConnectReleasePolicy.production` is `isEnabled: true` and Settings →
-  Connections lists IrohaConnect. Pair with a dApp that uses `@iroha/connect-widget`
+- Confirm `IrohaConnectReleasePolicy.production` is disabled and the production Settings screen omits IrohaConnect until the signing-policy review is approved (`docs/irohaconnect-safe-signing.md`).
+  For v1 qualification in a test build, pair with a dApp that uses `@iroha/connect-widget`
   or the iroha-js app SDK on `https://taira.sora.org` through the same-device
   `irohaconnect://connect` link, a QR scan and a pasted link. Require the PIN for the
   connection and for each transaction; a transfer prompt must show the amount,

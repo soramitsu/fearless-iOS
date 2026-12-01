@@ -9,8 +9,7 @@ import XCTest
 
 #if DEBUG
 
-/// IrohaConnect is on in release builds now that the wallet decodes and shows every transaction and refuses raw
-/// requests. The policy stays the single switch: a build with it off must still fail closed everywhere.
+/// The production policy covers the profile, entry points and key access together.
 final class IrohaConnectReleasePolicyTests: XCTestCase {
     private enum SessionFactoryError: Error {
         case unexpectedCall
@@ -18,8 +17,8 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
 
     // MARK: - Policy
 
-    func testProductionPolicy_isEnabled() {
-        XCTAssertTrue(IrohaConnectReleasePolicy.production.isEnabled)
+    func testProductionPolicy_isDisabled() {
+        XCTAssertFalse(IrohaConnectReleasePolicy.production.isEnabled)
         XCTAssertFalse(IrohaConnectReleasePolicy.disabledForTests.isEnabled)
     }
 
@@ -33,12 +32,12 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
         XCTAssertTrue(disabledOptions.contains(.tonConnect))
     }
 
-    func testProfileOptions_whenProductionPolicy_thenIrohaConnectRowIsBuilt() {
+    func testProfileOptions_whenProductionPolicy_thenIrohaConnectRowIsHidden() {
         let defaultOptions = makeProfileOptions(factory: makeProfileViewModelFactory())
         let productionOptions = makeProfileOptions(factory: makeProfileViewModelFactory(policy: .production))
 
-        XCTAssertTrue(defaultOptions.contains(.irohaConnect))
-        XCTAssertTrue(productionOptions.contains(.irohaConnect))
+        XCTAssertFalse(defaultOptions.contains(.irohaConnect))
+        XCTAssertFalse(productionOptions.contains(.irohaConnect))
     }
 
     // MARK: - Deep links, QR and landing
