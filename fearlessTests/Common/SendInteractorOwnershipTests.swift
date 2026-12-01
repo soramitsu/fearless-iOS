@@ -112,17 +112,18 @@ final class SendInteractorOwnershipTests: XCTestCase {
         XCTAssertEqual(fixture.output.dependencies, [second])
     }
 
-    func testRemovedAssetSubscriptionCannotDeliverItsBalance() async {
+    func testRemovedAssetSubscriptionCannotDeliverItsBalance() async throws {
         let fixture = SendInteractorFixture()
         let first = makeAsset("a")
         let second = makeAsset("b")
         await fixture.load(first, service: SendTransferProbe(), test: self)
+        let removedHandler = try XCTUnwrap(fixture.adapter.latestHandler)
         await fixture.load(second, service: SendTransferProbe(), test: self)
         await drainMain()
         fixture.output.balances.removeAll()
-        fixture.interactor.handleAccountInfo(
+        removedHandler.handleAccountInfo(
             result: .success(AccountInfo(ethBalance: 50)),
-            accountId: Data(),
+            accountId: try XCTUnwrap(fixture.wallet.substrateAccountId),
             chainAsset: first
         )
         await drainMain()
@@ -135,7 +136,8 @@ final class SendInteractorOwnershipTests: XCTestCase {
         await fixture.load(asset, service: SendTransferProbe(), test: self)
         await drainMain()
         fixture.output.balances.removeAll()
-        fixture.interactor.handleAccountInfo(
+        let handler = try XCTUnwrap(fixture.adapter.latestHandler)
+        handler.handleAccountInfo(
             result: .success(AccountInfo(ethBalance: 50)),
             accountId: try XCTUnwrap(fixture.wallet.substrateAccountId),
             chainAsset: asset
