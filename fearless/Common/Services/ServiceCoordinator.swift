@@ -15,7 +15,26 @@ protocol ServiceCoordinatorProtocol: ApplicationServiceProtocol {
     func updateOnAccountChange()
 }
 
+struct ServiceCoordinatorEnvironment {
+    var startRegistry: () -> Void = {
+        let registry = ChainRegistryFacade.sharedRegistry
+        registry.subscribeToChains()
+        registry.syncUp()
+    }
+
+    var startLegacyTon: () -> Void = { LegacyTonConnectCoordinator.shared.setup() }
+    var stopLegacyTon: () -> Void = { LegacyTonConnectCoordinator.shared.throttle() }
+    var provisionAccounts: (MetaAccountModel, UniversalWalletSecret, UniversalWalletFundsProbing) async throws -> MetaAccountModel = {
+        try await UniversalWalletAccountProvisioning.enrollingMissingAccounts(in: $0, root: $1, probe: $2)
+    }
+
+    var launchProvisioning: (@escaping @Sendable() async -> Void) -> Void = { operation in
+        Task.detached(priority: .utility, operation: operation)
+    }
+}
+
 final class ServiceCoordinator {
+    private let environment: ServiceCoordinatorEnvironment
     private let walletSettings: SelectedWalletSettings
     private let accountInfoService: AccountInfoUpdatingServiceProtocol
     private let githubPhishingService: ApplicationServiceProtocol
@@ -52,8 +71,10 @@ final class ServiceCoordinator {
         descriptorBackfill: BitcoinAccountDescriptorBackfill = BitcoinAccountDescriptorBackfill(),
         authorizedUnlock: WalletAuthorizedUnlock = .shared,
         allWallets: @escaping () async -> [MetaAccountModel] = ServiceCoordinator.storedWallets,
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        environment: ServiceCoordinatorEnvironment = .init()
     ) {
+        self.environment = environment
         self.walletSettings = walletSettings
         self.accountInfoService = accountInfoService
         self.githubPhishingService = githubPhishingService
@@ -85,16 +106,14 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
     }
 
     func setup() {
-        let chainRegistry = ChainRegistryFacade.sharedRegistry
-        chainRegistry.subscribeToChains()
-        chainRegistry.syncUp()
+        environment.startRegistry()
 
         githubPhishingService.setup()
         accountInfoService.setup()
         scamSyncService.syncUp()
         polkaswapSettingsService.syncUp()
         walletConnect.setup()
-        LegacyTonConnectCoordinator.shared.setup()
+        environment.startLegacyTon()
         IrohaConnectCoordinator.shared.setup()
         walletAssetsObserver.setup()
         pricesService.setup()
@@ -110,7 +129,7 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
         githubPhishingService.throttle()
         accountInfoService.throttle()
         walletConnect.throttle()
-        LegacyTonConnectCoordinator.shared.throttle()
+        environment.stopLegacyTon()
         IrohaConnectCoordinator.shared.throttle()
         walletAssetsObserver.throttle()
         removeAppOwnedProvisioningObservers()
@@ -182,7 +201,7 @@ private extension ServiceCoordinator {
             return
         }
 
-        Task.detached(priority: .utility) { [self] in
+        environment.launchProvisioning { [self] in
             do {
                 // The window is checked again at each read: the queue or a network check may have
                 // taken it past its end.
@@ -199,11 +218,7 @@ private extension ServiceCoordinator {
                     return
                 }
 
-                let updatedWallet = try await UniversalWalletAccountProvisioning.enrollingMissingAccounts(
-                    in: wallet,
-                    root: root,
-                    probe: universalWalletFundsProbe()
-                )
+                let updatedWallet = try await environment.provisionAccounts(wallet, root, universalWalletFundsProbe())
                 guard updatedWallet != wallet else {
                     backfillDescriptorsAndRefresh(wallet)
                     finishAppOwnedProvisioning(for: wallet.metaId)

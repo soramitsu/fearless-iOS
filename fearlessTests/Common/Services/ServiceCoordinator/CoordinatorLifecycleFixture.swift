@@ -192,18 +192,21 @@ final class CoordinatorLifecycleFixture {
             try AccountCreationHelper.selectMetaAccount(wallet, settings: settings)
         }
         let provisioner = provisioning
+        let work = background
+        let unlock = WalletAuthorizedUnlock(notificationCenter: NotificationCenter())
+        unlock.recordUnlock()
         let environment = ServiceCoordinatorEnvironment(
             startRegistry: { [weak self] in self?.registryStarts += 1 },
             startLegacyTon: { [weak self] in self?.legacyStarts += 1 },
             stopLegacyTon: { [weak self] in self?.legacyStops += 1 },
-            provisionAccounts: { try provisioner.provision($0, mnemonic: $1) },
-            provisioningQueue: background
+            provisionAccounts: { wallet, root, _ in try provisioner.provision(wallet, mnemonic: root.mnemonic) },
+            launchProvisioning: { operation in work.async { Task { await operation() } } }
         )
         coordinator = ServiceCoordinator(
             walletSettings: settings, accountInfoService: account, githubPhishingService: phishing,
             scamSyncService: scam, polkaswapSettingsService: polkaswap, walletConnect: connections,
             walletAssetsObserver: assets, pricesService: prices, bitcoinMnemonicProvider: mnemonic,
-            notificationCenter: center, environment: environment
+            authorizedUnlock: unlock, allWallets: { [] }, notificationCenter: center, environment: environment
         )
     }
 
