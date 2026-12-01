@@ -90,6 +90,7 @@ enum ChainAssetListAssembly {
         return configurePresentation(
             wallet: wallet,
             keyboardAdoptable: keyboardAdoptable,
+            showsDiscovery: showsDiscovery,
             localizationManager: localizationManager,
             interactor: interactor
         )
@@ -141,6 +142,7 @@ enum ChainAssetListAssembly {
     static func configurePresentation(
         wallet: MetaAccountModel,
         keyboardAdoptable: Bool,
+        showsDiscovery: Bool = true,
         localizationManager: LocalizationManagerProtocol,
         interactor: ChainAssetListInteractorInput
     ) -> ChainAssetListModuleCreationResult? {
