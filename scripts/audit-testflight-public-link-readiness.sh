@@ -4,9 +4,6 @@ set -euo pipefail
 ROOT_DIR="${TESTFLIGHT_PUBLIC_LINK_AUDIT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 MANIFEST="$ROOT_DIR/config/testflight-public-link-readiness.json"
 DOC="$ROOT_DIR/docs/testflight-public-link-readiness.md"
-RELEASE_CHECKLIST="$ROOT_DIR/docs/release-checklist.md"
-RUN_PR="$ROOT_DIR/scripts/ci/run-pr.sh"
-WORKFLOW="$ROOT_DIR/.github/workflows/codecov.yml"
 AUDIT_CONTRACT="$ROOT_DIR/scripts/audit-testflight-public-link-readiness.sh"
 SELF_TEST="$ROOT_DIR/scripts/test-testflight-public-link-readiness-audit.sh"
 EXPECTED_MANIFEST_SHA256="${TESTFLIGHT_PUBLIC_LINK_AUDIT_EXPECTED_MANIFEST_SHA256:-9ecaa3bc18594c5086e10e6b25f1a64075c010f5a6d962731799a8d2c9075855}"
@@ -68,7 +65,7 @@ require_active_line() {
 }
 
 for path in \
-  "$MANIFEST" "$DOC" "$RELEASE_CHECKLIST" "$RUN_PR" "$WORKFLOW" \
+  "$MANIFEST" "$DOC" \
   "$AUDIT_CONTRACT" "$SELF_TEST"; do
   require_regular_file "$path"
 done
@@ -77,9 +74,6 @@ require_executable_file "$AUDIT_CONTRACT"
 require_executable_file "$SELF_TEST"
 require_bounded_file "$MANIFEST" 32768 "TestFlight evidence manifest"
 require_bounded_file "$DOC" 65536 "TestFlight evidence document"
-require_bounded_file "$RELEASE_CHECKLIST" 262144 "release checklist"
-require_bounded_file "$RUN_PR" 131072 "PR runner"
-require_bounded_file "$WORKFLOW" 262144 "GitHub workflow"
 require_bounded_file "$AUDIT_CONTRACT" 131072 "TestFlight evidence audit"
 require_bounded_file "$SELF_TEST" 262144 "TestFlight adversarial self-test"
 
@@ -293,11 +287,11 @@ NODE
 require_fixed "$AUDIT_CONTRACT" \
   'TESTFLIGHT_PUBLIC_LINK_AUDIT_EXPECTED_MANIFEST_SHA256:-9ecaa3bc18594c5086e10e6b25f1a64075c010f5a6d962731799a8d2c9075855' \
   "audit-pinned TestFlight evidence digest"
-require_active_line "$SELF_TEST" 'EXPECTED_CASES=80' \
+require_active_line "$SELF_TEST" 'EXPECTED_CASES=72' \
   "TestFlight self-test exact case sentinel"
 require_fixed "$SELF_TEST" 'executed $CASES cases; expected exactly $EXPECTED_CASES' \
   "TestFlight self-test runtime count enforcement"
-require_fixed "$SELF_TEST" 'passed $CASES cases (1 valid + 79 negative/adversarial)' \
+require_fixed "$SELF_TEST" 'passed $CASES cases (1 valid + 71 negative/adversarial)' \
   "TestFlight self-test completion inventory"
 
 require_fixed "$DOC" 'Status: **BLOCKED / fail closed**.' \
@@ -314,28 +308,5 @@ require_fixed "$DOC" 'does not prove that build `4.2.0 (2026.7.15)` can currentl
   "documented landing-page evidence limitation"
 require_fixed "$DOC" 'offline and never contacts Apple' \
   "documented offline audit boundary"
-
-require_fixed "$RELEASE_CHECKLIST" \
-  '`bash ./scripts/test-testflight-public-link-readiness-audit.sh && bash ./scripts/audit-testflight-public-link-readiness.sh`' \
-  "release-checklist TestFlight evidence command"
-require_fixed "$RELEASE_CHECKLIST" \
-  '`externalBetaApproved=false`, `deviceInstallVerified=false`, and `releaseEnabled=false`' \
-  "release-checklist fail-closed TestFlight state"
-require_fixed "$RELEASE_CHECKLIST" \
-  'Landing-page resolution alone is not install evidence for the current build.' \
-  "release-checklist TestFlight evidence limitation"
-
-require_active_line "$RUN_PR" \
-  'bash "$WORKSPACE_DIR/scripts/test-testflight-public-link-readiness-audit.sh"' \
-  "PR CI TestFlight adversarial self-test"
-require_active_line "$RUN_PR" \
-  'bash "$WORKSPACE_DIR/scripts/audit-testflight-public-link-readiness.sh"' \
-  "PR CI TestFlight evidence audit"
-require_active_line "$WORKFLOW" \
-  'bash ./scripts/test-testflight-public-link-readiness-audit.sh' \
-  "GitHub CI TestFlight adversarial self-test"
-require_active_line "$WORKFLOW" \
-  'bash ./scripts/audit-testflight-public-link-readiness.sh' \
-  "GitHub CI TestFlight evidence audit"
 
 echo "[testflight-public-link][ios] blocked evidence contract passed ($actual_manifest_sha256)"

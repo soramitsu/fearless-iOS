@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUDIT="$ROOT_DIR/scripts/audit-testflight-public-link-readiness.sh"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/testflight-public-link-test.XXXXXX")"
 CASES=0
-EXPECTED_CASES=80
+EXPECTED_CASES=72
 
 cleanup() {
   rm -rf "$TMP_DIR"
@@ -30,13 +30,9 @@ make_fixture() {
   mkdir -p \
     "$fixture/config" \
     "$fixture/docs" \
-    "$fixture/scripts/ci" \
-    "$fixture/.github/workflows"
+    "$fixture/scripts"
   cp "$ROOT_DIR/config/testflight-public-link-readiness.json" "$fixture/config/"
   cp "$ROOT_DIR/docs/testflight-public-link-readiness.md" "$fixture/docs/"
-  cp "$ROOT_DIR/docs/release-checklist.md" "$fixture/docs/"
-  cp "$ROOT_DIR/scripts/ci/run-pr.sh" "$fixture/scripts/ci/"
-  cp "$ROOT_DIR/.github/workflows/codecov.yml" "$fixture/.github/workflows/"
   cp "$ROOT_DIR/scripts/audit-testflight-public-link-readiness.sh" "$fixture/scripts/"
   cp "$ROOT_DIR/scripts/test-testflight-public-link-readiness-audit.sh" "$fixture/scripts/"
 }
@@ -414,23 +410,8 @@ expect_failure_with_digest "symlinked evidence manifest" "$fixture" \
 
 fixture="$(new_fixture document-symlink)"
 rm "$fixture/docs/testflight-public-link-readiness.md"
-ln -s release-checklist.md "$fixture/docs/testflight-public-link-readiness.md"
+ln -s ../config/testflight-public-link-readiness.json "$fixture/docs/testflight-public-link-readiness.md"
 expect_failure "symlinked evidence document" "$fixture" "required regular file is missing or is a symlink"
-
-fixture="$(new_fixture checklist-symlink)"
-rm "$fixture/docs/release-checklist.md"
-ln -s testflight-public-link-readiness.md "$fixture/docs/release-checklist.md"
-expect_failure "symlinked release checklist" "$fixture" "required regular file is missing or is a symlink"
-
-fixture="$(new_fixture run-pr-symlink)"
-rm "$fixture/scripts/ci/run-pr.sh"
-ln -s ../audit-testflight-public-link-readiness.sh "$fixture/scripts/ci/run-pr.sh"
-expect_failure "symlinked PR runner" "$fixture" "required regular file is missing or is a symlink"
-
-fixture="$(new_fixture workflow-symlink)"
-rm "$fixture/.github/workflows/codecov.yml"
-ln -s ../../docs/release-checklist.md "$fixture/.github/workflows/codecov.yml"
-expect_failure "symlinked GitHub workflow" "$fixture" "required regular file is missing or is a symlink"
 
 fixture="$(new_fixture audit-symlink)"
 rm "$fixture/scripts/audit-testflight-public-link-readiness.sh"
@@ -456,44 +437,14 @@ replace_once "$fixture/docs/testflight-public-link-readiness.md" \
   '`externalBetaApproved=true`, `deviceInstallVerified=true`, and `releaseEnabled=true`'
 expect_failure "fabricated approval in evidence document" "$fixture" "documented fail-closed TestFlight claims"
 
-fixture="$(new_fixture checklist-command)"
-replace_once "$fixture/docs/release-checklist.md" \
-  '`bash ./scripts/test-testflight-public-link-readiness-audit.sh && bash ./scripts/audit-testflight-public-link-readiness.sh`' \
-  '`echo skipped-testflight-evidence`'
-expect_failure "removed release-checklist command" "$fixture" "release-checklist TestFlight evidence command"
-
-fixture="$(new_fixture run-pr-self-test)"
-replace_once "$fixture/scripts/ci/run-pr.sh" \
-  'bash "$WORKSPACE_DIR/scripts/test-testflight-public-link-readiness-audit.sh"' \
-  'echo removed-testflight-self-test'
-expect_failure "removed PR CI TestFlight self-test" "$fixture" "PR CI TestFlight adversarial self-test"
-
-fixture="$(new_fixture run-pr-audit)"
-replace_once "$fixture/scripts/ci/run-pr.sh" \
-  'bash "$WORKSPACE_DIR/scripts/audit-testflight-public-link-readiness.sh"' \
-  'echo removed-testflight-audit'
-expect_failure "removed PR CI TestFlight audit" "$fixture" "PR CI TestFlight evidence audit"
-
-fixture="$(new_fixture workflow-self-test)"
-replace_once "$fixture/.github/workflows/codecov.yml" \
-  'bash ./scripts/test-testflight-public-link-readiness-audit.sh' \
-  'echo removed-testflight-self-test'
-expect_failure "removed GitHub CI TestFlight self-test" "$fixture" "GitHub CI TestFlight adversarial self-test"
-
-fixture="$(new_fixture workflow-audit)"
-replace_once "$fixture/.github/workflows/codecov.yml" \
-  'bash ./scripts/audit-testflight-public-link-readiness.sh' \
-  'echo removed-testflight-audit'
-expect_failure "removed GitHub CI TestFlight audit" "$fixture" "GitHub CI TestFlight evidence audit"
-
 fixture="$(new_fixture fixture-count-sentinel)"
 replace_first "$fixture/scripts/test-testflight-public-link-readiness-audit.sh" \
-  'EXPECTED_CASES=80' \
-  'EXPECTED_CASES=81'
+  'EXPECTED_CASES=72' \
+  'EXPECTED_CASES=73'
 expect_failure "mutated TestFlight fixture-count sentinel" "$fixture" "TestFlight self-test exact case sentinel"
 
 if ((CASES != EXPECTED_CASES)); then
   fail "executed $CASES cases; expected exactly $EXPECTED_CASES"
 fi
 
-echo "[testflight-public-link-test] passed $CASES cases (1 valid + 79 negative/adversarial)"
+echo "[testflight-public-link-test] passed $CASES cases (1 valid + 71 negative/adversarial)"

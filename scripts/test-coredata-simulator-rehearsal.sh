@@ -436,14 +436,16 @@ if [[ "${1:-}" == "dyld_info" ]]; then
     CDCustomChainNode CDMetaAccount
   )
   for class_name in "${classes[@]}"; do
-    # Like a real Release binary: these two internal classes have private
-    # symbols, which only an `nm` without -g lists.
-    if [[ "${2:-}" == "-gj" ]] &&
-      [[ "$class_name" == "CDTonConnectedApp" || "$class_name" == "CDTonDapp" ]]; then
+    if [[ "$class_name" == "${FAKE_MISSING_MANAGED_CLASS:-}" ]]; then
       continue
-    fi
-    if [[ "$class_name" != "${FAKE_MISSING_MANAGED_CLASS:-}" ]]; then
-      printf '%s\n' "_OBJC_CLASS_\$_$class_name"
+    elif [[ "$class_name" == "${FAKE_UNDEFINED_MANAGED_CLASS:-}" ]]; then
+      printf '%s\n' "(undefined) external _OBJC_CLASS_\$_$class_name"
+    elif [[ "$class_name" == "${FAKE_REFERENCE_ONLY_MANAGED_CLASS:-}" ]]; then
+      printf '%s\n' "objc-class-ref: _OBJC_CLASS_\$_$class_name"
+    elif [[ "$class_name" == "${FAKE_LOOKALIKE_MANAGED_CLASS:-}" ]]; then
+      printf '        @interface %sSuffix : NSManagedObject\n' "$class_name"
+    else
+      printf '        @interface %s : NSManagedObject\n' "$class_name"
     fi
   done
   exit 0

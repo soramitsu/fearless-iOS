@@ -291,10 +291,7 @@ validate_release_app_contract() {
   [[ "$executable_digest" == "$EXPECTED_EXECUTABLE_SHA256" ]] ||
     fail "Simulator executable SHA-256 does not match the build record"
 
-  # Defined symbols only, hidden ones included: CDTonDapp and CDTonConnectedApp
-  # are internal classes kept alive by ManagedObjectRuntimeClassRegistry, so
-  # their symbols are private and `nm -g` cannot list them.
-  if ! "$XCRUN_BIN" nm -U -j "$APP_EXECUTABLE_PATH" >"$symbols_file" 2>/dev/null; then
+  if ! "$XCRUN_BIN" dyld_info -objc "$APP_EXECUTABLE_PATH" >"$symbols_file" 2>/dev/null; then
     : >"$symbols_file"
     fail "unable to inspect Objective-C metadata in the app executable"
   fi
