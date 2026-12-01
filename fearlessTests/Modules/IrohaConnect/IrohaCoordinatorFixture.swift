@@ -61,7 +61,16 @@ final class IrohaCoordinatorFixture {
     private weak var previousKeyWindow: UIWindow?
     private let previousAnimationState = UIView.areAnimationsEnabled
 
+    private static func pairingPolicy() throws -> IrohaConnectReleasePolicy {
+        #if DEBUG
+            return .enabledForTests
+        #else
+            throw XCTSkip("Iroha Connect pairing is disabled in the Release app.")
+        #endif
+    }
+
     init() throws {
+        let policy = try Self.pairingPolicy()
         scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
         window = UIWindow(windowScene: scene)
@@ -90,7 +99,7 @@ final class IrohaCoordinatorFixture {
             showError: { [weak self] message, _ in self?.errors.append(message) }
         )
         coordinator = IrohaConnectCoordinator(
-            policy: .enabledForTests, sessionFactory: sessionFactory,
+            policy: policy, sessionFactory: sessionFactory,
             notificationCenter: center, environment: environment
         )
     }
