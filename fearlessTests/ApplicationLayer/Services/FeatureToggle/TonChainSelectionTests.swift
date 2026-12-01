@@ -1421,7 +1421,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             _ = try await makeAccountInfoRemoteService(irohaToriiClient: client).fetchAccountInfos(for: chain, wallet: wallet)
             XCTFail("Repeated account-asset page must fail")
         } catch {
-            XCTAssertFalse(String(describing: error).isEmpty)
+            XCTAssertTrue(String(describing: error).contains("repeated a page"))
         }
         XCTAssertEqual(client.accountAssetsInvocations.map(\.cursor), [nil, "repeated"])
     }
