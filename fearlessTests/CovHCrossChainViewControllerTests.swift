@@ -124,6 +124,7 @@ final class CovHCrossChainViewControllerTests: XCTestCase {
 }
 
 final class CovHCrossChainViewOutputSpy: CrossChainViewOutput {
+    func didAppear() {}
     var loads = 0
     var calls: [String] = []
     var amounts: [Decimal] = []

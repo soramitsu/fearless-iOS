@@ -3,6 +3,7 @@ import SoraFoundation
 import SnapKit
 
 protocol CrossChainViewOutput: AnyObject {
+    func didAppear()
     func didLoad(view: CrossChainViewInput)
     func didTapSelectAsset()
     func didTapSelectDestNetwoek()
@@ -62,6 +63,7 @@ final class CrossChainViewController: UIViewController, ViewHolder, HiddableBarW
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        output.didAppear()
 
         if keyboardHandler == nil {
             setupKeyboardHandler()

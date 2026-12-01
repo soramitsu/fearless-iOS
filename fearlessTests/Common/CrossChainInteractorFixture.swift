@@ -19,8 +19,8 @@ final class CrossChainInteractorFixture {
     init() throws {
         let form = try CrossChainPresenterFixture(); self.form = form
         interactor = CrossChainInteractor(
-            chainAssetFetching: SendCatalogProbe(), accountInfoSubscriptionAdapter: subscriptions,
-            depsContainer: CrossChainDepsContainer(wallet: form.wallet),
+            reviewedRoute: form.route, chainAssetFetching: SendCatalogProbe(), accountInfoSubscriptionAdapter: subscriptions,
+            depsContainer: CrossChainDepsContainer(wallet: form.wallet), originFeeEstimator: service,
             runtimeItemRepository: AnyDataProviderRepository(CrossChainRuntimeRepository()), operationQueue: queue,
             logger: Logger.shared, wallet: form.wallet,
             addressChainDefiner: AddressChainDefiner(
@@ -55,10 +55,10 @@ final class CrossChainInteractorFixture {
     func request(_ amount: Decimal, test: XCTestCase) async {
         let origin = test.expectation(description: "Origin request started")
         let destination = test.expectation(description: "Destination request started")
-        service.onOriginRequest = { origin.fulfill() }; service.onDestinationRequest = { destination.fulfill() }
+        service.onOriginRequest = { origin.fulfill() }; output.destinationDelivered = { destination.fulfill() }
         interactor.estimateFee(originChainAsset: form.origin, destinationChainModel: form.destination, amount: amount)
         await test.fulfillment(of: [origin, destination], timeout: 2)
-        service.onOriginRequest = nil; service.onDestinationRequest = nil
+        service.onOriginRequest = nil; output.destinationDelivered = nil
     }
 
     func origin(_ value: BigUInt) -> SSFExtrinsicKit.FeeExtrinsicResult {

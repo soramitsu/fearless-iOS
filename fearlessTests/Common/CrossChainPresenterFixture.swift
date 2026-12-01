@@ -22,11 +22,15 @@ struct CrossChainPresenterFixture {
     let presenter: CrossChainPresenter
 
     init(gate: CrossChainValidationGate? = nil) throws {
-        let definition = try XCTUnwrap(ReviewedXcmRouteRegistry.routes.first { $0.originSymbol == "DOT" })
-        (origin, native) = Self.originAssets(definition)
-        destination = Self.destinationChain(definition)
-        let chain = origin.chain
-        route = ReviewedCrossChainRouteContext(definition: definition, providerId: "polkaswap-sora-substrate")
+        let chains = try CrossChainReviewedRouteTests.registryChains()
+        let definition = try XCTUnwrap(ReviewedXcmRouteRegistry.routes.first {
+            $0.originSymbol == "LLM" && $0.originChainId == ReviewedXcmRouteRegistry.liberlandChainId
+        })
+        let chain = try XCTUnwrap(chains.first { $0.chainId == definition.originChainId })
+        origin = try ChainAsset(chain: chain, asset: XCTUnwrap(chain.assets.first { $0.id == definition.originAssetId }))
+        native = try XCTUnwrap(chain.utilityChainAssets().first)
+        destination = try XCTUnwrap(chains.first { $0.chainId == definition.execution.destinationChainId })
+        route = ReviewedCrossChainRouteContext(definition: definition, providerId: ReviewedXcmRouteRegistry.providerId(for: definition))
         let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest())); accountId = account.accountId
         recipient = try AddressFactory.address(
             for: RewardEngineFixture.second,
@@ -58,66 +62,6 @@ struct CrossChainPresenterFixture {
         presenter.didLoad(view: view)
     }
 
-    private static func originAssets(_ definition: ReviewedXcmRouteDefinition) -> (ChainAsset, ChainAsset) {
-        let currency: String?
-        switch definition.execution.asset {
-        case let .soraAsset(id), let .liberlandAsset(id): currency = id
-        case .liberlandNativeLLD: currency = nil
-        }
-        let token = AssetModel(
-            id: definition.originAssetId,
-            name: "DOT",
-            symbol: "DOT",
-            precision: definition.originPrecision,
-            currencyId: currency,
-            isUtility: false,
-            isNative: false,
-            type: .normal
-        )
-        let fee = AssetModel(
-            id: "native",
-            name: "NAT",
-            symbol: "NAT",
-            precision: 2,
-            currencyId: "xor",
-            isUtility: true,
-            isNative: true,
-            type: .normal
-        )
-        let chain = ChainModel(
-            rank: nil,
-            disabled: false,
-            chainId: definition.originChainId,
-            paraId: nil,
-            name: "Origin",
-            assets: [token, fee],
-            xcm: nil,
-            nodes: [],
-            addressPrefix: 69,
-            icon: nil,
-            iosMinAppVersion: nil,
-            identityChain: nil
-        )
-        return (ChainAsset(chain: chain, asset: token), ChainAsset(chain: chain, asset: fee))
-    }
-
-    private static func destinationChain(_ definition: ReviewedXcmRouteDefinition) -> ChainModel {
-        ChainModel(
-            rank: nil,
-            disabled: false,
-            chainId: definition.execution.destinationChainId,
-            paraId: nil,
-            name: "Destination",
-            assets: [],
-            xcm: nil,
-            nodes: [],
-            addressPrefix: 0,
-            icon: nil,
-            iosMinAppVersion: nil,
-            identityChain: nil
-        )
-    }
-
     func chooseDestination() {
         presenter.chainSelection(view: picker, didCompleteWith: destination, contextTag: nil)
     }
@@ -134,26 +78,15 @@ struct CrossChainPresenterFixture {
 
     func originFee(_ amount: Decimal) throws {
         let raw = try XCTUnwrap(amount.toSubstrateAmount(precision: Int16(native.asset.precision)))
-        presenter.didReceiveOriginFee(result: .success(SSFExtrinsicKit.RuntimeDispatchInfo(
-            inclusionFee: SSFExtrinsicKit.FeeDetails(baseFee: raw, lenFee: 0, adjustedWeightFee: 0)
-        )))
+        presenter.didReceiveOriginFee(result: .success(raw))
     }
 
-    func destinationFee(_ amount: Decimal?, precision: String? = nil) throws {
-        var json: [String: Any] = [
-            "symbol": "DOT",
-            "precision": precision ?? String(origin.asset.precision),
-            "feeInPlanks": NSNull()
-        ]
+    func destinationFee(_ amount: Decimal?) throws {
         if let amount {
-            json["feeInPlanks"] = try XCTUnwrap(
-                amount
-                    .toSubstrateAmount(precision: Int16(origin.asset.precision))
-            ).description
+            presenter.didReceiveDestinationFee(result: .success(amount))
+        } else {
+            presenter.didReceiveDestinationFee(result: .failure(ReviewedCrossChainSubmissionError.destinationFeeUnavailable))
         }
-        let fee = try JSONDecoder()
-            .decode(DestXcmFee.self, from: JSONSerialization.data(withJSONObject: json))
-        presenter.didReceiveDestinationFee(result: .success(fee))
     }
 
     func ready(amount: Decimal = 2) throws {

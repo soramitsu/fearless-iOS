@@ -6,9 +6,7 @@ import XCTest
 final class CrossChainFeeContractTests: XCTestCase {
     func testUnrepresentableOriginFeeClearsPreviousReadyQuote() throws {
         let fixture = try CrossChainPresenterFixture(); try fixture.ready()
-        fixture.presenter.didReceiveOriginFee(result: .success(SSFExtrinsicKit.RuntimeDispatchInfo(
-            inclusionFee: SSFExtrinsicKit.FeeDetails(baseFee: BigUInt(10).power(200), lenFee: 0, adjustedWeightFee: 0)
-        )))
+        fixture.presenter.didReceiveOriginFee(result: .success(BigUInt(10).power(200)))
         XCTAssertNil(fixture.view.originFee)
         XCTAssertEqual(fixture.view.loading.last, true)
         fixture.presenter.didTapContinueButton()

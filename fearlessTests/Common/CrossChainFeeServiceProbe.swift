@@ -3,8 +3,9 @@ import Foundation
 import SSFExtrinsicKit
 import SSFModels
 @testable import SSFXCM
+@testable import fearless
 
-final class CrossChainFeeServiceProbe: XcmFeeEstimating, XcmDestinationFeeFetching, XcmChainsConfigFetching {
+final class CrossChainFeeServiceProbe: ReviewedCrossChainOriginFeeEstimating, XcmFeeEstimating, XcmDestinationFeeFetching, XcmChainsConfigFetching {
     struct Request {
         let source: String
         let symbol: String
@@ -19,6 +20,16 @@ final class CrossChainFeeServiceProbe: XcmFeeEstimating, XcmDestinationFeeFetchi
     private(set) var requests: [Request] = []
     var onOriginRequest: (() -> Void)?
     var onDestinationRequest: (() -> Void)?
+
+    func estimateOriginFee(definition: ReviewedXcmRouteDefinition, wallet: MetaAccountModel, amount: BigUInt) async throws -> BigUInt {
+        let result = await estimateOriginalFee(
+            fromChainId: definition.originChainId, assetSymbol: definition.originSymbol,
+            destChainId: definition.execution.destinationChainId, destAccountId: wallet.substrateAccountId ?? Data(), amount: amount
+        )
+        let info = try result.get()
+        guard let fee = BigUInt(info.fee) else { throw ReviewedCrossChainSubmissionError.destinationFeeUnavailable }
+        return fee
+    }
 
     func estimateOriginalFee(
         fromChainId: String,

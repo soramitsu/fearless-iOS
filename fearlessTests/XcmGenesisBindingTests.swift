@@ -27,10 +27,6 @@ final class XcmGenesisBindingTests: XCTestCase {
                 cryptoType: .sr25519,
                 chainMetadata: nil,
                 accountId: Data(repeating: 1, count: 32),
-                signingWrapperData: XcmAssembly.SigningWrapperData(
-                    publicKeyData: Data(),
-                    secretKeyData: Data()
-                ),
                 chainType: .substrate
             )
         )

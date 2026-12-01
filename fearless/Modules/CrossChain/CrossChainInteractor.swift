@@ -52,6 +52,8 @@ final class CrossChainInteractor {
 
     private weak var output: CrossChainInteractorOutput?
 
+    private var feeRequestID = UUID()
+    private var originFeeTask: Task<Void, Never>?
     private let reviewedRoute: ReviewedCrossChainRouteContext
     private let chainAssetFetching: ChainAssetFetchingProtocol
     private let accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol
@@ -109,6 +111,16 @@ final class CrossChainInteractor {
         self.addressChainDefiner = addressChainDefiner
         self.existentialDepositService = existentialDepositService
         self.storageRequestPerformer = storageRequestPerformer
+    }
+
+    deinit {
+        originFeeTask?.cancel()
+    }
+
+    private func invalidateFees() {
+        feeRequestID = UUID()
+        originFeeTask?.cancel()
+        originFeeTask = nil
     }
 
     // MARK: - Private methods
@@ -223,7 +235,9 @@ final class CrossChainInteractor {
 // MARK: - CrossChainInteractorInput
 
 extension CrossChainInteractor: CrossChainInteractorInput {
-    func estimateFee(originChainAsset: ChainAsset, destinationChainModel _: ChainModel, amount: Decimal?) {
+    func estimateFee(originChainAsset: ChainAsset, destinationChainModel: ChainModel, amount: Decimal?) {
+        invalidateFees()
+        let requestID = feeRequestID
         let unwrappedAmount = amount.or(0)
         let inputAmount = (unwrappedAmount > 0) ? unwrappedAmount : 1
         let substrateAmount = inputAmount.toSubstrateAmount(precision: Int16(originChainAsset.asset.precision)) ?? BigUInt(1)
@@ -231,14 +245,16 @@ extension CrossChainInteractor: CrossChainInteractorInput {
         let definition = ReviewedXcmRouteRegistry.definition(for: reviewedRoute)
 
         // Every request ends in a callback, so the form never waits forever on a quote that failed.
-        Task { [weak self] in
-            guard let self else { return }
+        let estimator = originFeeEstimator
+        let selectedWallet = wallet
+        let validRoute = reviewedRoute.validates(origin: originChainAsset, destination: destinationChainModel)
+        originFeeTask = Task { [weak self] in
             let result: Result<BigUInt, Error>
-            if let definition, reviewedRoute.validates(origin: originChainAsset) {
+            if let definition, validRoute {
                 do {
-                    let fee = try await originFeeEstimator.estimateOriginFee(
+                    let fee = try await estimator.estimateOriginFee(
                         definition: definition,
-                        wallet: wallet,
+                        wallet: selectedWallet,
                         amount: substrateAmount
                     )
                     result = .success(fee)
@@ -248,13 +264,14 @@ extension CrossChainInteractor: CrossChainInteractorInput {
             } else {
                 result = .failure(ReviewedCrossChainSubmissionError.unreviewedRoute)
             }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
+                guard let self, self.feeRequestID == requestID, !Task.isCancelled else { return }
                 self.output?.didReceiveOriginFee(result: result)
             }
         }
         // The destination fee is compiled with the reviewed route; the unsigned remote fee file is not read for it.
         let destinationFee = Result<Decimal, Error> {
-            guard let definition, reviewedRoute.validates(origin: originChainAsset) else {
+            guard let definition, reviewedRoute.validates(origin: originChainAsset, destination: destinationChainModel) else {
                 throw ReviewedCrossChainSubmissionError.unreviewedRoute
             }
             let fee = try ReviewedXcmRouteRegistry.destinationFee(for: definition)
@@ -264,7 +281,8 @@ extension CrossChainInteractor: CrossChainInteractorInput {
             return value
         }
         DispatchQueue.main.async { [weak self] in
-            self?.output?.didReceiveDestinationFee(result: destinationFee)
+            guard let self, self.feeRequestID == requestID else { return }
+            self.output?.didReceiveDestinationFee(result: destinationFee)
         }
     }
 
@@ -274,6 +292,7 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func didReceive(originChainAsset: ChainAsset?) {
+        invalidateFees()
         originalChainAsset = originChainAsset
         let originalUtilityChainAsset = originChainAsset?.chain.utilityChainAssets().first
         let chainAssets: [ChainAsset] = [originalUtilityChainAsset, originChainAsset].compactMap { $0 }
@@ -294,6 +313,7 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func didReceive(destinationChain: ChainModel) {
+        invalidateFees()
         self.destinationChain = destinationChain
         try? refreshDeps(originalChainAsset: originalChainAsset)
 

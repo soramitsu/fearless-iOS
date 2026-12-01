@@ -31,6 +31,7 @@ final class CrossChainPresenter {
     // MARK: Private properties
 
     private weak var view: CrossChainViewInput?
+    private var isShowingConfirmation = false
     private let router: CrossChainRouterInput
     private let interactor: CrossChainInteractorInput
     private let logger: LoggerProtocol
@@ -459,6 +460,7 @@ final class CrossChainPresenter {
     }
 
     private func prepareAndShowConfirmation() {
+        guard !isShowingConfirmation, view != nil else { return }
         guard let selectedDestChainModel = selectedDestChainModel,
               let originChainFee = originNetworkFeeViewModel,
               let destChainFee = destNetworkFeeViewModel,
@@ -500,6 +502,7 @@ final class CrossChainPresenter {
         guard addressIsValid() else {
             return
         }
+        isShowingConfirmation = true
         router.showConfirmation(
             from: view,
             data: data
@@ -599,6 +602,10 @@ final class CrossChainPresenter {
 // MARK: - CrossChainViewOutput
 
 extension CrossChainPresenter: CrossChainViewOutput {
+    func didAppear() {
+        isShowingConfirmation = false
+    }
+
     func selectAmountPercentage(_ percentage: Float) {
         loadingCollector.originFeeReady = false
         amountInputResult = .rate(Decimal(Double(percentage)))
