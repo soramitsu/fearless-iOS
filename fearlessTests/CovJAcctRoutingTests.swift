@@ -36,6 +36,24 @@ final class CovJAcctConfirmRoutingTests: XCTestCase {
         XCTAssertEqual(animator.controllers.count, 2)
     }
 
+    func testEncryptedFileActionIsOfferedOnlyWhileCreatingTheFirstWallet() throws {
+        let wallet = try CovJAcctConfirmFixture.walletFlow()
+        let chain = try CovJAcctConfirmFixture.chainFlow()
+        let first = try XCTUnwrap(AccountConfirmViewFactory.createViewForOnboarding(flow: wallet)?.controller)
+        first.loadViewIfNeeded()
+        XCTAssertTrue(first.navigationItem.rightBarButtonItems?.contains {
+            $0.accessibilityIdentifier == "onboardingEncryptedBackup"
+        } == true)
+        for other in [
+            AccountConfirmViewFactory.createViewForOnboarding(flow: chain),
+            AccountConfirmViewFactory.createViewForAdding(flow: wallet),
+            AccountConfirmViewFactory.createViewForSwitch(flow: chain),
+        ] {
+            let view = try XCTUnwrap(other?.controller as? AccountConfirmViewController)
+            XCTAssertNil(view.useEncryptedBackup)
+        }
+    }
+
     func testSwitchConfirmPopsToRoot() throws {
         let host = try CovJHostedView()
         defer { host.close() }

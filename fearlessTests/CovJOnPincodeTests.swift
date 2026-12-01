@@ -12,6 +12,7 @@ final class CovJOnPinView: UIViewController, PinSetupViewProtocol {
     func didRequestBiometryUsage(biometryType: AvailableBiometryType, completionBlock _: @escaping (Bool) -> Void) {
         biometryRequests.append(biometryType)
     }
+
     func didChangeAccessoryState(enabled: Bool, availableBiometryType _: AvailableBiometryType) { events.append("accessory:\(enabled)") }
     func didFailSavingPin() { events.append("saveFailed") }
     func didReceiveWrongPincode() { events.append("wrong") }
@@ -339,6 +340,37 @@ final class CovJOnPinFactoriesTests: XCTestCase {
 }
 
 final class CovJOnPinWireframeTests: XCTestCase {
+    func testEncryptedOnboardingBackupHonorsExistingPinAndUsesTheCommittedWallet() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let keychain = InMemoryKeychain()
+        let newPIN = try XCTUnwrap(PinViewFactory.createPinSetupView(keystore: keychain, backupWallet: wallet)?
+            .controller as? PinSetupViewController)
+        XCTAssertEqual(newPIN.mode, .create)
+        try keychain.addKey(Data("123456".utf8), with: KeystoreTag.pincode.rawValue)
+        let oldPIN = try XCTUnwrap(PinViewFactory.createPinSetupView(keystore: keychain, backupWallet: wallet)?
+            .controller as? PinSetupViewController)
+        XCTAssertEqual(oldPIN.mode, .securedInput)
+
+        let state = ApplicationLockState(notificationCenter: NotificationCenter())
+        let wireframe = PinSetupWireframe(lockState: state, backupWallet: wallet)
+        let animator = CovJOnRootAnimatorSpy()
+        wireframe.rootAnimator = animator
+        let pin = CovJOnPinView()
+        wireframe.showMain(from: pin)
+        XCTAssertTrue(animator.controllers.isEmpty)
+        let window = try CovJViewFixture.host(pin)
+        defer { window.isHidden = true }
+        state.lock(with: pin)
+        wireframe.showMain(from: pin)
+        let navigation = try XCTUnwrap(animator.controllers.first as? UINavigationController)
+        let exporter = try XCTUnwrap(navigation.topViewController as? WalletBackupViewController)
+        XCTAssertFalse(state.isLocked)
+        exporter.loadViewIfNeeded()
+        XCTAssertEqual(exporter.tableView(exporter.tableView, titleForHeaderInSection: 0), wallet.name)
+        XCTAssertNotNil(exporter.onFinishSetup)
+        XCTAssertNotNil(exporter.navigationItem.leftBarButtonItem)
+    }
+
     func testCheckWireframeUnlocksAfterDismissingThePresentedCheck() throws {
         let center = NotificationCenter()
         let lockState = ApplicationLockState(notificationCenter: center)

@@ -4,26 +4,12 @@ import LocalAuthentication
 import Observation
 import WalletCore
 
-struct MacWalletRecoveryFile: Codable, Sendable {
-    let format: String
-    let name: String
-    let addresses: WalletAddressPreview
-    let material: WalletFileMaterial
-
-    static func decode(_ data: Data) throws -> Self {
-        guard let file = try? JSONDecoder().decode(Self.self, from: data),
-              file.format == "fearless-mac-wallet-v1" else {
-            throw WalletError.storage("Choose an encrypted backup created by Fearless for Mac.")
-        }
-        return file
-    }
-}
-
 /// A sheet owns its draft. Closing it or locking the vault invalidates any pending authorization or save panel.
 @MainActor @Observable
 final class WalletFileBackupModel: Identifiable {
-    let wallet: Wallet
+    private(set) var wallet: Wallet
     private let services: WalletServices
+    private let savePassphrase: (String, Data) throws -> Void
     private let didSave: () async -> Void
     private var draft: WalletBackupFile.Draft?
     private var active = true
@@ -35,9 +21,15 @@ final class WalletFileBackupModel: Identifiable {
     var confirmation = ""
     var saveToKeychain = false
 
-    init(wallet: Wallet, services: WalletServices, didSave: @escaping () async -> Void) {
+    init(
+        wallet: Wallet,
+        services: WalletServices,
+        savePassphrase: @escaping (String, Data) throws -> Void = WalletBackupPassphraseStore().save,
+        didSave: @escaping () async -> Void
+    ) {
         self.wallet = wallet
         self.services = services
+        self.savePassphrase = savePassphrase
         self.didSave = didSave
         do {
             draft = try WalletBackupFile.Draft()
@@ -90,7 +82,6 @@ final class WalletFileBackupModel: Identifiable {
             guard active else { return }
             let addresses = try await services.wallets.previewAddresses(for: material.source)
             let payload = MacWalletRecoveryFile(
-                format: "fearless-mac-wallet-v1",
                 name: wallet.name,
                 addresses: addresses,
                 material: material
@@ -106,16 +97,18 @@ final class WalletFileBackupModel: Identifiable {
             guard passphrase == password, confirmation == password, saveToKeychain == remember,
                   await vaultIsOpen(), let url = await chooseDestination(), await vaultIsOpen() else { return }
             try WalletBackupDocument.writeVerified(encoded, to: url)
-            done = true
             if remember {
                 do {
-                    try WalletBackupPassphraseStore().save(password, salt: draft.salt)
+                    try savePassphrase(password, draft.salt)
                 } catch {
-                    message = "File saved. Keychain could not save the passphrase. Keep a separate copy."
+                    message = "File saved. Keychain could not save the passphrase. Retry the backup to finish."
+                    return
                 }
             }
+            done = true
             do {
                 try await services.wallets.markBackedUp(wallet.id)
+                wallet.isBackedUp = true
             } catch {
                 message = [message, "The file was verified. The wallet’s backup status could not be updated."]
                     .compactMap { $0 }.joined(separator: " ")

@@ -111,7 +111,7 @@ extension CovM2 {
 
             #expect(await gallery.window.press("Not Now"))
             #expect(await waitUntil { model.step == .phraseReveal && !model.phrase.isEmpty })
-            #expect(await gallery.window.waitFor { $0.hasFragment("Write Down Your Recovery Phrase") })
+            #expect(await gallery.window.waitFor { $0.hasFragment("Back Up Your New Wallet") })
             // The new phrase starts hidden: no word reaches the accessibility tree.
             #expect(gallery.tree.button("Reveal Phrase") != nil)
             #expect(!gallery.tree.elements.contains { $0.label.hasPrefix("Word 1") })
@@ -132,7 +132,7 @@ extension CovM2 {
             defer { gallery.close() }
             let model = try #require(gallery.app.onboarding)
             let tree = gallery.tree
-            #expect(tree.hasFragment("Write Down Your Recovery Phrase"))
+            #expect(tree.hasFragment("Back Up Your New Wallet"))
             #expect(tree.has("12 words"))
             // Every word is exposed, numbered, once revealed (values not printed).
             let revealed = (1...12).allSatisfy { index in
@@ -141,6 +141,7 @@ extension CovM2 {
             #expect(revealed)
             #expect(tree.hasFragment("Never type these words into a website"))
             #expect(tree.button("Hide") != nil)
+            #expect(tree.button("Use Encrypted Backup")?.enabled == true)
             #expect(tree.button("Back Up Later")?.enabled == true)
             #expect(tree.button("I Wrote It Down")?.enabled == true)
 
@@ -160,6 +161,23 @@ extension CovM2 {
             #expect(await gallery.window.press("I Wrote It Down"))
             #expect(await waitUntil { model.step == .phraseVerify })
             #expect(await gallery.window.waitFor { $0.hasFragment("Check Your Backup") })
+        }
+
+        @Test func encryptedBackupOptionOpensTheExporterDuringSetup() async throws {
+            let gallery = try await CovM2Gallery.render(.onboardingPhraseReveal)
+            defer { gallery.close() }
+            let model = try #require(gallery.app.onboarding)
+            #expect(await gallery.window.press("Use Encrypted Backup"))
+            #expect(await waitUntil { model.step == .confirm })
+            #expect(!model.isPhraseRevealed)
+            await gallery.window.settle()
+            gallery.close()
+            let host = CovM2Host(OnboardingView(model: model))
+            defer { host.close() }
+            #expect(await host.press("Create Wallet and Back Up"))
+            #expect(await waitUntil { model.step == .saveBackup })
+            #expect(await host.waitFor { $0.button("Save Backup…") != nil })
+            #expect(model.fileBackup != nil)
         }
 
         @Test func phraseRevealBackUpLaterGoesToConfirm() async throws {

@@ -1,5 +1,6 @@
 import CryptoKit
 import Darwin
+import FearlessWalletBackup
 import Foundation
 import IrohaCrypto
 import WalletCore
@@ -26,6 +27,37 @@ final class VaultReviewTests: XCTestCase {
         var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(secret)) as? [String: Any])
         fields.removeValue(forKey: "bitcoinAccount")
         return try JSONDecoder().decode(WalletSecret.self, from: JSONSerialization.data(withJSONObject: fields))
+    }
+
+    func testPreBitcoinEncryptedFileRestoresIntoFreshVaultAndPreservesRecordedAddresses() async throws {
+        // The pre-Bitcoin encoder at 1eebf4147 wrote this fixture using the public BIP-39 test vector.
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "pre-bitcoin", withExtension: "fearlessmacbackup"))
+        let encrypted = try WalletBackupFile.read(WalletBackupDocument.read(fixture))
+        let key = try WalletBackupFile.passphraseSecret("Encrypted backup fixture", salt: encrypted.salt)
+        let file = try MacWalletRecoveryFile.decode(encrypted.unlock(credential: Data(), secret: key).payload)
+        XCTAssertNil(file.addresses.bitcoin)
+        let services = WalletEngineFactory.makeLiveServices(configuration: configuration)
+        try await services.vault.initialize(password: password)
+        let derived = try await services.wallets.previewAddresses(for: file.material.source)
+        XCTAssertEqual(derived.bitcoin, "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
+        XCTAssertTrue(file.matches(derived))
+        for field in [\WalletAddressPreview.substrate, \.evm, \.solana] {
+            var changed = derived
+            changed[keyPath: field] = nil
+            XCTAssertFalse(file.matches(changed))
+        }
+        let modern = MacWalletRecoveryFile(name: file.name, addresses: derived, material: file.material)
+        XCTAssertFalse(modern.matches(file.addresses))
+        var changedBitcoin = derived
+        changedBitcoin.bitcoin = "incorrect"
+        XCTAssertFalse(modern.matches(changedBitcoin))
+
+        let restored = try await services.wallets.addWallet(name: file.name, source: file.material.source)
+        XCTAssertEqual(restored.ecosystems, [.substrate, .evm, .solana, .bitcoin])
+        for account in restored.accounts {
+            let address = try WalletKeys.address(account, prefix: account.ecosystem == .substrate ? 0 : nil)
+            XCTAssertTrue([file.addresses.substrate, file.addresses.evm, file.addresses.solana, derived.bitcoin].contains(address))
+        }
     }
 
     func testLegacyCostsRawPasswordAndAuthenticatedPathMigration() async throws {

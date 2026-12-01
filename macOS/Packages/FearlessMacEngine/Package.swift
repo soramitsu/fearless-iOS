@@ -8,6 +8,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.library(name: "WalletEngine", targets: ["WalletEngine"])],
     dependencies: [.package(path: "../WalletCore"), .package(path: "../../../Native"),
+                   .package(path: "../../../Packages/FearlessWalletBackup"),
                    .package(path: "../../../Packages/ton-swift"),
                    .package(url: "https://github.com/attaswift/BigInt.git", exact: "5.3.0"),
                    .package(url: "https://github.com/Boilertalk/secp256k1.swift.git", exact: "0.1.7"),
@@ -23,7 +24,7 @@ let package = Package(
                 + nativeProducts.map { .product(name: $0, package: "Native") },
             resources: [.process("Resources")]
         ),
-        .testTarget(name: "WalletEngineTests", dependencies: ["WalletEngine"], resources: [.process("Fixtures")])
+        .testTarget(name: "WalletEngineTests", dependencies: ["WalletEngine", "FearlessWalletBackup"], resources: [.process("Fixtures")])
     ],
     swiftLanguageModes: [.v5]
 )

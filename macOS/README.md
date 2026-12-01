@@ -18,7 +18,7 @@ Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for t
 
 ## Back up a wallet with a YubiKey or passphrase
 
-In **Settings → Wallets**, select a signing wallet and choose **Back Up Wallet…**.
+During wallet creation, choose **Use Encrypted Backup**, name the wallet, then choose **Create Wallet and Back Up**. You can leave the recovery phrase hidden. For an existing signing wallet, choose **Settings → Wallets → Back Up Wallet…**.
 Add each FIDO2 YubiKey you want to use, including a spare. USB security keys
 must support the WebAuthn PRF extension and require macOS 26.4 or later.
 You can also set a backup passphrase and save it in iCloud Keychain. Each
