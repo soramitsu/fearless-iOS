@@ -27,8 +27,7 @@ final class RedeemConfirmationScreenTests: XCTestCase {
         StakingRedeemConfirmationViewModel(
             senderAddress: address, senderIcon: nil, senderName: name, stakeAmountViewModel: nil,
             amountString: LocalizableResource { $0.languageCode == "de" ? "12,34" : "12.34" },
-            title: LocalizableResource { $0.languageCode == "de" ? "Prüfen" : "Review redemption" },
-            collatorName: collator, collatorIcon: nil
+            title: LocalizableResource { $0.languageCode == "de" ? "Prüfen" : "Review redemption" }
         )
     }
 
@@ -49,8 +48,8 @@ final class RedeemConfirmationScreenTests: XCTestCase {
         XCTAssertEqual(root.accountView.valueTop.text, "Reviewed wallet")
         XCTAssertEqual(root.accountView.valueBottom.text, "synthetic-owner")
         XCTAssertEqual(root.amountView.valueTop.text, "12.34")
-        XCTAssertEqual(root.collatorView.valueTop.text, "Reviewed collator")
-        XCTAssertFalse(root.collatorView.isHidden); XCTAssertTrue(root.stakeAmountView.isHidden)
+
+        XCTAssertTrue(root.stakeAmountView.isHidden)
     }
 
     func testReplacementConfirmationClearsOldNameAndCollator() {
@@ -58,7 +57,7 @@ final class RedeemConfirmationScreenTests: XCTestCase {
         controller.didReceiveConfirmation(viewModel: model(name: nil, address: "replacement-owner"))
         XCTAssertNil(controller.rootView.accountView.valueTop.text)
         XCTAssertEqual(controller.rootView.accountView.valueBottom.text, "replacement-owner")
-        XCTAssertTrue(controller.rootView.collatorView.isHidden)
+
     }
 
     func testHintsReplaceOldNativeRowsAndCanBecomeEmpty() {

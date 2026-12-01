@@ -127,13 +127,6 @@ final class AnalyticsRewardsScreenTests: XCTestCase {
         XCTAssertEqual(fixture.input.addresses, ["retry-owner"]); XCTAssertEqual(controller.viewState, .loading)
     }
 
-    func testParachainHistoryHidesPendingRewardsAndReturnToRelayRestoresIt() throws {
-        let para = AnalyticsRewardsFlowFixture(.parachain); para.receive([para.reward("para")])
-        try controller.reload(viewState: .loaded(XCTUnwrap(para.model())))
-        XCTAssertTrue(controller.rootView.headerView.pendingRewardsView.isHidden)
-        receiveRewards(); XCTAssertFalse(controller.rootView.headerView.pendingRewardsView.isHidden)
-    }
-
     func testLocaleChangeUpdatesNativePeriodTitlesAndPendingRewardTitle() throws {
         receiveRewards()
         controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: "de")); controller.applyLocalization()

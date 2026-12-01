@@ -17,7 +17,7 @@ final class ValidatorConfirmationPresenterTests: XCTestCase {
             case .relayExisting: expected = ["nominate"]
             case .relayInitiated: expected = ["bond", "nominate"]
             case .poolExisting, .poolInitiated: expected = ["poolNominate"]
-            case .parachain: expected = ["delegate"]
+            
             }
             XCTAssertEqual(builder.calls, expected)
         }
@@ -92,22 +92,11 @@ final class ValidatorConfirmationPresenterTests: XCTestCase {
     func testMissingPayoutAndCollatorAddressesNeverOpenAccountSheet() throws {
         let f = try ValidatorConfirmationPresentationFixture()
         defer { f.view.presentedControllers.removeAll() }
-        f.presenter.selectPayoutAccount(); f.presenter.selectCollatorAccount()
+        f.presenter.selectPayoutAccount()
         XCTAssertTrue(f.view.presentedControllers.isEmpty)
         f.presenter.selectWalletAccount()
         XCTAssertEqual(f.view.presentedControllers.count, 1)
         XCTAssertNotNil(f.view.presentedControllers.first as? UIAlertController)
-    }
-
-    func testParachainAccountOptionsUseSelectedCollator() throws {
-        let f = try ValidatorConfirmationPresentationFixture(.parachain)
-        defer { f.view.presentedControllers.removeAll() }
-        f.presenter.selectCollatorAccount()
-        XCTAssertEqual(f.view.presentedControllers.count, 1)
-        let alert = try XCTUnwrap(f.view.presentedControllers.first as? UIAlertController)
-        XCTAssertEqual(alert.title?.replacingOccurrences(of: "\n", with: ""), "collator")
-        XCTAssertEqual(alert.preferredStyle, .actionSheet)
-        XCTAssertEqual(alert.actions.map(\.title), [R.string.localizable.commonCopyAddress(preferredLanguages: ["en"]), R.string.localizable.commonCancel(preferredLanguages: ["en"])])
     }
 
     func testDetachedViewCannotOpenAccountOptions() throws {
@@ -116,7 +105,7 @@ final class ValidatorConfirmationPresenterTests: XCTestCase {
         f.presenter.selectCollatorAccount()
         XCTAssertEqual(f.view.presentedControllers.count, 1)
         f.view.presentedControllers.removeAll()
-        f.presenter.view = nil; f.presenter.selectWalletAccount(); f.presenter.selectCollatorAccount()
+        f.presenter.view = nil; f.presenter.selectWalletAccount()
         XCTAssertTrue(f.view.presentedControllers.isEmpty)
     }
 

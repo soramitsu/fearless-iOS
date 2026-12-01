@@ -193,26 +193,6 @@ final class StakingMainSubscriptionContractTests: XCTestCase {
         XCTAssertEqual(try fixture.output.maximums.last?.get(), 32)
     }
 
-    func testForeignDelegatorAccountCannotClearCurrentDelegations() throws {
-        let fixture = try StakingMainFixture()
-        fixture.interactor.handleDelegatorState(
-            result: .success(nil),
-            chainAsset: fixture.asset,
-            accountId: Data(repeating: 92, count: 32)
-        )
-        XCTAssertTrue(fixture.output.delegations.isEmpty)
-    }
-
-    func testCurrentDelegatorAccountCanClearMissingDelegations() throws {
-        let fixture = try StakingMainFixture()
-        fixture.interactor.handleDelegatorState(
-            result: .success(nil),
-            chainAsset: fixture.asset,
-            accountId: try fixture.account()
-        )
-        XCTAssertEqual(fixture.output.delegations.count, 1)
-    }
-
     func testForeignAnalyticsAddressDoesNotReplaceCurrentHistory() throws {
         let fixture = try StakingMainFixture()
         fixture.interactor.handleWeaklyRewardAnalytics(

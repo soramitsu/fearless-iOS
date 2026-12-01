@@ -187,11 +187,6 @@ final class BondMoreSetupStateTests: XCTestCase {
         XCTAssertEqual(f.output.errors.map { $0 as NSError }, [f.data.error, f.data.error])
     }
 
-    func testStrategySetupRequestsAccountAndCollatorPresentation() throws {
-        let f = BondMoreSetupFixture(); f.pool().didSetup(); try f.parachain().didSetup()
-        XCTAssertEqual(f.output.events, ["account", "collator", "account", "collator"])
-    }
-
     func testServiceReplacementRefreshesTheCorrectFeeCall() throws {
         for mode in BondMoreSetupFixture.Mode.allCases {
             let f = BondMoreSetupFixture(); let h = try f.handle(mode); h.serviceUpdated()

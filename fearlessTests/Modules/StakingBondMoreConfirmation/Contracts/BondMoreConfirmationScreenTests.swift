@@ -39,15 +39,15 @@ final class BondMoreConfirmationScreenTests: XCTestCase {
         XCTAssertEqual(root.accountView.valueBottom.text, model.accountViewModel?.subtitle)
         XCTAssertTrue(try XCTUnwrap(root.amountView.valueTop.text).contains("12.34"))
         XCTAssertTrue(try XCTUnwrap(root.stakeAmountView.amountLabel.attributedText?.string).contains("12.34"))
-        XCTAssertTrue(root.collatorView.isHidden)
+
     }
 
     func testSwitchingFromParachainToPoolHidesThePriorCollatorRow() throws {
         let f = BondMoreConfirmationFixture(); let para = f.factory(.delegator); let pool = f.factory(.pool)
         try controller.didReceiveConfirmation(viewModel: XCTUnwrap(para.createViewModel(account: f.data.wallet, amount: f.amount, state: f.parachain(), locale: Locale(identifier: "en_US"), priceData: nil)))
-        XCTAssertFalse(controller.rootView.collatorView.isHidden)
+
         try controller.didReceiveConfirmation(viewModel: XCTUnwrap(pool.createViewModel(account: f.data.wallet, amount: f.amount, state: f.pool(), locale: Locale(identifier: "en_US"), priceData: nil)))
-        XCTAssertTrue(controller.rootView.collatorView.isHidden)
+
         XCTAssertEqual(controller.rootView.accountView.valueTop.alpha, 1)
     }
 

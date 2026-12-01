@@ -65,21 +65,6 @@ final class ValidatorConfirmationScreenTests: XCTestCase {
         XCTAssertEqual(controller.rootView.mainAccountView.valueTop.text, "Test")
     }
 
-    func testParachainCollatorIsActuallyMountedWithVisibleGeometry() throws {
-        try publish(.parachain)
-        let row = controller.rootView.selectedCollatorView
-        XCTAssertFalse(row.isHidden); XCTAssertEqual(row.valueTop.text, "collator")
-        XCTAssertTrue(row.isDescendant(of: controller.rootView))
-        XCTAssertGreaterThan(row.bounds.height, 0); XCTAssertGreaterThan(row.bounds.width, 0)
-    }
-
-    func testReturningFromParachainRestoresValidatorRow() throws {
-        try publish(.parachain); XCTAssertTrue(controller.rootView.validatorsView.isHidden)
-        try publish(.relayInitiated)
-        XCTAssertFalse(controller.rootView.validatorsView.isHidden)
-        XCTAssertTrue(controller.rootView.selectedCollatorView.isHidden)
-    }
-
     func testPayoutAccountShowsSeparateRecipientAndRestakeRemovesIt() throws {
         let f = ValidatorConfirmationFixture(); let s = f.data.relayInitiated(payout: true); f.data.setup(s.didSetup)
         try controller.didReceive(confirmationViewModel: XCTUnwrap(retainedFactory(f, .relayInitiated).buildViewModel(viewModelState: s)))

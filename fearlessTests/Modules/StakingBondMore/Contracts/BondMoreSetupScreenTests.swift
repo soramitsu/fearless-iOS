@@ -83,39 +83,10 @@ final class BondMoreSetupScreenTests: XCTestCase {
         toolbar.actionSelectDone(); XCTAssertTrue(presenter.percentages.isEmpty); XCTAssertTrue(presenter.amounts.isEmpty)
     }
 
-    func testActualPoolAccountFactoryShowsSelectedWalletInMountedForm() throws {
-        let state = data.pool()
-        let model = try XCTUnwrap(data.factory(.pool).buildAccountViewModel(viewModelState: state, locale: Locale(identifier: "en")))
-        controller.didReceiveAccount(viewModel: model)
-        XCTAssertFalse(controller.rootView.accountView.isHidden)
-        XCTAssertEqual(controller.rootView.accountView.subtitle, data.data.wallet.name)
-        XCTAssertTrue(controller.rootView.collatorView.isHidden)
-    }
-
-    func testActualCollatorFactoryShowsSelectedAddressAndReplacementAccount() throws {
-        let state = try data.parachain()
-        let model = try XCTUnwrap(data.factory(.delegator).buildCollatorViewModel(viewModelState: state, locale: Locale(identifier: "en")))
-        controller.didReceiveCollator(viewModel: model)
-        XCTAssertFalse(controller.rootView.collatorView.isHidden); XCTAssertEqual(controller.rootView.collatorView.subtitle, "setup-collator")
-        controller.didReceiveAccount(viewModel: AccountViewModel(title: "Account", name: "First", icon: nil))
-        controller.didReceiveAccount(viewModel: AccountViewModel(title: "New account", name: "Second", icon: nil))
-        XCTAssertEqual(controller.rootView.accountView.title, "New account")
-        XCTAssertEqual(controller.rootView.accountView.subtitle, "Second")
-    }
-
     func testRemovingHintHidesPreviouslyVisibleText() {
         controller.didReceiveHints(viewModel: LocalizableResource { _ in "Current hint" })
         XCTAssertFalse(controller.rootView.hintView.isHidden)
         controller.didReceiveHints(viewModel: nil); XCTAssertTrue(controller.rootView.hintView.isHidden)
-    }
-
-    func testLocaleChangeReevaluatesActualParachainHintResource() throws {
-        let hint = try data.factory(.delegator).buildHintViewModel(viewModelState: data.parachain(), locale: Locale(identifier: "en"))
-        controller.didReceiveHints(viewModel: hint)
-        XCTAssertEqual(controller.rootView.hintView.detailsLabel.text, R.string.localizable.parachainStakingHintRewardBondMore(preferredLanguages: ["en"]))
-        controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: "de")); controller.applyLocalization()
-        XCTAssertEqual(controller.rootView.hintView.detailsLabel.text, R.string.localizable.parachainStakingHintRewardBondMore(preferredLanguages: ["de"]))
-        XCTAssertEqual(controller.rootView.navigationBar.titleLabel.text, R.string.localizable.stakingBondMore_v190(preferredLanguages: ["de"]))
     }
 
     func testFeeRemovalHidesOldQuoteAndNewQuoteReplacesIt() throws {

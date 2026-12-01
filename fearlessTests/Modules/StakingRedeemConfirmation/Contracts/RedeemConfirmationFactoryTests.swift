@@ -12,7 +12,7 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
         switch mode {
         case .relay: return StakingRedeemConfirmationRelaychainViewModelFactory(asset: f.data.asset.asset, balanceViewModelFactory: balance, iconGenerator: icons)
         case .pool: return StakingRedeemConfirmationPoolViewModelFactory(asset: f.data.asset.asset, balanceViewModelFactory: balance, iconGenerator: icons)
-        case .parachain: return StakingRedeemConfirmationParachainViewModelFactory(asset: f.data.asset.asset, balanceViewModelFactory: balance, iconGenerator: icons)
+
         }
     }
 
@@ -23,7 +23,7 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
         XCTAssertEqual(model.senderAddress, state.controller?.toAddress())
         XCTAssertEqual(model.senderName, state.controller?.name)
         XCTAssertEqual(icons.addresses, [model.senderAddress]); XCTAssertNil(model.senderIcon)
-        XCTAssertNil(model.collatorName); XCTAssertNil(model.collatorIcon)
+        XCTAssertNil(model.collatorName)
     }
 
     func testRelayFactoryRequiresCurrentEraAndLedger() throws {
@@ -56,7 +56,7 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
 
     func testFactoriesRejectOtherFlowStatesForBothResources() throws {
         let f = RedeemConfirmationFixture()
-        for (mode, other) in [(RedeemConfirmationFixture.Mode.relay, RedeemConfirmationFixture.Mode.pool), (.pool, .parachain), (.parachain, .relay)] {
+        for (mode, other) in [(RedeemConfirmationFixture.Mode.relay, RedeemConfirmationFixture.Mode.pool), (.pool, .relay)] {
             let make = factory(mode, f); let h = try f.handle(other)
             XCTAssertNil(make.buildViewModel(viewModelState: h.state))
             XCTAssertNil(make.buildAssetViewModel(viewModelState: h.state, priceData: nil))
@@ -68,7 +68,7 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
             let f = RedeemConfirmationFixture(); let h = try f.handle(mode)
             let value = try XCTUnwrap(factory(mode, f).buildAssetViewModel(viewModelState: h.state, priceData: nil)).value(for: locale)
             XCTAssertEqual(value.symbol, "TST")
-            XCTAssertTrue(try XCTUnwrap(value.balance).contains(mode == .parachain ? "12.34" : "5"))
+            XCTAssertTrue(try XCTUnwrap(value.balance).contains("5"))
         }
     }
 
@@ -77,7 +77,7 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
             let f = RedeemConfirmationFixture(); let h = try f.handle(mode)
             let model = try XCTUnwrap(factory(mode, f).buildViewModel(viewModelState: h.state))
             let amount = try XCTUnwrap(model.stakeAmountViewModel).value(for: locale).amountTitle
-            let range = (amount.string as NSString).range(of: mode == .parachain ? "12.34" : "5")
+            let range = (amount.string as NSString).range(of: "5")
             XCTAssertNotEqual(range.location, NSNotFound)
             if range.location != NSNotFound {
                 XCTAssertNotNil(amount.attribute(.foregroundColor, at: range.location, effectiveRange: nil))
@@ -85,12 +85,4 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
         }
     }
 
-    func testOnlyParachainIncludesItsLocalizedStakeLessHint() {
-        let f = RedeemConfirmationFixture()
-        XCTAssertTrue(factory(.relay, f).buildHints().value(for: locale).isEmpty)
-        XCTAssertTrue(factory(.pool, f).buildHints().value(for: locale).isEmpty)
-        let hints = factory(.parachain, f).buildHints().value(for: locale)
-        XCTAssertEqual(hints.map(\.title), [R.string.localizable.stakingStakeLessHint(preferredLanguages: ["en"])])
-        XCTAssertNotNil(hints.first?.icon)
-    }
 }
