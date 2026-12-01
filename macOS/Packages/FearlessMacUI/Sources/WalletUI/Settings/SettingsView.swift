@@ -295,17 +295,9 @@ struct NetworksSettingsTab: View {
                         NodesEditorView(model: app.settingsNodes)
                         if chain.id == .soraMainnet {
                             Divider()
-                            Picker("Activity history source", selection: Binding(
-                                get: { app.settings.soraHistoryProvider },
-                                set: { provider in Task { await app.selectSoraHistoryProvider(provider) } }
-                            )) {
-                                Text("Pi (default)").tag(SoraHistoryProvider.pi)
-                                Text("SoraMetrics").tag(SoraHistoryProvider.soraMetrics)
-                            }
-                            .accessibilityIdentifier("sora-history-provider")
-                            Text(app.settings.soraHistoryProvider == .pi
-                                 ? "Fearless checks pi.soramitsu.io first. SoraMetrics fills gaps in incoming and older transfers and takes over if Pi is unavailable."
-                                 : "Fearless uses SoraMetrics directly for incoming and outgoing XOR transfers.")
+                            Text("Activity history")
+                                .font(.headline)
+                            Text("Pi provides incoming and outgoing XOR history. Fearless uses SoraMetrics if Pi is unavailable.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

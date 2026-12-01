@@ -55,7 +55,8 @@ final class SoraArchiveTests: XCTestCase {
         ])
         EngineStubURLProtocol.install { request in
             let url = try XCTUnwrap(request.url)
-            if url.host == "pi.soramitsu.io" { return SoraHistoryFixture.emptyPi }
+            if url.host == "pi.soramitsu.io" { throw URLError(.cannotConnectToHost) }
+            if url.path.hasPrefix("/history/extrinsics/") { return SoraHistoryFixture.emptySigner }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             switch url.path {
             case "/history/transfers/" + self.address:
@@ -103,7 +104,8 @@ final class SoraArchiveTests: XCTestCase {
         var hit = detail
         hit["events_json"] = NSNull()
         EngineStubURLProtocol.install { request in
-            if request.url?.host == "pi.soramitsu.io" { return SoraHistoryFixture.emptyPi }
+            if request.url?.host == "pi.soramitsu.io" { throw URLError(.cannotConnectToHost) }
+            if request.url?.path.hasPrefix("/history/extrinsics/") == true { return SoraHistoryFixture.emptySigner }
             switch request.url?.path {
             case "/history/transfers/" + self.address: return ["data": [listed]]
             case "/search": return ["type": "extrinsic", "data": hit] as [String: Any]
@@ -126,7 +128,8 @@ final class SoraArchiveTests: XCTestCase {
         ])
         var listRequests = 0
         EngineStubURLProtocol.install { request in
-            if request.url?.host == "pi.soramitsu.io" { return SoraHistoryFixture.emptyPi }
+            if request.url?.host == "pi.soramitsu.io" { throw URLError(.cannotConnectToHost) }
+            if request.url?.path.hasPrefix("/history/extrinsics/") == true { return SoraHistoryFixture.emptySigner }
             switch request.url?.path {
             case "/history/transfers/" + self.address:
                 listRequests += 1

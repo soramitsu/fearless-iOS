@@ -298,16 +298,6 @@ public final class AppModel {
 
     // MARK: Data
 
-    /// Discard the previous source's rows, cursor and in-flight page before fetching its replacement.
-    func selectSoraHistoryProvider(_ provider: SoraHistoryProvider) async {
-        guard settings.soraHistoryProvider != provider else { return }
-        settings.soraHistoryProvider = provider
-        guard isUnlocked, let wallet = selectedWallet, wallet.ecosystems.contains(.substrate) else { return }
-        selectedActivityID = nil
-        activity.reset()
-        await activity.refresh(wallet: wallet)
-    }
-
     /// Reloads balances, prices and history of the selected wallet.
     func refresh() async {
         guard isUnlocked, let wallet = selectedWallet else { return }

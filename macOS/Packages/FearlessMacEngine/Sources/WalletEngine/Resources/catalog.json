@@ -48,7 +48,7 @@
     ],
     "history": {
       "type": "sora",
-      "url": "https://pi.soramitsu.io/graphql",
+      "url": "https://pi.soramitsu.io/xor-history/v1/accounts",
       "archiveURL": "https://sorametrics.org"
     },
     "explorer": {

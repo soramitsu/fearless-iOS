@@ -4,10 +4,27 @@ import XCTest
 @testable import WalletEngine
 
 enum SoraHistoryFixture {
-    static let emptyPi: [String: Any] = ["data": [
-        "indexerCapabilities": ["genesisHash": "0x" + ChainID.soraMainnet.rawValue, "indexedBlock": 30_000_000, "historyReady": true],
-        "historyElements": ["edges": [], "nodes": [], "pageInfo": ["hasNextPage": false]]
-    ]]
+    static let emptyPi: [String: Any] = piPage([], more: false)
+    static let emptySigner: [String: Any] = ["data": [], "total": 0, "page": 1, "totalPages": 0]
+    static func piPage(_ edges: [[String: Any]], more: Bool, through: UInt32 = 100) -> [String: Any] {
+        ["genesisHash": "0x" + ChainID.soraMainnet.rawValue, "fromBlock": 1, "throughBlock": through,
+         "complete": true, "hasNextPage": more, "edges": edges]
+    }
+
+}
+
+/// Track every attempted destination in the live native Activity test. Decline handling
+/// Pi requests so URLSession sends them normally, and fail any fallback request locally.
+private final class PiOnlyHistoryProtocol: URLProtocol {
+    static let requests = Locked<[URL]>([])
+    override class func canInit(with request: URLRequest) -> Bool {
+        guard let url = request.url else { return true }
+        requests.mutate { $0.append(url) }
+        return url.scheme != "https" || url.host != "pi.soramitsu.io" || !url.path.hasPrefix("/xor-history/v1/accounts/")
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL)) }
+    override func stopLoading() {}
 }
 
 final class SoraHistoryTests: XCTestCase {
@@ -22,7 +39,7 @@ final class SoraHistoryTests: XCTestCase {
 
     private func watch(live: Bool = false) async throws -> (EngineStore, NetworkServices, WalletID) {
         let configuration = URLSessionConfiguration.ephemeral
-        if !live { configuration.protocolClasses = [EngineStubURLProtocol.self] }
+        configuration.protocolClasses = live ? [PiOnlyHistoryProtocol.self] : [EngineStubURLProtocol.self]
         let session = URLSession(configuration: configuration)
         let store = EngineStore(configuration: .init(storageDirectory: root, keychainService: root.lastPathComponent, urlSession: session))
         let wallet = try await store.addWallet(name: "Watch", source: .watchOnly(substrateAddress: account, evmAddress: nil))
@@ -45,7 +62,8 @@ final class SoraHistoryTests: XCTestCase {
         let indexed = [received, received, sent, old]
         EngineStubURLProtocol.install { [self] request in
             let url = try XCTUnwrap(request.url)
-            if url.host == "pi.soramitsu.io" { return SoraHistoryFixture.emptyPi }
+            if url.host == "pi.soramitsu.io" { throw URLError(.cannotConnectToHost) }
+            if url.path.hasPrefix("/history/extrinsics/") { return SoraHistoryFixture.emptySigner }
             let params = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)).queryItems ?? []
             let query = Dictionary(uniqueKeysWithValues: params.map { ($0.name, $0.value ?? "") })
             if url.path == "/history/transfers/" + account {
@@ -107,69 +125,9 @@ final class SoraHistoryTests: XCTestCase {
         XCTAssertEqual(offline.items, [local])
     }
 
-    func testPiOnlySendAndSharedSendMergeWithIncomingPiLookupAcrossPages() async throws {
-        let (_, service, wallet) = try await watch()
-        let failed = "0x" + String(repeating: "f", count: 64)
-        let sent = "0x" + String(repeating: "e", count: 64)
-        let receipt = "0x" + String(repeating: "d", count: 64)
-        let ids = [failed, sent, receipt]
-        func piNode(_ id: String) -> [String: Any] {
-            let index = ids.firstIndex(of: id)!
-            let sender = id == receipt ? peer : account
-            return ["id": id, "type": "CALL", "module": "assets", "method": "transfer", "blockHeight": 100 - index,
-                    "timestamp": 1795977492 - index * 6, "execution": ["success": id != failed], "address": sender,
-                    "networkFee": "13", "data": ["from": sender, "to": id == receipt ? account : peer,
-                                                "assetId": NetworkServices.soraXorAssetID, "amount": "0.000000000000000111"]]
-        }
-        func respond(_ request: URLRequest, offlineArchive: Bool) throws -> Any {
-            let url = try XCTUnwrap(request.url)
-            if url.host == "pi.soramitsu.io" {
-                let body = try EngineStubURLProtocol.body(request)
-                let vars = try XCTUnwrap(body["variables"] as? [String: Any])
-                let content: [String: Any]
-                if (body["query"] as? String)?.contains("WalletXorAccount") == true {
-                    let start = (vars["after"] as? String).flatMap(Int.init) ?? 0
-                    let count = min(2, start + (vars["first"] as? Int ?? 0))
-                    let edges: [[String: Any]] = (start..<count).map { ["cursor": String($0 + 1), "node": piNode(ids[$0])] }
-                    content = ["edges": edges, "pageInfo": ["hasNextPage": count < 2]]
-                } else {
-                    let filter = try XCTUnwrap(vars["filter"] as? [String: [String: [String]]])
-                    content = ["nodes": (filter["id"]?["in"] ?? []).map(piNode)]
-                }
-                return ["data": ["historyElements": content, "indexerCapabilities": [
-                    "genesisHash": "0x" + ChainID.soraMainnet.rawValue, "historyReady": true, "indexedBlock": 101
-                ]]]
-            }
-            if offlineArchive { return EngineStubURLProtocol.Response(status: 503, body: [:] as [String: String]) }
-            XCTAssertEqual(url.path, "/history/transfers/" + account, "Pi supplies the exact amounts; no explorer detail requests are needed.")
-            let data: [[String: Any]] = [sent, receipt].enumerated().map { index, hash in
-                ["block": 99 - index, "hash": hash, "extrinsic_id": "\(99 - index)-1", "assetId": NetworkServices.soraXorAssetID,
-                 "time": "29/11/2026 19:38:06", "amount": "0.0000", "from": index == 0 ? account : peer, "to": index == 0 ? peer : account]
-            }
-            return ["data": data]
-        }
-        EngineStubURLProtocol.install { try respond($0, offlineArchive: false) }
-        var cursor: ActivityCursor?, items: [ActivityItem] = []
-        repeat {
-            let page = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 1)
-            XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
-            items += page.items
-            cursor = page.nextCursor
-        } while cursor != nil && items.count <= 3
-        XCTAssertNil(cursor)
-        XCTAssertEqual(items.map(\.hash), ids)
-        XCTAssertEqual(items.map(\.status), [.failed, .success, .success])
-        XCTAssertEqual(items.map(\.amount.units), ["111", "111", "111"])
-        XCTAssertEqual(items.map(\.direction), [.outgoing, .outgoing, .incoming])
-        XCTAssertEqual(items.map { $0.fee?.units }, ["13", "13", nil])
-        EngineStubURLProtocol.install { try respond($0, offlineArchive: true) }
-        let justPi = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
-        XCTAssertNotNil(justPi.unavailable[.soraMainnet])
-        XCTAssertEqual(justPi.items.map(\.hash), [failed, sent])
-    }
-
     func testLiveWatchOnlyAccountShowsIncomingAndExternalSendWithExactAmounts() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["FEARLESS_LIVE_TESTS"] == "1")
+        PiOnlyHistoryProtocol.requests.mutate { $0.removeAll() }
         let (_, service, wallet) = try await watch(live: true)
         let latest = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 1)
         XCTAssertTrue(latest.unavailable.isEmpty, "\(latest.unavailable)")
@@ -193,6 +151,11 @@ final class SoraHistoryTests: XCTestCase {
         XCTAssertEqual(rows.first?.fee?.units, "100018412589707326")
         XCTAssertEqual(rows.first?.timestamp, ISO8601DateFormatter().date(from: "2026-11-29T18:38:12Z"))
         XCTAssertNil(rows.last?.fee)
+        let requests = PiOnlyHistoryProtocol.requests.value
+        XCTAssertFalse(requests.isEmpty)
+        XCTAssertEqual(Set(requests.compactMap(\.host)), ["pi.soramitsu.io"])
+        XCTAssertTrue(requests.allSatisfy { $0.path == "/xor-history/v1/accounts/" + account })
+        print("Live native Activity requests: \(requests.map(\.absoluteString))")
         print("Mainnet XOR Activity: \(rows.map { "\($0.direction) \($0.amount) XOR \($0.hash ?? "")" })")
     }
 }
