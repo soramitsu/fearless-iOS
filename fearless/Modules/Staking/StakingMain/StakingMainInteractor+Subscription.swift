@@ -73,7 +73,7 @@ extension StakingMainInteractor {
     }
 
     func performStashControllerSubscription() {
-        guard selectedChainAsset?.stakingType?.isRelaychain == true else {
+        guard let chainAsset = selectedChainAsset, chainAsset.stakingType?.isRelaychain == true else {
             return
         }
 
@@ -82,7 +82,7 @@ extension StakingMainInteractor {
             return
         }
 
-        stashControllerProvider = subscribeStashItemProvider(for: address)
+        stashControllerProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
     }
 
     func subscribeToControllerAccount(address: AccountAddress, chain: ChainModel) {

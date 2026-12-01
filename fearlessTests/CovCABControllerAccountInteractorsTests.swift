@@ -118,9 +118,9 @@ final class CovCABCAIStakingFactory: RelaychainStakingLocalSubscriptionFactoryPr
         throw CovCABCAIError.failed
     }
 
-    func getStashItemProvider(for address: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for address: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         SubstrateDataProviderFactory(facade: SubstrateDataStorageFacade.shared, operationManager: OperationManager())
-            .createStashItemProvider(for: address)
+            .createStashItemProvider(for: address, chainId: chainId)
     }
 
     func getPoolMembersProvider(for _: ChainAsset, accountId _: AccountId) throws -> AnyDataProvider<DecodedPoolMember> {

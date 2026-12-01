@@ -118,7 +118,7 @@ final class StakingRedeemConfirmationRelaychainStrategy: RuntimeConstantFetching
 extension StakingRedeemConfirmationRelaychainStrategy: StakingRedeemConfirmationStrategy {
     func setup() {
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         activeEraProvider = subscribeActiveEra(for: chainAsset.chain.chainId)

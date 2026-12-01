@@ -38,10 +38,10 @@ final class EraStorageObservationFactory: SubstrateDataProviderFactoryProtocol {
         return fixture.provider
     }
 
-    func createStashItemProvider(for address: String) -> StreamableProvider<StashItem> {
+    func createStashItemProvider(for address: String, chainId: String) -> StreamableProvider<StashItem> {
         XCTFail("The era service must not subscribe to a stash")
         return SubstrateDataProviderFactory(facade: fixture.facade, operationManager: OperationManager())
-            .createStashItemProvider(for: address)
+            .createStashItemProvider(for: address, chainId: chainId)
     }
 }
 

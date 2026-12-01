@@ -209,7 +209,7 @@ extension StakingPayoutConfirmationRelayachainStrategy: StakingPayoutConfirmatio
         estimateFee(builderClosure: nil)
 
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         if let feeAsset = chainAsset.chain.utilityChainAssets().first,

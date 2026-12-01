@@ -70,7 +70,7 @@ final class StakingRebondSetupInteractor: RuntimeConstantFetching, AccountFetchi
 extension StakingRebondSetupInteractor: StakingRebondSetupInteractorInputProtocol {
     func setup() {
         if let address = selectedAccount.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         activeEraProvider = subscribeActiveEra(for: chainAsset.chain.chainId)

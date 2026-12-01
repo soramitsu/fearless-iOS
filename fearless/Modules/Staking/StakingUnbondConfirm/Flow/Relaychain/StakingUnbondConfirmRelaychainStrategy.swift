@@ -92,7 +92,7 @@ final class StakingUnbondConfirmRelaychainStrategy: AccountFetching, RuntimeCons
 extension StakingUnbondConfirmRelaychainStrategy: StakingUnbondConfirmStrategy {
     func setup() {
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         minBondedProvider = subscribeToMinNominatorBond(for: chainAsset.chain.chainId)

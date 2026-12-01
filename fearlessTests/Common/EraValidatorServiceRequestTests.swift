@@ -169,8 +169,8 @@ final class EraValidatorServiceRequestTests: XCTestCase {
             underlying = SubstrateDataProviderFactory(facade: facade, operationManager: manager)
         }
 
-        func createStashItemProvider(for address: String) -> StreamableProvider<StashItem> {
-            underlying.createStashItemProvider(for: address)
+        func createStashItemProvider(for address: String, chainId: String) -> StreamableProvider<StashItem> {
+            underlying.createStashItemProvider(for: address, chainId: chainId)
         }
 
         func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {

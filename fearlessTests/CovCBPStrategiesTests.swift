@@ -86,7 +86,7 @@ final class CovCBPSTStakingFactory: RelaychainStakingLocalSubscriptionFactoryPro
         throw CommonError.undefined
     }
 
-    func getStashItemProvider(for _: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for _: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         StreamableProvider(
             source: AnyStreamableSource(fearless.EmptyStreamableSource<StashItem>()),
             repository: AnyDataProviderRepository(CovCBPSTRepository(items: stashItems)),

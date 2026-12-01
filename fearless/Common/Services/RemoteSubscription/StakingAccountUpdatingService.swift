@@ -46,10 +46,10 @@ final class StakingAccountUpdatingService: StakingAccountUpdatingServiceProtocol
         chainFormat: ChainFormat,
         stakingType _: StakingType
     ) throws {
-        let stashItemRepository = substrateRepositoryFactory.createStashItemRepository()
-
         let address = try accountId.toAddress(using: chainFormat)
-        let stashItemProvider = substrateDataProviderFactory.createStashItemProvider(for: address)
+        let chainId = chainAsset.chain.chainId
+        let stashItemRepository = substrateRepositoryFactory.createStashItemRepository(for: address, chainId: chainId)
+        let stashItemProvider = substrateDataProviderFactory.createStashItemProvider(for: address, chainId: chainId)
 
         accountResolver = StakingAccountResolverAssembly.createResolver(
             accountId: accountId,

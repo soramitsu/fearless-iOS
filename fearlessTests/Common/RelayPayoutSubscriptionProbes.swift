@@ -97,7 +97,7 @@ final class RelayPayoutSubscriptions: RelaychainStakingLocalSubscriptionFactoryP
     let stashObservable = RelayPayoutStashObservable()
     let stashManager = OperationManager()
     let stashQueue = DispatchQueue(label: "relay-payout-offline-stash")
-    func getStashItemProvider(for address: String) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for address: String, chainId: String) -> StreamableProvider<StashItem> {
         stashAddresses.append(address)
         return StreamableProvider(source: AnyStreamableSource(EmptyStreamableSource()),
                                   repository: AnyDataProviderRepository(stashRepository), observable: AnyDataProviderRepositoryObservable(stashObservable),

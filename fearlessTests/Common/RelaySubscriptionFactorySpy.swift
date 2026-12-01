@@ -98,11 +98,11 @@ final class RelaySubscriptionFactorySpy: RelaychainStakingLocalSubscriptionFacto
         throw NSError(domain: "unexpected total reward", code: 1)
     }
 
-    func getStashItemProvider(for address: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for address: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         SubstrateDataProviderFactory(
             facade: SubstrateStorageTestFacade(),
             operationManager: OperationManager()
         )
-        .createStashItemProvider(for: address)
+        .createStashItemProvider(for: address, chainId: chainId)
     }
 }

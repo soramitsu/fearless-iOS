@@ -152,7 +152,7 @@ final class CovCUBStakingSubscriptionFactoryStub: RelaychainStakingLocalSubscrip
         throw CovCUBTestError.failed
     }
 
-    func getStashItemProvider(for address: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for address: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         stashRequests.append(address)
         return StreamableProvider(
             source: AnyStreamableSource(CovCUBStreamableSourceStub<StashItem>()),

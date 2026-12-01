@@ -116,7 +116,7 @@ final class SubscriptionOwnerUnsubscribeTests: XCTestCase {
         let provider = SubstrateDataProviderFactory(
             facade: staking.storageFacade,
             operationManager: OperationManager()
-        ).createStashItemProvider(for: staking.address)
+        ).createStashItemProvider(for: staking.address, chainId: staking.chainAsset.chain.chainId)
         var subscription: StakingAccountSubscriptionV14? = StakingAccountSubscriptionV14(
             accountId: staking.accountId,
             chainAsset: staking.chainAsset,
@@ -361,7 +361,7 @@ final class SubscriptionOwnerUnsubscribeTests: XCTestCase {
                 chain: chain,
                 asset: ChainModelGenerator.generateAssetWithId("dot", symbol: "DOT", assetPresicion: 10)
             )
-            repository = SubstrateRepositoryFactory(storageFacade: storageFacade).createStashItemRepository()
+            repository = SubstrateRepositoryFactory(storageFacade: storageFacade).createStashItemRepository(for: nil, chainId: nil)
 
             let runtime = try SubscriptionOwnerUnsubscribeTests.runtime()
             stub(chainRegistry) { stub in

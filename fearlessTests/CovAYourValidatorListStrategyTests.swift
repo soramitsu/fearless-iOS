@@ -140,9 +140,9 @@ final class CovAYourValidatorSubscriptionFactory: RelaychainStakingLocalSubscrip
     private let base = StakingLocalSubscriptionFactoryStub()
     private let facade = SubstrateStorageTestFacade()
 
-    func getStashItemProvider(for address: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for address: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         SubstrateDataProviderFactory(facade: facade, operationManager: CovAUndeliveredSnapshotManager())
-            .createStashItemProvider(for: address)
+            .createStashItemProvider(for: address, chainId: chainId)
     }
 
     func getMinNominatorBondProvider(for chainId: ChainModel.Id) throws -> AnyDataProvider<DecodedBigUInt> {

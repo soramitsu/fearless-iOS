@@ -454,7 +454,7 @@ final class CovGStakingSubscriptionFactory: RelaychainStakingLocalSubscriptionFa
         throw NSError(domain: "CovG.unused", code: 1)
     }
 
-    func getStashItemProvider(for _: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for _: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         preconditionFailure("Stash subscriptions are not requested by these tests")
     }
 }

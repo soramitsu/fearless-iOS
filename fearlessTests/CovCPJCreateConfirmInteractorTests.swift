@@ -97,7 +97,7 @@ final class CovCPJCCSubscriptionFactory: RelaychainStakingLocalSubscriptionFacto
         throw CovCPJTestError.failed
     }
 
-    func getStashItemProvider(for _: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for _: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         StreamableProvider(
             source: AnyStreamableSource(EmptyStreamableSource<StashItem>()),
             repository: AnyDataProviderRepository(CovCPJCCRepository<StashItem>()),

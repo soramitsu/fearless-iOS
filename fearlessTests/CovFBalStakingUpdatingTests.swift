@@ -11,7 +11,7 @@ final class CovFBalSubstrateRepositories: SubstrateRepositoryFactoryProtocol {
         AnyDataProviderRepository(CovFRepository<ChainStorageItem>())
     }
 
-    func createStashItemRepository() -> AnyDataProviderRepository<StashItem> {
+    func createStashItemRepository(for _: String?, chainId _: String?) -> AnyDataProviderRepository<StashItem> {
         stashRepositoryRequests += 1
         return AnyDataProviderRepository(CovFRepository<StashItem>())
     }
@@ -33,7 +33,7 @@ final class CovFBalObservable<T>: DataProviderRepositoryObservable {
 final class CovFBalSubstrateProviders: SubstrateDataProviderFactoryProtocol {
     private(set) var stashAddresses: [String] = []
 
-    func createStashItemProvider(for address: String) -> StreamableProvider<StashItem> {
+    func createStashItemProvider(for address: String, chainId: String) -> StreamableProvider<StashItem> {
         stashAddresses.append(address)
         return StreamableProvider(
             source: AnyStreamableSource(fearless.EmptyStreamableSource<StashItem>()),
