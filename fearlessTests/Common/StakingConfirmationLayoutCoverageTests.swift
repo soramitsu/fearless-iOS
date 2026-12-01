@@ -12,8 +12,8 @@ final class StakingConfirmationLayoutCoverageTests: XCTestCase {
         view.layoutIfNeeded()
         XCTAssertEqual(view.accountView.valueTop.text, "Alice")
         XCTAssertEqual(view.accountView.valueBottom.text, "new-address")
-        XCTAssertEqual(view.collatorView.valueTop.text, "Validator")
-        XCTAssertFalse(view.collatorView.isHidden)
+
+
         XCTAssertEqual(view.amountView.valueTop.text, "amount-en")
         XCTAssertEqual(view.stakeAmountView.amountLabel.text, "10 DOT")
         XCTAssertEqual(view.hintViews.count, 2)
@@ -23,10 +23,10 @@ final class StakingConfirmationLayoutCoverageTests: XCTestCase {
     func testUnbondRebindingClearsMissingSenderNameAndCollator() {
         let view = StakingUnbondConfirmLayout()
         view.bind(confirmationViewModel: Fixture.unbond())
-        view.bind(confirmationViewModel: Fixture.unbond(name: nil, collator: nil))
+        view.bind(confirmationViewModel: Fixture.unbond(name: nil))
         XCTAssertNil(view.accountView.valueTop.text)
         XCTAssertEqual(view.accountView.valueBottom.text, "new-address")
-        XCTAssertTrue(view.collatorView.isHidden)
+
     }
 
     func testUnbondRebindingCannotDisplayAnUnavailableStakeAmount() {
@@ -66,7 +66,7 @@ final class StakingConfirmationLayoutCoverageTests: XCTestCase {
         view.layoutIfNeeded()
         XCTAssertEqual(view.accountView.valueTop.text, "Alice")
         XCTAssertEqual(view.accountView.valueBottom.text, "new-address")
-        XCTAssertEqual(view.collatorView.valueTop.text, "Validator")
+
         XCTAssertEqual(view.amountView.valueTop.text, "amount-en")
         XCTAssertEqual(view.stakeAmountView.amountLabel.text, "10 DOT")
         XCTAssertGreaterThan(view.infoBackground.frame.height, 0)
@@ -75,9 +75,9 @@ final class StakingConfirmationLayoutCoverageTests: XCTestCase {
     func testRedeemRebindingClearsMissingSenderNameAndCollator() {
         let view = StakingRedeemConfirmationLayout()
         view.bind(confirmationViewModel: Fixture.redeem())
-        view.bind(confirmationViewModel: Fixture.redeem(name: nil, collator: nil))
+        view.bind(confirmationViewModel: Fixture.redeem(name: nil))
         XCTAssertNil(view.accountView.valueTop.text)
-        XCTAssertTrue(view.collatorView.isHidden)
+
     }
 
     func testRedeemRebindingCannotDisplayAnUnavailableStakeAmount() {

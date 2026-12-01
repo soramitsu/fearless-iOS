@@ -15,14 +15,6 @@ final class AnalyticsRewardsFlowFactoryTests: XCTestCase {
         }
     }
 
-    func testFactoriesRejectTheOtherFlowStateWithoutInventingHistory() {
-        let relay = AnalyticsRewardsFlowFixture(.relaychain)
-        let para = AnalyticsRewardsFlowFixture(.parachain)
-        relay.receive([]); para.receive([])
-        XCTAssertNil(relay.flowFactory.createViewModel(viewModelState: para.state, priceData: nil, period: .all, selectedChartIndex: nil, locale: relay.locale))
-        XCTAssertNil(para.flowFactory.createViewModel(viewModelState: relay.state, priceData: nil, period: .all, selectedChartIndex: nil, locale: para.locale))
-    }
-
     func testAllTimeChartIsIndependentOfAscendingOrDescendingServerOrdering() throws {
         for flow in AnalyticsRewardsFlowFixture.Flow.allCases {
             let f = AnalyticsRewardsFlowFixture(flow)

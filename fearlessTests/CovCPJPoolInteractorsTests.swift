@@ -241,12 +241,12 @@ final class CovCPJPoolInteractorsTests: XCTestCase {
         let output = CovCPJIntCreateOutput()
         interactor.setup(with: output)
 
-        interactor.estimateFee(amount: nil, poolName: "Pool", poolId: 3)
-        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: nil)
-        interactor.estimateFee(amount: 100, poolName: "Pool \u{2713}", poolId: 3)
+        interactor.estimateFee(amount: nil, poolName: "Pool", poolId: 3, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
+        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: nil, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
+        interactor.estimateFee(amount: 100, poolName: "Pool \u{2713}", poolId: 3, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
         XCTAssertTrue(feeProxy.reuseIdentifiers.isEmpty)
 
-        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: 3)
+        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: 3, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
         XCTAssertEqual(feeProxy.reuseIdentifiers, ["Pool100"])
     }
 

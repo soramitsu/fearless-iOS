@@ -12,8 +12,6 @@ final class RebondConfirmationFactoryTests: XCTestCase {
         switch mode {
         case .relay:
             return StakingRebondConfirmationRelaychainViewModelFactory(balanceViewModelFactory: balance, chainAsset: f.data.asset, iconGenerator: icons)
-        case .parachain:
-            return StakingRebondConfirmationParachainViewModelFactory(balanceViewModelFactory: balance, chainAsset: f.data.asset, wallet: f.data.wallet, iconGenerator: icons)
         }
     }
 
@@ -47,17 +45,6 @@ final class RebondConfirmationFactoryTests: XCTestCase {
         XCTAssertEqual(asset.symbol, "TST"); XCTAssertTrue(try XCTUnwrap(asset.balance).contains("7"))
     }
 
-    func testFactoriesRejectOtherStateForEveryResource() throws {
-        let f = RebondConfirmationFixture()
-        for (mode, other) in [(RebondConfirmationFixture.Mode.relay, RebondConfirmationFixture.Mode.parachain), (.parachain, .relay)] {
-            let make = factory(mode, f); let h = try f.handle(other)
-            h.receiveFee(.success(RuntimeDispatchInfo(feeValue: 125)))
-            XCTAssertNil(make.createViewModel(viewModelState: h.state))
-            XCTAssertNil(make.createAssetBalanceViewModel(viewModelState: h.state, priceData: nil))
-            XCTAssertNil(make.createFeeViewModel(viewModelState: h.state, priceData: nil))
-        }
-    }
-
     func testFeeResourcesRequireQuoteAndPreserveExactAmount() throws {
         for mode in RebondConfirmationFixture.Mode.allCases {
             let f = RebondConfirmationFixture(); let h = try f.handle(mode); let make = factory(mode, f)
@@ -73,7 +60,7 @@ final class RebondConfirmationFactoryTests: XCTestCase {
             let f = RebondConfirmationFixture(); let h = try f.handle(mode)
             let asset = try XCTUnwrap(factory(mode, f).createAssetBalanceViewModel(viewModelState: h.state, priceData: nil)).value(for: locale)
             XCTAssertEqual(asset.symbol, "TST")
-            XCTAssertTrue(try XCTUnwrap(asset.balance).contains(mode == .relay ? "7" : "12.34"))
+            XCTAssertTrue(try XCTUnwrap(asset.balance).contains("7"))
         }
     }
 

@@ -161,6 +161,7 @@ final class CovCPJCreateConfirmInteractorTests: XCTestCase {
             poolId: 6,
             poolName: poolName,
             amount: 3,
+            depositor: root,
             root: root,
             nominator: root,
             bouncer: root,

@@ -5,13 +5,13 @@ import UIKit
 enum StakingConfirmationLayoutFixture {
     static func unbond(
         name: String? = "Alice",
-        collator: String? = "Validator",
+
         stake: Bool = true,
         hints: [String] = ["First", "Second"]
     ) -> StakingUnbondConfirmViewModel {
         StakingUnbondConfirmViewModel(
             senderAddress: "new-address", senderIcon: nil, senderName: name,
-            collatorName: collator, collatorIcon: nil,
+            
             stakeAmountViewModel: stake ? LocalizableResource { _ in amount() } : nil,
             amountString: LocalizableResource { "amount-" + $0.identifier },
             hints: LocalizableResource { locale in hints.map { TitleIconViewModel(
@@ -23,15 +23,14 @@ enum StakingConfirmationLayoutFixture {
 
     static func redeem(
         name: String? = "Alice",
-        collator: String? = "Validator",
+
         stake: Bool = true
     ) -> StakingRedeemConfirmationViewModel {
         StakingRedeemConfirmationViewModel(
             senderAddress: "new-address", senderIcon: nil, senderName: name,
             stakeAmountViewModel: stake ? LocalizableResource { _ in amount() } : nil,
             amountString: LocalizableResource { "amount-" + $0.identifier },
-            title: LocalizableResource { "title-" + $0.identifier },
-            collatorName: collator, collatorIcon: nil
+            title: LocalizableResource { "title-" + $0.identifier }
         )
     }
 

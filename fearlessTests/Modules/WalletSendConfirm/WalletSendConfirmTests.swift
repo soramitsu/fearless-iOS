@@ -118,6 +118,7 @@ final class WalletSendConfirmLayoutTests: XCTestCase {
 
     private func model(tip: Bool = false, warning: Bool = false) -> WalletSendConfirmViewModel {
         WalletSendConfirmViewModel(
+            networkName: "Polkadot", networkIsTestnet: false, networkIcon: nil,
             amountAttributedString: NSAttributedString(string: "12 DOT"),
             amountString: "12 DOT",
             senderNameString: "Wallet",

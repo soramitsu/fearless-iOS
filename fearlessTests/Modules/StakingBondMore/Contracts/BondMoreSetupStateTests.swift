@@ -128,13 +128,12 @@ final class BondMoreSetupStateTests: XCTestCase {
     }
 
     func testFeeBuildersUseTheMaximumEncodedAmountAndCorrectFlowIdentity() throws {
-        for (mode, call) in [(BondMoreSetupFixture.Mode.relay, "bondExtra"), (.pool, "poolBondMore"), (.delegator, "delegatorBondMore"), (.collator, "candidateBondMore")] {
+        for (mode, call) in [(BondMoreSetupFixture.Mode.relay, "bondExtra"), (.pool, "poolBondMore")] {
             let f = BondMoreSetupFixture(); let h = try f.handle(mode); h.state.updateAmount(12)
-            let builder = SelectConfirmBuilder(); f.calls.amounts = []; f.calls.candidates = []
+            let builder = SelectConfirmBuilder(); f.calls.amounts = []
             XCTAssertTrue(try XCTUnwrap(h.state.builderClosure)(builder) === builder)
             XCTAssertEqual(builder.calls, [call])
             XCTAssertEqual(f.calls.amounts, try [XCTUnwrap(StakingConstants.maxAmount.toSubstrateAmount(precision: 2))])
-            XCTAssertEqual(f.calls.candidates, mode == .delegator ? [Data(repeating: 7, count: 32)] : [])
             XCTAssertEqual(h.state.feeReuseIdentifier, call)
         }
     }
@@ -155,7 +154,7 @@ final class BondMoreSetupStateTests: XCTestCase {
         XCTAssertEqual(builder.calls, ["poolBondMore"])
     }
 
-    func testConfirmationFlowsCarryTheExactUserAmountAndCandidate() throws {
+    func testConfirmationFlowsCarryTheExactUserAmount() throws {
         for mode in BondMoreSetupFixture.Mode.allCases {
             let f = BondMoreSetupFixture(); let h = try f.handle(mode)
             XCTAssertNil(h.state.bondMoreConfirmationFlow)
@@ -163,10 +162,6 @@ final class BondMoreSetupStateTests: XCTestCase {
             switch try XCTUnwrap(h.state.bondMoreConfirmationFlow) {
             case let .relaychain(amount): XCTAssertEqual(mode, .relay); XCTAssertEqual(amount, Decimal(1234) / 100)
             case let .pool(amount): XCTAssertEqual(mode, .pool); XCTAssertEqual(amount, Decimal(1234) / 100)
-            case let .parachain(amount, candidate):
-                XCTAssertTrue(mode == .delegator || mode == .collator)
-                XCTAssertEqual(amount, Decimal(1234) / 100)
-                XCTAssertEqual(candidate.owner, mode == .collator ? try f.data.accountId() : Data(repeating: 7, count: 32))
             }
         }
     }

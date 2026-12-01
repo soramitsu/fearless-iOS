@@ -42,15 +42,6 @@ final class BondMoreConfirmationScreenTests: XCTestCase {
 
     }
 
-    func testSwitchingFromParachainToPoolHidesThePriorCollatorRow() throws {
-        let f = BondMoreConfirmationFixture(); let para = f.factory(.delegator); let pool = f.factory(.pool)
-        try controller.didReceiveConfirmation(viewModel: XCTUnwrap(para.createViewModel(account: f.data.wallet, amount: f.amount, state: f.parachain(), locale: Locale(identifier: "en_US"), priceData: nil)))
-
-        try controller.didReceiveConfirmation(viewModel: XCTUnwrap(pool.createViewModel(account: f.data.wallet, amount: f.amount, state: f.pool(), locale: Locale(identifier: "en_US"), priceData: nil)))
-
-        XCTAssertEqual(controller.rootView.accountView.valueTop.alpha, 1)
-    }
-
     func testNilFeeHidesOldTextUntilTheReplacementQuoteArrives() throws {
         let f = BondMoreConfirmationFixture()
         controller.didReceiveFee(viewModel: f.balanceFactory.balanceFromPrice(Decimal(125) / 100, priceData: nil, usageCase: .detailsCrypto))
@@ -74,8 +65,8 @@ final class BondMoreConfirmationScreenTests: XCTestCase {
     }
 
     func testReplacementAccountWithoutNameHidesThePreviousName() {
-        let first = StakingBondMoreConfirmViewModel(accountViewModel: TitleMultiValueViewModel(title: "First wallet", subtitle: "first-address"), amountViewModel: nil, collatorViewModel: nil, senderIcon: nil, amount: nil, collatorIcon: nil)
-        let second = StakingBondMoreConfirmViewModel(accountViewModel: TitleMultiValueViewModel(title: nil, subtitle: "replacement-address"), amountViewModel: nil, collatorViewModel: nil, senderIcon: nil, amount: nil, collatorIcon: nil)
+        let first = StakingBondMoreConfirmViewModel(accountViewModel: TitleMultiValueViewModel(title: "First wallet", subtitle: "first-address"), amountViewModel: nil, senderIcon: nil, amount: nil)
+        let second = StakingBondMoreConfirmViewModel(accountViewModel: TitleMultiValueViewModel(title: nil, subtitle: "replacement-address"), amountViewModel: nil, senderIcon: nil, amount: nil)
         controller.didReceiveConfirmation(viewModel: first); controller.didReceiveConfirmation(viewModel: second)
         XCTAssertTrue(controller.rootView.accountView.valueTop.isHidden)
         XCTAssertEqual(controller.rootView.accountView.valueBottom.text, "replacement-address")

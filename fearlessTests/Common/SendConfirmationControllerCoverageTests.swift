@@ -79,6 +79,7 @@ final class SendConfirmationControllerCoverageTests: XCTestCase {
 
     private func model(amount: String, tip: Bool) -> WalletSendConfirmViewModel {
         WalletSendConfirmViewModel(
+            networkName: "Polkadot", networkIsTestnet: false, networkIcon: nil,
             amountAttributedString: NSAttributedString(string: amount), amountString: amount,
             senderNameString: "Wallet", senderAddressString: "sender", receiverAddressString: "recipient",
             priceString: "$1", feeAmountString: "1 NAT", feePriceString: "$2", tipRequired: tip,

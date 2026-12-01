@@ -182,7 +182,7 @@ final class CovAValidatorInfoTests: XCTestCase {
             XCTAssertEqual(viewModel.account.address, validator.address)
             XCTAssertEqual(viewModel.account.name, "Parent / Validator One")
             XCTAssertNotNil(viewModel.account.icon)
-            XCTAssertTrue(viewModel.staking.slashed)
+            XCTAssertEqual(viewModel.staking.slashed, true)
             XCTAssertFalse(viewModel.title.isEmpty)
             guard case let .elected(exposure) = viewModel.staking.status else {
                 return XCTFail("expected elected")

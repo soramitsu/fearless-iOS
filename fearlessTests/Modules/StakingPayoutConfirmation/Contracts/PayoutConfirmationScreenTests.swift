@@ -76,7 +76,6 @@ final class PayoutConfirmationScreenTests: XCTestCase {
         let root = controller.rootView
         XCTAssertTrue(root.tableView.isHidden); XCTAssertFalse(root.contentView.isHidden)
         XCTAssertTrue(root.networkFeeFooterView.networkFeeView?.isHidden == true)
-        XCTAssertTrue(root.collatorView.isHidden)
         XCTAssertEqual(root.accountView.valueTop.text, "Reviewed rewards wallet")
         XCTAssertEqual(root.accountView.valueBottom.text, "reviewed-owner")
         XCTAssertEqual(root.amountView.valueTop.text, "12.34 TST")

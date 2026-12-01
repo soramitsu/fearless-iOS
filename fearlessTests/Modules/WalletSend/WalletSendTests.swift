@@ -64,7 +64,6 @@ final class WalletSendTests: XCTestCase {
         XCTAssertFalse(view.scamWarningView.isHidden)
         view.bind(scamInfo: nil)
         XCTAssertTrue(view.scamWarningView.isHidden)
-        view.bind(accountScoreViewModel: nil)
         XCTAssertTrue((view.searchView.textField.text ?? "").isEmpty)
     }
 

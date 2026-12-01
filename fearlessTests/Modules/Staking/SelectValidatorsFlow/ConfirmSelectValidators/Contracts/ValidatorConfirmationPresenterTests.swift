@@ -89,7 +89,7 @@ final class ValidatorConfirmationPresenterTests: XCTestCase {
         XCTAssertEqual(alert.actions.last?.style, .cancel)
     }
 
-    func testMissingPayoutAndCollatorAddressesNeverOpenAccountSheet() throws {
+    func testMissingPayoutAddressNeverOpensAccountSheet() throws {
         let f = try ValidatorConfirmationPresentationFixture()
         defer { f.view.presentedControllers.removeAll() }
         f.presenter.selectPayoutAccount()
@@ -100,9 +100,9 @@ final class ValidatorConfirmationPresenterTests: XCTestCase {
     }
 
     func testDetachedViewCannotOpenAccountOptions() throws {
-        let f = try ValidatorConfirmationPresentationFixture(.parachain)
+        let f = try ValidatorConfirmationPresentationFixture(.relayInitiated)
         defer { f.view.presentedControllers.removeAll() }
-        f.presenter.selectCollatorAccount()
+        f.presenter.selectWalletAccount()
         XCTAssertEqual(f.view.presentedControllers.count, 1)
         f.view.presentedControllers.removeAll()
         f.presenter.view = nil; f.presenter.selectWalletAccount()

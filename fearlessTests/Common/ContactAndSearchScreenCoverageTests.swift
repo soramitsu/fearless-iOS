@@ -182,7 +182,7 @@ private extension ContactAndSearchScreenCoverageTests {
 
     func section(_ name: String, addresses: [String]) -> ContactsTableSectionModel {
         ContactsTableSectionModel(name: name, cellViewModels: addresses.map {
-            ContactTableCellModel(contactType: .unsaved($0), delegate: nil, accountScoreViewModel: nil)
+            ContactTableCellModel(contactType: .unsaved($0), delegate: nil)
         })
     }
 

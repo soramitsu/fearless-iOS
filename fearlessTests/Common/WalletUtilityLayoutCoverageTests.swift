@@ -8,7 +8,7 @@ final class WalletUtilityLayoutCoverageTests: XCTestCase {
         for locale in [Locale(identifier: "en"), Locale(identifier: "ja")] {
             view.locale = locale
             let buttons = [view.backupWalletButton, view.walletDetailsButton, view.changeWalletNameButton,
-                           view.accountScoreButton, view.deleteWalletButton]
+                           view.deleteWalletButton]
             XCTAssertTrue(buttons.allSatisfy { $0.imageWithTitleView?.title?.isEmpty == false })
             XCTAssertEqual(
                 view.deleteWalletButton.imageWithTitleView?.title,

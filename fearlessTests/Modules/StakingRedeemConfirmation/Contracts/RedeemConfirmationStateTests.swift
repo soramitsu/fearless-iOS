@@ -187,12 +187,4 @@ final class RedeemConfirmationStateTests: XCTestCase {
         XCTAssertTrue(f.output.events.isEmpty); XCTAssertTrue(f.output.submissions.isEmpty)
     }
 
-    func testDepositChangesKeepBaseUnitsAndRefreshPresentationAndQuote() throws {
-        let f = RedeemConfirmationFixture(); let state = try f.parachain()
-        state.didReceiveExistentialDeposit(result: .success(123))
-        XCTAssertEqual(state.minimalBalance, 123)
-        XCTAssertEqual(f.output.events, ["asset", "estimate"])
-        state.didReceiveExistentialDeposit(result: .failure(f.data.error))
-        XCTAssertEqual((f.output.errors.last as NSError?)?.code, 71)
-    }
 }

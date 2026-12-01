@@ -162,19 +162,6 @@ final class WalletMainPresenterTests: XCTestCase {
         XCTAssertTrue(f.router.routes.last?.view === f.view)
     }
 
-    func testAccountScoreUsesPrefixedEthereumAddress() throws {
-        let f = try WalletMainContractFixture(wallet: WalletMainContractFixture.wallet(ethereum: true))
-        f.presenter.didTapAccountScore()
-        XCTAssertEqual(f.router.scoreAddresses, ["0x" + String(repeating: "42", count: 20)])
-    }
-
-    func testMissingEthereumAddressDoesNotInventAccountScoreIdentity() throws {
-        let f = try WalletMainContractFixture()
-        f.presenter.didTapAccountScore()
-        XCTAssertEqual(f.router.scoreAddresses.count, 1)
-        XCTAssertNil(f.router.scoreAddresses[0])
-    }
-
     func testWalletManagementActionsUseOwningViewAndExplicitImportSource() throws {
         let f = try WalletMainContractFixture()
         f.presenter.showAddNewWallet()

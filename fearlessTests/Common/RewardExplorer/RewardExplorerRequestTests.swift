@@ -5,15 +5,6 @@ import XCTest
 @testable import fearless
 
 final class RewardExplorerRequestTests: XCTestCase {
-    func testEveryRoundRequestUsesJsonPostAndSelectsItsDecoderIdentity() throws {
-        for kind in RewardExplorerFixture.Kind.allCases {
-            let f = try RewardExplorerFixture(kind)
-            let query = try f.query(f.factory.createLastRoundOperation())
-            XCTAssertTrue(query.contains("rounds")); XCTAssertTrue(query.contains("id"))
-            XCTAssertTrue(query.contains(kind == .subquery ? "last: 1" : "limit: 1"))
-        }
-    }
-
     func testEveryHistoryRequestUsesTheExactSelectedAccount() throws {
         for kind in RewardExplorerFixture.Kind.allCases {
             let f = try RewardExplorerFixture(kind)
@@ -93,7 +84,7 @@ final class RewardExplorerRequestTests: XCTestCase {
     func testMissingEndpointsRejectEverySupportedRequest() throws {
         for kind in RewardExplorerFixture.Kind.allCases {
             let f = try RewardExplorerFixture(kind, endpoint: nil)
-            f.assertRejected(f.factory.createLastRoundOperation()); f.assertRejected(f.apr()); f.assertRejected(f.history())
+            f.assertRejected(f.history())
             if kind != .giantsquid {
                 f.assertRejected(f.delegator())
             }
@@ -105,38 +96,6 @@ final class RewardExplorerRequestTests: XCTestCase {
         let operation = try XCTUnwrap(f).history(); f = nil
         let remote = try XCTUnwrap(operation as? NetworkOperation<RewardOrSlashResponse>)
         XCTAssertThrowsError(try remote.requestFactory.createRequest())
-    }
-
-    func testSubqueryAprBindsBothAccountsAndTheCompletedRound() throws {
-        let f = try RewardExplorerFixture(.subquery)
-        let second = Data(repeating: 2, count: 32)
-        let query = try f.query(f.apr(ids: { [RewardExplorerFixture.accountId, second] }))
-        XCTAssertTrue(query.contains(RewardExplorerFixture.accountId.toHex(includePrefix: true)))
-        XCTAssertTrue(query.contains(second.toHex(includePrefix: true)))
-        XCTAssertTrue(query.contains("roundId: { equalTo: \"41\"}"))
-        XCTAssertTrue(query.contains("greaterThan: 0"))
-    }
-
-    func testFailedRoundDoesNotBecomeAnAprRequestForAnEmptyRound() throws {
-        let f = try RewardExplorerFixture(.subquery)
-        f.assertRejected(f.apr(round: RewardExplorerFixture.completed(.failure(NSError(domain: "round", code: 4)))))
-    }
-
-    func testCancelledRoundDoesNotBecomeAnAprRequestForAnEmptyRound() throws {
-        let f = try RewardExplorerFixture(.subquery); let round = BaseOperation<String>(); round.cancel()
-        f.assertRejected(f.apr(round: round))
-    }
-
-    func testFailedAccountLookupDoesNotBecomeAnAprRequestForAllAccounts() throws {
-        let f = try RewardExplorerFixture(.subquery)
-        f.assertRejected(f.apr(ids: { throw NSError(domain: "account", code: 7) }))
-    }
-
-    func testSubsquidAprUsesTheCollatorRoleAndExplicitYieldFields() throws {
-        for kind in [RewardExplorerFixture.Kind.arrowsquid, .giantsquid] {
-            let f = try RewardExplorerFixture(kind); let query = try f.query(f.apr())
-            XCTAssertTrue(query.contains("role_eq: \"collator\"")); XCTAssertTrue(query.contains("apr24h")); XCTAssertTrue(query.contains("stashId"))
-        }
     }
 
     func testDelegatorRequestsRemainBoundToTheirOwnerAndRewardType() throws {

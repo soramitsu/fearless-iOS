@@ -17,8 +17,6 @@ final class UnbondConfirmationFactoryTests: XCTestCase {
         XCTAssertEqual(model.senderName, state.controller?.name)
         XCTAssertEqual(icons.addresses, [model.senderAddress])
         XCTAssertNil(model.senderIcon)
-        XCTAssertNil(model.collatorName)
-        XCTAssertNil(model.collatorIcon)
         XCTAssertTrue(model.amountString.value(for: locale).contains("12.34"))
     }
 
@@ -54,8 +52,6 @@ final class UnbondConfirmationFactoryTests: XCTestCase {
         XCTAssertEqual(model.senderName, f.data.wallet.name)
         XCTAssertEqual(icons.addresses, [model.senderAddress])
         XCTAssertEqual(model.hints.value(for: locale).count, 2)
-        XCTAssertNil(model.collatorName)
-        XCTAssertNil(model.collatorIcon)
     }
 
     func testPoolFactoryRejectsRelayStateAndHasNoInventedDuration() throws {
@@ -71,7 +67,6 @@ final class UnbondConfirmationFactoryTests: XCTestCase {
         let resources = [
             StakingUnbondConfirmRelaychainViewModelFactory(asset: f.data.asset.asset, iconGenerator: icons).createStakedAmountViewModel(Decimal(1234) / 100),
             StakingUnbondConfirmPoolViewModelFactory(asset: f.data.asset.asset, iconGenerator: icons).createStakedAmountViewModel(Decimal(1234) / 100),
-            StakingUnbondConfirmParachainViewModelFactory(asset: f.data.asset.asset, bondingDuration: nil, iconGenerator: icons).createStakedAmountViewModel(Decimal(1234) / 100)
         ]
         for resource in resources {
             let model = try XCTUnwrap(resource).value(for: locale)

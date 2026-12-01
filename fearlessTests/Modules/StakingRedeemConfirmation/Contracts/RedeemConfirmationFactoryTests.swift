@@ -23,7 +23,6 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
         XCTAssertEqual(model.senderAddress, state.controller?.toAddress())
         XCTAssertEqual(model.senderName, state.controller?.name)
         XCTAssertEqual(icons.addresses, [model.senderAddress]); XCTAssertNil(model.senderIcon)
-        XCTAssertNil(model.collatorName)
     }
 
     func testRelayFactoryRequiresCurrentEraAndLedger() throws {

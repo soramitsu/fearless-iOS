@@ -30,12 +30,6 @@ final class WalletMainScreenTests: XCTestCase {
         XCTAssertEqual(f.output.events, ["wallets", "qr", "search", "network"])
     }
 
-    func testAccountScoreTouchUsesCurrentScreenOutput() throws {
-        let f = try WalletMainScreenFixture()
-        f.screen.rootView.accountScoreView.starView.didFinishTouchingCosmos?(4)
-        XCTAssertEqual(f.output.events, ["score"])
-    }
-
     func testBalanceGestureIsInstalledOnTheActualBalanceContainer() throws {
         let f = try WalletMainScreenFixture()
         let gestures = try XCTUnwrap(f.screen.rootView.walletBalanceViewContainer.gestureRecognizers)
@@ -154,7 +148,7 @@ final class WalletMainScreenFixture {
 
     func model(address: String?) -> WalletMainContainerViewModel {
         WalletMainContainerViewModel(walletName: "Synthetic Wallet", selectedFilter: "Synthetic Network",
-                                     selectedFilterImage: nil, address: address, accountScoreViewModel: nil)
+                                     selectedFilterImage: nil, address: address)
     }
 }
 

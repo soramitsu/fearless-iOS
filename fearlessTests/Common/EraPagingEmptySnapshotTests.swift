@@ -39,7 +39,7 @@ final class EraPagingEmptySnapshotTests: XCTestCase {
     private func fetch(_ fixture: EraPagingFixture, era: UInt32) throws -> EraStakersInfo {
         let done = expectation(description: "era snapshot delivered")
         var result: EraStakersInfo?
-        fixture.service.fetchEraStakersPaged(activeEra: era) { result = $0; done.fulfill() }
+        fixture.service.fetchEraStakersPaged(activeEra: era, read: fixture.service.beginActiveEraRead()) { result = $0; done.fulfill() }
         wait(for: [done], timeout: 2)
         return try XCTUnwrap(result, fixture.logger.errors.joined(separator: "\n"))
     }

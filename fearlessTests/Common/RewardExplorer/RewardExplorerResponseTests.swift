@@ -67,52 +67,6 @@ final class RewardExplorerResponseTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(item as? WalletRemoteHistoryItemProtocol).itemTimestamp, 1_700_000_000)
     }
 
-    func testEmptyAprResponsesRemainEmptyWithoutInventedCollators() throws {
-        for kind in RewardExplorerFixture.Kind.allCases {
-            let f = try RewardExplorerFixture(kind); XCTAssertTrue(try f.decode(f.apr(), f.aprEnvelope([])).collatorAprInfos.isEmpty)
-        }
-    }
-
-    func testAprResponsesPreserveEachCollatorAndItsFractionalYield() throws {
-        for kind in RewardExplorerFixture.Kind.allCases {
-            let f = try RewardExplorerFixture(kind)
-            let result = try f.decode(f.apr(), f.aprEnvelope([f.aprNode(id: "first", value: 0), f.aprNode(id: "second", value: 12.75)]))
-            XCTAssertEqual(result.collatorAprInfos.map(\.collatorId), ["first", "second"])
-            XCTAssertEqual(result.collatorAprInfos.map(\.apr), [0, 12.75])
-        }
-    }
-
-    func testMissingAprDoesNotInventAPositiveYield() throws {
-        for kind in RewardExplorerFixture.Kind.allCases {
-            let f = try RewardExplorerFixture(kind)
-            let node = [kind == .subquery ? "collatorId" : "stashId": "validator"]
-            XCTAssertThrowsError(try f.decode(f.apr(), f.aprEnvelope([node])))
-        }
-    }
-
-    func testMalformedAprValueIsRejectedInsteadOfCoerced() throws {
-        for kind in RewardExplorerFixture.Kind.allCases {
-            let f = try RewardExplorerFixture(kind); var node = f.aprNode(id: "validator", value: 2)
-            node[kind == .subquery ? "apr" : "apr24h"] = "not-a-number"
-            XCTAssertThrowsError(try f.decode(f.apr(), f.aprEnvelope([node])))
-        }
-    }
-
-    func testAprGraphqlErrorsAreNotConvertedToEmptyData() throws {
-        for kind in RewardExplorerFixture.Kind.allCases {
-            let f = try RewardExplorerFixture(kind)
-            XCTAssertThrowsError(try f.decode(f.apr(), ["errors": [["message": "apr unavailable"]]])) {
-                XCTAssertEqual(($0 as? GraphQLError)?.message, "apr unavailable")
-            }
-        }
-    }
-
-    func testMalformedAprJsonIsRejected() throws {
-        for kind in RewardExplorerFixture.Kind.allCases {
-            let f = try RewardExplorerFixture(kind); XCTAssertThrowsError(try f.decodeData(f.apr(), Data("[".utf8)))
-        }
-    }
-
     func testSubqueryDelegatorEmptyResponseDoesNotInventRewards() throws {
         let f = try RewardExplorerFixture(.subquery)
         let response = try f.decode(f.delegator(), ["data": ["delegators": ["nodes": []]]])

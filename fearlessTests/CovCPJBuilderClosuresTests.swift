@@ -209,7 +209,7 @@ final class CovCPJBuilderClosuresTests: XCTestCase {
             callFactory: callFactory
         )
 
-        interactor.estimateFee(amount: 10, poolName: "Pool", poolId: 1)
+        interactor.estimateFee(amount: 10, poolName: "Pool", poolId: 1, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
 
         let closure = try XCTUnwrap(feeProxy.closures.first)
         let builder = CovCPJBCBuilder()
@@ -223,6 +223,7 @@ final class CovCPJBuilderClosuresTests: XCTestCase {
             poolId: 1,
             poolName: "Pool",
             amount: 2,
+            depositor: wallet,
             root: wallet,
             nominator: wallet,
             bouncer: wallet,

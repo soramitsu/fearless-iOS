@@ -39,10 +39,9 @@ final class BondMoreSetupFixture {
     }
 
     func factory(_ mode: Mode, icons: IconGenerating = ValidatorInfoIconProbe()) -> StakingBondMoreViewModelFactoryProtocol {
-        let account = AccountViewModelFactory(iconGenerator: icons)
         switch mode {
-        case .relay: return StakingBondMoreRelaychainViewModelFactory(accountViewModelFactory: account)
-        case .pool: return StakingBondMorePoolViewModelFactory(accountViewModelFactory: account)
+        case .relay: return StakingBondMoreRelaychainViewModelFactory()
+        case .pool: return StakingBondMorePoolViewModelFactory()
         }
     }
 }

@@ -41,7 +41,7 @@ final class PayoutConfirmationFixture {
                 state: state,
                 quote: { state.didReceiveFee(result: .success(Decimal(125) / 100)) },
                 failQuote: { state.didReceiveFee(result: .failure($0)) },
-                account: state.didReceiveAccountInfo(result:),
+                account: { state.didReceiveAccountInfo(result: $0, chainAsset: self.data.asset) },
                 reward: { state.didRecieve(account: self.data.validation.account(), rewardAmount: $0) },
                 start: state.didStartPayout, fail: state.didFailPayout(error:)
             )

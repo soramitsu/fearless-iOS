@@ -15,10 +15,10 @@ final class SubscriptionOwnerUnsubscribeTests: XCTestCase {
 
     // MARK: Storage subscription container
 
-    func testStorageSubscriptionContainerEndsItsSubscriptionWhenReleased() {
+    func testStorageSubscriptionContainerEndsItsSubscriptionWhenReleased() throws {
         let connection = ScriptedSubstrateConnection()
         let child = RecordingStorageChild(remoteStorageKey: Data(repeating: 0x01, count: 32))
-        var container: StorageSubscriptionContainer? = StorageSubscriptionContainer(
+        var container: StorageSubscriptionContainer? = try StorageSubscriptionContainer(
             engine: connection.engine,
             children: [child],
             logger: Logger.shared

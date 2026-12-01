@@ -95,6 +95,7 @@ final class CovCPJCreateConfirmPresenterTests: XCTestCase {
             poolId: 9,
             poolName: "Pool",
             amount: 10,
+            depositor: root,
             root: root,
             nominator: nominator,
             bouncer: root,

@@ -909,7 +909,7 @@ final class RemoteSubscriptionCompletionTests: XCTestCase {
             currentCallback.fulfill()
         }
         XCTAssertEqual(operations.targets.count, 2)
-        old.result = .success(StorageSubscriptionContainer(
+        old.result = .success(try StorageSubscriptionContainer(
             engine: MockConnection(),
             children: [],
             logger: Logger.shared
@@ -963,7 +963,7 @@ final class RemoteSubscriptionCompletionTests: XCTestCase {
             completed.fulfill()
         }
         let first = try XCTUnwrap(operations.targets.first)
-        first.result = .success(StorageSubscriptionContainer(
+        first.result = .success(try StorageSubscriptionContainer(
             engine: MockConnection(),
             children: [],
             logger: Logger.shared
@@ -1905,4 +1905,15 @@ private final class CountingSnapshotHotBootBuilder: SnapshotHotBootBuilderProtoc
     func startHotBoot() {
         counter.increment()
     }
+}
+
+private final class ChainRegistryCompletionEventCenter: EventCenterProtocol {
+    private let completion: () -> Void
+    init(completion: @escaping () -> Void) { self.completion = completion }
+    func notify(with event: EventProtocol) {
+        if event is ChainsSetupCompleted { completion() }
+    }
+
+    func add(observer _: EventVisitorProtocol, dispatchIn _: DispatchQueue?) {}
+    func remove(observer _: EventVisitorProtocol) {}
 }

@@ -94,7 +94,7 @@ final class BackupWalletContractFactory: BackupWalletViewModelFactoryProtocol {
         return ProfileViewModel(
             profileUserViewModel: WalletsManagmentCellViewModel(
                 isSelected: false, walletName: "render-\(inputs.count)", fiatBalance: nil,
-                dayChange: nil, accountScoreViewModel: nil
+                dayChange: nil
             ),
             profileOptionViewModel: [],
             logoutViewModel: ProfileOptionViewModel(

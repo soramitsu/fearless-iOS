@@ -142,7 +142,6 @@ final class BondMoreConfirmationStateTests: XCTestCase {
         let f = BondMoreConfirmationFixture()
         let expected = try XCTUnwrap(f.data.wallet.fetch(for: f.data.asset.chain.accountRequest())?.toAddress())
         XCTAssertEqual(f.pool().accountAddress, expected)
-        XCTAssertEqual(try f.parachain().accountAddress, expected)
     }
 
     func testStatesDoNotRetainTheirPresenterListener() throws {

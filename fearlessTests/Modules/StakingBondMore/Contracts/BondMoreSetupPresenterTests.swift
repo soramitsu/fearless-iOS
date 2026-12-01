@@ -60,12 +60,6 @@ final class BondMoreSetupPresenterTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(f.view.fees.last))
     }
 
-    func testPoolSetupCallbackRendersTheActualSelectedAccount() throws {
-        let f = try BondMoreSetupPresentationFixture(); f.state.didSetup()
-        XCTAssertEqual(f.view.accounts.map(\.name), [f.data.data.wallet.name])
-        XCTAssertTrue(f.view.collators.isEmpty)
-    }
-
     func testDetachedViewCannotOpenAnInvisibleConfirmation() throws {
         let f = try BondMoreSetupPresentationFixture(); f.ready(); f.presenter.view = nil
         f.presenter.handleContinueAction(); XCTAssertTrue(f.router.confirmations.isEmpty)

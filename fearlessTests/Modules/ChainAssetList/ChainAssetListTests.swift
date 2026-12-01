@@ -3608,10 +3608,7 @@ private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorIn
 
     private(set) var hiddenAssets: [AssetKey] = []
 
-    func setup(with output: ChainAssetListInteractorOutput) {
-        setupCalls += 1
-        setupOutput = output
-    }
+    func setup(with _: ChainAssetListInteractorOutput) {}
 
     func updateChainAssets(
         using _: [ChainAssetsFetching.Filter],

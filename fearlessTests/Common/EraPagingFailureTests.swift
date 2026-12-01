@@ -45,7 +45,7 @@ final class EraPagingFailureTests: XCTestCase {
         fixture.registry.engine.failedPrefix = nil
         let delivered = expectation(description: "recovered snapshot")
         var snapshot: EraStakersInfo?
-        fixture.service.fetchEraStakersPaged(activeEra: 8) { snapshot = $0; delivered.fulfill() }
+        fixture.service.fetchEraStakersPaged(activeEra: 8, read: fixture.service.beginActiveEraRead()) { snapshot = $0; delivered.fulfill() }
         wait(for: [delivered], timeout: 2)
         XCTAssertEqual(snapshot?.activeEra, 8)
         XCTAssertTrue(try XCTUnwrap(snapshot).validators.isEmpty)
@@ -107,7 +107,7 @@ final class EraPagingFailureTests: XCTestCase {
         let failed = expectation(description: "paging failure reaches waiting caller")
         operation.completionBlock = { failed.fulfill() }
         fixture.manager.enqueue(operations: [operation], in: .transient)
-        fixture.service.fetchEraStakersPaged(activeEra: 7) { _ in
+        fixture.service.fetchEraStakersPaged(activeEra: 7, read: fixture.service.beginActiveEraRead()) { _ in
             XCTFail("Failed fetch must not publish a validator snapshot")
         }
         wait(for: [failed], timeout: 2)
@@ -128,7 +128,7 @@ final class EraPagingFailureTests: XCTestCase {
     private func assertFailure(_ fixture: EraPagingFixture) {
         let failed = expectation(description: "operation failure reported")
         fixture.logger.onError = { failed.fulfill() }
-        fixture.service.fetchEraStakersPaged(activeEra: 7) { _ in
+        fixture.service.fetchEraStakersPaged(activeEra: 7, read: fixture.service.beginActiveEraRead()) { _ in
             XCTFail("Failed fetch must not publish an incomplete validator snapshot")
         }
         wait(for: [failed], timeout: 2)
@@ -223,7 +223,7 @@ final class EraPagingBatchingTests: XCTestCase {
         defer { control.close() }
         let box = EraPagingBatchResult<EraStakersInfo>()
         let done = expectation(description: "complete multi-batch snapshot")
-        fixture.service.fetchEraStakersPaged(activeEra: 7) { box.store(.success($0)); done.fulfill() }
+        fixture.service.fetchEraStakersPaged(activeEra: 7, read: fixture.service.beginActiveEraRead()) { box.store(.success($0)); done.fulfill() }
         wait(for: [two], timeout: 2)
         control.finishAll(.success(()))
         wait(for: [done], timeout: 2)
@@ -259,7 +259,7 @@ final class EraPagingBatchingTests: XCTestCase {
         let failed = expectation(description: "original failure reaches pending caller")
         operation.completionBlock = { failed.fulfill() }
         fixture.manager.enqueue(operations: [operation], in: .transient)
-        fixture.service.fetchEraStakersPaged(activeEra: 7) { published.store(.success($0)) }
+        fixture.service.fetchEraStakersPaged(activeEra: 7, read: fixture.service.beginActiveEraRead()) { published.store(.success($0)) }
         wait(for: [two], timeout: 2)
         let first = try XCTUnwrap(control.requests.first?.keys.first)
         try control.complete(startingWith: Data(hexStringSSF: first))

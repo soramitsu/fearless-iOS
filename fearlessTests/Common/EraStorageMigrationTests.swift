@@ -47,7 +47,7 @@ final class EraStorageMigrationTests: XCTestCase {
         var result: EraStakersInfo?
         let completion: (EraStakersInfo) -> Void = { result = $0; done.fulfill() }
         if paged {
-            fixture.service.fetchEraStakersPaged(activeEra: era, completion: completion)
+            fixture.service.fetchEraStakersPaged(activeEra: era, read: fixture.service.beginActiveEraRead(), completion: completion)
         } else {
             fixture.service.fetchEraStakers(activeEra: era, completion: completion)
         }
