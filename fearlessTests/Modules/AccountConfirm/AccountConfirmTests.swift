@@ -938,10 +938,9 @@ final class AccountConfirmPresentationTests: XCTestCase {
         fixture.presenter.resetWords = fixture.words
         await activate(reset, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
         XCTAssertEqual(fixture.presenter.resets, 1)
-        // UIKit can place Back on either side of this compact navigation bar.
-        // Reset and Back are its only actions, and each must have its own hit target.
-        let back = try XCTUnwrap(descendants(navigation.navigationBar).compactMap { $0 as? UIControl }.first { control in
-            guard control.isEnabled, isVisible(control), !control.bounds.isEmpty,
+        // UIKit can host its floating Back control beside the bar in the navigation controller's view.
+        let back = try XCTUnwrap(descendants(navigation.view).compactMap { $0 as? UIControl }.first { control in
+            guard !control.isDescendant(of: controller.view), control.isEnabled, isVisible(control), !control.bounds.isEmpty,
                   !control.isDescendant(of: reset), !reset.isDescendant(of: control) else { return false }
             let frame = control.convert(control.bounds, to: window)
             let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
