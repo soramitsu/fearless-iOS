@@ -18,13 +18,13 @@ final class SoraAccountHistoryTests: XCTestCase {
         config.protocolClasses = [EngineStubURLProtocol.self]
         let session = URLSession(configuration: config)
         let store = EngineStore(configuration: .init(storageDirectory: directory, keychainService: directory.lastPathComponent, urlSession: session))
-        return NetworkServices(store: store, session: session, soraHistoryProvider: { .pi })
+        return NetworkServices(store: store, session: session)
     }
 
     func testRejectsUnprovenCoverageAndInvalidTransferLegs() async throws {
         let service = service(), chain = try Catalog.chain(.soraMainnet)
         let endpoint = try XCTUnwrap(chain.history.flatMap { URL(string: $0.url) })
-        let state = SoraFeedPosition(provider: .pi, feed: .pi, throughBlock: 100)
+        let state = SoraFeedPosition(feed: .pi, throughBlock: 100)
         let node: [String: Any] = ["hash": transactionHash, "block": 99, "ordinal": 0, "timestamp": 1730000000, "from": peer, "to": account,
                                    "amount": "3000000000000000000", "success": true]
         let badNodes: [[String: Any]] = [["amount": "3.0"], ["amount": "340282366920938463463374607431768211456"],
@@ -61,7 +61,7 @@ final class SoraAccountHistoryTests: XCTestCase {
                     "ordinal": 3, "success": true, "fee": NSNull(), "timestamp": 1730000000, "block": 200, "amount": "111"]]], more: false, through: 201)
         }
         let batch = try await service.soraPiAccountPage(chain, url: endpoint, wallet: wallet, address: account,
-                                                        state: .init(provider: .pi, feed: .pi), limit: 20)
+                                                        state: .init(feed: .pi), limit: 20)
         let head = try XCTUnwrap(batch.rows.first)
         let anchored = try XCTUnwrap(HistoryBoundary.through(head.key).soraAfter)
         _ = try await service.soraPiAccountPage(chain, url: endpoint, wallet: wallet, address: account, state: anchored, limit: 2)

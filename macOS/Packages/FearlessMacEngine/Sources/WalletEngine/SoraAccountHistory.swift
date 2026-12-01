@@ -77,23 +77,21 @@ extension NetworkServices {
     func soraHistoryByHash(_ hash: String, chain: Catalog.Network, wallet: WalletID, address: String) async throws -> [HistoryRow] {
         guard Self.validSoraHash(hash.lowercased()), let source = chain.history, let url = URL(string: source.url),
               let archive = source.archiveURL else { throw WalletError.unsupportedChain }
-        if soraHistoryProvider() == .pi {
-            do {
-                var state = SoraFeedPosition(provider: .pi, feed: .pi)
-                var rows: [HistoryRow] = [], seen = Set<String>()
-                while true {
-                    try Task.checkCancellation()
-                    let batch = try await soraPiAccountPage(chain, url: url, wallet: wallet, address: address,
-                                                            state: state, limit: 100, hash: hash.lowercased())
-                    for row in batch.rows {
-                        guard seen.insert(row.key.id).inserted else { throw WalletError.network("Pi repeated a transfer.") }
-                        rows.append(row)
-                    }
-                    guard batch.hasMore, let next = rows.last?.key.soraAfter else { return rows }
-                    state = next
+        do {
+            var state = SoraFeedPosition(feed: .pi)
+            var rows: [HistoryRow] = [], seen = Set<String>()
+            while true {
+                try Task.checkCancellation()
+                let batch = try await soraPiAccountPage(chain, url: url, wallet: wallet, address: address,
+                                                        state: state, limit: 100, hash: hash.lowercased())
+                for row in batch.rows {
+                    guard seen.insert(row.key.id).inserted else { throw WalletError.network("Pi repeated a transfer.") }
+                    rows.append(row)
                 }
-            } catch { try Task.checkCancellation() }
-        }
+                guard batch.hasMore, let next = rows.last?.key.soraAfter else { return rows }
+                state = next
+            }
+        } catch { try Task.checkCancellation() }
         return try await soraExplorerRows(chain, url: archive, wallet: wallet, address: address, hash: hash, after: nil, limit: 1)
     }
 }
