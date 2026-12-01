@@ -4,6 +4,11 @@ import SSFUtils
 @testable import fearless
 
 final class SoraRewardQuoteFactory: PolkaswapOperationFactoryProtocol {
+    func fetchQuote(dexId: UInt32, params: PolkaswapQuoteParams, timeout _: TimeInterval, completion: @escaping (Result<SwapValues, Error>) -> Void) {
+        let operation = createPolkaswapQuoteOperation(dexId: dexId, params: params)
+        completion(operation.result ?? .failure(NSError(domain: "missing fixture quote", code: 1)))
+    }
+
     struct Request { let dexId: UInt32; let params: PolkaswapQuoteParams }
     private let lock = NSLock()
     private var requests: [Request] = []

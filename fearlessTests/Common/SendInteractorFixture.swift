@@ -99,6 +99,8 @@ final class SendTransferProbe: TransferServiceProtocol {
 }
 
 final class SendInteractorOutputProbe: SendInteractorOutput {
+    func didReceiveDependenciesError(_: Error, for _: ChainAsset) {}
+
     var fees: [Result<RuntimeDispatchInfo, Error>] = []
     var scams: [ScamInfo?] = []
     var dependencies: [ChainAsset] = []

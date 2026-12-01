@@ -49,7 +49,7 @@ final class CovCPJPoolCreateInteractorDouble: StakingPoolCreateInteractorInput {
         self.output = output
     }
 
-    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?) {
+    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?, roles _: StakingPoolRoles?) {
         feeRequests.append(CovCFeeRequest(amount: amount, poolName: poolName, poolId: poolId))
     }
 }

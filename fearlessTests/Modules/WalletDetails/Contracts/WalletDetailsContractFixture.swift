@@ -86,6 +86,9 @@ final class WalletDetailsContractFixture {
 }
 
 final class WalletDetailsInputProbe: WalletDetailsInteractorInputProtocol {
+    func selectChainAccount(_: ChainAccountSelection, chain _: ChainModel) {}
+    func switchToPasswordAccount(_: UniversalWalletNoPasswordAccount) {}
+
     var setups = 0
     var exportRequests: [ChainAccountInfo] = []
     var unused: [ChainModel] = []
@@ -102,6 +105,10 @@ final class WalletDetailsViewProbe: UIViewController, WalletDetailsViewProtocol 
 }
 
 final class WalletDetailsFactoryProbe: WalletDetailsViewModelFactoryProtocol {
+    func buildNormalViewModel(flow: WalletDetailsFlow, chains: [ChainModel], chainsWithStoredAccounts _: [ChainModel], locale: Locale, searchText: String?) -> WalletDetailsViewModel {
+        buildNormalViewModel(flow: flow, chains: chains, locale: locale, searchText: searchText)
+    }
+
     struct Request {
         let flow: WalletDetailsFlow
         let chains: [ChainModel]

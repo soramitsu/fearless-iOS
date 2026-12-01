@@ -2,6 +2,13 @@ import SSFModels
 @testable import fearless
 
 final class SendPresenterRouter: SendRouterInput {
+    func presentFormWarning(viewModel _: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {}
+    func presentConfirm(from view: ControllerBackedProtocol?, wallet: fearless.MetaAccountModel, chainAsset: ChainAsset,
+                        call: SendConfirmTransferCall, scamInfo: ScamInfo?, feeViewModel: BalanceViewModelProtocol?,
+                        selection _: SelectedWalletAuthority.Lease?) {
+        presentConfirm(from: view, wallet: wallet, chainAsset: chainAsset, call: call, scamInfo: scamInfo, feeViewModel: feeViewModel)
+    }
+
     var confirmations: [SendConfirmTransferCall] = []
     var confirmationFees: [BalanceViewModelProtocol?] = []
     var scans = 0

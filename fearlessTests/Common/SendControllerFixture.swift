@@ -43,6 +43,10 @@ struct SendControllerFixture {
 }
 
 final class SendControllerOutputSpy: SendViewOutput {
+    func didEditAmount(_ newValue: Decimal) -> () -> Void {
+        { [weak self] in self?.updateAmount(newValue) }
+    }
+
     var actions: [String] = []
     var addresses: [String] = []
     var amounts: [Decimal] = []

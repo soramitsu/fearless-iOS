@@ -51,6 +51,11 @@ final class AssetManagementScreenFixture {
 }
 
 final class AssetManagementScreenOutput: AssetManagementViewOutput {
+    func didSelectVisibilityFilter(_: ManageAssetsFilter) {}
+    func didToggleGroup(on _: Int, viewModel _: AssetManagementViewModel) {}
+    func didResetToAutomatic(at _: IndexPath, viewModel _: AssetManagementViewModel) {}
+    func didTapResetOrder() {}
+
     weak var loadedView: AssetManagementViewInput?
     var events: [String] = []
     var searches: [String?] = []

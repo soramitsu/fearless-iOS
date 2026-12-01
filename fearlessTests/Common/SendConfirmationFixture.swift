@@ -149,6 +149,9 @@ struct SendConfirmationFixture {
 }
 
 final class SendConfirmationInteractorProbe: WalletSendConfirmInteractorInputProtocol {
+    func retryUnresolvedTransfer(hash _: String) {}
+    func allowReplacingUnresolvedTransfer(hash _: String, completion: @escaping (Bool) -> Void) { completion(false) }
+
     let dependencyContainer: SendDepencyContainer
     var setups = 0
     var setupHandler: (() -> Void)?

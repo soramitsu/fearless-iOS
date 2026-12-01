@@ -42,6 +42,10 @@ final class CoordinatorAssetsProbe: CoordinatorApplicationProbe, WalletAssetsObs
 }
 
 final class CoordinatorWalletConnectProbe: CoordinatorApplicationProbe, WalletConnectService {
+    func disconnectAll() async throws {}
+    func isPending(request _: Request) async -> Bool { false }
+    func legacySessionsNeedingReconnect() -> [WalletConnectLegacySession] { [] }
+
     var sessionMutationCalls = 0
     func set(listener _: WalletConnectServiceDelegate) {
         sessionMutationCalls += 1

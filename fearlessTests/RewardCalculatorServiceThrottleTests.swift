@@ -106,7 +106,7 @@ final class CountingStorageProviderFactory: SubstrateDataProviderFactoryProtocol
         underlying.createStashItemProvider(for: address)
     }
 
-    func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem> {
+    func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
         lock.lock()
         keys.append(key)
         lock.unlock()

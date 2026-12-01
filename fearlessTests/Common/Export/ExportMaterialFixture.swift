@@ -5,6 +5,10 @@ import XCTest
 @testable import fearless
 
 final class ExportMaterialOutput: ExportSeedInteractorOutputProtocol, ExportMnemonicInteractorOutputProtocol {
+    func didReceive(exportData: [ExportSeedData], notShown _: [ExportSeedNotShown]) {
+        didReceive(exportData: exportData)
+    }
+
     let terminal = XCTestExpectation(description: "Export terminal result")
     var seeds: [[ExportSeedData]] = []
     var mnemonics: [[ExportMnemonicData]] = []

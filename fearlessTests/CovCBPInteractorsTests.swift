@@ -283,13 +283,12 @@ final class CovCBPINSubstrateFactory: SubstrateDataProviderFactoryProtocol {
         )
     }
 
-    func createStorageProvider(for _: String) -> StreamableProvider<ChainStorageItem> {
-        StreamableProvider(
-            source: AnyStreamableSource(fearless.EmptyStreamableSource<ChainStorageItem>()),
-            repository: AnyDataProviderRepository(CovCBPINRepository<ChainStorageItem>(items: [])),
-            observable: AnyDataProviderRepositoryObservable(CovCBPINObservable<ChainStorageItem>()),
-            operationManager: operationManager
-        )
+    private let storage = SubstrateDataProviderFactory(
+        facade: SubstrateStorageTestFacade(), operationManager: OperationManager()
+    )
+
+    func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
+        storage.createStorageProvider(for: key)
     }
 }
 

@@ -8,14 +8,14 @@ import SSFXCM
 final class CrossChainInteractorOutputProbe: CrossChainInteractorOutput {
     var balances: [Result<AccountInfo?, Error>] = []
     var minimums: [Result<BigUInt, Error>] = []
-    var origins: [SSFExtrinsicKit.FeeExtrinsicResult] = []
-    var destinations: [Result<DestXcmFee, Error>] = []
+    var origins: [Result<BigUInt, Error>] = []
+    var destinations: [Result<Decimal, Error>] = []
     var originDelivered: (() -> Void)?
     var destinationDelivered: (() -> Void)?
     var setupWasOnMain = false
     var onSetup: (() -> Void)?
-    func didReceiveOriginFee(result: SSFExtrinsicKit.FeeExtrinsicResult) { origins.append(result); originDelivered?() }
-    func didReceiveDestinationFee(result: Result<DestXcmFee, Error>) {
+    func didReceiveOriginFee(result: Result<BigUInt, Error>) { origins.append(result); originDelivered?() }
+    func didReceiveDestinationFee(result: Result<Decimal, Error>) {
         destinations.append(result); destinationDelivered?()
     }
 

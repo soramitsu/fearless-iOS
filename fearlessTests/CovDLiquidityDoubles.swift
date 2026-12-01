@@ -137,6 +137,8 @@ final class CovDDetailsRouterSpy: CovDRouterSpy, LiquidityPoolDetailsRouterInput
 }
 
 final class CovDSupplyInteractorSpy: LiquidityPoolSupplyInteractorInput {
+    func cancelFeeEstimate() {}
+
     private(set) weak var output: LiquidityPoolSupplyInteractorOutput?
     private(set) var feeRequests: [SupplyLiquidityInfo] = []
     private(set) var fetchPoolsCount = 0
@@ -147,6 +149,8 @@ final class CovDSupplyInteractorSpy: LiquidityPoolSupplyInteractorInput {
 }
 
 final class CovDRemoveInteractorSpy: LiquidityPoolRemoveLiquidityInteractorInput {
+    func cancelFeeEstimate() {}
+
     private(set) weak var output: LiquidityPoolRemoveLiquidityInteractorOutput?
     private(set) var setupCount = 0
     private(set) var feeRequests: [RemoveLiquidityInfo] = []

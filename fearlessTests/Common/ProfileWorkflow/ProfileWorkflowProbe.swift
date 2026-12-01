@@ -39,6 +39,12 @@ final class ProfileWorkflowView: ProfileViewProtocol {
 }
 
 final class ProfileWorkflowWireframe: ProfileWireframeProtocol {
+    var biometricAuthorization = true
+
+    func authorizeBiometryEnabling(from _: ProfileViewProtocol?, completion: @escaping (Bool) -> Void) {
+        completion(biometricAuthorization)
+    }
+
     var events: [String] = []
     var wallets: [MetaAccountModel] = []
     var tonCapabilities: [Bool] = []

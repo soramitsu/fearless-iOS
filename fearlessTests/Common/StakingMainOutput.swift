@@ -49,7 +49,9 @@ final class StakingMainOutput: StakingMainInteractorOutputProtocol {
     func didReceive(networkStakingInfoError: Error) { errors.append(("networkStakingInfo", networkStakingInfoError)) }
     func didReceive(payee: RewardDestinationArg?) { payees.append(payee) }
     func didReceive(payeeError: Error) { errors.append(("payee", payeeError)) }
-    func didReceive(newChainAsset: ChainAsset) { chains.append(newChainAsset) }
+    func didReceive(newChainAsset: ChainAsset?) {
+        if let newChainAsset { chains.append(newChainAsset) }
+    }
     func didReceieve(subqueryRewards: Result<[SubqueryRewardItemData]?, Error>, period _: AnalyticsPeriod) {
         analytics.append(subqueryRewards)
     }

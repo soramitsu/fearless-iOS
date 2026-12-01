@@ -46,6 +46,9 @@ struct HistoryScreenFixture {
 }
 
 final class HistoryScreenPresenter: WalletTransactionHistoryPresenterProtocol {
+    func retryHistory() {}
+    func viewHistoryOnExplorer() {}
+
     var setups = 0
     var pages = 0
     var filters = 0

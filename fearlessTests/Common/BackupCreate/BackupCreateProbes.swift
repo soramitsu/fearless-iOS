@@ -203,6 +203,8 @@ final class BackupCreateExportProbe: KeystoreExportWrapperProtocol {
 }
 
 final class BackupCreateOutput: BackupCreatePasswordInteractorOutput {
+    func didComplete(accountsNotRestored _: [ChainAccountModel]) { didComplete() }
+
     let terminal = XCTestExpectation(description: "Backup terminal outcome")
     var errors: [Error] = []
     var completions = 0

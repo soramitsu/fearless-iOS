@@ -4,6 +4,8 @@ import SSFXCM
 @testable import fearless
 
 final class CrossChainRouterProbe: CrossChainRouterInput {
+    func showConfirmation(from _: ControllerBackedProtocol?, data: CrossChainConfirmationData) { confirmations.append(data) }
+
     var confirmations: [CrossChainConfirmationData] = []
     var assets: [ChainAsset]?
     var networks: [ChainModel]?

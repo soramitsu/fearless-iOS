@@ -42,6 +42,8 @@ final class PinAuthOutput: PinSetupInteractorOutputProtocol, LocalAuthInteractor
 }
 
 final class PinViewProbe: UIViewController, PinSetupViewProtocol {
+    func didFailSavingPin() {}
+
     var accessory: [(Bool, AvailableBiometryType)] = []
     var decisions: [(AvailableBiometryType, (Bool) -> Void)] = []
     var starts = 0

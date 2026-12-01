@@ -3,6 +3,8 @@ import UIKit
 @testable import fearless
 
 final class ReceiveRequestViewProbe: ReceiveAndRequestAssetViewInput {
+    func didStartQRGeneration() {}
+
     let presentationController = ReceiveRequestControllerProbe()
     var controller: UIViewController {
         presentationController

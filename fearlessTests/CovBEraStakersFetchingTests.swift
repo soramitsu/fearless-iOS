@@ -198,7 +198,7 @@ final class CovBEvLifecycleTests: XCTestCase {
             underlying.createStashItemProvider(for: address)
         }
 
-        func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem> {
+        func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
             storageKeys.append(key)
             return underlying.createStorageProvider(for: key)
         }

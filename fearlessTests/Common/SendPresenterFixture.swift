@@ -59,6 +59,12 @@ struct SendPresenterFixture {
 }
 
 final class SendPresenterInteractor: SendInteractorInput {
+    func defineAvailableChains(for chainAsset: ChainAsset, wallet: fearless.MetaAccountModel, completionBlock: @escaping ([ChainModel]?) -> Void) {
+        defineAvailableChains(for: chainAsset.asset, wallet: wallet, completionBlock: completionBlock)
+    }
+
+    func invalidateScamInfo() {}
+
     let dependencyContainer: SendDepencyContainer
     weak var output: SendInteractorOutput?
     var subscriptions: [ChainAsset] = []

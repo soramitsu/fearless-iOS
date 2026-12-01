@@ -177,6 +177,10 @@ final class RelayPayoutExtrinsic: ExtrinsicServiceProtocol {
 }
 
 final class RelayPayoutOutput: StakingPayoutConfirmationrelaychainStrategyOutput {
+    func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, chainAsset _: ChainAsset) {
+        didReceiveAccountInfo(result: result)
+    }
+
     var events: [String] = []
     var accounts: [(fearless.ChainAccountResponse, Decimal)] = []
     var balances: [Result<AccountInfo?, Error>] = []

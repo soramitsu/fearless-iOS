@@ -55,6 +55,9 @@ struct HistoryPaneFixture {
 }
 
 final class HistoryPaneOutput: WalletTransactionHistoryPresenterProtocol {
+    func retryHistory() {}
+    func viewHistoryOnExplorer() {}
+
     private(set) var setups = 0
     private(set) var selectedIds: [String] = []
     private(set) var pages = 0

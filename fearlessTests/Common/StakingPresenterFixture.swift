@@ -88,7 +88,9 @@ final class StakingMainPresenterView: UIViewController, StakingMainViewProtocol 
     var expansions: [Bool] = []
     var estimates: [StakingEstimationViewModel] = []
     var stories: [LocalizableResource<StoriesModel>] = []
-    func didReceive(viewModel: StakingMainViewModel) { headers.append(viewModel) }
+    func didReceive(viewModel: StakingMainViewModel?) {
+        if let viewModel { headers.append(viewModel) }
+    }
     func didRecieveNetworkStakingInfo(viewModel: LocalizableResource<NetworkStakingInfoViewModelProtocol>?) {
         networkModels.append(viewModel)
     }

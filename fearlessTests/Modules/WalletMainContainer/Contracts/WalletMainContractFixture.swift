@@ -50,6 +50,11 @@ final class WalletMainContractFixture {
 }
 
 final class WalletMainInputProbe: WalletMainContainerInteractorInput {
+    func acknowledge(_: StoredWalletRecordsNotice) {}
+    func acknowledgeUniversalWalletPasswordNotice() {}
+    func switchNoPasswordAccounts(_: [UniversalWalletNoPasswordAccount]) {}
+    func acknowledgeOldAddressArrivals(_: [UniversalWalletOldAddressArrival]) {}
+
     weak var output: WalletMainContainerInteractorOutput?
     var setups = 0
     var uris: [String] = []
@@ -119,6 +124,13 @@ final class WalletMainNftProbe: MainNftContainerModuleInput {
 }
 
 final class WalletMainRouteProbe: WalletMainContainerRouterInput {
+    func presentNotice(viewModel _: SheetAlertPresentableViewModel, onInterrupted _: @escaping () -> Void, from _: ControllerBackedProtocol?) {}
+    func showWalletDetails(from _: WalletMainContainerViewInput?, wallet _: fearless.MetaAccountModel) {}
+    func showAssetPicker(from _: WalletMainContainerViewInput?, wallet _: fearless.MetaAccountModel, action _: WalletHomeAction, output _: SelectAssetModuleOutput) {}
+    func showReceive(from _: WalletMainContainerViewInput?, wallet _: fearless.MetaAccountModel, chainAsset _: ChainAsset) {}
+    func showAssetDetails(from _: WalletMainContainerViewInput?, chainAsset _: ChainAsset) {}
+    func showSwap(from _: WalletMainContainerViewInput?) {}
+
     struct Route {
         let name: String
         let view: ControllerBackedProtocol?
