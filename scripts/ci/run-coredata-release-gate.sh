@@ -609,10 +609,18 @@ run_stage() {
     -skipPackageUpdates
     -parallel-testing-enabled NO
     -maximum-parallel-testing-workers 1
+    # Preserve XCTest logs/results without blocking on Simulator diagnostics.
+    -collect-test-diagnostics never
     -resultBundlePath "$result_bundle"
     "SWIFT_OPTIMIZATION_LEVEL=-O"
     "ENABLE_TESTABILITY=YES"
     "ONLY_ACTIVE_ARCH=YES"
+    # This gate accepts only Simulator destinations. Ad-hoc signing preserves
+    # generated application entitlements needed by the Keychain migration tests.
+    "CODE_SIGNING_ALLOWED=YES"
+    "CODE_SIGN_IDENTITY=-"
+    "CODE_SIGN_STYLE=Automatic"
+    "PROVISIONING_PROFILE_SPECIFIER="
   )
   if [[ "$stage" == "copied-phone" ]]; then
     xcodebuild_arguments+=(

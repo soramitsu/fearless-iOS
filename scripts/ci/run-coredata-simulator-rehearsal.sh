@@ -296,11 +296,11 @@ validate_release_app_contract() {
   # their symbols are private and `nm -g` cannot list them.
   if ! "$XCRUN_BIN" nm -U -j "$APP_EXECUTABLE_PATH" >"$symbols_file" 2>/dev/null; then
     : >"$symbols_file"
-    fail "unable to inspect managed-object symbols in the app executable"
+    fail "unable to inspect Objective-C metadata in the app executable"
   fi
 
   for class_name in "${REQUIRED_MANAGED_OBJECT_CLASSES[@]}"; do
-    if ! grep -Fqx -- "_OBJC_CLASS_\$_${class_name}" "$symbols_file"; then
+    if ! grep -Eq -- "^[[:space:]]*@interface ${class_name}[[:space:]]*:" "$symbols_file"; then
       : >"$symbols_file"
       fail "Release app is missing a required managed-object runtime class"
     fi
