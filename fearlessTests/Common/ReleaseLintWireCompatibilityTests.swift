@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import WalletConnectPairing
+import FearlessWalletConnect
 @testable import fearless
 
 final class ReleaseLintWireCompatibilityTests: XCTestCase {

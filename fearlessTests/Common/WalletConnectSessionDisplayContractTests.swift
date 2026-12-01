@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-import WalletConnectSign
+import FearlessWalletConnect
 import SoraKeystore
 import SSFModels
 import SSFUtils

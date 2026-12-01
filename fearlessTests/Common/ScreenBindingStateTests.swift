@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-import WalletConnectSign
+import FearlessWalletConnect
 @testable import fearless
 
 final class ScreenBindingStateTests: XCTestCase {

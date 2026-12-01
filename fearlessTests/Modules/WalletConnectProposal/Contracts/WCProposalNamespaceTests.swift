@@ -1,4 +1,4 @@
-import WalletConnectSign
+import FearlessWalletConnect
 import XCTest
 @testable import fearless
 

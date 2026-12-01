@@ -2683,7 +2683,7 @@ final class ChainAssetListTests: XCTestCase {
             chainSettings: [],
             networkFilter: nil,
             search: nil
-        )
+        ))
         XCTAssertEqual(viewModel.networkSections.map(\.kind), [.detected])
         XCTAssertEqual(viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [asset.assetKey])
 

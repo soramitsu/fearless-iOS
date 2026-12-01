@@ -1,7 +1,7 @@
 import Foundation
 import SSFModels
 import UIKit
-import WalletConnectSign
+import FearlessWalletConnect
 @testable import fearless
 
 final class WCProposalIO: WalletConnectProposalInteractorInput {

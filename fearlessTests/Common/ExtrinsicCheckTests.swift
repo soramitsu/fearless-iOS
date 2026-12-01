@@ -13,6 +13,7 @@ final class ExtrinsicCheckTests: XCTestCase {
         ("ChargeTransactionPayment", .txPayment),
         ("PrevalidateAttests", .attests),
         ("ChargeAssetTxPayment", .assetTxPayment),
+        ("CheckMetadataHash", .checkMetadataHash),
         ("CheckAppId", .appCheck),
     ]
 
@@ -50,7 +51,7 @@ final class ExtrinsicCheckTests: XCTestCase {
             "CheckUnknown",
             "checknonce",
             "CheckNonceExtra",
-            "module::CheckMetadataHash<T>",
+            "module::CheckUnrecognizedMetadataHash<T>",
             "<T>::CheckNonce",
         ] {
             XCTAssertNil(ExtrinsicCheck.from(string: name, runtimeMetadata: metadata), name)
@@ -97,8 +98,8 @@ final class ExtrinsicCheckTests: XCTestCase {
             let encoder = try Self.encoder(metadata: metadata)
             let extra = ExtrinsicSignedExtra(era: .immortal, nonce: 34, tip: 5, appId: 9)
             try encoder.append(extra, ofType: GenericType.extrinsicExtra.name)
-            // Immortal, compact nonce, ordinary tip, asset tip + None, compact app ID.
-            XCTAssertEqual(try encoder.encode(), Data([0, 136, 20, 20, 0, 36]))
+            // Immortal, compact nonce, ordinary tip, asset tip + None, disabled metadata hash, compact app ID.
+            XCTAssertEqual(try encoder.encode(), Data([0, 136, 20, 20, 0, 0, 36]))
         }
     }
 
