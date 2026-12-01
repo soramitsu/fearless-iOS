@@ -1,8 +1,11 @@
 import UIKit
 
 class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioning {
-    enum Constants {
-        static let fadeDuration: TimeInterval = 0.1
+    private let layout: AdaptiveSheetLayout
+
+    init(layout: AdaptiveSheetLayout = AdaptiveSheetLayout()) {
+        self.layout = layout
+        super.init()
     }
 
     /// Marks the iPhone bottom-sheet constraints, which a foldable's large window replaces with a card.
@@ -16,7 +19,7 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
     }
 
     func transitionDuration(using _: UIViewControllerContextTransitioning?) -> TimeInterval {
-        0.5
+        0.3
     }
 
     func animateTransition(using transitionContext: UIViewControllerContextTransitioning) {
@@ -106,7 +109,8 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
         }
 
         UIView.animate(withDuration: transitionDuration(using: transitionContext)) {
-            containerView.frame = screenBounds
+            target.transform = .identity
+            background.alpha = 1
         } completion: { _ in
             transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
         }

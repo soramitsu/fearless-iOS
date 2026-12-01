@@ -82,6 +82,7 @@ final class PolkamarktMarketDetailViewController: UIViewController {
             activityItems: [market.title, url],
             applicationActivities: nil
         )
+        controller.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItem
         present(controller, animated: true)
     }
 
