@@ -107,7 +107,7 @@ final class RemoteContractFixture {
 
     var engine: RemoteContractEngine { registry.engine }
 
-    func makeAccount(_ version: Version = .current, staking: StakingType = .parachain) {
+    func makeAccount(_ version: Version = .current, staking: StakingType = .relaychain) {
         usesLocalStash = staking.isRelaychain
         switch version {
         case .base:

@@ -72,7 +72,6 @@ final class StakingAmountPresenterInput: StakingAmountInteractorInputProtocol {
 final class StakingAmountPresenterView: UIViewController, StakingAmountViewProtocol {
     var models: [StakingAmountMainViewModel] = []
     var rewards: [RewardDestinationViewModelProtocol] = []
-    var yourRewards: [YourRewardDestinationViewModel] = []
     var assets: [AssetBalanceViewModelProtocol] = []
     var inputs: [IAmountInputViewModel] = []
     var starts = 0
@@ -81,10 +80,6 @@ final class StakingAmountPresenterView: UIViewController, StakingAmountViewProto
     let locale = Locale(identifier: "en_US")
     func didReceive(viewModel: StakingAmountMainViewModel) {
         models.append(viewModel)
-    }
-
-    func didReceiveYourRewardDestination(viewModel: LocalizableResource<YourRewardDestinationViewModel>) {
-        yourRewards.append(viewModel.value(for: locale))
     }
 
     func didReceiveRewardDestination(viewModel: LocalizableResource<RewardDestinationViewModelProtocol>) {

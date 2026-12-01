@@ -78,11 +78,8 @@ final class LocksContractFixture {
         try await storage.set("Assets.Account", json: ["balance": amount, "status": [status]])
     }
 
-    func assertRequestAccount(_ variant: AccountIdVariant, file: StaticString = #filePath, line: UInt = #line) {
-        guard case let .accountId(value) = variant else {
-            return XCTFail("Expected the supplied raw account identifier", file: file, line: line)
-        }
-        XCTAssertEqual(value, Self.account, file: file, line: line)
+    func assertRequestAccount(_ account: AccountId, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(account, Self.account, file: file, line: line)
     }
 
     func close() {

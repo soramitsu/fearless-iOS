@@ -14,8 +14,6 @@ final class WalletMainModelTests: XCTestCase {
         XCTAssertEqual(model.selectedFilter, R.string.localizable.chainSelectionAllNetworks(preferredLanguages: ["en"]))
         XCTAssertNotNil(model.selectedFilterImage)
         XCTAssertNil(model.address)
-        XCTAssertNotNil(model.accountScoreViewModel)
-        XCTAssertTrue(f.statistics.requests.isEmpty)
     }
 
     func testPopularModelUsesLocalizedPopularLabel() {
@@ -57,20 +55,11 @@ final class WalletMainModelTests: XCTestCase {
         XCTAssertEqual(model.selectedFilter, "Network chosen")
         XCTAssertNil(model.address)
     }
-
-    func testAccountScoreReceivesExactEthereumIdentityWithoutStartingTransport() {
-        let f = WalletMainModelFixture()
-        let model = f.build(.all, wallet: WalletMainContractFixture.wallet(ethereum: true))
-        XCTAssertEqual(model.accountScoreViewModel?.address, "0x" + String(repeating: "42", count: 20))
-        XCTAssertTrue(f.statistics.requests.isEmpty)
-    }
 }
 
 @MainActor
 final class WalletMainModelFixture {
-    let statistics = ProfileDisplayStatistics()
-    let settings = InMemorySettingsManager()
-    lazy var factory = WalletMainContainerViewModelFactory(accountScoreFetcher: statistics, settings: settings)
+    let factory = WalletMainContainerViewModelFactory()
     func build(_ filter: NetworkManagmentFilter, chains: [ChainModel] = [], wallet: fearless.MetaAccountModel? = nil) -> WalletMainContainerViewModel {
         factory.buildViewModel(selectedFilter: filter, selectedChains: chains,
                                selectedMetaAccount: wallet ?? WalletMainContractFixture.wallet(), locale: Locale(identifier: "en"))

@@ -21,14 +21,15 @@ final class SendInteractorFixture {
             operationManager: manager,
             scamInfoFetching: scam,
             chainAssetFetching: catalog,
-            dependencyContainer: provider,
+            dependencyContainer: SendDepencyContainer(wallet: wallet, operationManager: manager),
             addressChainDefiner: AddressChainDefiner(
                 operationManager: manager,
                 chainModelRepository: AnyDataProviderRepository(SendEmptyChainRepository()),
                 wallet: wallet
             ),
             runtimeItemRepository: AsyncAnyRepository(SendRuntimeRepository()),
-            accountInfoRemoteService: SendRemoteBalanceProbe()
+            accountInfoRemoteService: SendRemoteBalanceProbe(),
+            prepareDependencies: provider.prepareDepencies(chainAsset:)
         )
         interactor.setup(with: output)
     }
@@ -61,7 +62,7 @@ final class SendInteractorFixture {
 }
 
 @MainActor
-final class SendDependenciesProbe: SendDependencyPreparing {
+final class SendDependenciesProbe {
     var onRequest: ((ChainAsset) -> Void)?
     private var continuations: [String: CheckedContinuation<SendDependencies, Error>] = [:]
     func prepareDepencies(chainAsset: ChainAsset) async throws -> SendDependencies {

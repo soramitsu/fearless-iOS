@@ -188,16 +188,4 @@ private extension ValidatorInfoLayoutCoverageTests {
             minStakeToGetRewards: nil
         )
     }
-
-    func parachainExposure(oversubscribed: Bool = false) -> ValidatorInfoViewModel.ParachainExposure {
-        .init(
-            delegations: "10",
-            totalStake: BalanceViewModel(amount: "5 DOT", price: nil),
-            estimatedReward: "10%",
-            minimumBond: "1 DOT",
-            selfBonded: "2 DOT",
-            effectiveAmountBonded: "3 DOT",
-            oversubscribed: oversubscribed
-        )
-    }
 }

@@ -30,7 +30,7 @@ final class SendConfirmRuntimeFixture {
             selectedMetaAccount: wallet, chainAsset: asset, call: call,
             accountInfoSubscriptionAdapter: adapter,
             dependencyContainer: SendDepencyContainer(wallet: wallet, operationManager: OperationManagerFacade.sharedManager),
-            wallet: wallet, accountInfoRemoteService: remote, dependencyProvider: provider
+            wallet: wallet, accountInfoRemoteService: remote, prepareTransferService: { [provider] asset in try await provider.prepareDepencies(chainAsset: asset).transferService }
         )
         provider.value = SendDependencies(
             wallet: wallet, chainAsset: asset, runtimeService: nil, existentialDepositService: deposit,
@@ -88,7 +88,7 @@ final class SendConfirmRuntimeFixture {
 }
 
 @MainActor
-final class ConfirmDependencyProvider: SendDependencyPreparing {
+final class ConfirmDependencyProvider {
     var value: SendDependencies?
     var error: Error?
     var requested: [ChainAsset] = []

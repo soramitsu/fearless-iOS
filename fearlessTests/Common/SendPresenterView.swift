@@ -58,7 +58,6 @@ final class SendPresenterView: UIViewController, SendViewInput, Localizable {
         recipient = viewModel
     }
 
-    func didReceive(accountScoreViewModel _: AccountScoreViewModel?) {}
     func didBlockUserInteractive(isUserInteractiveAmount _: Bool) {}
     func setInputAccessoryView(visible: Bool) {
         accessoryVisible = visible
@@ -86,9 +85,5 @@ final class SendPresenterModelFactory: SendViewModelFactoryProtocol {
 
     func buildNetworkViewModel(chain: ChainModel, canEdit: Bool) -> SelectNetworkViewModel {
         SelectNetworkViewModel(chainName: chain.name, iconViewModel: nil, canEdit: canEdit)
-    }
-
-    func buildAccountScoreViewModel(address _: String?, chain _: ChainModel) -> AccountScoreViewModel? {
-        nil
     }
 }

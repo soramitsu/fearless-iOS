@@ -81,10 +81,6 @@ final class RewardExplorerFixture {
         return operation
     }
 
-    func apr(round: BaseOperation<String> = RewardExplorerFixture.completed(.success("41")), ids: @escaping () throws -> [AccountId] = { [RewardExplorerFixture.accountId] }) -> BaseOperation<CollatorAprResponse> {
-        factory.createAprOperation(for: ids, dependingOn: round)
-    }
-
     func roundEnvelope(_ nodes: [[String: Any]]) -> [String: Any] {
         ["data": ["rounds": kind == .subquery ? ["nodes": nodes] as Any : nodes]]
     }

@@ -11,7 +11,7 @@ enum RemoteContractError: Error { case runtime, subscription, read, write, unexp
 enum RemoteContractMetadata {
     static let accountPaths: [fearless.StorageCodingPath] = [
         .account, .controller, .stakingLedger, .nominators, .validatorPrefs, .payee,
-        .delegatorState, .delegationScheduledRequests, .stakingPoolMembers
+        .stakingPoolMembers
     ]
     static let globalPaths: [fearless.StorageCodingPath] = [
         .activeEra, .currentEra, .totalIssuance, .minNominatorBond,

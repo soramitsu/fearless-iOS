@@ -67,7 +67,7 @@ final class HistoryPageService: HistoryServiceProtocol {
     }
 }
 
-final class HistoryInteractorDependencies: WalletHistoryDependenciesProtocol {
+final class HistoryInteractorDependencies: WalletTransactionHistoryDependencyContaining {
     typealias Dependencies = WalletTransactionHistoryDependencyContainer.WalletTransactionHistoryDependencies
     var dependencies: Dependencies?
     var next: Dependencies
