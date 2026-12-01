@@ -7,6 +7,7 @@ import XCTest
 private actor TestBridge: TonBridge {
     struct Post { let data: Data; let topic: String }
     var posts: [Post] = []
+    var manifestRequests: [URL] = []
     var cursor: String?
     private var receive: (@Sendable (Data, String?) async throws -> Void)?
     var waitForConnect = false
@@ -16,8 +17,9 @@ private actor TestBridge: TonBridge {
     func resumeConnect() { waitForConnect = false }
     func setOffline() { failDisconnect = true }
 
-    func manifest(at _: URL) async throws -> Data {
-        Data(#"{"url":"https://shop.example/app","name":"Shop"}"#.utf8)
+    func manifest(at url: URL) async throws -> Data {
+        manifestRequests.append(url)
+        return Data(#"{"url":"https://shop.example/app","name":"Shop"}"#.utf8)
     }
 
     func send(_ data: Data, channel _: TonChannel, topic: String, traceID _: UUID?) async throws {
@@ -228,6 +230,20 @@ final class TonConnectTransportTests: XCTestCase {
         } catch TonConnectError.invalidManifest { }
         let invalid = try await code()
         XCTAssertEqual(invalid, 3)
+        let invalidReply = try await bridge.reply("connect_error")
+        let invalidPayload = (try JSONSerialization.jsonObject(with: invalidReply) as? [String: Any])?["payload"] as? [String: Any]
+        XCTAssertEqual(invalidPayload?["message"] as? String, "App manifest content error")
+        let before = await bridge.manifestRequests
+        do {
+            _ = try await transport.prepare(TonConnectRequest.parse(link(manifest: "https://missing/manifest.json")))
+            XCTFail("A single-label manifest host must never be fetched")
+        } catch TonConnectError.unavailableManifest { }
+        let after = await bridge.manifestRequests
+        XCTAssertEqual(before, after)
+        let missingReply = try await bridge.reply("connect_error")
+        let missingPayload = (try JSONSerialization.jsonObject(with: missingReply) as? [String: Any])?["payload"] as? [String: Any]
+        XCTAssertEqual(missingPayload?["code"] as? Int, 2)
+        XCTAssertEqual(missingPayload?["message"] as? String, "App manifest not found")
         XCTAssertTrue(transport.sessions.isEmpty)
     }
 

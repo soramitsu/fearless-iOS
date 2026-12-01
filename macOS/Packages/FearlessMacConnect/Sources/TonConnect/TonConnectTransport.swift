@@ -129,12 +129,18 @@ public final class TonConnectTransport {
         guard let generation else { throw TonConnectError.locked }
         guard !sessions.contains(where: { $0.id == request.clientID }) else { throw TonConnectError.duplicate }
         do {
+            // Reject unusable origins over the pairing channel before fetching a manifest.
+            guard TonConnectRequest.origin(of: request.manifestURL) != nil else { throw TonConnectError.unavailableManifest }
             let data = try await bridge.manifest(at: request.manifestURL)
             guard self.generation == generation else { throw TonConnectError.locked }
             return try TonConnectProposal(request: request, data: data, generation: generation)
         } catch let error as TonConnectError {
             if self.generation == generation, error == .invalidManifest || error == .unavailableManifest {
-                try? await decline(request, code: error == .invalidManifest ? 3 : 2, message: error.localizedDescription)
+                if error == .invalidManifest {
+                    try? await decline(request, code: 3, message: "App manifest content error")
+                } else {
+                    try? await decline(request, code: 2, message: "App manifest not found")
+                }
             }
             throw error
         }
