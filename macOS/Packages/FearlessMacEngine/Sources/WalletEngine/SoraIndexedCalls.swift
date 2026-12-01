@@ -124,10 +124,10 @@ extension NetworkServices {
     }
 
     func soraHistoryByHash(_ hash: String, chain: Catalog.Network, wallet: WalletID, address: String) async throws -> [HistoryRow] {
-        if let call = try await soraCallsIfAvailable([hash], chain: chain)[hash] {
+        if soraHistoryProvider() == .pi, let call = try await soraCallsIfAvailable([hash], chain: chain)[hash] {
             return call.from == address || call.to == address ? [call.historyRow(chain: chain, wallet: wallet, address: address)] : []
         }
         guard let archive = chain.history?.archiveURL else { throw WalletError.unsupportedChain }
-        return try await soraExplorerRows(chain, url: archive, wallet: wallet, address: address, hash: hash, after: nil, limit: 1)
+        return try await soraExplorerRows(chain, url: archive, wallet: wallet, address: address, hash: hash, after: nil, limit: 1, usePiForDetails: false)
     }
 }

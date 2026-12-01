@@ -42,6 +42,7 @@ actor NetworkServices: NodeServicing {
     let session: URLSession
     // Exact public transaction details are immutable once indexed. Share them across wallets and pages.
     let soraDetailCache = NSCache<NSString, NSData>()
+    let soraHistoryProvider: @Sendable () -> SoraHistoryProvider
     let tracking: TrackingSchedule
     private var sockets: [ChainID: RPCSocket] = [:]
     private var verified: [ChainID: [URL: Date]] = [:]
@@ -56,7 +57,9 @@ actor NetworkServices: NodeServicing {
     var runtimes: [ChainID: SubstrateRuntime] = [:]
     var loading: [ChainID: (UInt64, Task<SubstrateRuntime, Error>)] = [:]
 
-    init(store: EngineStore, session: URLSession, tracking: TrackingSchedule = .init()) {
+    init(store: EngineStore, session: URLSession, tracking: TrackingSchedule = .init(),
+         soraHistoryProvider: @escaping @Sendable () -> SoraHistoryProvider = { .preferred() }) {
+        self.soraHistoryProvider = soraHistoryProvider
         soraDetailCache.totalCostLimit = 4 * 1024 * 1024
         self.tracking = tracking
         self.store = store; self.session = session

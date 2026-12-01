@@ -17,6 +17,8 @@ struct SoraFeedPosition: Codable, Hashable, Sendable {
         var boundary: HistoryBoundary { .init(timestamp: 0, id: id, block: block, sora: position) }
     }
 
+    // Cursors from earlier versions used Pi as the primary provider.
+    var provider: SoraHistoryProvider?
     var piThrough: Int64
     var piCursor: String?
     var piEnded = false
@@ -38,29 +40,38 @@ extension NetworkServices {
         guard let source = chain.history, let pi = URL(string: source.url), let archiveURL = source.archiveURL else {
             throw WalletError.unsupportedChain
         }
+        let provider = soraHistoryProvider()
+        if let previous = after?.soraAfter, (previous.provider ?? .pi) != provider {
+            throw WalletError.network("The SORA history provider changed. Refresh Activity.")
+        }
         var state = after?.soraAfter ?? SoraFeedPosition(
             piThrough: after?.timestamp ?? Int64(Date().timeIntervalSince1970),
             archive: after.map { .init($0) }
         )
+        state.provider = provider
         var rows: [HistoryRow] = []
-        var piAvailable = !state.piUnavailable, archiveAvailable = !state.archiveUnavailable
+        var piAvailable = provider == .pi && !state.piUnavailable
+        var archiveAvailable = !state.archiveUnavailable
         while rows.count <= limit {
             try Task.checkCancellation()
             let take = min(100, limit + 1)
             let start = state
             let readPi = !start.piEnded && piAvailable, readArchive = !start.archiveEnded && archiveAvailable
-            async let piPage = !readPi ? [] : try? await soraAccountCalls(
+            let piResult = !readPi ? [] : try? await soraAccountCalls(
                 address: address, chain: chain, url: pi, after: start.piCursor, through: start.piThrough, limit: take
             )
-            async let archivePage = !readArchive ? [] : try? await soraExplorerRows(
-                chain, url: archiveURL, wallet: wallet, address: address, hash: nil, after: start.archive?.boundary, limit: take
-            )
-            let (piResult, archiveResult) = await (piPage, archivePage)
             try Task.checkCancellation()
             if piResult == nil {
                 piAvailable = false
                 state.piUnavailable = true
             }
+            // Pi's account query covers signed calls. The archive discovers recipient-side
+            // and older transfers. Once Pi is offline, resolve those details directly.
+            let archiveResult = !readArchive ? [] : try? await soraExplorerRows(
+                chain, url: archiveURL, wallet: wallet, address: address, hash: nil,
+                after: start.archive?.boundary, limit: take, usePiForDetails: piAvailable
+            )
+            try Task.checkCancellation()
             if archiveResult == nil {
                 archiveAvailable = false
                 state.archiveUnavailable = true
@@ -124,8 +135,9 @@ extension NetworkServices {
         let warning: String?
         switch (piAvailable, archiveAvailable) {
         case (true, true): warning = nil
-        case (false, true): warning = "The SORA indexer is unavailable. Showing the account’s archived transfers. Refresh Activity to retry."
-        case (true, false): warning = "The SORA transfer archive is unavailable. Showing the sends indexed by Pi. Refresh Activity to retry."
+        case (false, true):
+            warning = provider == .soraMetrics ? nil : "Pi is unavailable. Showing transfers from SoraMetrics. Refresh Activity to retry."
+        case (true, false): warning = "SoraMetrics is unavailable. Showing the sends indexed by Pi. Refresh Activity to retry."
         case (false, false): throw WalletError.network("SORA transaction history is unavailable.")
         }
         return HistoryBatch(rows: Array(rows.prefix(limit)), hasMore: rows.count > limit, warning: warning)

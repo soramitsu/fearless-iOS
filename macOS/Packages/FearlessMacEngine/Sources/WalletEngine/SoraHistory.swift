@@ -30,7 +30,7 @@ extension NetworkServices {
 
     func soraExplorerRows(
         _ chain: Catalog.Network, url: URL, wallet: WalletID, address: String,
-        hash: String?, after: HistoryBoundary?, limit: Int
+        hash: String?, after: HistoryBoundary?, limit: Int, usePiForDetails: Bool
     ) async throws -> [HistoryRow] {
         if let hash {
             let data = try await historyHTTPData(at: url.appending(path: "search"), query: [.init(name: "q", value: hash)], retryRateLimit: true)
@@ -89,7 +89,7 @@ extension NetworkServices {
             // Pi accepts a bounded list of extrinsic hashes for either account role. Ask once per
             // listing page, then use event or archived call details for hashes outside its coverage.
             let hashes = transactions.map { page.data[$0].hash }
-            let indexed = try await soraCallsIfAvailable(hashes, chain: chain)
+            let indexed = usePiForDetails ? try await soraCallsIfAvailable(hashes, chain: chain) : [:]
             var start = transactions.startIndex
             while start < transactions.endIndex && rows.count < limit {
                 let end = min(transactions.endIndex, start + min(4, limit - rows.count))

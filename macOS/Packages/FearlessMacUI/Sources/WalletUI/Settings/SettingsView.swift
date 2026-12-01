@@ -293,6 +293,21 @@ struct NetworksSettingsTab: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         NodesEditorView(model: app.settingsNodes)
+                        if chain.id == .soraMainnet {
+                            Divider()
+                            Picker("Activity history source", selection: Binding(
+                                get: { app.settings.soraHistoryProvider },
+                                set: { provider in Task { await app.selectSoraHistoryProvider(provider) } }
+                            )) {
+                                Text("Pi (default)").tag(SoraHistoryProvider.pi)
+                                Text("SoraMetrics").tag(SoraHistoryProvider.soraMetrics)
+                            }
+                            .accessibilityIdentifier("sora-history-provider")
+                            Text("Pi uses pi.soramitsu.io for sends and SoraMetrics for incoming and older transfers. Select SoraMetrics to use it for all XOR transfer history.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     } else if chains.isEmpty {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
