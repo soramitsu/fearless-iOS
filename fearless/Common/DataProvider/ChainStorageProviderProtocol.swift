@@ -12,3 +12,20 @@ protocol ChainStorageProviderProtocol: AnyObject {
 
     func removeObserver(_ observer: AnyObject)
 }
+
+extension StreamableProvider: ChainStorageProviderProtocol where T == ChainStorageItem {
+    func addObserver(
+        _ observer: AnyObject,
+        deliverOn queue: DispatchQueue,
+        executing updateBlock: @escaping ([DataProviderChange<ChainStorageItem>]) -> Void,
+        failing failureBlock: @escaping (Error) -> Void
+    ) {
+        addObserver(
+            observer,
+            deliverOn: queue,
+            executing: updateBlock,
+            failing: failureBlock,
+            options: .substrateSource()
+        )
+    }
+}

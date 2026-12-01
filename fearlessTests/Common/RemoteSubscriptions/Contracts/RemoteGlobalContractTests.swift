@@ -1,5 +1,6 @@
 import Foundation
 import RobinHood
+import SSFModels
 import SSFUtils
 import XCTest
 @testable import fearless
