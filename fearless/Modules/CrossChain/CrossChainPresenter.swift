@@ -366,8 +366,12 @@ final class CrossChainPresenter {
     }
 
     private func continueWithValidation() {
-        guard isActive, !isShowingConfirmation, validationRunner == nil,
-              loadingCollector.originFeeReady == true, loadingCollector.destinationFeeReady == true else { return }
+        guard isActive, !isShowingConfirmation, validationRunner == nil else { return }
+        if let destinationProblem {
+            presentRouteProblem(destinationProblem.localizedDescription)
+            return
+        }
+        guard loadingCollector.originFeeReady == true, loadingCollector.destinationFeeReady == true else { return }
         guard let utilityChainAsset = selectedAmountChainAsset.chain.utilityChainAssets().first else {
             return
         }

@@ -759,7 +759,7 @@ final class SendPresenter {
 
         var validators: [DataValidating?]
         switch validationCase {
-        case let .validateAmount(handler):
+        case .validateAmount:
             validators = [minimumBalance != nil ? dataValidatingFactory.exsitentialDepositIsNotViolated(
                 spending: spending,
                 balance: eqUilibriumTotalBalance ?? utilityBalance.or(.zero),
@@ -771,7 +771,6 @@ final class SendPresenter {
                 proceedAction: formAction(formReceipt) { presenter in
                     presenter.sendAllEnabled = true
                     presenter.view?.switchEnableSendAllState(enabled: true)
-                    handler()
                 },
                 setMaxAction: formAction(formReceipt) { presenter in
                     presenter.sendAllEnabled = true

@@ -198,7 +198,6 @@ extension StakingMainInteractor {
         counterForNominatorsProvider = subscribeToCounterForNominators(for: chainId)
         maxNominatorsCountProvider = subscribeMaxNominatorsCount(for: chainId)
     }
-
 }
 
 extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, RelaychainStakingLocalSubscriptionHandler,
