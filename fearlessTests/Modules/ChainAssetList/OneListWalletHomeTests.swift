@@ -16,6 +16,7 @@ final class OneListWalletHomeTests: XCTestCase {
 
     func testDiscoveryViewWaitsForAPauseKeepsTheTypedTextAndShowsTheSearchOutcome() async throws {
         let discovery = PortfolioDiscoveryView()
+        discovery.locale = Locale(identifier: "en")
         let window = try host(discovery)
         defer { close(window) }
         var queries: [String] = []

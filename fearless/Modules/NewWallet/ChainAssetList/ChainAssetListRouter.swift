@@ -18,8 +18,8 @@ final class ChainAssetListRouter: ChainAssetListRouterInput {
         guard let controller = view?.controller, controller.presentedViewController == nil, !options.isEmpty else { return }
         let picker = PortfolioFundingPickerViewController(title: title, options: options, locale: locale)
         let navigation = UINavigationController(rootViewController: picker)
-        // On iPad the picker is a card over the wallet; iPhone keeps the full screen.
-        navigation.modalPresentationStyle = controller.traitCollection.userInterfaceIdiom == .pad
+        // On iPad and a foldable's large window the picker is a card over the wallet; iPhone keeps the full screen.
+        navigation.modalPresentationStyle = AdaptiveLayout.usesAdaptiveLayout(controller.traitCollection)
             ? .formSheet : .fullScreen
         controller.present(navigation, animated: true)
     }

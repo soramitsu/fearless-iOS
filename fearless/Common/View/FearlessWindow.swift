@@ -25,7 +25,24 @@ final class FearlessWindow: UIWindow {
     /// action sheet opens next to the control that requested it.
     private(set) weak var lastTouchedView: UIView?
 
+    /// The hinge's posture on a foldable iPhone (iOS 27.1 and later); unknown on every other device. A change lays
+    /// the whole window out again, since half-opening need not change its size.
+    var hingePosture: AdaptiveHingePosture = .unknown {
+        didSet {
+            if hingePosture != oldValue {
+                setNeedsLayoutThroughout()
+            }
+        }
+    }
+
+    /// The division regions the system reserves in a view, in its coordinates. Tests inject their own.
+    var divisionRegions: (UIView) -> [AdaptiveFoldRegion] = FearlessWindow.systemDivisionRegions
+
+    private var observesHinge = false
+
     override func layoutSubviews() {
+        observeHingeIfNeeded()
+        updateLargePhoneWindowTrait()
         super.layoutSubviews()
 
         // Navigation and tab containers center their own screens; a plain root
@@ -34,9 +51,62 @@ final class FearlessWindow: UIWindow {
             root.applyAdaptiveContentColumn(
                 containerWidth: bounds.width,
                 containerSafeArea: safeAreaInsets,
-                traits: traitCollection
+                traits: traitCollection,
+                fold: traitCollection.isLargePhoneWindow ? fold(in: self) : nil
             )
         }
+    }
+
+    /// The fold dividing `view` now: an active division region while the hinge is half open.
+    func fold(in view: UIView) -> AdaptiveFold? {
+        guard AdaptiveFold.mayDivide(posture: hingePosture) else {
+            return nil
+        }
+        return AdaptiveFold.dividing(view.bounds, regions: divisionRegions(view), posture: hingePosture)
+    }
+
+    static func systemDivisionRegions(in view: UIView) -> [AdaptiveFoldRegion] {
+        guard #available(iOS 27.1, *) else {
+            return []
+        }
+        return view.reservedRegions(kind: .division, options: .includeInactive).map {
+            AdaptiveFoldRegion(frame: $0.frame, isActive: $0.isActive)
+        }
+    }
+
+    private func observeHingeIfNeeded() {
+        guard !observesHinge else {
+            return
+        }
+        observesHinge = true
+        if #available(iOS 27.1, *) {
+            addInteraction(UIHingeInteraction { [weak self] _, update in
+                self?.hingePosture = AdaptiveHingePosture(update.hinge?.status)
+            })
+        }
+    }
+
+    private func setNeedsLayoutThroughout() {
+        var views: [UIView] = [self]
+        while let view = views.popLast() {
+            view.setNeedsLayout()
+            views.append(contentsOf: view.subviews)
+        }
+    }
+
+    /// Publishes whether this window is a large phone window, from its own size, for everything in it. A foldable's
+    /// window crosses that size when it moves between its screens; the scene then reads its orientations again.
+    private func updateLargePhoneWindowTrait() {
+        guard #available(iOS 17.0, *) else {
+            return
+        }
+        let isLarge = AdaptiveLayout.isLargePhoneWindow(size: bounds.size, idiom: traitCollection.userInterfaceIdiom)
+        guard traitCollection.isLargePhoneWindow != isLarge else {
+            return
+        }
+        traitOverrides[LargePhoneWindowTrait.self] = isLarge
+        updateTraitsIfNeeded()
+        rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 
     override func sendEvent(_ event: UIEvent) {

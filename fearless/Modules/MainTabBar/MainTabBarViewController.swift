@@ -9,6 +9,7 @@ final class MainTabBarViewController: UITabBarController {
     private let tabBarBackgroundView = TabBarBackgroundView()
     private let tabWell = TabBarSunlitWell()
     private let middleButton = TabBarMiddleButton(frame: .zero)
+    private var tabBarUsesFoldPane = false
     private let middleButtonTouchTarget = TabBarMiddleButtonTouchTarget()
     private var accessibleTabs: [MainTabBarDestination: TabBarAccessibilityElement] = [:]
     /// The root controller of every destination, kept for both tab modes.
@@ -67,6 +68,7 @@ final class MainTabBarViewController: UITabBarController {
             return
         }
 
+        tabBarUsesFoldPane = AdaptiveLayout.layoutHorizontalBar(tabBar, in: view, wasUsingPane: tabBarUsesFoldPane)
         tabBar.sendSubviewToBack(tabBarBackgroundView)
         tabWell.keep(in: tabBar, above: tabBarBackgroundView)
         tabWell.update(in: tabBar, selectedIndex: selectedIndex, animated: false)
@@ -303,11 +305,33 @@ final class MainTabBarViewController: UITabBarController {
         for (destination, element) in accessibleTabs {
             element.accessibilityLabel = destination.title
             element.accessibilityTraits = selectedIndex == destination.rawValue ? [.button, .selected] : .button
+            if view.traitCollection.isLargePhoneWindow,
+               let frame = TabBarSunlitWell.systemItemFrame(in: tabBar, title: destination.title) {
+                element.accessibilityFrameInContainerSpace = frame
+                continue
+            }
             element.accessibilityFrameInContainerSpace = CGRect(
                 x: CGFloat(destination.rawValue) * slotWidth, y: 0,
                 width: slotWidth, height: max(44, tabBar.bounds.height - tabBar.safeAreaInsets.bottom)
             )
         }
+    }
+}
+
+// MARK: - Vertical bar
+
+extension MainTabBarViewController {
+    /// The custom bar stays horizontal (`AdaptiveLayout.keepsHorizontalBars`); iPad keeps the system's choice.
+    @available(iOS 27.1, *)
+    override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? .disabled : super.preferredVerticalBarBehavior
+    }
+
+    @available(iOS 27.1, *)
+    override var childForPreferredVerticalBarBehavior: UIViewController? {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? nil : super.childForPreferredVerticalBarBehavior
     }
 }
 
