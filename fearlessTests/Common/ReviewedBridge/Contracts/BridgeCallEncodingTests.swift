@@ -135,7 +135,7 @@ final class BridgeCallEncodingTests: XCTestCase {
         capture.failure = BridgeContractFailure.builder
         let builder = try ReviewedCrossChainCallBuilder().builder(
             definition: BridgeContractModels.definition(),
-            capability: .init(moduleName: "ResolvedBridge", callName: "burn", specVersion: 7),
+            capability: .init(moduleName: "ResolvedBridge", callName: "burn", specVersion: 7, callIndex: .init(palletIndex: 1, callIndex: 0)),
             destinationAccountId: BridgeContractModels.account, amount: 1
         )
         XCTAssertThrowsError(try builder(capture)) { error in

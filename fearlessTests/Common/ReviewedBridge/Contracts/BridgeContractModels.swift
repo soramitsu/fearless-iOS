@@ -10,7 +10,7 @@ enum BridgeContractModels {
     static func definition(
         _ predicate: (ReviewedXcmRouteDefinition) -> Bool = { $0.originSymbol == "DOT" }
     ) throws -> ReviewedXcmRouteDefinition {
-        try XCTUnwrap(ReviewedXcmRouteRegistry.routes.first(where: predicate))
+        try XCTUnwrap((ReviewedXcmRouteRegistry.routes + ReviewedXcmRouteRegistry.retiredRoutes).first(where: predicate))
     }
 
     static func replacing(
@@ -30,7 +30,8 @@ enum BridgeContractModels {
             execution: .init(
                 runtimeCall: call ?? old.runtimeCall, asset: asset ?? old.asset,
                 destinationChainId: old.destinationChainId, network: network ?? old.network,
-                recipient: recipient ?? old.recipient, minimumAmount: old.minimumAmount
+                recipient: recipient ?? old.recipient, minimumAmount: old.minimumAmount,
+                callIndex: old.callIndex, destinationAsset: old.destinationAsset, destinationFee: old.destinationFee
             )
         )
     }
@@ -42,7 +43,8 @@ enum BridgeContractModels {
     ) throws -> [String: Any] {
         let capture = BridgeCallCapture()
         let capability = ReviewedCrossChainRuntimeCapability(
-            moduleName: "ResolvedBridge", callName: "burn", specVersion: 7
+            moduleName: "ResolvedBridge", callName: "burn", specVersion: 7,
+            callIndex: definition.execution.callIndex ?? .init(palletIndex: 1, callIndex: 0)
         )
         let builder = try ReviewedCrossChainCallBuilder().builder(
             definition: definition, capability: capability, destinationAccountId: account, amount: amount

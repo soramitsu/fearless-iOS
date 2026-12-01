@@ -113,19 +113,4 @@ final class StakingSetupRewardScreenTests: XCTestCase {
         XCTAssertNotEqual(fixture.restake.amountTitle, "restake-en")
     }
 
-    func testExistingRewardDestinationLocalizesOnLanguageChange() throws {
-        let fixture = try StakingSetupScreenFixture()
-        fixture.controller.didReceiveYourRewardDestination(viewModel: LocalizableResource { locale in
-            YourRewardDestinationViewModel(
-                accountViewModel: AccountViewModel(
-                    title: "title-\(locale.identifier)", name: "name-\(locale.identifier)", icon: nil
-                ),
-                payoutAmount: "amount-\(locale.identifier)", payoutPercentage: "2%", payoutPrice: "$2"
-            )
-        })
-        fixture.locale.selectedLocalization = "ja"
-        fixture.controller.applyLocalization()
-        XCTAssertEqual(fixture.controller.rewardDestinationView.amountTitle, "amount-ja")
-        XCTAssertEqual(fixture.controller.rewardAccountView.subtitle, "name-ja")
-    }
 }

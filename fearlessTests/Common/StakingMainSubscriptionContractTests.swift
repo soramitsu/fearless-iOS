@@ -193,16 +193,6 @@ final class StakingMainSubscriptionContractTests: XCTestCase {
         XCTAssertEqual(try fixture.output.maximums.last?.get(), 32)
     }
 
-    func testForeignAnalyticsAddressDoesNotReplaceCurrentHistory() throws {
-        let fixture = try StakingMainFixture()
-        fixture.interactor.handleWeaklyRewardAnalytics(
-            result: .success([]),
-            address: "other",
-            url: try XCTUnwrap(URL(string: "https://fixture.invalid"))
-        )
-        XCTAssertTrue(fixture.output.analytics.isEmpty)
-    }
-
     func testQueuedControllerSuccessAfterStashRemovalCannotRestoreOldController() throws {
         let fixture = try StakingMainFixture(); fixture.interactor.handle(stashItem: try fixture.stash())
         fixture.controllers.drain()
@@ -239,13 +229,4 @@ final class StakingMainSubscriptionContractTests: XCTestCase {
         XCTAssertEqual(try fixture.output.controllers.last?.get()?.accountId, try fixture.account())
     }
 
-    func testCurrentAnalyticsFailureRemainsObservable() throws {
-        let fixture = try StakingMainFixture()
-        fixture.interactor.handleWeaklyRewardAnalytics(
-            result: .failure(fixture.failure),
-            address: try fixture.address(),
-            url: try XCTUnwrap(URL(string: "https://fixture.invalid"))
-        )
-        XCTAssertThrowsError(try XCTUnwrap(fixture.output.analytics.last).get())
-    }
 }

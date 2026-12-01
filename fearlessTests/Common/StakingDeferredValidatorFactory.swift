@@ -107,20 +107,6 @@ final class StakingDeferredValidatorFactory: StakingDataValidatingFactoryProtoco
         return deferred()
     }
 
-    func bondAtLeastMinStaking(
-        asset: AssetModel,
-        amount: Decimal?,
-        minNominatorBond: Decimal?,
-        locale: Locale
-    ) -> DataValidating {
-        real.factory.bondAtLeastMinStaking(
-            asset: asset,
-            amount: amount,
-            minNominatorBond: minNominatorBond,
-            locale: locale
-        )
-    }
-
     func createPoolName(complite: Bool?, locale: Locale) -> DataValidating {
         real.factory.createPoolName(complite: complite, locale: locale)
     }

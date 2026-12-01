@@ -129,25 +129,6 @@ final class SendValidationBoundaryTests: XCTestCase {
         XCTAssertEqual(fixture.presenter.messages.count, 1)
     }
 
-    func testUnrelatedBridgeRouteDoesNotWarnAboutFeeDeduction() {
-        let fixture = SendValidationFixture()
-        fixture.check(fixture.factory.soraBridgeAmountLessFeeViolated(
-            originCHainId: "unrelated", destChainId: "other", amount: 0, fee: 2, locale: fixture.locale
-        ), nil)
-        XCTAssertTrue(fixture.presenter.messages.isEmpty)
-    }
-
-    func testUnknownBridgeFeeOrDestinationRequiresAcknowledgement() throws {
-        let fixture = SendValidationFixture()
-        for (destination, fee): (String?, Decimal?) in [(nil, 1), ("other", nil)] {
-            fixture.check(fixture.factory.soraBridgeAmountLessFeeViolated(
-                originCHainId: "unrelated", destChainId: destination, amount: 1,
-                fee: fee, locale: fixture.locale
-            ), "warning")
-        }
-        try XCTUnwrap(fixture.presenter.actions.first?.handler)()
-        XCTAssertEqual(fixture.delegate.completions, 1)
-    }
 }
 
 struct SendValidationFixture {

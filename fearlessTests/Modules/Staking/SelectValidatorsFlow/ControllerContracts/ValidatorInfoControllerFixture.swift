@@ -71,14 +71,6 @@ final class ValidatorInfoControllerFixture {
         ))
     }
 
-    static func parachain() -> ValidatorInfoViewModel.StakingStatus {
-        .electedParachain(exposure: .init(
-            delegations: "7 / 300", totalStake: BalanceViewModel(amount: "900.000 GLMR", price: "$270.00"),
-            estimatedReward: "8.125%", minimumBond: "2 GLMR", selfBonded: "100 GLMR",
-            effectiveAmountBonded: "800 GLMR", oversubscribed: false
-        ))
-    }
-
     static func link(_ text: String, tag: ValidatorInfoViewModel.IdentityTag = .web)
         -> ValidatorInfoViewModel.IdentityItem {
         .init(title: "Identity link", value: .link(text, tag: tag))

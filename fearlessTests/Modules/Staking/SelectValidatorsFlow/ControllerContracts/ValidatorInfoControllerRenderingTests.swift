@@ -37,16 +37,6 @@ final class ValidatorInfoControllerRenderingTests: XCTestCase {
         XCTAssertTrue(fixture.labels.contains("5Alice"))
     }
 
-    func testParachainModelRendersDistinctBondAmountsAndDelegationCount() throws {
-        let fixture = try ValidatorInfoControllerFixture()
-        fixture.show(ValidatorInfoControllerFixture.model(status: ValidatorInfoControllerFixture.parachain()))
-        for text in ["7 / 300", "900.000 GLMR", "$270.00", "8.125%", "2 GLMR", "100 GLMR", "800 GLMR"] {
-            XCTAssertTrue(fixture.labels.contains(text), text)
-        }
-        XCTAssertFalse(fixture.labels.contains("3.75%"))
-        XCTAssertEqual(fixture.view.rootView.stackView.arrangedSubviews.count, 9)
-    }
-
     func testReplacingRelayWithParachainRemovesStaleStakeAndMinimumRows() throws {
         let fixture = try ValidatorInfoControllerFixture(); fixture.show()
         let oldRows = fixture.view.rootView.stackView.arrangedSubviews

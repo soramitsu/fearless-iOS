@@ -2,22 +2,19 @@ import XCTest
 @testable import fearless
 
 final class BridgeRuntimeNegotiationTests: XCTestCase {
-    func testNegotiationNormalizesNamesButReturnsActualRuntimeSpelling() async throws {
+    func testRetiredBridgeCannotNegotiateByMatchingItsSpellingAlone() async throws {
         let runtime = try BridgeRuntimeProbe(modules: [BridgeRuntimeProbe.module()])
-        let result = try await negotiate(runtime)
-        XCTAssertEqual(result, .init(moduleName: "bridge_proxy", callName: "burn", specVersion: 7))
+        await assertRejected(runtime)
         XCTAssertEqual(runtime.fetches, 1)
     }
 
-    func testUppercaseModuleCallAndArgumentsRetainTheirRuntimeSpelling() async throws {
+    func testCaseInsensitiveMatchingCannotAuthorizeAnUnpinnedCall() async throws {
         let runtime = try BridgeRuntimeProbe(modules: [BridgeRuntimeProbe.module(
             "BRIDGE_PROXY", calls: [BridgeRuntimeProbe.call(
                 "BURN", arguments: ["NETWORK_ID", "ASSET_ID", "RECIPIENT", "AMOUNT"]
             )]
         )])
-        let result = try await negotiate(runtime)
-        XCTAssertEqual(result.moduleName, "BRIDGE_PROXY")
-        XCTAssertEqual(result.callName, "BURN")
+        await assertRejected(runtime)
     }
 
     func testMissingSnapshotStopsBeforeFetchingACoder() async throws {
@@ -90,12 +87,14 @@ final class BridgeRuntimeNegotiationTests: XCTestCase {
     }
 
     func testLiberlandDescriptorSelectsItsOwnPallet() async throws {
-        let runtime = try BridgeRuntimeProbe(modules: [BridgeRuntimeProbe.module("SoraBridgeApp")], spec: 19)
+        let factory = try CrossChainReviewedRouteTests.liberlandCoderFactory()
         let definition = try BridgeContractModels.definition { $0.execution.runtimeCall == .liberlandSoraBridgeAppBurn }
-        let result = try await ReviewedCrossChainRuntimeNegotiator().negotiate(
-            runtime: runtime, descriptor: definition.execution
+        let result = try ReviewedCrossChainRuntimeNegotiator().negotiate(
+            factory: factory, specVersion: 34, descriptor: definition.execution
         )
-        XCTAssertEqual(result, .init(moduleName: "SoraBridgeApp", callName: "burn", specVersion: 19))
+        XCTAssertEqual(result.moduleName.lowercased(), "sorabridgeapp")
+        XCTAssertEqual(result.callName.lowercased(), "burn")
+        XCTAssertEqual(result.callIndex, ReviewedXcmRouteRegistry.liberlandSoraBridgeAppBurnIndex)
     }
 
     private func negotiate(_ runtime: BridgeRuntimeProbe) async throws -> ReviewedCrossChainRuntimeCapability {

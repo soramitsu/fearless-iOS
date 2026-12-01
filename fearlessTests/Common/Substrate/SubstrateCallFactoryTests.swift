@@ -28,7 +28,7 @@ final class SubstrateCallFactoryTests: XCTestCase {
         }
     }
 
-    func testTransferAndReefDestinationEncodingsPreserveRecipient() throws {
+    func testTransferEncodingsPreserveRecipientAndAmount() throws {
         let normal = try XCTUnwrap(factory.transfer(to: account, amount: largeAmount) as? RuntimeCall<TransferCall>)
         XCTAssertEqual(normal.args.value, largeAmount)
         if case let .accoundId(value) = normal.args.dest {
@@ -38,12 +38,6 @@ final class SubstrateCallFactoryTests: XCTestCase {
         }
         let fallback = try arguments(factory.defaultTransfer(to: account, amount: largeAmount), "Balances", "transfer")
         XCTAssertEqual(fallback["value"] as? String, String(largeAmount))
-        let reef = try XCTUnwrap(factory.reefTransfer(to: account, amount: 1) as? RuntimeCall<TransferCall>)
-        if case let .indexedString(value) = reef.args.dest {
-            XCTAssertEqual(value, account)
-        } else {
-            XCTFail("Expected Reef indexed destination")
-        }
     }
 
     func testPayoutPreservesValidatorAndMaximumEra() throws {
@@ -63,8 +57,6 @@ final class SubstrateCallFactoryTests: XCTestCase {
     func testArgumentlessActionsUseCorrectModulesAndEmptyArguments() throws {
         let cases: [(call: any RuntimeCallable, path: (String, String))] = [
             (factory.chill(), ("Staking", "chill")),
-            (factory.cancelCandidateBondLess(), ("ParachainStaking", "cancel_candidate_bond_less")),
-            (factory.cancelLeaveDelegators(), ("ParachainStaking", "cancel_leave_delegators")),
             (factory.claimPoolRewards(), ("NominationPools", "claim_payout"))
         ]
         for entry in cases {

@@ -25,14 +25,6 @@ final class ValidatorInfoControllerActionTests: XCTestCase {
         XCTAssertEqual(fixture.presenter.totalStakes, 0)
     }
 
-    func testParachainTotalStakeRowRoutesDelegationAmounts() throws {
-        let fixture = try ValidatorInfoControllerFixture()
-        fixture.show(ValidatorInfoControllerFixture.model(status: ValidatorInfoControllerFixture.parachain()))
-        try fixture.control(containing: "900.000 GLMR").sendActions(for: .touchUpInside)
-        XCTAssertEqual(fixture.presenter.totalStakes, 1)
-        XCTAssertEqual(fixture.presenter.minimumStakes, 0)
-    }
-
     func testEachIdentityLinkPreservesItsValueAndRoutingTag() throws {
         let fixture = try ValidatorInfoControllerFixture()
         let tags: [ValidatorInfoViewModel.IdentityTag] = [.email, .web, .riot, .twitter]

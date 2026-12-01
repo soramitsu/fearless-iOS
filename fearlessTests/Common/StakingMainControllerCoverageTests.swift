@@ -111,8 +111,7 @@ final class StakingMainControllerCoverageTests: XCTestCase {
         view.stakingStateViewDidReceiveMoreAction(NominatorStateView())
         view.stakingStateViewDidReceiveStatusAction(NominatorStateView())
         view.stakingStateViewDidReceiveStatusAction(ValidatorStateView())
-        view.didReceiveStatusAction()
-        XCTAssertEqual(spy.actions, ["account", "asset", "manage", "nomination", "validation", "delegation"])
+        XCTAssertEqual(spy.actions, ["account", "asset", "manage", "nomination", "validation"])
     }
 
     func testAlertActionsRouteWithoutTreatingWaitingAsActionable() {
@@ -143,15 +142,13 @@ final class StakingMainControllerCoverageTests: XCTestCase {
         XCTAssertEqual(spy.actions, ["rewardInfo"])
     }
 
-    func testStorySelectionAndEmptyDelegationTableKeepTheirIndicesAndSizing() {
+    func testStorySelectionPreservesTheSelectedIndex() {
         let spy = StakingPresenterSpy()
         let view = controller(presenter: spy)
         let collection = UICollectionView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
         view.collectionView(collection, didSelectItemAt: IndexPath(row: 2, section: 0))
         XCTAssertEqual(spy.stories, [2])
         XCTAssertGreaterThan(view.collectionView(collection, numberOfItemsInSection: 0), 0)
-        XCTAssertEqual(view.tableView(UITableView(), numberOfRowsInSection: 0), 0)
-        XCTAssertEqual(view.tableView(UITableView(), heightForRowAt: IndexPath(row: 0, section: 0)), 200)
     }
 
     func testActionButtonVisibilityReturnsScrollInsetToItsBaseAfterStateChange() throws {

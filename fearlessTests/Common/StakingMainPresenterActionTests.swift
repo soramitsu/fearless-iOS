@@ -176,14 +176,12 @@ final class StakingMainPresenterActionTests: XCTestCase {
     private func kind(_ option: StakingManageOption) -> String {
         switch option {
         case .stakingBalance: return "balance"
-        case .parachainStakingBalance: return "parachain"
         case .pendingRewards: return "payout"
         case .rewardDestination: return "destination"
         case .setupValidators: return "setup"
         case .changeValidators: return "validators"
         case .controllerAccount: return "controller"
         case .yourValidator: return "validator"
-        case .yourCollator: return "collator"
         }
     }
 }
