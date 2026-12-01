@@ -64,7 +64,6 @@ public final class AppSettings {
 
     private struct Values {
         var fiatCode: String
-        var soraHistoryProvider: SoraHistoryProvider
         var appearance: AppearancePreference
         var hideZeroBalances: Bool
         var showTestnets: Bool
@@ -85,6 +84,7 @@ public final class AppSettings {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        defaults.removeObject(forKey: "fearless.sora.historyProvider")
         defaults.register(defaults: [
             Key.fiat: "usd",
             Key.appearance: AppearancePreference.system.rawValue,
@@ -100,7 +100,6 @@ public final class AppSettings {
         menuBarExtraFlag = defaults.bool(forKey: Key.menuBarExtra)
         values = Values(
             fiatCode: defaults.string(forKey: Key.fiat) ?? "usd",
-            soraHistoryProvider: .preferred(in: defaults),
             appearance: AppearancePreference(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system,
             hideZeroBalances: defaults.bool(forKey: Key.hideZero),
             showTestnets: defaults.bool(forKey: Key.showTestnets),
@@ -115,15 +114,6 @@ public final class AppSettings {
     }
 
     // MARK: General
-
-    var soraHistoryProvider: SoraHistoryProvider {
-        get { values.soraHistoryProvider }
-        set {
-            guard values.soraHistoryProvider != newValue else { return }
-            newValue.save(in: defaults)
-            values.soraHistoryProvider = newValue
-        }
-    }
 
     public var fiatCode: String {
         get { values.fiatCode }

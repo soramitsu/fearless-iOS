@@ -11,7 +11,7 @@ final class SoraIndexedCallsTests: XCTestCase {
         config.protocolClasses = [EngineStubURLProtocol.self]
         let session = URLSession(configuration: config)
         let store = EngineStore(configuration: .init(storageDirectory: directory, keychainService: directory.lastPathComponent, urlSession: session))
-        let service = NetworkServices(store: store, session: session, soraHistoryProvider: { .pi })
+        let service = NetworkServices(store: store, session: session)
         let chain = try Catalog.chain(.soraMainnet), wallet = WalletID()
         let account = "cnRm35c1p1rzHxchmXV3QnCcyxdRLDqVqkomgYYwqmQSWP1pQ", peer = "cnVRpXiJtnyJwwpK1XUjVdCPjEiT7ZS37P13VG5ko1CmjtfY3"
         let known = "0x" + String(repeating: "b", count: 64), unknown = "0x" + String(repeating: "a", count: 64)

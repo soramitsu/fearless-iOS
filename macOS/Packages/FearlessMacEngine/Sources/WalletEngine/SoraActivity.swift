@@ -17,9 +17,10 @@ struct SoraFeedPosition: Codable, Hashable, Sendable {
         var boundary: HistoryBoundary { .init(timestamp: 0, id: id, block: block, sora: position) }
     }
 
-    var provider: SoraHistoryProvider?
+    enum Feed: String, Codable, Sendable { case pi, soraMetrics }
+
     // Missing on pre-account-feed cursors, which must be refreshed before switching query formats.
-    var feed: SoraHistoryProvider?
+    var feed: Feed?
     var throughBlock: UInt32?
     var piCursor: String?
     var archiveThrough: Int64?
@@ -38,7 +39,7 @@ struct SoraFeedPosition: Codable, Hashable, Sendable {
     // Decode earlier multi-network cursors so their other networks can still continue.
     // Their SORA position has no feed and prompts a fresh account query.
     private enum CodingKeys: String, CodingKey {
-        case provider, feed, throughBlock, piCursor, signerCursor, archive, archiveEnded, archiveUnavailable, overlapBlock
+        case feed, throughBlock, piCursor, signerCursor, archive, archiveEnded, archiveUnavailable, overlapBlock
         case archiveThrough = "piThrough"
         case signerEnded = "piEnded"
         case signerUnavailable = "piUnavailable"
@@ -53,19 +54,24 @@ extension NetworkServices {
         guard let source = chain.history, let url = URL(string: source.url), let archiveURL = source.archiveURL else {
             throw WalletError.unsupportedChain
         }
-        let preferred = soraHistoryProvider()
         var state: SoraFeedPosition
         if let saved = after?.soraAfter {
-            guard saved.provider == preferred, saved.feed != nil else {
-                throw WalletError.network("The SORA history provider changed. Refresh Activity.")
+            guard saved.feed != nil else {
+                throw WalletError.network("Refresh Activity to load the current SORA history.")
             }
             state = saved
         } else {
-            state = SoraFeedPosition(provider: preferred, feed: preferred, throughBlock: after?.block.flatMap(UInt32.init(exactly:)),
+            state = SoraFeedPosition(feed: .pi, throughBlock: after?.block.flatMap(UInt32.init(exactly:)),
                                      archiveThrough: after?.timestamp ?? Int64(Date().timeIntervalSince1970),
                                      archive: after.map { .init($0) })
         }
-        if state.feed == .pi {
+        if state.feed == .soraMetrics {
+            // Backup cursors use a different order. Once Pi recovers, start a fresh Pi snapshot.
+            let pi = try? await soraPiAccountPage(chain, url: url, wallet: wallet, address: address,
+                                                  state: .init(feed: .pi), limit: 1)
+            try Task.checkCancellation()
+            guard pi == nil else { throw WalletError.network("Pi is available again. Refresh Activity to load its history.") }
+        } else {
             do {
                 return try await soraPiAccountPage(chain, url: url, wallet: wallet, address: address, state: state, limit: limit)
             } catch {
