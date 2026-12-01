@@ -47,7 +47,9 @@ class RubyToolchainTest < Minitest::Test
     podfile = Pod::Podfile.from_file(Pathname.new(File.join(ROOT, 'Podfile')))
     lock = Pod::Lockfile.from_file(Pathname.new(File.join(ROOT, 'Podfile.lock')))
     assert_equal '1.17.0', lock.cocoapods_version.to_s
-    assert_equal 12, podfile.dependencies.map(&:root_name).uniq.length
+    assert_equal lock.dependencies.map(&:root_name).uniq.sort, podfile.dependencies.map(&:root_name).uniq.sort
+    assert_includes podfile.dependencies.map(&:root_name), "R.swift.Library"
+    refute_includes podfile.dependencies.map(&:root_name), "SwiftFormat"
     assert_equal '121f5a82bf8d999b5954019ea06811c0922c08c4', lock.checkout_options_for_pod_named('SoraKeystore').fetch(:commit)
     assert_equal lock, Pod::Lockfile.new(lock.to_hash)
   end
