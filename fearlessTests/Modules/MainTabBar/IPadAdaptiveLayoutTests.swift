@@ -342,6 +342,9 @@ final class IPadPickerPresentationTests: XCTestCase {
 
     func testPickerSelectionDismissesThroughAppPresentationAndCallsBackOnce() throws {
         let picker = PickerDismissalSpy()
+        picker.viewModels = ["First", "Second", "Third"].map { title in
+            LocalizableResource { _ in TitleWithSubtitleViewModel(title: title) }
+        }
         var selections: [Int] = []
         picker.selectionCallback = { selections.append($0) }
         let factory = ModalSheetBlurPresentationFactory(configuration: .fearless, usesPreferredContentSize: true)
