@@ -26,6 +26,7 @@ extension EngineStore {
         guard data.count <= 65_536, address == account.rawAddress,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(json.keys).isSubset(of: ["valid_until", "network", "from", "messages"]),
+              !(json["valid_until"] is NSNull),
               let messages = json["messages"] as? [[String: Any]], messages.count == 1,
               Set(messages[0].keys).isSubset(of: ["address", "amount", "payload", "stateInit"]),
               let payload = try? JSONDecoder().decode(Payload.self, from: data), let message = payload.messages.first,
@@ -39,7 +40,7 @@ extension EngineStore {
                 throw WalletError.transferRejected("The website requested a different TON sender.")
             }
         }
-        let expiry = min(payload.valid_until ?? now + 300, now + 300)
+        let expiry = payload.valid_until ?? now + 300
         guard expiry > now + 30 else { throw WalletError.transferRejected("The TON transaction has expired or is too close to expiry.") }
         let outgoing = try TonConnectTransferMessage(recipientAddress: message.address, amountNanotons: message.amount,
                                                     payloadBocBase64: message.payload, stateInitBocBase64: message.stateInit)
