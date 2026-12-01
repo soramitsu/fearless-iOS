@@ -639,6 +639,14 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
 
     // MARK: - Private substrate methods
 
+    // MARK: - Private solana methods
+
+    // MARK: - Private Iroha methods
+}
+
+// MARK: - Substrate, Ethereum and Bitcoin balances
+
+extension AccountInfoRemoteServiceDefault {
     private func fetchSubstrate(
         for chain: ChainModel,
         accountId: AccountId
@@ -979,8 +987,9 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             asset.precision == UInt16(network.nativeAsset.decimals) &&
             asset.isNative
     }
+}
 
-    // MARK: - Private solana methods
+// MARK: - Solana balances and discovery
 
     /// What a Solana read is for, which decides what may stand in for token accounts that no
     /// node returned.
@@ -1108,9 +1117,9 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 return nil
             }
 
-            let shortMint = shortenedAssetIdentifier(mint)
-            let symbol = balances.compactMap { sanitizedAssetText($0.symbol) }.first ?? shortMint
-            let name = balances.compactMap { sanitizedAssetText($0.name) }.first ?? symbol
+            let shortMint = IrohaAccountInfoMapping.shortenedAssetIdentifier(mint)
+            let symbol = balances.compactMap { IrohaAccountInfoMapping.sanitizedAssetText($0.symbol) }.first ?? shortMint
+            let name = balances.compactMap { IrohaAccountInfoMapping.sanitizedAssetText($0.name) }.first ?? symbol
             let asset = AssetModel(
                 id: mint,
                 name: name,
@@ -1181,28 +1190,11 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             asset.precision == UInt16(network.nativeAsset.decimals) &&
             asset.isNative
     }
+}
 
-    private func sanitizedAssetText(_ value: String?) -> String? {
-        guard let normalized = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !normalized.isEmpty,
-              normalized.count <= 80,
-              normalized.rangeOfCharacter(from: .controlCharacters) == nil else {
-            return nil
-        }
+// MARK: - Iroha balances and pagination
 
-        return normalized
-    }
-
-    private func shortenedAssetIdentifier(_ value: String) -> String {
-        guard value.count > 12 else {
-            return value
-        }
-
-        return "\(value.prefix(5))…\(value.suffix(5))"
-    }
-
-    // MARK: - Private Iroha methods
-
+extension AccountInfoRemoteServiceDefault {
     private func fetchIroha(
         for chain: ChainModel,
         wallet: MetaAccountModel,
@@ -1221,8 +1213,8 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         do {
-            let baseURL = irohaBalanceBaseURL(for: chain, network: network)
-            let validatesCanonicalTairaXor = shouldValidateCanonicalTairaXor(network: network)
+            let baseURL = IrohaAccountInfoMapping.irohaBalanceBaseURL(for: chain, network: network)
+            let validatesCanonicalTairaXor = IrohaAccountInfoMapping.shouldValidateCanonicalTairaXor(network: network)
             let tairaXorAliasResolution: IrohaAssetAliasResolution?
             let tairaXorDefinition: IrohaAssetDefinitionListItem?
             if validatesCanonicalTairaXor {
@@ -1268,11 +1260,12 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 pageCount += 1
             } while cursor != nil
 
+            // Ignore rows for other accounts consistently, including discovery.
+            items = items.filter { IrohaAccountInfoMapping.irohaAccountAsset($0, matchesAddress: address) }
             let registryIds = Set(chain.assets.map(\.id))
             let requiredDefinitionIds = Set(items.compactMap { item -> String? in
-                let assetId = sanitizedAssetText(item.assetID) ?? item.asset
-                guard !registryIds.contains(assetId),
-                      (Decimal(string: item.quantity) ?? .zero) > .zero else {
+                let assetId = IrohaAccountInfoMapping.sanitizedAssetText(item.assetID) ?? item.asset
+                guard !registryIds.contains(assetId) else {
                     return nil
                 }
                 return assetId
@@ -1286,29 +1279,41 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 $0.id != tairaXorDefinition?.id
             }
             if let tairaXorAliasResolution, let tairaXorDefinition {
-                try validateCanonicalTairaXor(
+                try IrohaAccountInfoMapping.validateCanonicalTairaXor(
                     chain: chain,
                     aliasResolution: tairaXorAliasResolution,
                     definition: tairaXorDefinition
                 )
             }
-            let discoveredAssets = discoveredIrohaAssets(
+            let discoveries = try IrohaAccountInfoMapping.discoveredIrohaAssets(
                 from: items,
                 definitions: definitions,
                 chain: chain
             )
-            await dynamicAssetCatalogInjector?.inject(assetModels: discoveredAssets, into: chain)
+            let discoveredAssets = discoveries.map(\.asset)
             let effectiveChainAssets = chain.chainAssets + discoveredAssets.map {
                 ChainAsset(chain: chain, asset: $0)
             }
 
-            effectiveChainAssets.forEach { chainAsset in
-                accountInfos[chainAsset.chainAssetId] = irohaAccountInfo(
+            for chainAsset in effectiveChainAssets {
+                accountInfos[chainAsset.chainAssetId] = try IrohaAccountInfoMapping.irohaAccountInfo(
                     for: chainAsset,
                     address: address,
                     items: items
                 )
             }
+            // A response is atomic: never publish discovery metadata or replace
+            // last-known balances until every applicable quantity is valid.
+            for discovery in discoveries {
+                let chainAsset = ChainAsset(chain: chain, asset: discovery.asset)
+                DynamicAssetPrecisionStore.remember(discovery.asset.precision, for: chainAsset.assetKey)
+                if discovery.isMetadataMissing {
+                    AssetTrustResolver.markMissing(chainAsset)
+                } else {
+                    AssetTrustResolver.markUnverified(chainAsset)
+                }
+            }
+            await dynamicAssetCatalogInjector?.inject(assetModels: discoveredAssets, into: chain)
             RemoteLastKnownBalanceStore.save(
                 accountInfos,
                 chain: chain,
@@ -1326,6 +1331,57 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         return accountInfos
+    }
+
+    private func fetchIrohaAssets(
+        address: String, baseURL: String?, client: IrohaToriiClientProtocol,
+        network: UniversalWalletRegistry.IrohaNetwork
+    ) async throws -> [IrohaAccountAssetListItem] {
+        var items: [IrohaAccountAssetListItem] = []
+        var offset: Int64 = 0
+        var hasMore = true
+        var pageCount = 0
+        var seenPageFingerprints = Set<String>()
+
+        while hasMore {
+            guard pageCount < 1000 else {
+                throw ConvenienceError(error: "Iroha account-asset pagination exceeded its safety bound")
+            }
+            let response = try await client.accountAssets(
+                accountID: address,
+                baseURL: baseURL,
+                limit: IrohaToriiRoutes.maxLimit,
+                offset: offset,
+                countMode: nil,
+                asset: nil,
+                scope: nil,
+                network: network
+            )
+            let responseHasMore = try irohaResponseHasMore(
+                explicit: response.hasMore,
+                offset: offset,
+                itemCount: response.items.count,
+                pageLimit: IrohaToriiRoutes.maxLimit
+            )
+            let fingerprint = response.items.map {
+                [$0.accountID, $0.assetID, $0.asset, $0.quantity, $0.scope]
+                    .compactMap { $0 }
+                    .joined(separator: "|")
+            }.joined(separator: "\n")
+            guard !responseHasMore || seenPageFingerprints.insert(fingerprint).inserted else {
+                throw ConvenienceError(error: "Iroha account-asset pagination repeated a page")
+            }
+            items.append(contentsOf: response.items)
+            hasMore = responseHasMore && !response.items.isEmpty
+            let pageSize = Int64(response.items.count)
+            guard offset <= Int64.max - pageSize else {
+                throw ConvenienceError(error: "Iroha account-asset pagination offset overflow")
+            }
+            offset += pageSize
+            pageCount += 1
+        }
+
+        return items
     }
 
     private func fetchIrohaDefinitions(
@@ -1383,246 +1439,6 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         return cursor
-    }
-
-    private func discoveredIrohaAssets(
-        from items: [IrohaAccountAssetListItem],
-        definitions: [IrohaAssetDefinitionListItem],
-        chain: ChainModel
-    ) -> [AssetModel] {
-        let registryIds = Set(chain.assets.map(\.id))
-        let groupedItems = Dictionary(grouping: items) { item in
-            sanitizedAssetText(item.assetID) ?? item.asset
-        }
-
-        return groupedItems.compactMap { assetId, heldItems in
-            guard !assetId.isEmpty,
-                  !registryIds.contains(assetId),
-                  heldItems.contains(where: { (Decimal(string: $0.quantity) ?? .zero) > .zero }) else {
-                return nil
-            }
-
-            let definition = definitions.first { $0.id == assetId }
-            let precisionResult = irohaPrecision(
-                assetId: assetId,
-                definition: definition,
-                quantities: heldItems.map(\.quantity),
-                chain: chain
-            )
-            let alias = sanitizedAssetText(definition?.alias) ??
-                heldItems.compactMap { sanitizedAssetText($0.assetAlias) }.first
-            let name = sanitizedAssetText(definition?.name) ??
-                heldItems.compactMap { sanitizedAssetText($0.assetName) }.first ??
-                alias ?? shortenedAssetIdentifier(assetId)
-            let symbol = alias ?? name
-            let asset = AssetModel(
-                id: assetId,
-                name: name,
-                symbol: symbol,
-                precision: precisionResult.precision,
-                icon: nil,
-                price: nil,
-                fiatDayChange: nil,
-                currencyId: assetId,
-                existentialDeposit: nil,
-                color: nil,
-                isUtility: false,
-                isNative: false,
-                staking: nil,
-                purchaseProviders: nil,
-                type: nil,
-                ethereumType: nil,
-                priceProvider: nil,
-                coingeckoPriceId: nil
-            )
-            let chainAsset = ChainAsset(chain: chain, asset: asset)
-            if precisionResult.isMetadataMissing {
-                AssetTrustResolver.markMissing(chainAsset)
-            } else {
-                AssetTrustResolver.markUnverified(chainAsset)
-            }
-            return asset
-        }
-    }
-
-    private func irohaPrecision(
-        assetId: String,
-        definition: IrohaAssetDefinitionListItem?,
-        quantities: [String],
-        chain: ChainModel
-    ) -> (precision: UInt16, isMetadataMissing: Bool) {
-        let key = AssetKey(ecosystem: "iroha", chainId: chain.chainId, assetId: assetId)
-        if let spec = definition?.spec {
-            if let precision = spec.fixedPointAdapterPrecision {
-                DynamicAssetPrecisionStore.remember(precision, for: key)
-                return (precision, false)
-            }
-
-            return (UInt16(IrohaAssetDefinitionSpec.maximumScale), true)
-        }
-
-        let metadataPrecision = definition?.metadata.flatMap { metadata in
-            ["precision", "decimals", "scale"].compactMap { key in
-                metadata[key].flatMap(irohaIntegerValue)
-            }.first
-        }
-        if let metadataPrecision,
-           metadataPrecision >= 0,
-           let precision = UInt16(exactly: metadataPrecision) {
-            DynamicAssetPrecisionStore.remember(precision, for: key)
-            return (precision, false)
-        }
-        if let catalogPrecision = chain.assets.first(where: { $0.id == assetId })?.precision {
-            DynamicAssetPrecisionStore.remember(catalogPrecision, for: key)
-            return (catalogPrecision, false)
-        }
-        if let storedPrecision = DynamicAssetPrecisionStore.precision(for: key) {
-            return (storedPrecision, true)
-        }
-
-        let fractionalDigits = quantities.map { quantity in
-            quantity.split(separator: ".", omittingEmptySubsequences: false)[safe: 1]?.count ?? 0
-        }.max() ?? 0
-        // Iroha account balances are decimal strings. When the definition does
-        // not declare a scale, keep an exact fixed-point representation at a
-        // conservative scale and mark metadata missing instead of claiming the
-        // currently observed fractional length is authoritative.
-        let fallbackPrecision = UInt16(clamping: max(18, fractionalDigits))
-        DynamicAssetPrecisionStore.remember(fallbackPrecision, for: key)
-        return (fallbackPrecision, true)
-    }
-
-    private func irohaIntegerValue(_ value: IrohaJSONValue) -> Int? {
-        switch value {
-        case let .int(value):
-            return Int(exactly: value)
-        case let .double(value):
-            return value.rounded() == value ? Int(exactly: value) : nil
-        case let .string(value):
-            return Int(value)
-        case .bool, .object, .array, .null:
-            return nil
-        }
-    }
-
-    private func irohaBalanceBaseURL(
-        for chain: ChainModel,
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> String? {
-        if network == UniversalWalletRegistry.taira {
-            return network.toriiBaseURL?.absoluteString
-        }
-
-        return chain.externalApi?.history?.url.absoluteString ?? network.toriiBaseURL?.absoluteString
-    }
-
-    private func shouldValidateCanonicalTairaXor(
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> Bool {
-        network == UniversalWalletRegistry.taira
-    }
-
-    private func validateCanonicalTairaXor(
-        chain: ChainModel,
-        aliasResolution: IrohaAssetAliasResolution,
-        definition: IrohaAssetDefinitionListItem
-    ) throws {
-        let assetId = UniversalWalletRegistry.tairaNativeXorAssetDefinitionId
-        let alias = UniversalWalletRegistry.tairaNativeXorAlias
-        guard aliasResolution.alias == alias,
-              aliasResolution.assetDefinitionID == assetId,
-              aliasResolution.assetName.lowercased() == "xor",
-              aliasResolution.aliasBinding?.alias == alias,
-              aliasResolution.aliasBinding?.status == "permanent",
-              definition.id == assetId,
-              definition.alias == alias,
-              definition.name?.lowercased() == "xor",
-              definition.spec != nil,
-              definition.spec?.scale == nil,
-              let chainAsset = chain.assets.first(where: { $0.id == assetId }),
-              chainAsset.currencyId == alias,
-              chainAsset.precision == UniversalWalletRegistry.tairaNativeXorPrecision,
-              chainAsset.isUtility,
-              chainAsset.isNative else {
-            throw ConvenienceError(
-                error: "Taira XOR does not match the reviewed IrohaSwift/Torii contract"
-            )
-        }
-    }
-
-    private func irohaAccountInfo(
-        for chainAsset: ChainAsset,
-        address: String,
-        items: [IrohaAccountAssetListItem]
-    ) -> AccountInfo? {
-        let amounts = items
-            .filter { irohaAccountAsset($0, matchesAddress: address) && irohaAccountAsset($0, matchesAsset: chainAsset.asset) }
-            .compactMap { irohaPlanks(from: $0.quantity, precision: chainAsset.asset.precision) }
-
-        guard !amounts.isEmpty else {
-            return AccountInfo(ethBalance: .zero)
-        }
-
-        let amount = amounts.reduce(BigUInt.zero, +)
-        return AccountInfo(ethBalance: amount)
-    }
-
-    private func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAddress address: String
-    ) -> Bool {
-        guard let accountId = item.accountID, !accountId.isEmpty else {
-            return true
-        }
-
-        return accountId == address
-    }
-
-    private func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAsset asset: AssetModel
-    ) -> Bool {
-        let chainAssetIds = [
-            asset.id,
-            asset.currencyId
-        ].compactMap { $0 }
-
-        let itemAssetIds = [
-            item.asset,
-            item.assetID,
-            item.assetName,
-            item.assetAlias
-        ].compactMap { $0 }
-
-        return itemAssetIds.contains { itemId in
-            chainAssetIds.contains(itemId)
-        }
-    }
-
-    private func irohaPlanks(from quantity: String, precision: UInt16) -> BigUInt? {
-        let normalized = quantity.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"^(0|[1-9][0-9]*)(\.[0-9]+)?$"#
-        guard normalized.range(of: pattern, options: .regularExpression) != nil else {
-            return nil
-        }
-
-        let parts = normalized.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count <= 2 else {
-            return nil
-        }
-
-        let integerPart = String(parts[0])
-        let fractionPart = parts.count == 2 ? String(parts[1]) : ""
-        guard fractionPart.count <= Int(precision) else {
-            return nil
-        }
-
-        let paddedFraction = fractionPart.padding(
-            toLength: Int(precision),
-            withPad: "0",
-            startingAt: 0
-        )
-        return BigUInt(integerPart + paddedFraction)
     }
 }
 

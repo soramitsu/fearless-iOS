@@ -1,3 +1,5 @@
+import BigInt
+import SSFPools
 import SSFModels
 
 typealias LiquidityPoolSupplyConfirmModuleCreationResult = (
@@ -16,3 +18,28 @@ protocol LiquidityPoolSupplyConfirmRouterInput: AnyObject, BaseErrorPresentable,
 protocol LiquidityPoolSupplyConfirmModuleInput: AnyObject {}
 
 protocol LiquidityPoolSupplyConfirmModuleOutput: AnyObject {}
+
+struct SupplyLiquidityConfirmLoadingCollector {
+    var feeReady: Bool
+
+    init() {
+        feeReady = false
+    }
+
+    var isReady: Bool {
+        feeReady
+    }
+}
+
+protocol LiquidityPoolSupplyConfirmViewInput: ControllerBackedProtocol {
+    func didReceiveNetworkFee(fee: BalanceViewModelProtocol?)
+    func setButtonLoadingState(isLoading: Bool)
+    func didReceiveViewModel(_ viewModel: LiquidityPoolSupplyViewModel)
+    func didReceiveConfirmationViewModel(_ viewModel: LiquidityPoolSupplyConfirmViewModel?)
+}
+
+protocol LiquidityPoolSupplyConfirmInteractorInput: AnyObject {
+    func setup(with output: LiquidityPoolSupplyConfirmInteractorOutput)
+    func estimateFee(supplyLiquidityInfo: SupplyLiquidityInfo)
+    func submit(supplyLiquidityInfo: SupplyLiquidityInfo)
+}

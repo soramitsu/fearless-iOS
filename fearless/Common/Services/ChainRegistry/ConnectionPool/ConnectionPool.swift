@@ -3,6 +3,15 @@ import SSFUtils
 import SoraFoundation
 import SSFModels
 
+/// Host admission is applied after local preferences and remote catalog nodes are merged.
+enum NodeEndpointPolicy {
+    static func isAllowed(_ url: URL) -> Bool {
+        guard var host = url.host?.lowercased(), !host.isEmpty else { return false }
+        while host.hasSuffix(".") { host.removeLast() }
+        return !["ws.mof.sora.org", "mof.sora.org", "mof3.sora.org", "207.254.29.218"].contains(host)
+    }
+}
+
 enum ConnectionPoolError: LocalizedError {
     case onlyOneNode
     case noConnection
@@ -72,7 +81,7 @@ extension ConnectionPool: ConnectionPoolProtocol {
         var seen: Set<URL> = []
         let preparedUrls = injector.injectKey(nodes: nodesForPreparing).filter { url in
             guard let scheme = url.scheme?.lowercased(), ["ws", "wss"].contains(scheme),
-                  let host = url.host, !host.isEmpty
+                  let host = url.host, !host.isEmpty, NodeEndpointPolicy.isAllowed(url)
             else {
                 return false
             }

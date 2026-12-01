@@ -1,5 +1,43 @@
 import Foundation
 
+final class IrohaNoRedirectURLSessionDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _: URLSession,
+        task _: URLSessionTask,
+        willPerformHTTPRedirection _: HTTPURLResponse,
+        newRequest _: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+final class IrohaNoRedirectHTTPTransport: UniversalWalletHTTPTransport {
+    private let session: URLSession
+    private let transport: URLSessionUniversalWalletHTTPTransport
+
+    init(configuration: URLSessionConfiguration = .ephemeral) {
+        session = URLSession(
+            configuration: configuration,
+            delegate: IrohaNoRedirectURLSessionDelegate(),
+            delegateQueue: nil
+        )
+        transport = URLSessionUniversalWalletHTTPTransport(session: session)
+    }
+
+    deinit {
+        session.invalidateAndCancel()
+    }
+
+    func perform(_ request: URLRequest) async throws -> Data {
+        try await transport.perform(request)
+    }
+}
+
+enum IrohaMCPTransportError: Error, Equatable {
+    case invalidResponse
+}
+
 protocol IrohaToriiClientProtocol {
     func health(baseURL: String?) async throws -> Data
     func accounts(baseURL: String?, limit: Int?, cursor: String?) async throws -> IrohaAccountListResponse
@@ -77,7 +115,7 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
     private let encoder: JSONEncoder
 
     init(
-        transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
+        transport: UniversalWalletHTTPTransport = IrohaNoRedirectHTTPTransport(),
         defaultNetwork: UniversalWalletRegistry.IrohaNetwork = UniversalWalletRegistry.taira,
         decoder: JSONDecoder = JSONDecoder(),
         encoder: JSONEncoder = JSONEncoder()

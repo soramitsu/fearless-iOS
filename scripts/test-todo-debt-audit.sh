@@ -81,4 +81,17 @@ printf '%s\n' 'final class Crashy {' '    func crash() { fatalError("TODO wire i
 printf '%s\t%s\n' 'fearless/Crashy.swift' 'func crash() { fatalError("TODO wire implementation") }' > "$crash_root/config/todo-debt-baseline.tsv"
 expect_failure "crashing placeholder fixture" "$crash_root" "Crashing TODO/FIXME placeholders are forbidden"
 
+bundle_root="$tmp_dir/bundled-build-dependencies"
+make_fixture_root "$bundle_root"
+: > "$bundle_root/config/todo-debt-baseline.tsv"
+for relative in .bundle/gems fastlane/.bundle/gems; do
+  mkdir -p "$bundle_root/$relative"
+  printf '%s\n' 'func bundledTool() { fatalError("TODO upstream build dependency") }' > "$bundle_root/$relative/Tool.swift"
+done
+run_audit "$bundle_root" >/dev/null
+PATH="/usr/bin:/bin:/usr/sbin:/sbin" run_audit "$bundle_root" >/dev/null
+printf '%s\n' 'func application() { fatalError("TODO application must still fail") }' > "$bundle_root/fearless/Application.swift"
+expect_failure "bundles cannot hide application debt" "$bundle_root" "Crashing TODO/FIXME placeholders are forbidden"
+PATH="/usr/bin:/bin:/usr/sbin:/sbin" expect_failure "fallback bundles cannot hide application debt" "$bundle_root" "Crashing TODO/FIXME placeholders are forbidden"
+
 echo "[todo-audit-test] all tests passed"

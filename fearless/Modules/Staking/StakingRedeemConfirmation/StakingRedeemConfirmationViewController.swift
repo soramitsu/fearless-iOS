@@ -50,6 +50,7 @@ final class StakingRedeemConfirmationViewController: UIViewController, ViewHolde
         applyAssetViewModel()
         applyFeeViewModel()
         applyConfirmationViewModel()
+        applyHints()
     }
 
     private func configureActions() {

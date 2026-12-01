@@ -1,4 +1,5 @@
 import SSFModels
+import WalletConnectSign
 
 typealias WalletConnectProposalModuleCreationResult = (
     view: WalletConnectProposalViewInput,
@@ -24,3 +25,28 @@ protocol WalletConnectProposalRouterInput: PresentDismissable, ErrorPresentable,
 protocol WalletConnectProposalModuleInput: AnyObject {}
 
 protocol WalletConnectProposalModuleOutput: AnyObject {}
+
+extension WalletConnectProposalPresenter {
+    enum SessionStatus {
+        case proposal(Session.Proposal)
+        case active(Session)
+
+        var proposal: Session.Proposal? {
+            switch self {
+            case let .proposal(proposal):
+                return proposal
+            case .active:
+                return nil
+            }
+        }
+
+        var session: Session? {
+            switch self {
+            case .proposal:
+                return nil
+            case let .active(session):
+                return session
+            }
+        }
+    }
+}

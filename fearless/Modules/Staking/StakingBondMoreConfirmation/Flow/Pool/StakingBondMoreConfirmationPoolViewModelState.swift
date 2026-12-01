@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingBondMoreConfirmationPoolViewModelState: StakingBondMoreConfirmationViewModelState {
-    var stateListener: StakingBondMoreConfirmationModelStateListener?
+    weak var stateListener: StakingBondMoreConfirmationModelStateListener?
     var balance: Decimal?
     var fee: Decimal?
     let amount: Decimal
@@ -51,12 +51,9 @@ final class StakingBondMoreConfirmationPoolViewModelState: StakingBondMoreConfir
             return nil
         }
 
-        return { [weak self] builder in
-            guard let strongSelf = self else {
-                return builder
-            }
-
-            let call = strongSelf.callFactory.poolBondMore(
+        let callFactory = callFactory
+        return { builder in
+            let call = callFactory.poolBondMore(
                 amount: amount
             )
 
@@ -114,6 +111,8 @@ extension StakingBondMoreConfirmationPoolViewModelState: StakingBondMoreConfirma
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }

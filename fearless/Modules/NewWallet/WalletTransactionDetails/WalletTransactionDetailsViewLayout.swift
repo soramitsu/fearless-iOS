@@ -62,6 +62,12 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     func bind(to viewModel: WalletTransactionDetailsViewModel) {
+        applyLocalization()
+        let detailRows: [UIView] = [senderView, receiverView, amountView, feeView,
+                                    moduleView, callView, eraView, slashView, rewardView]
+        detailRows.forEach { $0.isHidden = true }
+        senderView.iconImage = nil
+        receiverView.iconImage = nil
         extrinsicHashView.isHidden = viewModel.extrinsicHash.count == 0
         extrinsicHashView.subtitleLabel?.text = viewModel.extrinsicHash
         statusView.valueLabel.text = viewModel.status
@@ -92,6 +98,8 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     private func bindTransfer(viewModel: TransferTransactionDetailsViewModel) {
+        let transferRows: [UIView] = [senderView, receiverView, amountView, feeView]
+        transferRows.forEach { $0.isHidden = false }
         moduleView.isHidden = true
         callView.isHidden = true
         eraView.isHidden = true
@@ -105,7 +113,8 @@ final class WalletTransactionDetailsViewLayout: UIView {
 
         switch viewModel.transaction.status {
         case .commited:
-            amountView.valueLabel.textColor = viewModel.transactionType == .incoming ? R.color.colorGreen() : R.color.colorWhite()
+            amountView.valueLabel.textColor = viewModel.transactionType == .incoming ? R.color.colorGreen() : R.color
+                .colorWhite()
         case .pending, .rejected:
             amountView.valueLabel.textColor = FWSunlit.Palette.textSecondary
         }
@@ -128,6 +137,8 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     private func bindReward(viewModel: RewardTransactionDetailsViewModel) {
+        eraView.isHidden = false
+        rewardView.isHidden = false
         amountView.isHidden = true
 
         feeView.isHidden = true
@@ -137,8 +148,10 @@ final class WalletTransactionDetailsViewLayout: UIView {
         senderView.isHidden = true
 
         receiverView.isHidden = viewModel.validator.isNullOrEmpty
-        extrinsicHashView.titleLabel.text = R.string.localizable.stakingCommonEventId(preferredLanguages: locale.rLanguages)
-        receiverView.titleLabel.text = R.string.localizable.stakingCommonValidator(preferredLanguages: locale.rLanguages)
+        extrinsicHashView.titleLabel.text = R.string.localizable
+            .stakingCommonEventId(preferredLanguages: locale.rLanguages)
+        receiverView.titleLabel.text = R.string.localizable
+            .stakingCommonValidator(preferredLanguages: locale.rLanguages)
 
         eraView.valueLabel.text = viewModel.era
         rewardView.valueLabel.text = viewModel.reward
@@ -155,6 +168,8 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     private func bindSlash(viewModel: SlashTransactionDetailsViewModel) {
+        eraView.isHidden = false
+        slashView.isHidden = false
         amountView.isHidden = true
 
         feeView.isHidden = true
@@ -162,9 +177,10 @@ final class WalletTransactionDetailsViewLayout: UIView {
         callView.isHidden = true
         rewardView.isHidden = true
 
-        receiverView.isHidden = viewModel.validator?.count == 0
+        receiverView.isHidden = viewModel.validator.isNullOrEmpty
 
-        receiverView.titleLabel.text = R.string.localizable.stakingCommonValidator(preferredLanguages: locale.rLanguages)
+        receiverView.titleLabel.text = R.string.localizable
+            .stakingCommonValidator(preferredLanguages: locale.rLanguages)
 
         eraView.valueLabel.text = viewModel.era
         slashView.valueLabel.text = viewModel.slash
@@ -181,6 +197,9 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     private func bindExtrinsic(viewModel: ExtrinsicTransactionDetailsViewModel) {
+        moduleView.isHidden = false
+        callView.isHidden = false
+        feeView.isHidden = false
         amountView.isHidden = true
         slashView.isHidden = true
         rewardView.isHidden = true
@@ -203,9 +222,11 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     private func applyLocalization() {
-        extrinsicHashView.titleLabel.text = R.string.localizable.transactionDetailsHashTitle(preferredLanguages: locale.rLanguages)
+        extrinsicHashView.titleLabel.text = R.string.localizable
+            .transactionDetailsHashTitle(preferredLanguages: locale.rLanguages)
         senderView.titleLabel.text = R.string.localizable.transactionDetailsFrom(preferredLanguages: locale.rLanguages)
-        receiverView.titleLabel.text = R.string.localizable.walletSendReceiverTitle(preferredLanguages: locale.rLanguages)
+        receiverView.titleLabel.text = R.string.localizable
+            .walletSendReceiverTitle(preferredLanguages: locale.rLanguages)
         statusView.titleLabel.text = R.string.localizable.transactionDetailStatus(preferredLanguages: locale.rLanguages)
         dateView.titleLabel.text = R.string.localizable.transactionDetailDate(preferredLanguages: locale.rLanguages)
         amountView.titleLabel.text = R.string.localizable.walletSendAmountTitle(preferredLanguages: locale.rLanguages)

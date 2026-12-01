@@ -66,7 +66,7 @@ final class RewardCalculatorEngine: RewardCalculatorEngineProtocol {
             .filter { $0 < 1.0 }
 
         guard !profitable.isEmpty else {
-            return 0.0
+            return 1.0
         }
 
         let commission: Decimal
@@ -170,7 +170,14 @@ final class RewardCalculatorEngine: RewardCalculatorEngineProtocol {
 
     func calculatorReturn(isCompound: Bool, period: CalculationPeriod, type: RewardReturnType) -> Decimal {
         switch type {
-        case .max:
+        case let .max(validatorId):
+            if let validatorId {
+                return (try? calculateValidatorReturn(
+                    validatorAccountId: validatorId,
+                    isCompound: isCompound,
+                    period: period
+                )) ?? .zero
+            }
             guard let validator = maxValidator else {
                 return 0.0
             }
@@ -190,17 +197,15 @@ final class RewardCalculatorEngine: RewardCalculatorEngineProtocol {
                 return dailyReturn * Decimal(period.inDays)
             }
         case .avg:
-            let annualReturn = calculateReturnForStake(averageStake, commission: medianCommission)
-            let dailyReturn = annualReturn / 365.0
-
-            return dailyReturn * Decimal(period.inDays)
+            return calculateAvgEarnings(amount: 1.0, isCompound: isCompound, period: period)
         }
     }
 
     // MARK: - Private
 
     private func calculateReturnForStake(_ stake: Decimal, commission: Decimal) -> Decimal {
-        (annualInflation * averageStake / (stakedPortion * stake)) * (1.0 - commission)
+        guard stake > 0, averageStake > 0, stakedPortion > 0 else { return .zero }
+        return (annualInflation * averageStake / (stakedPortion * stake)) * (1.0 - commission)
     }
 
     private func calculateEarningsForValidator(
@@ -269,7 +274,9 @@ final class RewardCalculatorEngine: RewardCalculatorEngineProtocol {
             return 0.0
         }
 
-        let compoundedInterest = pow(1.0 + dailyInterestRate / Decimal(erasPerDay), erasPerDay * numberOfDays)
+        let (compoundingPeriods, overflow) = erasPerDay.multipliedReportingOverflow(by: numberOfDays)
+        guard !overflow else { return .zero }
+        let compoundedInterest = pow(1.0 + dailyInterestRate / Decimal(erasPerDay), compoundingPeriods)
         let finalAmount = initialAmount * compoundedInterest
 
         return finalAmount - initialAmount

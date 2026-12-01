@@ -63,6 +63,7 @@ final class IrohaConnectSessionService {
     let handoff: IrohaConnectWalletURI
 
     private let accountProvider: IrohaConnectAccountProviding
+    private let environment: IrohaConnectSessionEnvironment
     private let engine: IrohaConnectProtocolEngine
     private let transport: IrohaConnectTransport
     private let timings: IrohaConnectSessionTimings

@@ -195,8 +195,7 @@ final class EraValidatorService {
                 self,
                 deliverOn: syncQueue,
                 executing: updateClosure,
-                failing: failureClosure,
-                options: StreamableProviderObserverOptions.substrateSource()
+                failing: failureClosure
             )
 
             self.eraDataProvider = eraDataProvider
@@ -235,6 +234,7 @@ extension EraValidatorService: EraValidatorServiceProtocol {
             self.isActive = false
 
             self.unsubscribe()
+            self.didFail(BaseOperationError.parentOperationCancelled)
         }
     }
 

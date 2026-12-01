@@ -146,10 +146,9 @@ final class WalletSendConfirmPresenter {
         // Every stored property first: assigning `localizationManager` already uses `self`.
         self.submissionAuthorizer = submissionAuthorizer
         self.localizationManager = localizationManager
-        if let feeViewModel, !chainAsset.chain.isTonCompatibilityChain {
-            fee = Decimal(string: feeViewModel.amount)
+        if case .xorlessTransfer = call, !chainAsset.chain.isTonCompatibilityChain {
+            loadingCollector.feeReady = feeViewModel != nil
         }
-        loadingCollector.feeReady = !chainAsset.chain.isTonCompatibilityChain && feeViewModel != nil
     }
 
     private func provideViewModel() {
@@ -158,13 +157,13 @@ final class WalletSendConfirmPresenter {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let amount = Decimal.fromSubstrateAmount(call.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
-            let parameters = WalletSendConfirmViewModelFactoryParameters(
+            let parameters = try WalletSendConfirmViewModelFactoryParameters(
                 amount: amount,
                 senderAccountViewModel: provideSenderAccountViewModel(),
                 receiverAccountViewModel: provideReceiverAccountViewModel(),
-                assetBalanceViewModel: try await provideAssetVewModel(),
+                assetBalanceViewModel: await provideAssetVewModel(),
                 tipRequired: chainAsset.chain.isTipRequired,
-                tipViewModel: try await provideTipViewModel(),
+                tipViewModel: await provideTipViewModel(),
                 feeViewModel: feeViewModel,
                 wallet: wallet,
                 locale: selectedLocale,
@@ -275,9 +274,12 @@ final class WalletSendConfirmPresenter {
             let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
         else { return nil }
 
-        let tip = Decimal.fromSubstrateAmount(call.tip ?? .zero, precision: Int16(chainAsset.asset.precision))
+        let tip = Decimal.fromSubstrateAmount(call.tip ?? .zero, precision: Int16(utilityAsset.asset.precision))
+        let utilityPriceData = utilityAsset.asset.getPrice(for: wallet.selectedCurrency)
         return tip
-            .map { balanceViewModelFactory.balanceFromPrice($0, priceData: priceData, usageCase: .detailsCrypto) }?
+            .map {
+                balanceViewModelFactory.balanceFromPrice($0, priceData: utilityPriceData, usageCase: .detailsCrypto)
+            }?
             .value(for: selectedLocale)
     }
 
@@ -351,11 +353,10 @@ final class WalletSendConfirmPresenter {
         }
         let assetInfo = chainAsset.asset
             .displayInfo(with: chainAsset.chain.icon)
-        let balanceViewModelFactory = BalanceViewModelFactory(
+        return BalanceViewModelFactory(
             targetAssetInfo: assetInfo,
             selectedMetaAccount: wallet
         )
-        return balanceViewModelFactory
     }
 
     private func validateAndSubmitTransfer() {
@@ -419,7 +420,11 @@ final class WalletSendConfirmPresenter {
             DispatchQueue.main.async(execute: update)
         }
     }
+}
 
+// MARK: - TON outcome recovery
+
+extension WalletSendConfirmPresenter {
     private func presentTonUnknownOutcome(messageHashHex: String) -> Bool {
         guard let recovery = TonUnknownOutcomeRecoveryModel(
             messageHashHex: messageHashHex
@@ -1095,12 +1100,12 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
     }
 
     func setup() {
+        loadingCollector.utilityBalanceReady = chainAsset.isUtility
         if chainAsset.chain.isTonCompatibilityChain {
             view?.didReceive(isLoading: true)
         }
         interactor.setup()
         provideViewModel()
-        loadingCollector.utilityBalanceReady = chainAsset.isUtility
     }
 
     func didTapBackButton() {
@@ -1119,6 +1124,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
         }
         switch call {
         case .transfer:
+            guard loadingCollector.isReady, fee != nil else { return }
             validateAndSubmitTransfer()
         case .xorlessTransfer:
             submitXorlessTransfer()
@@ -1246,7 +1252,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 } ?? 0.0
 
                 provideViewModel()
-            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
+            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: self.chainAsset),
                       utilityAsset == chainAsset {
                 loadingCollector.utilityBalanceReady = true
                 checkLoadingState()
@@ -1302,7 +1308,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
             let fullAmount = amount + fee.or(.zero) + tip
             interactor.fetchEquilibriumTotalBalance(chainAsset: chainAsset, amount: fullAmount)
             if !chainAsset.chain.isTonCompatibilityChain {
-                loadingCollector.feeReady = true
+                loadingCollector.feeReady = fee != nil
                 checkLoadingState()
             }
             finishBitcoinRequote()
@@ -1329,7 +1335,13 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
 }
 
 extension WalletSendConfirmPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard view != nil else { return }
+        if fee != nil {
+            updateFeeViewModel()
+        }
+        provideViewModel()
+    }
 }
 
 extension WalletSendConfirmPresenter: WalletSendConfirmScopeManaging {

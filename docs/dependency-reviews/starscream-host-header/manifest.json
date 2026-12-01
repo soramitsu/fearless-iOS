@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "kind": "local-source-review",
+  "publication": "unpublished",
+  "repository": "https://github.com/soramitsu/fearless-starscream",
+  "revision": "28f5a6250dfde86e55d894fe184c846820003e2b",
+  "tree": "075874cd38cf4ffa25df5f1355ea39f5681660f9",
+  "baseRevision": "c26d9665fc44fd55aa1170427b1aef007a944fd7",
+  "baseTree": "d4f521899950b579064ac188ee7901e0ad4b69a9",
+  "baseReviewUrl": "https://github.com/soramitsu/fearless-starscream/pull/5",
+  "patch": {
+    "path": "docs/dependency-reviews/starscream-host-header/source.patch",
+    "sha256": "189dcc01ac2637f34bd792a9f69b362e44dff13b74c04dbf44ffa31dbb86e7c7"
+  },
+  "review": {
+    "path": "docs/dependency-reviews/starscream-host-header/independent-review.json",
+    "sha256": "59b065c0693241b5736933074f0ac9cea7c4754f499ce7254b04b2d1be17d65a"
+  },
+  "validation": [
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/result.json",
+      "sha256": "e0c9cbab7120ca42d0f50dd567e95d8bf9f7b864bf95052628500bf6c6a41f47"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/command.json",
+      "sha256": "9bb786cf30d23abcca87857c7b9b4ec80f8091877c4f211e0c82d5ed3e52a088"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/swift-test.log",
+      "sha256": "bcf145558e07ddcba367c83135f12410768183b9c14ae9fbf195ed5959888e55"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/source-freeze.json",
+      "sha256": "b1f5482e4e444fb14ef28d05cbb8d14fcd3b52d8a2298102186f94f78e821d4d"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/native-receipt.json",
+      "sha256": "c809ab9f09e3e1b4141d9f55d175f5fa10c0d87f8df2b2564fa8fb32cb410ae7"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/native-probe-result.json",
+      "sha256": "13d2a60e1f501d439990f5fc584a711aee12bc3488138c82a3ffa323db299a1f"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/native-run.log",
+      "sha256": "5281d3b38480ec5cca927f8d8cae9c39c177f38589393279e61d4e6643d88833"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/native-command.json",
+      "sha256": "896a8dd24dab214d557fb6a28348ef9b3d1ff4d774f2591aebf431ff4577402b"
+    },
+    {
+      "path": "docs/dependency-reviews/starscream-host-header/source-review-scope.json",
+      "sha256": "7b6cb54d4a3d4dd389bdb053c0b4fc006f3339024e32ec13a38fd25536411134"
+    }
+  ]
+}

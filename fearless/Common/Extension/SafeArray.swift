@@ -43,9 +43,9 @@ final class SafeArray<T>: Collection {
         }
     }
 
-    func index(after i: Int) -> Int {
+    func index(after position: Int) -> Int {
         concurrentQueue.sync {
-            self.array.index(after: i)
+            self.array.index(after: position)
         }
     }
 

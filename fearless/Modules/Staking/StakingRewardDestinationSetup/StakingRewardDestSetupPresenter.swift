@@ -5,7 +5,13 @@ import IrohaCrypto
 import SSFModels
 
 final class StakingRewardDestSetupPresenter {
-    weak var view: StakingRewardDestSetupViewProtocol?
+    weak var view: StakingRewardDestSetupViewProtocol? {
+        didSet {
+            if view !== oldValue {
+                validationIdentity = UUID()
+            }
+        }
+    }
 
     let wireframe: StakingRewardDestSetupWireframeProtocol
     let interactor: StakingRewardDestSetupInteractorInputProtocol
@@ -34,6 +40,8 @@ final class StakingRewardDestSetupPresenter {
     private var balance: Decimal?
     private var fee: Decimal?
     private var nomination: Nomination?
+    private var validationIdentity = UUID()
+    private var confirmedValidationIdentity: UUID?
 
     private var priceData: PriceData? {
         asset.getPrice(for: selectedAccount.selectedCurrency)
@@ -72,9 +80,9 @@ final class StakingRewardDestSetupPresenter {
     // MARK: - Private functions
 
     private func refreshFeeIfNeeded() {
-//        guard fee == nil else {
-//            return
-//        }
+        validationIdentity = UUID()
+        fee = nil
+        provideFeeViewModel()
 
         if let rewardDestination = rewardDestination {
             interactor.estimateFee(rewardDestination: rewardDestination.accountAddress)
@@ -154,7 +162,13 @@ extension StakingRewardDestSetupPresenter: StakingRewardDestSetupPresenterProtoc
     }
 
     func proceed() {
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
+        guard let view = view,
+              let rewardDestination = rewardDestination,
+              confirmedValidationIdentity != validationIdentity else {
+            return
+        }
+        let identity = validationIdentity
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
         DataValidationRunner(validators: [
             dataValidatingFactory.has(
                 controller: controllerAccount,
@@ -168,11 +182,17 @@ extension StakingRewardDestSetupPresenter: StakingRewardDestSetupPresenterProtoc
 
             dataValidatingFactory.canPayFee(balance: balance, fee: fee, locale: locale)
 
-        ]).runValidation { [weak self] in
-            guard let self = self, let rewardDestination = self.rewardDestination else { return }
+        ]).runValidation { [weak self, weak view] in
+            guard let self = self,
+                  let view = view,
+                  self.view === view,
+                  self.validationIdentity == identity,
+                  self.confirmedValidationIdentity != identity else { return }
+
+            self.confirmedValidationIdentity = identity
 
             self.wireframe.proceed(
-                view: self.view,
+                view: view,
                 rewardDestination: rewardDestination,
                 asset: self.asset,
                 chain: self.chain,
@@ -199,46 +219,55 @@ extension StakingRewardDestSetupPresenter: ModalPickerViewControllerDelegate {
 
 extension StakingRewardDestSetupPresenter: StakingRewardDestSetupInteractorOutputProtocol {
     func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
+        validationIdentity = UUID()
+        fee = nil
         switch result {
         case let .success(dispatchInfo):
             if let fee = BigUInt(string: dispatchInfo.fee) {
                 self.fee = Decimal.fromSubstrateAmount(fee, precision: Int16(asset.precision))
             }
 
-            provideFeeViewModel()
         case let .failure(error):
             logger?.error("Did receive fee error: \(error)")
         }
+        provideFeeViewModel()
     }
 
     func didReceiveStashItem(result: Result<StashItem?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(stashItem):
             self.stashItem = stashItem
         case let .failure(error):
+            stashItem = nil
             logger?.error("Did receive stash item error: \(error)")
         }
     }
 
     func didReceiveController(result: Result<ChainAccountResponse?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(account):
             controllerAccount = account
         case let .failure(error):
+            controllerAccount = nil
             logger?.error("Did receive controller account error: \(error)")
         }
     }
 
     func didReceiveStash(result: Result<ChainAccountResponse?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(account):
             stashAccount = account
         case let .failure(error):
+            stashAccount = nil
             logger?.error("Did receive controller account error: \(error)")
         }
     }
 
     func didReceiveStakingLedger(result: Result<StakingLedger?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(stakingLedger):
             bonded = stakingLedger.map {
@@ -247,6 +276,8 @@ extension StakingRewardDestSetupPresenter: StakingRewardDestSetupInteractorOutpu
 
             provideRewardDestination()
         case let .failure(error):
+            bonded = nil
+            provideRewardDestination()
             logger?.error("Staking ledger subscription error: \(error)")
         }
     }
@@ -324,12 +355,14 @@ extension StakingRewardDestSetupPresenter: StakingRewardDestSetupInteractorOutpu
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(accountInfo):
             balance = accountInfo.map {
                 Decimal.fromSubstrateAmount($0.data.stakingAvailable, precision: Int16(asset.precision))
             } ?? nil
         case let .failure(error):
+            balance = nil
             logger?.error("Account info error: \(error)")
         }
     }

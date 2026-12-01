@@ -93,6 +93,7 @@ final class MainNftContainerViewController: UIViewController, ViewHolder {
         viewModels = nil
         rootView.tableView.reloadData()
         rootView.collectionView.reloadData()
+        reloadEmptyState(animated: true)
         output.didPullToRefresh()
         rootView.tableView.refreshControl?.endRefreshing()
         rootView.collectionView.refreshControl?.endRefreshing()

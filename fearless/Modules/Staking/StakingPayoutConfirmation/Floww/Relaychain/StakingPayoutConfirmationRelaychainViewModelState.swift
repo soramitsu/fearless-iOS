@@ -2,7 +2,7 @@ import Foundation
 import SSFModels
 
 final class StakingPayoutConfirmationRelaychainViewModelState: StakingPayoutConfirmationViewModelState {
-    var stateListener: StakingPayoutConfirmationModelStateListener?
+    weak var stateListener: StakingPayoutConfirmationModelStateListener?
     var fee: Decimal?
     var builderClosure: ExtrinsicBuilderClosure?
     private var balance: Decimal?
@@ -86,7 +86,8 @@ extension StakingPayoutConfirmationRelaychainViewModelState: StakingPayoutConfir
             stateListener?.provideFee()
 
         case let .failure(error):
-
+            fee = nil
+            stateListener?.provideFee()
             logger?.error("Did receive fee error: \(error)")
         }
     }

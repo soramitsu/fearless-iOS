@@ -85,7 +85,7 @@ enum PasskeyBackupPRFRequestFactory {
         let context = try PasskeyBackupPRFContext.registration(pending, prfSalt: prfSalt)
         try PasskeyBackupContract.validateUserId(pending.userId)
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-            relyingPartyIdentifier: PasskeyBackupContract.PASSKEY_RP_ID
+            relyingPartyIdentifier: PasskeyBackupContract.passkeyRelyingPartyId
         )
         let request = provider.createCredentialRegistrationRequest(
             challenge: pending.challenge, name: pending.userName, userID: pending.userId
@@ -104,7 +104,7 @@ enum PasskeyBackupPRFRequestFactory {
             throw PasskeyBackupPRFError.invalidInput
         }
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-            relyingPartyIdentifier: PasskeyBackupContract.PASSKEY_RP_ID
+            relyingPartyIdentifier: PasskeyBackupContract.passkeyRelyingPartyId
         )
         let request = provider.createCredentialAssertionRequest(challenge: context.challenge)
         request.allowedCredentials = [.init(credentialID: credentialID)]
@@ -197,7 +197,7 @@ struct PasskeyBackupPRFVerificationRequest {
 
     var bindingSHA256: Data {
         var bytes = Data("FPBK-PRF-VERIFY-v1".utf8)
-        for field in [Data(PasskeyBackupContract.PASSKEY_RP_ID.utf8), Data(context.kind.rawValue.utf8),
+        for field in [Data(PasskeyBackupContract.passkeyRelyingPartyId.utf8), Data(context.kind.rawValue.utf8),
                       Data(context.ceremonyId.utf8), Data(context.storageKey.utf8), context.challenge, context.prfSalt,
                       credentialID, Data(credentialResponseJSON.utf8)] {
             var length = UInt32(field.count).bigEndian

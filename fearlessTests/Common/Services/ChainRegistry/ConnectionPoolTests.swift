@@ -217,6 +217,25 @@ class ConnectionPoolTests: XCTestCase {
 }
 
 final class SubstrateNodeSelectionTests: XCTestCase {
+    func testCompromisedSavedAndRemoteNodesNeverReachTheConnectionFactory() throws {
+        let good = node("wss://allowed.example/rpc")
+        for host in ["ws.mof.sora.org", "MOF.SORA.ORG", "mof3.sora.org.", "207.254.29.218"] {
+            let rejected = node("wss://\(host):443/rpc")
+            XCTAssertFalse(NodeEndpointPolicy.isAllowed(rejected.url))
+            XCTAssertTrue(NodeEndpointPolicy.isAllowed(good.url))
+            let factory = RecordingSubstrateFactory()
+            let chain = makeChain(nodes: [rejected, good], selected: rejected)
+            _ = try ConnectionPool(connectionFactory: factory).setupConnection(for: chain)
+            XCTAssertEqual(factory.urls, [good.url])
+            XCTAssertEqual(chain.selectedNode, rejected)
+            let blockedFactory = RecordingSubstrateFactory()
+            XCTAssertThrowsError(try ConnectionPool(connectionFactory: blockedFactory).setupConnection(
+                for: makeChain(nodes: [rejected], selected: rejected)
+            ))
+            XCTAssertNil(blockedFactory.urls)
+        }
+    }
+
     func testSelectedUnavailableNodeKeepsCatalogFallbacksAndStoredIdentity() throws {
         let selected = node("wss://api-polkadot.dwellir.com", name: "My saved node")
         let publicNode = node("wss://polkadot.publicnode.com/custom/path?network=dot")

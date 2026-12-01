@@ -33,71 +33,13 @@ final class StakingPoolCreateConfirmInteractor {
         self.callFactory = callFactory
     }
 
-    private var feeReuseIdentifier: String? {
-        let rootRequest = chainAsset.chain.accountRequest()
-        let nominatorRequest = chainAsset.chain.accountRequest()
-        let bouncerRequest = chainAsset.chain.accountRequest()
-        let precision = Int16(chainAsset.asset.precision)
-
-        guard
-            let substrateAmountValue = createData.amount.toSubstrateAmount(precision: precision),
-            let rootAccount = createData.root.fetch(for: rootRequest)?.accountId,
-            let nominationAccount = createData.nominator.fetch(for: nominatorRequest)?.accountId,
-            let bouncerAccount = createData.bouncer.fetch(for: bouncerRequest)?.accountId
-        else {
-            return nil
-        }
-
-        let createPool = try? callFactory.createPool(
-            amount: substrateAmountValue,
-            root: .accoundId(rootAccount),
-            nominator: .accoundId(nominationAccount),
-            bouncer: .accoundId(bouncerAccount)
-        )
-
-        return createPool?.callName
-    }
-
     private var feeBuilderClosure: ExtrinsicBuilderClosure? {
-        let rootRequest = chainAsset.chain.accountRequest()
-        let nominatorRequest = chainAsset.chain.accountRequest()
-        let bouncerRequest = chainAsset.chain.accountRequest()
-        let precision = Int16(chainAsset.asset.precision)
-
-        guard
-            let substrateAmountValue = createData.amount.toSubstrateAmount(precision: precision),
-            let rootAccount = createData.root.fetch(for: rootRequest)?.accountId,
-            let nominationAccount = createData.nominator.fetch(for: nominatorRequest)?.accountId,
-            let bouncerAccount = createData.bouncer.fetch(for: bouncerRequest)?.accountId,
-            let metadata = createData.poolName.data(using: .ascii)
-        else {
-            return nil
-        }
-
-        return { [weak self] builder in
-            guard let strongSelf = self else {
-                return builder
-            }
-
-            let createPool = try strongSelf.callFactory.createPool(
-                amount: substrateAmountValue,
-                root: .accoundId(rootAccount),
-                nominator: .accoundId(nominationAccount),
-                bouncer: .accoundId(bouncerAccount)
-            )
-
-            let setMetadataCall = strongSelf.callFactory.setPoolMetadata(
-                poolId: "\(strongSelf.createData.poolId)",
-                metadata: metadata
-            )
-
-            return try builder.adding(call: createPool).adding(call: setMetadataCall)
-        }
+        createData.callPlan?.builder(using: callFactory)
     }
 
     private func subscribeToPoolMembers() {
         let accountRequest = createData.chainAsset.chain.accountRequest()
-        guard let accountId = createData.root.fetch(for: accountRequest)?.accountId else {
+        guard let accountId = createData.depositor.fetch(for: accountRequest)?.accountId else {
             return
         }
 
@@ -120,7 +62,7 @@ extension StakingPoolCreateConfirmInteractor: StakingPoolCreateConfirmInteractor
 
     func estimateFee() {
         guard
-            let reuseIdentifier = feeReuseIdentifier,
+            let reuseIdentifier = createData.callPlan?.feeReuseIdentifier,
             let builderClosure = feeBuilderClosure
         else {
             return

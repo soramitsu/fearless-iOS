@@ -41,6 +41,7 @@ protocol LiquidityPoolRemoveLiquidityViewInput: ControllerBackedProtocol {
 protocol LiquidityPoolRemoveLiquidityInteractorInput: AnyObject {
     func setup(with output: LiquidityPoolRemoveLiquidityInteractorOutput)
     func estimateFee(removeLiquidityInfo: RemoveLiquidityInfo)
+    func cancelFeeEstimate()
     func submit(removeLiquidityInfo: RemoveLiquidityInfo)
 }
 
@@ -61,6 +62,11 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     private let submissionAuthorizer: SubmissionAuthorizing
     private var didSubmitTransactionClosure: (String) -> Void
 
+    private enum AmountSource {
+        case base, target, pool
+    }
+
+    private var amountSource = AmountSource.base
     private var removeInfo: RemoveLiquidityInfo?
     private var reserves: PolkaswapPoolReservesInfo?
     private var swapFromChainAsset: ChainAsset?
@@ -90,7 +96,7 @@ final class LiquidityPoolRemoveLiquidityPresenter {
             return nil
         }
 
-        return baseAssetInputResult.absoluteValue(from: baseAssetBalance.or(.zero))
+        return baseAssetInputResult.absoluteValue(from: accountPoolInfo?.baseAssetPooled ?? .zero)
     }
 
     private var targetAssetResultAmount: Decimal? {
@@ -98,7 +104,7 @@ final class LiquidityPoolRemoveLiquidityPresenter {
             return nil
         }
 
-        return targetAssetInputResult.absoluteValue(from: targetAssetBalance.or(.zero))
+        return targetAssetInputResult.absoluteValue(from: accountPoolInfo?.targetAssetPooled ?? .zero)
     }
 
     // MARK: - Constructors
@@ -130,11 +136,6 @@ final class LiquidityPoolRemoveLiquidityPresenter {
         dexId = liquidityPair.dexId
         self.didSubmitTransactionClosure = didSubmitTransactionClosure
 
-        if let removeInfo = removeInfo, let utilityAsset = chain.utilityAssets().first {
-            totalIssuance = removeInfo.totalIssuances.toSubstrateAmount(precision: Int16(utilityAsset.precision))
-            reservesValue = removeInfo.baseAssetReserves.toSubstrateAmount(precision: Int16(utilityAsset.precision))
-        }
-
         self.localizationManager = localizationManager
     }
 
@@ -146,8 +147,9 @@ final class LiquidityPoolRemoveLiquidityPresenter {
             let dexId,
             let baseAsset = chainAssets.first(where: { $0.currencyId == liquidityPair.baseAssetId }),
             let targetAsset = chainAssets.first(where: { $0.currencyId == liquidityPair.targetAssetId }),
-            let totalIssuance = totalIssuance,
-            let reserves = reservesValue,
+            let totalIssuance, totalIssuance > 0,
+            let reserves = reservesValue, reserves > 0,
+            self.reserves?.reserves.fee ?? 0 > 0,
             let baseAssetReserves = Decimal.fromSubstrateAmount(reserves, precision: Int16(baseAsset.precision)),
             let totalIssuanceDecimal = Decimal.fromSubstrateAmount(totalIssuance, precision: Int16(baseAsset.precision))
         else {
@@ -157,8 +159,11 @@ final class LiquidityPoolRemoveLiquidityPresenter {
         let baseAssetInfo = PooledAssetInfo(id: liquidityPair.baseAssetId, precision: Int16(baseAsset.precision))
         let targetAssetInfo = PooledAssetInfo(id: liquidityPair.targetAssetId, precision: Int16(targetAsset.precision))
 
-        let baseAssetAmount = baseAssetInputResult?.absoluteValue(from: baseAssetBalance ?? .zero) ?? .zero
-        let targetAssetAmount = targetAssetInputResult?.absoluteValue(from: targetAssetBalance ?? .zero) ?? .zero
+        let baseAssetAmount = baseAssetResultAmount ?? .zero
+        let targetAssetAmount = targetAssetResultAmount ?? .zero
+        guard baseAssetAmount >= 0, targetAssetAmount >= 0 else {
+            return nil
+        }
 
         let info = RemoveLiquidityInfo(
             dexId: dexId,
@@ -175,7 +180,11 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     }
 
     private func refreshFee() {
-        guard let info = buildCallParameters() else {
+        interactor.cancelFeeEstimate()
+        networkFee = nil
+        loadingCollector.feeReady = false
+        provideFeeViewModel()
+        guard let info = removeInfo ?? buildCallParameters() else {
             return
         }
 
@@ -205,6 +214,12 @@ final class LiquidityPoolRemoveLiquidityPresenter {
 
     private func provideFeeViewModel() {
         guard let swapFromFee = networkFee, let xorChainAsset = chain.utilityChainAssets().first else {
+            networkFeeViewModel = nil
+            DispatchQueue.main.async { [weak self] in
+                self?.setupView?.didReceiveNetworkFee(fee: nil)
+                self?.confirmView?.didReceiveNetworkFee(fee: nil)
+            }
+            checkLoadingState()
             return
         }
         let balanceViewModelFactory = createBalanceViewModelFactory(for: xorChainAsset)
@@ -352,6 +367,7 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     }
 
     private func handleRemovePool() {
+        amountSource = .pool
         baseAssetInputResult = .absolute((accountPoolInfo?.baseAssetPooled).or(0))
         targetAssetInputResult = .absolute((accountPoolInfo?.targetAssetPooled).or(0))
         provideFromAssetVewModel()
@@ -371,12 +387,11 @@ final class LiquidityPoolRemoveLiquidityPresenter {
             let targetAssetPooledDecimal = Decimal.fromSubstrateAmount(targetAssetPooled, precision: Int16(targetAsset.asset.precision)),
             baseAssetPooledDecimal > 0
         else {
+            targetAssetInputResult = nil
             return
         }
 
-        let scale = targetAssetPooledDecimal / baseAssetPooledDecimal
-
-        targetAssetInputResult = .absolute(baseAssetAmount * scale)
+        targetAssetInputResult = .absolute(baseAssetAmount * targetAssetPooledDecimal / baseAssetPooledDecimal)
     }
 
     private func recalculateBaseAssetAmount(targetAssetAmount: Decimal?) {
@@ -390,17 +405,32 @@ final class LiquidityPoolRemoveLiquidityPresenter {
             let targetAssetPooledDecimal = Decimal.fromSubstrateAmount(targetAssetPooled, precision: Int16(targetAsset.asset.precision)),
             targetAssetPooledDecimal > 0
         else {
+            baseAssetInputResult = nil
             return
         }
 
-        let scale = baseAssetPooledDecimal / targetAssetPooledDecimal
+        baseAssetInputResult = .absolute(targetAssetAmount * baseAssetPooledDecimal / targetAssetPooledDecimal)
+    }
 
-        baseAssetInputResult = .absolute(targetAssetAmount * scale)
+    private func refreshAmounts() {
+        switch amountSource {
+        case .base:
+            recalculateTargetAssetAmount(baseAssetAmount: baseAssetResultAmount)
+        case .target:
+            recalculateBaseAssetAmount(targetAssetAmount: targetAssetResultAmount)
+        case .pool:
+            baseAssetInputResult = .absolute(accountPoolInfo?.baseAssetPooled ?? 0)
+            targetAssetInputResult = .absolute(accountPoolInfo?.targetAssetPooled ?? 0)
+        }
+        provideFromAssetVewModel()
+        provideToAssetVewModel()
+        refreshFee()
     }
 
     private func handleBaseAssetAmountChanged(updateAmountInput: Bool) {
-        let baseAssetAbsolulteValue = baseAssetInputResult?.absoluteValue(from: baseAssetBalance.or(.zero))
-        recalculateTargetAssetAmount(baseAssetAmount: baseAssetAbsolulteValue)
+        amountSource = .base
+        let baseAssetAbsoluteValue = baseAssetResultAmount
+        recalculateTargetAssetAmount(baseAssetAmount: baseAssetAbsoluteValue)
 
         provideFromAssetVewModel(updateAmountInput: updateAmountInput)
         provideToAssetVewModel()
@@ -409,7 +439,8 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     }
 
     private func handleTargetAssetAmountChanged(updateAmountInput: Bool) {
-        let targetAssetAbsoluteValue = targetAssetInputResult?.absoluteValue(from: targetAssetBalance.or(.zero))
+        amountSource = .target
+        let targetAssetAbsoluteValue = targetAssetResultAmount
         recalculateBaseAssetAmount(targetAssetAmount: targetAssetAbsoluteValue)
 
         provideFromAssetVewModel()
@@ -426,6 +457,7 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityCon
         confirmView = view
         interactor.setup(with: self)
         provideConfirmViewModel()
+        refreshFee()
     }
 
     func didTapConfirmButton() {
@@ -510,12 +542,9 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityVie
     }
 
     func didTapPreviewButton() {
-        guard let info = buildCallParameters() else {
+        guard let info = buildCallParameters(), info.baseAssetAmount > 0, info.targetAssetAmount > 0 else {
             return
         }
-
-        let baseAssetFee = swapFromChainAsset?.isUtility == true ? networkFee : .zero
-        let targetAssetFee = swapToChainAsset?.isUtility == true ? networkFee : .zero
 
         let validators = [
             dataValidatingFactory.has(
@@ -526,14 +555,8 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityVie
                 }
             ),
             dataValidatingFactory.canPayFeeAndAmount(
-                balanceType: .utility(balance: baseAssetBalance),
-                feeAndTip: baseAssetFee,
-                sendAmount: .zero,
-                locale: selectedLocale
-            ),
-            dataValidatingFactory.canPayFeeAndAmount(
-                balanceType: .utility(balance: targetAssetBalance),
-                feeAndTip: targetAssetFee,
+                balanceType: .utility(balance: xorBalance),
+                feeAndTip: networkFee,
                 sendAmount: .zero,
                 locale: selectedLocale
             ),
@@ -632,13 +655,12 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
 
     func didReceiveTotalIssuanceError(error: Error) {
         logger.customError(error)
+        didReceiveTotalIssuance(totalIssuance: nil)
     }
 
     func didReceiveUserPool(pool: AccountPool?) {
         accountPoolInfo = pool
-
-        provideToAssetVewModel()
-        provideFromAssetVewModel()
+        refreshAmounts()
     }
 
     func didReceiveFee(_ fee: BigUInt) {
@@ -654,6 +676,9 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
 
     func didReceiveFeeError(_ error: Error) {
         logger.customError(error)
+        networkFee = nil
+        loadingCollector.feeReady = false
+        provideFeeViewModel()
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {
@@ -689,17 +714,23 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
             }
         case let .failure(error):
             logger.customError(error)
+            if swapFromChainAsset == chainAsset {
+                baseAssetBalance = nil
+            }
+            if swapToChainAsset == chainAsset {
+                targetAssetBalance = nil
+            }
+            if chain.utilityChainAssets().first == chainAsset {
+                xorBalance = nil
+                provideXorBalanceViewModel()
+            }
         }
     }
 
     func didReceivePoolReserves(reserves: PolkaswapPoolReservesInfo?) {
-        guard let reserves else {
-            return
-        }
-
         self.reserves = reserves
-        reservesValue = reserves.reserves.reserves
-        refreshFee()
+        reservesValue = reserves?.reserves.reserves
+        refreshAmounts()
         loadingCollector.reservesReady = true
         checkLoadingState()
 
@@ -710,10 +741,12 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
 
     func didReceiveUserPoolError(error: Error) {
         logger.customError(error)
+        didReceiveUserPool(pool: nil)
     }
 
     func didReceivePoolReservesError(error: Error) {
         logger.customError(error)
+        didReceivePoolReserves(reserves: nil)
     }
 }
 

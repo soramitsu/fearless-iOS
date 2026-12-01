@@ -6,7 +6,7 @@
 import Foundation
 
 public extension ABI {
-    // JSON Decoding
+    /// JSON Decoding
     struct Input: Decodable {
         public var name: String?
         public var type: String
@@ -150,8 +150,7 @@ public extension ABI.Element {
     func encodeParameters(_ parameters: [AnyObject]) -> Data? {
         switch self {
         case let .constructor(constructor):
-            guard parameters.count == constructor.inputs.count else { return nil }
-            guard let data = ABIEncoder.encode(types: constructor.inputs, values: parameters) else { return nil }
+            guard parameters.count == constructor.inputs.count, let data = ABIEncoder.encode(types: constructor.inputs, values: parameters) else { return nil }
             return data
         case .event:
             return nil
@@ -189,15 +188,15 @@ public extension ABI.Element {
 
             guard function.outputs.count * 32 <= data.count else { return nil }
             var returnArray = [String: Any]()
-            var i = 0
+            var index = 0
             guard let values = ABIDecoder.decode(types: function.outputs, data: data) else { return nil }
             for output in function.outputs {
-                let name = "\(i)"
-                returnArray[name] = values[i]
+                let name = "\(index)"
+                returnArray[name] = values[index]
                 if output.name != "" {
-                    returnArray[output.name] = values[i]
+                    returnArray[output.name] = values[index]
                 }
-                i += 1
+                index += 1
             }
             return returnArray
         }
@@ -230,15 +229,15 @@ public extension ABI.Element {
 
             guard function.inputs.count * 32 <= data.count else { return nil }
             var returnArray = [String: Any]()
-            var i = 0
+            var index = 0
             guard let values = ABIDecoder.decode(types: function.inputs, data: data) else { return nil }
             for input in function.inputs {
-                let name = "\(i)"
-                returnArray[name] = values[i]
+                let name = "\(index)"
+                returnArray[name] = values[index]
                 if input.name != "" {
-                    returnArray[input.name] = values[i]
+                    returnArray[input.name] = values[index]
                 }
-                i += 1
+                index += 1
             }
             return returnArray
         case .event:
@@ -262,15 +261,15 @@ public extension ABI.Element {
 
             guard function.inputs.count * 32 <= data.count else { return nil }
             var returnArray = [String: Any]()
-            var i = 0
+            var index = 0
             guard let values = ABIDecoder.decode(types: function.inputs, data: data) else { return nil }
             for input in function.inputs {
-                let name = "\(i)"
-                returnArray[name] = values[i]
+                let name = "\(index)"
+                returnArray[name] = values[index]
                 if input.name != "" {
-                    returnArray[input.name] = values[i]
+                    returnArray[input.name] = values[index]
                 }
-                i += 1
+                index += 1
             }
             return returnArray
         }

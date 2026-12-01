@@ -43,6 +43,13 @@ final class ProfilePresenter {
         )
     }
 
+    private func updateSelectedWallet(_ wallet: MetaAccountModel) {
+        if selectedWallet?.metaId != wallet.metaId {
+            balance = nil
+        }
+        selectedWallet = wallet
+    }
+
     private func receiveState() {
         guard
             let wallet = selectedWallet,
@@ -202,7 +209,7 @@ extension ProfilePresenter: CheckPincodeModuleOutput {
 
 extension ProfilePresenter: ProfileInteractorOutputProtocol {
     func didReceive(wallet: MetaAccountModel) {
-        selectedWallet = wallet
+        updateSelectedWallet(wallet)
         receiveState()
     }
 
@@ -255,11 +262,11 @@ extension ProfilePresenter: EventVisitorProtocol {
     func processMetaAccountChanged(event: MetaAccountModelChangedEvent) {
         guard selectedWallet?.metaId == event.account.metaId else { return }
         if selectedCurrency != event.account.selectedCurrency {
-            selectedWallet = event.account
             let currency = event.account.selectedCurrency
             interactor.update(currency: currency)
+        } else {
+            receiveState()
         }
-        selectedWallet = event.account
     }
 }
 

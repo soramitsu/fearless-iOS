@@ -24,7 +24,6 @@ final class ChainSyncService {
     static let historyExplorerCompatibilityType = "subsquid"
     static let stakingExplorerCompatibilityType = "subquery"
     static let genericExplorerCompatibilityType = "etherscan"
-    private static let soraXorCurrencyId = "0x0200000000000000000000000000000000000000000000000000000000000000"
 
     struct SyncChanges {
         let newOrUpdatedItems: [ChainModel]
@@ -342,6 +341,7 @@ final class ChainSyncService {
     }
 
     private func decodeChainsTolerant(from data: Data) throws -> [ChainModel] {
+        let data = try Self.coalescingIdenticalChainRecords(data)
         do {
             return try JSONDecoder().decode([ChainModel].self, from: data)
         } catch {
@@ -606,7 +606,7 @@ final class ChainSyncService {
     ) -> [ChainModel] {
         let appOwnedChains = UniversalWalletRegistry.appOwnedProductionChains
 
-        return removingAppOwnedChainAliases(from: remoteChains) + appOwnedChains
+        return AssetHubStakingRoute.applying(to: removingAppOwnedChainAliases(from: remoteChains) + appOwnedChains)
     }
 
     static func removingAppOwnedChainAliases(

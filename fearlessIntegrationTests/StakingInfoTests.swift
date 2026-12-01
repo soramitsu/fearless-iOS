@@ -10,6 +10,7 @@ class StakingInfoTests: XCTestCase {
     func testRewardsPolkadot() throws {
         try performCalculatorServiceTest(
             chainName: "Polkadot",
+            chainId: Chain.polkadot.genesisHash,
             assetSymbol: "dot",
             address: "13mAjFVjFDpfa42k2dLdSnUyrSzK8vAySsoudnxX2EKVtfaq",
             expectedPrefix: 0
@@ -19,6 +20,7 @@ class StakingInfoTests: XCTestCase {
     func testRewardsKusama() throws {
         try performCalculatorServiceTest(
             chainName: "Kusama",
+            chainId: Chain.kusama.genesisHash,
             assetSymbol: "ksm",
             address: "DayVh23V32nFhvm2WojKx2bYZF1CirRgW2Jti9TXN9zaiH5",
             expectedPrefix: 2
@@ -28,6 +30,7 @@ class StakingInfoTests: XCTestCase {
     func testRewardsWestend() throws {
         try performCalculatorServiceTest(
             chainName: "Westend",
+            chainId: Chain.westend.genesisHash,
             assetSymbol: "wnd",
             address: "5CDayXd3cDCWpBkSXVsVfhE5bWKyTZdD3D1XUinR1ezS1sGn",
             expectedPrefix: 42
@@ -35,20 +38,29 @@ class StakingInfoTests: XCTestCase {
     }
 
     // MARK: - Private
+
     private func performCalculatorServiceTest(
-        chainName: String,
+        chainName _: String,
+        chainId: ChainModel.Id,
         assetSymbol: String,
         address: String,
         expectedPrefix: UInt16
     ) throws {
         try ChainRegistryFacade.skipUnlessLiveIntegrationEnabled()
+        // Keep readiness, calculation and cleanup within the live runner's 60-second test gate.
+        let deadline = Date().addingTimeInterval(55)
 
+        let route = try XCTUnwrap(AssetHubStakingRoute.migrating(chainId))
+        let stakingChainId = route.stakingChainId
         let logger = Logger.shared
         let storageFacade = SubstrateStorageTestFacade()
-        let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(with: storageFacade)
+        let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(
+            with: storageFacade,
+            requiredChainId: stakingChainId
+        )
 
         guard !chainRegistry.availableChains.isEmpty else {
-            throw XCTSkip("Chain registry integration setup is unavailable in the current environment")
+            throw ChainRegistryError.chainUnavailable(chainId: stakingChainId)
         }
 
         // Relay staking moved to Asset Hub, so the relay's stake is read there with the relay as era clock.
@@ -62,6 +74,9 @@ class StakingInfoTests: XCTestCase {
         }
         XCTAssertEqual(asset.symbol.lowercased(), assetSymbol.lowercased())
 
+        XCTAssertEqual(chain.parentId, route.relayChainId)
+        XCTAssertEqual(asset.symbol.lowercased(), assetSymbol.lowercased())
+        XCTAssertNotNil(chainRegistry.getRuntimeProvider(for: route.relayChainId), "Relay clock must remain available")
         let chainAsset = ChainAsset(chain: chain, asset: asset)
         let chainFormat = ChainFormat.substrate(expectedPrefix)
         let assetPrecision = Int16(asset.precision)
@@ -107,6 +122,14 @@ class StakingInfoTests: XCTestCase {
             stakingType: chainAsset.stakingType
         )
 
+        defer {
+            rewardCalculatorService.throttle()
+            validatorService.throttle()
+            if let subscriptionId = subscriptionId {
+                remoteStakingSubcriptionService.detachFromGlobalData(for: subscriptionId, chainId: stakingChainId, queue: nil, closure: nil, stakingType: chainAsset.stakingType)
+            }
+        }
+        XCTAssertNotNil(subscriptionId)
         // when
 
         validatorService.setup()
@@ -121,9 +144,11 @@ class StakingInfoTests: XCTestCase {
 
             let rewards: [(String, Decimal)] = try info.validators.map { validator in
                 let reward = try calculator
-                    .calculateValidatorReturn(validatorAccountId: validator.accountId,
-                                              isCompound: false,
-                                              period: .year)
+                    .calculateValidatorReturn(
+                        validatorAccountId: validator.accountId,
+                        isCompound: false,
+                        period: .year
+                    )
 
                 let address = try validator.accountId.toAddress(using: chainFormat)
                 return (address, reward * 100.0)
@@ -138,18 +163,25 @@ class StakingInfoTests: XCTestCase {
         // then
 
         let operationQueue = OperationQueue()
-        operationQueue.addOperations([validatorsOperation, calculatorOperation, mapOperation],
-                                     waitUntilFinished: true)
+        let completed = expectation(description: "validator rewards calculation completes")
+        mapOperation.completionBlock = { completed.fulfill() }
+        operationQueue.addOperations(
+            [validatorsOperation, calculatorOperation, mapOperation],
+            waitUntilFinished: false
+        )
+        defer { operationQueue.cancelAllOperations() }
+
+        let waitResult = XCTWaiter.wait(for: [completed], timeout: max(0, deadline.timeIntervalSinceNow))
+        guard waitResult == .completed else {
+            XCTFail("Validator rewards calculation exceeded the bounded live-test budget")
+            return
+        }
 
         let result = try mapOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
         logger.info("Reward: \(result)")
 
-        remoteStakingSubcriptionService.detachFromGlobalData(
-            for: subscriptionId!,
-            chainId: chainAsset.chain.chainId,
-            queue: nil,
-            closure: nil,
-            stakingType: chainAsset.stakingType
-        )
+        XCTAssertFalse(result.isEmpty, "Expected current Asset Hub validators")
+        XCTAssertTrue(result.allSatisfy { !$0.1.isNaN && $0.1 >= 0 })
+        XCTAssertTrue(result.contains { $0.1 > 0 }, "Observed prior-era rewards must produce a nonzero estimate")
     }
 }

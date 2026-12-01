@@ -74,6 +74,7 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
                 notShown.append(ExportSeedNotShown(chain: chain, error: error))
             }
         }
+    }
 
         DispatchQueue.main.async { [weak self] in
             if seeds.isEmpty, let firstError = notShown.first?.error {
@@ -84,6 +85,11 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
                 self?.presenter.didReceive(exportData: seeds, notShown: notShown)
             }
         }
+        guard let seed else { throw ExportSeedInteractorError.missingSeed }
+        let derivationPath = try chain.isEthereumBased ? nil : keystore.fetchDeriviationForAddress(
+            KeystoreTagV2.substrateDerivationTagForMetaId(metaId, accountId: accountId)
+        )
+        return ExportSeedData(seed: seed, derivationPath: derivationPath, chain: chain, cryptoType: cryptoType)
     }
 
     func fetchExportDataForAddress(_ address: String, chain: ChainModel, wallet: MetaAccountModel) {
@@ -94,8 +100,7 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
         ) { [weak self] result in
             switch result {
             case let .success(chainRespone):
-                guard let response = chainRespone,
-                      let accountId = wallet.fetch(for: chain.accountRequest())?.accountId else {
+                guard let response = chainRespone else {
                     self?.presenter.didReceive(error: ExportSeedInteractorError.missingAccount)
                     return
                 }
@@ -107,7 +112,7 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
                     chain: chain
                 )
             case .failure:
-                self?.presenter.didReceive(error: ExportMnemonicInteractorError.missingAccount)
+                self?.presenter.didReceive(error: ExportSeedInteractorError.missingAccount)
             }
         }
     }

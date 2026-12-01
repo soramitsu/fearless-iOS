@@ -6,7 +6,7 @@ struct SubqueryPageInfo: Decodable {
     let hasNextPage: Bool?
 
     func toContext() -> [String: String]? {
-        if startCursor == nil, endCursor == nil {
+        if hasNextPage == false || endCursor?.isEmpty != false {
             return nil
         }
         var context: [String: String] = [:]

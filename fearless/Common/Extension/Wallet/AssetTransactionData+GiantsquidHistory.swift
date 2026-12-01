@@ -1,5 +1,4 @@
 import Foundation
-
 import BigInt
 import IrohaCrypto
 import SSFUtils
@@ -30,7 +29,7 @@ extension AssetTransactionData {
         return AssetTransactionData(
             transactionId: transfer.identifier,
             status: status,
-            assetId: "",
+            assetId: asset.id,
             peerId: "",
             peerFirstName: nil,
             peerLastName: nil,
@@ -43,6 +42,41 @@ extension AssetTransactionData {
             reason: nil,
             context: [:]
         )
+    }
+
+    private static func giantsquidTransferFees(
+        transfer: GiantsquidTransfer,
+        asset: AssetModel
+    ) -> [AssetTransactionFee] {
+        var fees: [AssetTransactionFee] = []
+
+        if let feeAmountString = transfer.feeAmount,
+           let feeSubstrateAmount = BigUInt(string: feeAmountString),
+           let feeDecimalAmount = Decimal.fromSubstrateAmount(feeSubstrateAmount, precision: Int16(asset.precision)) {
+            let fee = AssetTransactionFee(
+                identifier: asset.id,
+                assetId: asset.id,
+                amount: AmountDecimal(value: feeDecimalAmount),
+                context: nil
+            )
+
+            fees.append(fee)
+        }
+
+        if let signedData = transfer.signedData,
+           let fee = signedData.fee,
+           let partialFee = fee.partialFee,
+           let partialFeeDecimal = Decimal.fromSubstrateAmount(partialFee, precision: Int16(asset.precision)) {
+            let fee = AssetTransactionFee(
+                identifier: asset.id,
+                assetId: asset.id,
+                amount: AmountDecimal(value: partialFeeDecimal),
+                context: nil
+            )
+
+            fees.append(fee)
+        }
+        return fees
     }
 
     static func createTransaction(
@@ -69,7 +103,7 @@ extension AssetTransactionData {
         return AssetTransactionData(
             transactionId: reward.identifier,
             status: .commited,
-            assetId: "",
+            assetId: asset.id,
             peerId: peerId,
             peerFirstName: reward.validator,
             peerLastName: nil,
@@ -108,7 +142,7 @@ extension AssetTransactionData {
         return AssetTransactionData(
             transactionId: bond.id,
             status: .commited,
-            assetId: "",
+            assetId: asset.id,
             peerId: peerId,
             peerFirstName: bond.accountId,
             peerLastName: nil,
@@ -147,7 +181,7 @@ extension AssetTransactionData {
         return AssetTransactionData(
             transactionId: slash.id,
             status: .commited,
-            assetId: "",
+            assetId: asset.id,
             peerId: peerId,
             peerFirstName: slash.accountId,
             peerLastName: nil,

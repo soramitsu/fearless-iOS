@@ -1,5 +1,5 @@
-import UIKit
 import SoraFoundation
+import UIKit
 
 final class WalletMainContainerViewController: UIViewController, ViewHolder, AllDonePresentable,
     AdaptiveFullWidthContent {

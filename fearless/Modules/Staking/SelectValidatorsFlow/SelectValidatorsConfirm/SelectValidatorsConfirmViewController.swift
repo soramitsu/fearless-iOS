@@ -131,6 +131,7 @@ final class SelectValidatorsConfirmViewController: UIViewController, ViewHolder,
         }
 
         if let validatorsCount = viewModel.validatorsCount, let maxValidatorCount = viewModel.maxValidatorCount {
+            rootView.validatorsView.isHidden = false
             rootView.validatorsView.valueLabel.text = R.string.localizable.stakingValidatorInfoNominators(
                 quantityFormatter.string(from: NSNumber(value: validatorsCount)) ?? "",
                 quantityFormatter.string(from: NSNumber(value: maxValidatorCount)) ?? ""

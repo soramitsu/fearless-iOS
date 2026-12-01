@@ -2,91 +2,138 @@ import Foundation
 import RobinHood
 
 final class AwaitOperation<ResultType>: BaseOperation<ResultType>, @unchecked Sendable {
-    private let lockQueue = DispatchQueue(label: "com.swiftlee.asyncoperation", attributes: .concurrent)
+    private enum State { case ready, executing, finished }
+    // Foundation can read state while holding its own operation lock. Never hold
+    // stateLock across KVO notifications, cancellation, or other Foundation calls.
+    private let stateLock = NSLock()
+    // Serialize transitions independently; synchronous observers may reenter them.
+    private let transitionLock = NSRecursiveLock()
+    private var state: State = .ready
+    private var isBeginning = false
+    private var isFinishing = false
+    private var worker: Task<Void, Never>?
+    private var storedResult: Swift.Result<ResultType, Error>?
 
     override var isAsynchronous: Bool {
         true
     }
 
-    private var _isExecuting: Bool = false
-    override private(set) var isExecuting: Bool {
-        get {
-            lockQueue.sync { () -> Bool in
-                _isExecuting
-            }
-        }
-        set {
-            willChangeValue(forKey: "isExecuting")
-            lockQueue.sync(flags: [.barrier]) {
-                _isExecuting = newValue
-            }
-            didChangeValue(forKey: "isExecuting")
-        }
+    override var isExecuting: Bool {
+        stateLock.withLock { state == .executing }
     }
 
-    private var _isFinished: Bool = false
-    override private(set) var isFinished: Bool {
-        get {
-            lockQueue.sync { () -> Bool in
-                _isFinished
-            }
-        }
-        set {
-            willChangeValue(forKey: "isFinished")
-            lockQueue.sync(flags: [.barrier]) {
-                _isFinished = newValue
-            }
-            didChangeValue(forKey: "isFinished")
-        }
+    override var isFinished: Bool {
+        stateLock.withLock { state == .finished }
     }
 
-    /// Closure to execute to produce operation result.
-    public let closure: () async throws -> ResultType
+    override var result: Swift.Result<ResultType, Error>? {
+        get { stateLock.withLock { storedResult } }
+        set { stateLock.withLock { storedResult = newValue } }
+    }
 
-    /**
-     *  Create closure operation.
-     *
-     *  - parameters:
-     *    - closure: Closure to execute to produce operation result.
-     */
+    let closure: () async throws -> ResultType
 
-    public init(closure: @escaping () async throws -> ResultType) {
+    init(closure: @escaping () async throws -> ResultType) {
         self.closure = closure
     }
 
     override func start() {
-        isFinished = false
-        isExecuting = true
         main()
     }
 
-    override public func main() {
+    override func main() {
+        guard beginExecution() else { return }
         super.main()
-
-        if isCancelled {
+        guard stateLock.withLock({ state == .executing }), !isCancelled else {
             finish()
             return
         }
-
-        if result != nil {
-            finish()
-            return
-        }
-
-        Task {
+        guard result == nil else { finish(); return }
+        let action = closure
+        let task = Task { [weak self] in
             do {
-                let executionResult = try await closure()
-                result = .success(executionResult)
-                finish()
+                try Task.checkCancellation()
+                let value = try await action()
+                self?.complete(with: .success(value))
             } catch {
-                result = .failure(error)
-                finish()
+                self?.complete(with: .failure(error))
             }
+        }
+        let shouldCancel = transitionLock.withLock { () -> Bool in
+            guard stateLock.withLock({ state == .executing }), !isCancelled else { return true }
+            stateLock.withLock { worker = task }
+            return false
+        }
+        if shouldCancel {
+            task.cancel()
         }
     }
 
+    override func cancel() {
+        super.cancel()
+        let task = transitionLock.withLock { () -> Task<Void, Never>? in
+            let task = stateLock.withLock { worker }
+            if stateLock.withLock({ state == .executing }) {
+                finishTransition()
+            }
+            return task
+        }
+        task?.cancel()
+    }
+
     func finish() {
-        isExecuting = false
-        isFinished = true
+        let task = transitionLock.withLock { () -> Task<Void, Never>? in
+            let task = stateLock.withLock { worker }
+            finishTransition()
+            return task
+        }
+        task?.cancel()
+    }
+
+    private func beginExecution() -> Bool {
+        transitionLock.lock(); defer { transitionLock.unlock() }
+        guard !isBeginning, stateLock.withLock({ state == .ready }) else { return false }
+        isBeginning = true
+        defer { isBeginning = false }
+        guard !isCancelled else { finishTransition(); return false }
+        willChangeValue(forKey: "isExecuting")
+        stateLock.withLock {
+            if state == .ready {
+                state = .executing
+            }
+        }
+        didChangeValue(forKey: "isExecuting")
+        guard !isCancelled else { finishTransition(); return false }
+        return stateLock.withLock { state == .executing }
+    }
+
+    private func complete(with result: Swift.Result<ResultType, Error>) {
+        transitionLock.withLock {
+            guard stateLock.withLock({ state == .executing }), !isFinishing else { return }
+            if !isCancelled {
+                stateLock.withLock { storedResult = result }
+            }
+            finishTransition()
+        }
+    }
+
+    // Called with transitionLock held, but never with stateLock held.
+    private func finishTransition() {
+        guard stateLock.withLock({ state != .finished }), !isFinishing else { return }
+        isFinishing = true
+        let wasExecuting = stateLock.withLock { state == .executing }
+        willChangeValue(forKey: "isFinished")
+        if wasExecuting {
+            willChangeValue(forKey: "isExecuting")
+        }
+        stateLock.withLock {
+            state = .finished
+            worker = nil
+        }
+        if wasExecuting {
+            didChangeValue(forKey: "isExecuting")
+        }
+        didChangeValue(forKey: "isFinished")
+        isFinishing = false
     }
 }

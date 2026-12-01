@@ -35,7 +35,7 @@ new_fixture() {
   cp "$ROOT_DIR/docs/release-checklist.md" "$fixture/docs/"
   cp "$ROOT_DIR/Podfile" "$fixture/"
   cp "$ROOT_DIR/fearless.xcodeproj/project.pbxproj" "$fixture/fearless.xcodeproj/"
-  cp "$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift" \
+  cp "$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift" \
     "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/"
   cp "$ROOT_DIR/fearless/Modules/Send/SendDependencyContainer.swift" "$fixture/fearless/Modules/Send/"
   cp "$ROOT_DIR/fearless/Common/Model/UniversalWalletRegistry.swift" "$fixture/fearless/Common/Model/"
@@ -160,14 +160,14 @@ expect_manifest_failure "stale-hash" "transactionParity.taggedSwiftRawFixtureHas
 expect_manifest_failure "tag-parity" "transactionParity.officialTagParityStatus" '"canonical"' "official tag parity blocker drifted"
 expect_manifest_failure "local-correction" "transactionParity.localCompactCorrectionStatus" '"published-reviewed"' "local correction must not be release evidence"
 expect_manifest_failure "live-parity" "transactionParity.liveReceiptParity" '"passed"' "live receipt parity must remain blocked"
-expect_manifest_failure "protocol-chain" "networkReadiness.protocolChainIdMapping" '"same-as-route"' "protocol chain ID mapping must remain blocked"
+expect_manifest_failure "protocol-chain" "networkReadiness.protocolChainIdMapping" '"same-as-route"' "live signing-chain compatibility must remain blocked"
 expect_manifest_failure "torii-root" "networkReadiness.readOnlyToriiRoot" '"https://example.invalid"' "read-only Taira Torii root drifted"
-expect_manifest_failure "read-sdk-branch" "networkReadiness.readOnlySDKBranch" '"main"' "read-only SDK source branch drifted"
-expect_manifest_failure "read-sdk-commit" "networkReadiness.readOnlySDKCommit" '"0000000000000000000000000000000000000000"' "read-only SDK source commit drifted"
+expect_manifest_failure "read-sdk-branch" "networkReadiness.historicalReadOnlySDKBranch" '"main"' "read-only SDK source branch drifted"
+expect_manifest_failure "read-sdk-commit" "networkReadiness.historicalReadOnlySDKCommit" '"0000000000000000000000000000000000000000"' "read-only SDK source commit drifted"
 expect_manifest_failure "live-asset" "networkReadiness.liveTairaNativeXorDefinitionId" '"00000000000000000000000000000000000000000000"' "live Taira XOR definition drifted"
-expect_manifest_failure "asset-schema" "networkReadiness.liveTairaNativeXorNumericSpec" '"fixed"' "live Taira XOR NumericSpec drifted"
-expect_manifest_failure "asset-scale" "networkReadiness.liveTairaNativeXorScale" '18' "canonical Taira XOR must not invent a fixed scale"
-expect_manifest_failure "adapter-precision" "networkReadiness.liveTairaNativeXorWalletAdapterPrecision" '9' "Taira wallet adapter precision drifted"
+expect_manifest_failure "asset-schema" "networkReadiness.liveTairaNativeXorNumericSpec" '"unconstrained"' "live Taira XOR NumericSpec drifted"
+expect_manifest_failure "asset-scale" "networkReadiness.liveTairaNativeXorScale" '18' "canonical Taira XOR scale must remain 9"
+expect_manifest_failure "adapter-precision" "networkReadiness.liveTairaNativeXorWalletAdapterPrecision" '28' "Taira wallet adapter precision drifted"
 expect_manifest_failure "asset-alias" "networkReadiness.liveTairaNativeXorAlias" '"xor#wrong"' "live Taira canonical alias drifted"
 expect_manifest_failure "alternate-asset" "networkReadiness.liveTairaAlternateXorDefinitionId" '"00000000000000000000000000000000000000000000"' "live Taira distinct XOR definition drifted"
 expect_manifest_failure "fee-policy" "networkReadiness.authoritativeFeePolicy" '"zero"' "authoritative fee policy must remain blocked"
@@ -188,8 +188,8 @@ expect_failure "invalid JSON" "$fixture" "invalid readiness JSON" "$audit_copy"
 
 fixture="$(new_fixture service-bypass)"
 sed -i.bak 's/signer: IrohaTransferSigning = UnavailableIrohaTransferSigner()/signer: IrohaTransferSigning = ReviewedSigner()/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "service bypass" "$fixture" "fail-closed service default"
 
 fixture="$(new_fixture container-injection)"
@@ -226,38 +226,38 @@ expect_failure "duplicate container bypass" "$fixture" "exactly one audited fail
 
 fixture="$(new_fixture signer-no-longer-fails)"
 sed -i.bak 's/Iroha transfer signing codec is unavailable/temporary fallback/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "signer no longer fails explicitly" "$fixture" "unavailable signer exception"
 
 fixture="$(new_fixture secret-obscured)"
 sed -i.bak 's/let mnemonicOrSeed: String/let secret: String/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "secret risk obscured" "$fixture" "immutable Swift secret risk marker"
 
 fixture="$(new_fixture protocol-chain-assumed)"
 sed -i.bak 's/chainId: network.chainId/chainId: "taira"/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
-expect_failure "protocol chain assumed" "$fixture" "route-label signing-chain ambiguity marker"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
+expect_failure "protocol chain assumed" "$fixture" "configured protocol signing-chain marker"
 
 fixture="$(new_fixture fee-assumed-zero-safe)"
 sed -i.bak 's/return .zero/return BigUInt(1)/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "fee behavior changed" "$fixture" "unresolved zero-fee marker"
 
 fixture="$(new_fixture receipt-fallback-removed)"
 sed -i.bak 's/?? receipt.payload.signedTransactionHash/?? receipt.payload.txHash/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "receipt fallback changed" "$fixture" "receipt signed-transaction hash fallback"
 
 fixture="$(new_fixture finality-silently-added)"
 perl -0pi -e \
   's/(        return signedTransfer[.]transactionHashHex)/        _ = transactionStatus(hash: "unchecked")\n\n$1/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
 expect_failure "unreviewed finality change" "$fixture" "submission finality behavior changed without readiness review"
 
 fixture="$(new_fixture nexus-enabled)"
@@ -272,9 +272,23 @@ NODE
 expect_failure "Nexus enabled" "$fixture" "Nexus registry default"
 
 fixture="$(new_fixture taira-route-drift)"
-sed -i.bak 's/chainId: "iroha3-taira"/chainId: "taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+sed -i.bak 's/id: "taira-testnet"/id: "taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
 rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
 expect_failure "Taira route drift" "$fixture" "Taira route label drifted"
+
+expect_manifest_failure "canonical-protocol-chain" "networkReadiness.protocolChainId" '"iroha3-taira"' "canonical protocol chain ID drifted"
+expect_manifest_failure "route-as-chain" "networkReadiness.routeLabelCurrentlyPassedAsSigningChainId" 'true' "route label must not be used as signing chain ID"
+expect_manifest_failure "asset-evidence" "networkReadiness.canonicalAssetEvidenceSha256" '"0000000000000000000000000000000000000000000000000000000000000000"' "canonical asset evidence digest drifted"
+
+fixture="$(new_fixture taira-protocol-chain-drift)"
+sed -i.bak 's/chainId: "fc56984b-2be7-431d-840e-21514d1883f0"/chainId: "iroha3-taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
+expect_failure "Taira protocol chain drift" "$fixture" "Taira protocol chain ID drifted"
+
+fixture="$(new_fixture taira-asset-scale-drift)"
+sed -i.bak 's/tairaNativeXorPrecision: UInt16 = 9/tairaNativeXorPrecision: UInt16 = 28/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
+expect_failure "Taira asset scale drift" "$fixture" "Taira canonical asset scale drifted"
 
 fixture="$(new_fixture app-minimum-lowered)"
 perl -0pi -e \
@@ -335,88 +349,88 @@ expect_failure "mismatch test removed" "$fixture" "mnemonic/key mismatch adversa
 
 fixture="$(new_fixture metadata-field-removed)"
 sed -i.bak 's/let metadata: IrohaTransactionMetadata/let metadataRemoved: IrohaTransactionMetadata/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "metadata field removed" "$fixture" "Iroha signing request metadata seam"
 
 fixture="$(new_fixture ordinary-metadata-enabled)"
 sed -i.bak \
   's/submitValidated(transfer: transfer, metadata: .none)/submitValidated(transfer: transfer, metadata: unsafeMetadata)/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "ordinary metadata enabled" "$fixture" "ordinary Iroha transfers must omit transaction metadata"
 
 fixture="$(new_fixture evidence-hook-removed)"
 sed -i.bak 's/func submitNexusWalletSmokeEvidence(/func submitUnreviewedEvidence(/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "evidence hook removed" "$fixture" "operator-only Nexus wallet-smoke evidence hook"
 
 fixture="$(new_fixture metadata-role-drift)"
 sed -i.bak \
   's/untrustedMetadata\[evidenceRoleKey\] == "wallet-smoke"/untrustedMetadata[evidenceRoleKey] == "wallet_smoke"/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "metadata role drift" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture metadata-platform-drift)"
 sed -i.bak \
   's/untrustedMetadata\[walletPlatformKey\] == "ios"/untrustedMetadata[walletPlatformKey] == "iOS"/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "metadata platform drift" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture metadata-key-drift)"
 sed -i.bak \
   's/static let routeGovernanceActionHashKey = "route_governance_action_hash"/static let routeGovernanceActionHashKey = "route_action_hash"/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "metadata key drift" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture metadata-field-set-bypass)"
 sed -i.bak 's/untrustedMetadata.count == expectedKeys.count/true/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "metadata field-set bypass" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture metadata-constructor-exposed)"
 sed -i.bak 's/private init(snapshot: \[String: String\])/init(snapshot: [String: String])/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "metadata constructor exposed" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture zero-route-hash-accepted)"
 sed -i.bak \
   's/routeHash != routeHashPrefix + String(repeating: "0", count: 64)/true/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "zero route hash accepted" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture zero-wallet-commit-accepted)"
 sed -i.bak \
   's/walletCommit != String(repeating: "0", count: 40)/true/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "zero wallet commit accepted" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture evidence-network-bypass)"
 sed -i.bak 's/context.signingRequest.network == "nexus"/true/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "evidence network bypass" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture evidence-original-chain-bypass)"
 sed -i.bak \
   's/chain.chainId == UniversalWalletRegistry.nexus.chainId/true/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "evidence original chain bypass" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture evidence-endpoint-bypass)"
 sed -i.bak \
   's/context.toriiBaseURL == UniversalWalletRegistry.nexus.toriiBaseURL?.absoluteString/true/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
+  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "evidence endpoint bypass" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture metadata-negative-test-removed)"

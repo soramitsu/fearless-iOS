@@ -31,6 +31,7 @@ protocol LiquidityPoolSupplyViewInput: ControllerBackedProtocol {
 protocol LiquidityPoolSupplyInteractorInput: AnyObject {
     func setup(with output: LiquidityPoolSupplyInteractorOutput)
     func estimateFee(supplyLiquidityInfo: SupplyLiquidityInfo)
+    func cancelFeeEstimate()
     func fetchPools()
 }
 
@@ -145,9 +146,15 @@ final class LiquidityPoolSupplyPresenter {
     }
 
     private func refreshFee() {
+        interactor.cancelFeeEstimate()
+        networkFee = nil
+        loadingCollector.feeReady = false
+        provideFeeViewModel()
         let chainAssets = Array(chain.assets)
         guard
             let dexId,
+            reserves?.reserves.reserves ?? 0 > 0,
+            reserves?.reserves.fee ?? 0 > 0,
             let baseAsset = chainAssets.first(where: { $0.currencyId == liquidityPair.baseAssetId }),
             let targetAsset = chainAssets.first(where: { $0.currencyId == liquidityPair.targetAssetId })
         else {
@@ -249,6 +256,11 @@ final class LiquidityPoolSupplyPresenter {
 
     private func provideFeeViewModel() {
         guard let swapFromFee = networkFee, let xorChainAsset = chain.utilityChainAssets().first else {
+            networkFeeViewModel = nil
+            DispatchQueue.main.async { [weak self] in
+                self?.view?.didReceiveNetworkFee(fee: nil)
+            }
+            checkLoadingState()
             return
         }
         let balanceViewModelFactory = createBalanceViewModelFactory(for: xorChainAsset)
@@ -312,6 +324,7 @@ final class LiquidityPoolSupplyPresenter {
     }
 
     private func recalculateTargetAssetAmount(baseAssetAmount: Decimal?) {
+        targetAssetInputResult = nil
         guard
             let baseAssetAmount,
             let baseAsset = swapFromChainAsset,
@@ -320,17 +333,16 @@ final class LiquidityPoolSupplyPresenter {
             let targetAssetPooled = reserves?.reserves.fee,
             let baseAssetPooledDecimal = Decimal.fromSubstrateAmount(baseAssetPooled, precision: Int16(baseAsset.asset.precision)),
             let targetAssetPooledDecimal = Decimal.fromSubstrateAmount(targetAssetPooled, precision: Int16(targetAsset.asset.precision)),
-            baseAssetPooledDecimal > 0
+            baseAssetPooledDecimal > 0, targetAssetPooledDecimal > 0
         else {
             return
         }
 
-        let scale = targetAssetPooledDecimal / baseAssetPooledDecimal
-
-        targetAssetInputResult = .absolute(baseAssetAmount * scale)
+        targetAssetInputResult = .absolute(baseAssetAmount * targetAssetPooledDecimal / baseAssetPooledDecimal)
     }
 
     private func recalculateBaseAssetAmount(targetAssetAmount: Decimal?) {
+        baseAssetInputResult = nil
         guard
             let targetAssetAmount,
             let baseAsset = swapFromChainAsset,
@@ -339,14 +351,34 @@ final class LiquidityPoolSupplyPresenter {
             let targetAssetPooled = reserves?.reserves.fee,
             let baseAssetPooledDecimal = Decimal.fromSubstrateAmount(baseAssetPooled, precision: Int16(baseAsset.asset.precision)),
             let targetAssetPooledDecimal = Decimal.fromSubstrateAmount(targetAssetPooled, precision: Int16(targetAsset.asset.precision)),
-            targetAssetPooledDecimal > 0
+            targetAssetPooledDecimal > 0, baseAssetPooledDecimal > 0
         else {
             return
         }
 
-        let scale = baseAssetPooledDecimal / targetAssetPooledDecimal
+        baseAssetInputResult = .absolute(targetAssetAmount * baseAssetPooledDecimal / targetAssetPooledDecimal)
+    }
 
-        baseAssetInputResult = .absolute(targetAssetAmount * scale)
+    private func showConfirmation(baseAssetAmount: Decimal, targetAssetAmount: Decimal) {
+        let inputData = LiquidityPoolSupplyConfirmInputData(
+            baseAssetAmount: baseAssetAmount,
+            targetAssetAmount: targetAssetAmount,
+            slippageTolerance: slippadgeTolerance,
+            availablePools: pairs
+        )
+        router.showConfirmation(
+            chain: chain, wallet: wallet, liquidityPair: liquidityPair,
+            inputData: inputData, didSubmitTransactionClosure: didSubmitTransactionClosure, from: view
+        )
+    }
+
+    private func refreshAmounts() {
+        switch swapVariant {
+        case .desiredInput:
+            handleBaseAssetAmountChanged(updateAmountInput: true)
+        case .desiredOutput:
+            handleTargetAssetAmountChanged(updateAmountInput: true)
+        }
     }
 
     private func handleBaseAssetAmountChanged(updateAmountInput: Bool) {
@@ -394,6 +426,12 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyViewOutput {
     }
 
     func didTapPreviewButton() {
+        guard let baseAssetResultAmount, baseAssetResultAmount > 0,
+              let targetAssetResultAmount, targetAssetResultAmount > 0,
+              reserves?.reserves.reserves ?? 0 > 0,
+              reserves?.reserves.fee ?? 0 > 0 else {
+            return
+        }
         let baseAssetFee = swapFromChainAsset?.isUtility == true ? networkFee : .zero
         let targetAssetFee = swapToChainAsset?.isUtility == true ? networkFee : .zero
 
@@ -404,6 +442,12 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyViewOutput {
                 onError: { [weak self] in
                     self?.refreshFee()
                 }
+            ),
+            dataValidatingFactory.canPayFeeAndAmount(
+                balanceType: .utility(balance: xorBalance),
+                feeAndTip: networkFee,
+                sendAmount: .zero,
+                locale: selectedLocale
             ),
             dataValidatingFactory.canPayFeeAndAmount(
                 balanceType: .utility(balance: baseAssetBalance),
@@ -420,29 +464,7 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyViewOutput {
         ]
 
         DataValidationRunner(validators: validators).runValidation { [weak self] in
-            guard
-                let self,
-                let baseAssetResultAmount = self.baseAssetResultAmount,
-                let targetAssetResultAmount = self.targetAssetResultAmount
-            else {
-                return
-            }
-
-            let inputData = LiquidityPoolSupplyConfirmInputData(
-                baseAssetAmount: baseAssetResultAmount,
-                targetAssetAmount: targetAssetResultAmount,
-                slippageTolerance: slippadgeTolerance,
-                availablePools: pairs
-            )
-
-            self.router.showConfirmation(
-                chain: self.chain,
-                wallet: self.wallet,
-                liquidityPair: self.liquidityPair,
-                inputData: inputData,
-                didSubmitTransactionClosure: didSubmitTransactionClosure,
-                from: self.view
-            )
+            self?.showConfirmation(baseAssetAmount: baseAssetResultAmount, targetAssetAmount: targetAssetResultAmount)
         }
     }
 
@@ -487,14 +509,7 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
     func didReceivePoolReserves(reserves: PolkaswapPoolReservesInfo?) {
         self.reserves = reserves
 
-        switch swapVariant {
-        case .desiredInput:
-            let baseAssetAbsolulteValue = baseAssetInputResult?.absoluteValue(from: baseAssetBalance.or(.zero))
-            recalculateTargetAssetAmount(baseAssetAmount: baseAssetAbsolulteValue)
-        case .desiredOutput:
-            let targetAssetAbsoluteValue = targetAssetInputResult?.absoluteValue(from: targetAssetBalance.or(.zero))
-            recalculateBaseAssetAmount(targetAssetAmount: targetAssetAbsoluteValue)
-        }
+        refreshAmounts()
 
         DispatchQueue.main.async { [weak self] in
             self?.view?.didReceiveSwapQuoteReady()
@@ -503,6 +518,7 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
 
     func didReceivePoolReservesError(error: Error) {
         logger.customError(error)
+        didReceivePoolReserves(reserves: nil)
     }
 
     func didReceiveLiquidityPairs(pairs: [LiquidityPair]?) {
@@ -536,6 +552,9 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
 
     func didReceiveFeeError(_ error: Error) {
         logger.customError(error)
+        networkFee = nil
+        loadingCollector.feeReady = false
+        provideFeeViewModel()
     }
 
     func didReceivePricesData(result: Result<[PriceData], Error>) {
@@ -552,36 +571,28 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {
+        let balance: Decimal?
         switch result {
         case let .success(accountInfo):
-            if swapFromChainAsset == chainAsset {
-                baseAssetBalance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(chainAsset.asset.precision)
-                    )
-                } ?? .zero
-                provideFromAssetVewModel()
-            }
-            if swapToChainAsset == chainAsset {
-                targetAssetBalance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(chainAsset.asset.precision)
-                    )
-                } ?? .zero
-                provideToAssetVewModel()
-            }
-            if chain.utilityChainAssets().first == chainAsset {
-                xorBalance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(chainAsset.asset.precision)
-                    )
-                } ?? .zero
-            }
+            balance = accountInfo.flatMap {
+                Decimal.fromSubstrateAmount($0.data.sendAvailable, precision: Int16(chainAsset.asset.precision))
+            } ?? .zero
         case let .failure(error):
+            balance = nil
             logger.customError(error)
+        }
+
+        if swapFromChainAsset == chainAsset { baseAssetBalance = balance }
+        if swapToChainAsset == chainAsset { targetAssetBalance = balance }
+        if chain.utilityChainAssets().first == chainAsset { xorBalance = balance }
+
+        let desiredAsset = swapVariant == .desiredInput ? swapFromChainAsset : swapToChainAsset
+        let desiredAmount = swapVariant == .desiredInput ? baseAssetInputResult : targetAssetInputResult
+        if desiredAsset == chainAsset, case .rate? = desiredAmount {
+            refreshAmounts()
+        } else {
+            provideFromAssetVewModel()
+            provideToAssetVewModel()
         }
     }
 }

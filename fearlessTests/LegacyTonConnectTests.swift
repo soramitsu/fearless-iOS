@@ -1499,6 +1499,7 @@ final class LegacyTonConnectViewTests: XCTestCase {
 
         let loaded = expectation(description: "The intended synthetic WKWebView navigation completes")
         let delegate = TonConnectTestNavigationDelegate { loaded.fulfill() }
+        defer { withExtendedLifetime(delegate) {} }
         controller.webView.navigationDelegate = delegate
         delegate.expectedNavigation = try XCTUnwrap(controller.webView.loadHTMLString(
             "<!doctype html><html><body id='ton-connect-test-fixture'>Public TonConnect fixture</body></html>",
@@ -1531,7 +1532,6 @@ final class LegacyTonConnectViewTests: XCTestCase {
         """, arguments: [:], in: nil, contentWorld: .page)
         let reply = try XCTUnwrap(answer as? String)
         XCTAssertTrue(reply.contains("fixture-boc"))
-        _ = delegate // Retain the weak WK navigation delegate until loading completes.
     }
 }
 

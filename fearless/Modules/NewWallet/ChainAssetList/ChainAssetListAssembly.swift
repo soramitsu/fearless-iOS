@@ -2,9 +2,10 @@ import UIKit
 import SoraFoundation
 import RobinHood
 import SoraKeystore
+import SSFChainRegistry
 import SSFStorageQueryKit
 
-final class ChainAssetListAssembly {
+enum ChainAssetListAssembly {
     static func configureModule(
         wallet: MetaAccountModel,
         keyboardAdoptable: Bool,
@@ -64,6 +65,41 @@ final class ChainAssetListAssembly {
         let chainSettingsRepostiry = chainSettingsRepositoryFactory.createAsyncRepository()
         let operationQueue = OperationManagerFacade.sharedDefaultQueue
         let pricesService = PricesService.shared
+        let accountInfoRemoteService = makeRemoteBalanceService(
+            chainRegistry: chainRegistry,
+            accountInfoRepository: accountInfoRepository,
+            ethereumRemoteBalanceFetching: ethereumRemoteBalanceFetching
+        )
+
+        let interactor = ChainAssetListInteractor(
+            wallet: wallet,
+            eventCenter: EventCenter.shared,
+            accountRepository: AnyDataProviderRepository(accountRepository),
+            accountInfoFetchingProvider: accountInfoFetching,
+            dependencyContainer: dependencyContainer,
+            ethRemoteBalanceFetching: ethereumRemoteBalanceFetching,
+            chainAssetFetching: chainAssetFetching,
+            userDefaultsStorage: SettingsManager.shared,
+            chainsIssuesCenter: chainsIssuesCenter,
+            chainSettingsRepository: AsyncAnyRepository(chainSettingsRepostiry),
+            chainRegistry: ChainRegistryFacade.sharedRegistry,
+            accountInfoRemoteService: accountInfoRemoteService,
+            pricesService: pricesService,
+            operationQueue: operationQueue
+        )
+        return configurePresentation(
+            wallet: wallet,
+            keyboardAdoptable: keyboardAdoptable,
+            localizationManager: localizationManager,
+            interactor: interactor
+        )
+    }
+
+    private static func makeRemoteBalanceService(
+        chainRegistry: ChainRegistryProtocol & SSFChainRegistry.ChainRegistryProtocol,
+        accountInfoRepository: AnyDataProviderRepository<AccountInfoStorageWrapper>,
+        ethereumRemoteBalanceFetching: EthereumRemoteBalanceFetching
+    ) -> AccountInfoRemoteServiceDefault {
         let storagePerformer = SSFStorageQueryKit.StorageRequestPerformerDefault(
             chainRegistry: chainRegistry
         )
@@ -92,7 +128,7 @@ final class ChainAssetListAssembly {
             jettonInjector: tonJettonInjector
         )
 
-        let accountInfoRemoteService = AccountInfoRemoteServiceDefault(
+        return AccountInfoRemoteServiceDefault(
             ethereumRemoteBalanceFetching: ethereumRemoteBalanceFetching,
             tonRemoteBalanceFetching: tonRemoteBalanceFetching,
             bitcoinBalanceSync: BitcoinBalanceSync(discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())),
@@ -100,23 +136,14 @@ final class ChainAssetListAssembly {
             dynamicAssetCatalogInjector: dynamicAssetCatalogInjector,
             storagePerformer: storagePerformer
         )
+    }
 
-        let interactor = ChainAssetListInteractor(
-            wallet: wallet,
-            eventCenter: EventCenter.shared,
-            accountRepository: AnyDataProviderRepository(accountRepository),
-            accountInfoFetchingProvider: accountInfoFetching,
-            dependencyContainer: dependencyContainer,
-            ethRemoteBalanceFetching: ethereumRemoteBalanceFetching,
-            chainAssetFetching: chainAssetFetching,
-            userDefaultsStorage: SettingsManager.shared,
-            chainsIssuesCenter: chainsIssuesCenter,
-            chainSettingsRepository: AsyncAnyRepository(chainSettingsRepostiry),
-            chainRegistry: ChainRegistryFacade.sharedRegistry,
-            accountInfoRemoteService: accountInfoRemoteService,
-            pricesService: pricesService,
-            operationQueue: operationQueue
-        )
+    static func configurePresentation(
+        wallet: MetaAccountModel,
+        keyboardAdoptable: Bool,
+        localizationManager: LocalizationManagerProtocol,
+        interactor: ChainAssetListInteractorInput
+    ) -> ChainAssetListModuleCreationResult? {
         let router = ChainAssetListRouter()
         let viewModelFactory = ChainAssetListViewModelFactory(
             assetBalanceFormatterFactory: AssetBalanceFormatterFactory(),

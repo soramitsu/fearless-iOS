@@ -133,32 +133,8 @@ final class SolanaSendService {
             commitment: request.commitment,
             rpcURL: request.rpcURL
         )
-        let destinationAssociatedTokenAccount: String?
-        if let destinationWalletAddress = request.destinationWalletAddress {
-            let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-                walletAddress: destinationWalletAddress,
-                mintAddress: request.mintAddress,
-                tokenProgram: request.tokenProgram
-            )
-            if let requestedDestination = request.destinationTokenAccount?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !requestedDestination.isEmpty,
-               requestedDestination != associated {
-                throw SolanaTransferTransactionError.invalidAssociatedTokenAccount
-            }
-            destinationAssociatedTokenAccount = associated
-        } else {
-            destinationAssociatedTokenAccount = nil
-        }
-        let destinationAssociatedTokenAccountExists: Bool
-        if let destinationAssociatedTokenAccount {
-            destinationAssociatedTokenAccountExists = try await rpcClient.accountExists(
-                address: destinationAssociatedTokenAccount,
-                commitment: request.commitment,
-                rpcURL: request.rpcURL
-            )
-        } else {
-            destinationAssociatedTokenAccountExists = false
-        }
+        let (destinationAssociatedTokenAccount, destinationAssociatedTokenAccountExists) =
+            try await resolveDestinationAssociatedTokenAccount(request)
         let unsigned = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
             ownerAddress: account.address,
             sourceTokenAccount: request.sourceTokenAccount,
@@ -237,6 +213,38 @@ final class SolanaSendService {
             simulation: simulation,
             unsigned: unsigned
         )
+    }
+
+    private func resolveDestinationAssociatedTokenAccount(
+        _ request: SolanaTokenSendRequest
+    ) async throws -> (String?, Bool) {
+        let destinationAssociatedTokenAccount: String?
+        if let destinationWalletAddress = request.destinationWalletAddress {
+            let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+                walletAddress: destinationWalletAddress,
+                mintAddress: request.mintAddress,
+                tokenProgram: request.tokenProgram
+            )
+            if let requestedDestination = request.destinationTokenAccount?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !requestedDestination.isEmpty,
+               requestedDestination != associated {
+                throw SolanaTransferTransactionError.invalidAssociatedTokenAccount
+            }
+            destinationAssociatedTokenAccount = associated
+        } else {
+            destinationAssociatedTokenAccount = nil
+        }
+        let destinationAssociatedTokenAccountExists: Bool
+        if let destinationAssociatedTokenAccount {
+            destinationAssociatedTokenAccountExists = try await rpcClient.accountExists(
+                address: destinationAssociatedTokenAccount,
+                commitment: request.commitment,
+                rpcURL: request.rpcURL
+            )
+        } else {
+            destinationAssociatedTokenAccountExists = false
+        }
+        return (destinationAssociatedTokenAccount, destinationAssociatedTokenAccountExists)
     }
 
     func sendTokenTransfer(_ request: SolanaTokenSendRequest) async throws -> SolanaSentTokenTransferTransaction {

@@ -103,9 +103,14 @@ enum BitcoinTransactionBuilder {
         let serializedOutputs = try finalOutputs.map {
             BitcoinSerializedOutput(script: try outputScript(for: $0.address, network: network), valueSats: $0.valueSats)
         }
-        let witnesses = try signingInputs.map { try signP2wpkhInput(inputs: signingInputs, outputs: serializedOutputs, input: $0) }
+        let witnesses = try signingInputs
+            .map { try signP2wpkhInput(inputs: signingInputs, outputs: serializedOutputs, input: $0) }
         let baseTransaction = try serializeTransaction(inputs: signingInputs, outputs: serializedOutputs)
-        let witnessTransaction = try serializeTransaction(inputs: signingInputs, outputs: serializedOutputs, witnesses: witnesses)
+        let witnessTransaction = try serializeTransaction(
+            inputs: signingInputs,
+            outputs: serializedOutputs,
+            witnesses: witnesses
+        )
 
         return BitcoinBuiltTransaction(
             changeSats: change,
@@ -194,7 +199,10 @@ enum BitcoinTransactionBuilder {
         }
     }
 
-    private static func normalizeOutputs(_ outputs: [BitcoinPaymentOutput], network: BitcoinKeyDerivation.Network) throws -> [BitcoinPaymentOutput] {
+    private static func normalizeOutputs(
+        _ outputs: [BitcoinPaymentOutput],
+        network: BitcoinKeyDerivation.Network
+    ) throws -> [BitcoinPaymentOutput] {
         guard !outputs.isEmpty else {
             throw BitcoinTransactionError.outputsRequired
         }
@@ -251,7 +259,10 @@ enum BitcoinTransactionBuilder {
             throw BitcoinTransactionError.invalidFeeRate
         }
 
-        return Int64(ceil(Double(try estimateP2wpkhTransactionVSize(inputCount: inputCount, outputCount: outputCount)) * feeRateSatPerVbyte))
+        return Int64(ceil(
+            Double(try estimateP2wpkhTransactionVSize(inputCount: inputCount, outputCount: outputCount)) *
+                feeRateSatPerVbyte
+        ))
     }
 
     private static func signP2wpkhInput(
@@ -306,7 +317,12 @@ enum BitcoinTransactionBuilder {
                         return 0
                     }
 
-                    return Int(secp256k1_ecdsa_signature_serialize_der(context, derPointer, derLengthPointer, signaturePointer))
+                    return Int(secp256k1_ecdsa_signature_serialize_der(
+                        context,
+                        derPointer,
+                        derLengthPointer,
+                        signaturePointer
+                    ))
                 }
             }
         }
@@ -388,10 +404,17 @@ enum BitcoinTransactionBuilder {
 
         return serialized
     }
+}
 
+// MARK: - Address and binary serialization primitives
+
+extension BitcoinTransactionBuilder {
     private static func p2wpkhOutputScript(fromAddress address: String) throws -> Data {
         let decoded = try bech32Decode(address)
-        let program = try Data(convertBits(Array(decoded.words.dropFirst()), fromBits: 5, toBits: 8, pad: false).map(UInt8.init))
+        let program = try Data(
+            convertBits(Array(decoded.words.dropFirst()), fromBits: 5, toBits: 8, pad: false)
+                .map(UInt8.init)
+        )
 
         guard decoded.words.first == 0, program.count == 20 else {
             throw BitcoinTransactionError.invalidOutputAddress

@@ -18,6 +18,8 @@ final class StakingPoolCreateInteractor {
     private let operationManager: OperationManagerProtocol
     private let existentialDepositService: ExistentialDepositServiceProtocol
 
+    private var activeFeeIdentifier: ExtrinsicFeeId?
+
     private var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
 
     init(
@@ -43,56 +45,6 @@ final class StakingPoolCreateInteractor {
     }
 
     // MARK: - Private methods
-
-    private var feeReuseIdentifier: String? {
-        let request = chainAsset.chain.accountRequest()
-
-        guard
-            let amount = StakingConstants.maxAmount.toSubstrateAmount(
-                precision: Int16(chainAsset.asset.precision)
-            ),
-            let rootAccount = wallet.fetch(for: request)?.accountId
-        else {
-            return nil
-        }
-
-        let createPool = try? callFactory.createPool(
-            amount: amount,
-            root: .accoundId(rootAccount),
-            nominator: .accoundId(rootAccount),
-            bouncer: .accoundId(rootAccount)
-        )
-
-        return createPool?.callName
-    }
-
-    private var builderClosure: ExtrinsicBuilderClosure? {
-        let request = chainAsset.chain.accountRequest()
-
-        guard
-            let amount = StakingConstants.maxAmount.toSubstrateAmount(
-                precision: Int16(chainAsset.asset.precision)
-            ),
-            let rootAccount = wallet.fetch(for: request)?.accountId
-        else {
-            return nil
-        }
-
-        return { [weak self] builder in
-            guard let strongSelf = self else {
-                return builder
-            }
-
-            let joinPool = try strongSelf.callFactory.createPool(
-                amount: amount,
-                root: .accoundId(rootAccount),
-                nominator: .accoundId(rootAccount),
-                bouncer: .accoundId(rootAccount)
-            )
-
-            return try builder.adding(call: joinPool)
-        }
-    }
 
     private func fetchRuntimeData() {
         let minCreateBondOperation = stakingPoolOperationFactory.fetchMinCreateBondOperation()
@@ -157,47 +109,26 @@ extension StakingPoolCreateInteractor: StakingPoolCreateInteractorInput {
         fetchRuntimeData()
     }
 
-    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?) {
-        guard let amount = amount,
-              let rootAccount = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId,
-              let metadata = poolName.data(using: .ascii),
-              let poolId = poolId
-        else {
-            return
-        }
-
-        let builderClosure: ExtrinsicBuilderClosure = { [weak self] builder in
-            guard let strongSelf = self else {
-                return builder
-            }
-
-            let joinPool = try strongSelf.callFactory.createPool(
-                amount: amount,
-                root: .accoundId(rootAccount),
-                nominator: .accoundId(rootAccount),
-                bouncer: .accoundId(rootAccount)
-            )
-
-            let setMetadataCall = strongSelf.callFactory.setPoolMetadata(
-                poolId: "\(poolId)",
-                metadata: metadata
-            )
-
-            return try builder.adding(call: joinPool).adding(call: setMetadataCall)
-        }
-
-        let reuseIdentifier = poolName + String(amount)
-
+    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?, roles: StakingPoolRoles?) {
+        activeFeeIdentifier = nil
+        guard let amount = amount, let lastPoolId = poolId, let roles = roles,
+              roles.depositor == wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else { return }
+        let nextPoolId = lastPoolId.addingReportingOverflow(1)
+        guard !nextPoolId.overflow,
+              let plan = StakingPoolCreateCallPlan(
+                  amount: amount, poolId: nextPoolId.partialValue, poolName: poolName, roles: roles
+              ) else { return }
+        activeFeeIdentifier = plan.feeReuseIdentifier
         feeProxy.estimateFee(
-            using: extrinsicService,
-            reuseIdentifier: reuseIdentifier,
-            setupBy: builderClosure
+            using: extrinsicService, reuseIdentifier: plan.feeReuseIdentifier,
+            setupBy: plan.builder(using: callFactory)
         )
     }
 }
 
 extension StakingPoolCreateInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
+        guard identifier == activeFeeIdentifier else { return }
         output?.didReceiveFee(result: result)
     }
 }

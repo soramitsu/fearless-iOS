@@ -256,7 +256,8 @@ final class WalletTransactionHistoryViewModelFactory: WalletTransactionHistoryVi
         let date = Date(timeIntervalSince1970: TimeInterval(data.timestamp))
         let dateString = DateFormatter.txHistory.value(for: locale).string(from: date)
 
-        let signString = "+"
+        let incoming = txType == .reward
+        let signString = incoming ? "+" : "-"
 
         let viewModel = WalletTransactionHistoryCellViewModel(
             transaction: data,
@@ -267,7 +268,7 @@ final class WalletTransactionHistoryViewModelFactory: WalletTransactionHistoryVi
             timeString: dateString,
             statusIcon: nil,
             status: data.status,
-            incoming: true,
+            incoming: incoming,
             imageViewModel: nil
         )
         return viewModel

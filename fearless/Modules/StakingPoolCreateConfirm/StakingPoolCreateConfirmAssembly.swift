@@ -14,7 +14,7 @@ final class StakingPoolCreateConfirmAssembly {
         guard
             let connection = chainRegistry.getConnection(for: chainAsset.chain.chainId),
             let runtimeService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId),
-            let accountResponse = createData.root.fetch(for: chainAsset.chain.accountRequest()) else {
+            let accountResponse = createData.depositor.fetch(for: chainAsset.chain.accountRequest()) else {
             return nil
         }
 
@@ -34,7 +34,7 @@ final class StakingPoolCreateConfirmAssembly {
 
         let signingWrapper = SigningWrapper(
             keystore: Keychain(),
-            metaId: createData.root.metaId,
+            metaId: createData.depositor.metaId,
             accountResponse: accountResponse
         )
 
@@ -60,7 +60,7 @@ final class StakingPoolCreateConfirmAssembly {
         let assetInfo = createData.chainAsset.asset.displayInfo(with: createData.chainAsset.chain.icon)
         let balanceViewModelFactory = BalanceViewModelFactory(
             targetAssetInfo: assetInfo,
-            selectedMetaAccount: createData.root
+            selectedMetaAccount: createData.depositor
         )
 
         let presenter = StakingPoolCreateConfirmPresenter(

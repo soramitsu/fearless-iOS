@@ -69,7 +69,11 @@ public enum L10n {
         public static var error: String { localize("common.error") }
         /// %1$@ %2$@
         public static func fullName(_ p1: String, _ p2: String) -> String {
-            localize("common.full_name", p1, p2)
+            let name = localize("common.full_name", p1, p2)
+            guard !name.isEmpty, name != "common.full_name" else {
+                return [p1, p2].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            return name
         }
 
         /// Incoming
@@ -295,13 +299,19 @@ private extension L10n {
     static func getFormat(for key: String, localization: String) -> String {
         let bundle = Bundle(for: BundleLoadHelper.self)
 
-        guard
-            let path = bundle.path(forResource: localization, ofType: "lproj"),
-            let langBundle = Bundle(path: path) else {
-            return ""
+        if let path = bundle.path(forResource: localization, ofType: "lproj"),
+           let langBundle = Bundle(path: path) {
+            let translated = langBundle.localizedString(forKey: key, value: nil, table: nil)
+            if translated != key {
+                return translated
+            }
         }
 
-        return NSLocalizedString(key, tableName: nil, bundle: langBundle, value: "", comment: "")
+        guard let path = bundle.path(forResource: "en", ofType: "lproj"),
+              let englishBundle = Bundle(path: path) else {
+            return key
+        }
+        return englishBundle.localizedString(forKey: key, value: nil, table: nil)
     }
 }
 

@@ -22,7 +22,7 @@ extension EraValidatorService {
                 return nil
             }
 
-            let nominators: [IndividualExposure] = others[item.0]?.others ?? []
+            let nominators = (others[item.0]?.others ?? []).sorted { $0.value > $1.value }
 
             let exposure = ValidatorExposure(
                 total: item.1.total,
@@ -129,7 +129,11 @@ extension EraValidatorService {
             return BaseOperation.createWithError(ChainRegistryError.connectionUnavailable)
         }
 
-        let requestFactory = AsyncStorageRequestDefault()
+        // Nominator pages can contain large values; bound each response and the number of parallel reads.
+        let requestFactory = AsyncStorageRequestDefault(
+            valueQueryPageSize: 64,
+            maximumConcurrentValueRequests: 2
+        )
 
         return AwaitOperation<[Data: ValidatorExposurePage]> {
             guard let runtimeService = self.chainRegistry.getRuntimeProvider(for: self.chainId) else {
@@ -201,7 +205,7 @@ extension EraValidatorService {
         activeEra: UInt32?
     ) throws -> String {
         let localKey = try LocalStorageKeyFactory().createFromStoragePath(
-            .erasStakers,
+            .erasStakersOverview,
             chainId: chainId
         )
 

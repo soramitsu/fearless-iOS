@@ -485,7 +485,7 @@ enum PolkamarktCatalog {
         states: [String: PolkamarktMarketState] = [:],
         currentBlock: String
     ) -> [PolkamarktMarket] {
-        var indexedById = Dictionary(uniqueKeysWithValues: indexed.map { ($0.marketId, $0) })
+        var indexedById = Dictionary(indexed.map { ($0.marketId, $0) }, uniquingKeysWith: { first, _ in first })
 
         runtime.forEach { entry in
             if var market = indexedById[entry.marketId] {
@@ -817,6 +817,10 @@ final class PolkamarktIndexerClient {
         do {
             return try await requestMarkets(query: Self.latestMarketsQuery, limit: limit)
         } catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw error
+            }
+            try Task.checkCancellation()
             // The deployed indexer schema can lag the UI branch. The legacy
             // retry intentionally omits orderBy as well as new fields, then the
             // shared catalog sorter establishes deterministic client order.

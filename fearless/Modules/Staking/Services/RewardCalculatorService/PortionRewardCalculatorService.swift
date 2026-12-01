@@ -83,11 +83,19 @@ final class PortionRewardCalculatorService {
     }
 
     private func deliver(
-        snapshot: BigUInt,
+        snapshot: Result<BigUInt, Error>,
         to request: PendingRequest,
         chainId: ChainModel.Id,
         assetPrecision: Int16
     ) {
+        let rewards: BigUInt
+        do {
+            rewards = try snapshot.get()
+        } catch {
+            dispatchInQueueWhenPossible(request.queue) { request.resultClosure(.failure(error)) }
+            return
+        }
+
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainId) else {
             logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
             fail(request, with: ChainRegistryError.runtimeMetadaUnavailable)
@@ -107,7 +115,7 @@ final class PortionRewardCalculatorService {
             return PortionRewardCalculatorEngine(
                 chainId: chainId,
                 assetPrecision: assetPrecision,
-                averageTotalRewardsPerEra: snapshot,
+                averageTotalRewardsPerEra: rewards,
                 validators: eraStakersInfo.validators,
                 eraDurationInSeconds: stakingDuration.era
             )
@@ -192,7 +200,17 @@ final class PortionRewardCalculatorService {
         return CompoundOperationWrapper(targetOperation: totalValidatorRewardsWrapper.targetOperation, dependencies: [runtimeOperation] + totalValidatorRewardsWrapper.dependencies)
     }
 
+    private func acceptSnapshot(_ result: Result<BigUInt, Error>, requestId: UUID) {
+        guard isActive, self.requestId == requestId else { return }
+        snapshot = result
+        notifyPendingClosures(with: result)
+        if case let .failure(error) = result {
+            logger?.error("Error on fetching total validator rewards: \(error)")
+        }
+    }
+
     private func fetchTotalValidatorRewards() {
+        let requestId = requestId
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
             logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
             syncQueue.async {
@@ -246,15 +264,16 @@ final class PortionRewardCalculatorService {
 
 extension PortionRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
-        eraValidatorsService.setup()
-        fetchTotalValidatorRewards()
-
         syncQueue.async {
             guard !self.isActive else {
                 return
             }
 
             self.isActive = true
+            self.requestId = UUID()
+            if case .failure? = self.snapshot { self.snapshot = nil }
+            self.eraValidatorsService.setup()
+            self.fetchTotalValidatorRewards()
         }
     }
 
@@ -265,6 +284,8 @@ extension PortionRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = false
+            self.requestId = UUID()
+            self.notifyPendingClosures(with: .failure(BaseOperationError.parentOperationCancelled))
         }
     }
 

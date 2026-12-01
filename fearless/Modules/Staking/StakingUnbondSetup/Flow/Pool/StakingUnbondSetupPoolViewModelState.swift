@@ -48,13 +48,13 @@ final class StakingUnbondSetupPoolViewModelState: StakingUnbondSetupViewModelSta
         inputAmount
     }
 
-    private lazy var minimumRootBond: Decimal = {
+    private var minimumRootBond: Decimal {
         guard let minCreateBond = networkInfo?.minCreateBond else {
             return .zero
         }
 
         return Decimal.fromSubstrateAmount(minCreateBond, precision: Int16(chainAsset.asset.precision)) ?? .zero
-    }()
+    }
 
     private lazy var amountAfterUnbond: Decimal = {
         guard let inputAmount = inputAmount, let bonded = bonded else {
@@ -160,9 +160,10 @@ extension StakingUnbondSetupPoolViewModelState: StakingUnbondSetupPoolStrategyOu
     func didReceive(stakeInfo: StakingPoolMember?) {
         if let bonded = stakeInfo?.points {
             self.bonded = Decimal.fromSubstrateAmount(bonded, precision: Int16(chainAsset.asset.precision))
-
-            stateListener?.provideAssetViewModel()
+        } else {
+            bonded = nil
         }
+        stateListener?.provideAssetViewModel()
     }
 
     func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
@@ -174,6 +175,8 @@ extension StakingUnbondSetupPoolViewModelState: StakingUnbondSetupPoolStrategyOu
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }

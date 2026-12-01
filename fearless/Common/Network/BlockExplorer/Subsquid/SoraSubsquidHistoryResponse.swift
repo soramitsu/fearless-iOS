@@ -9,7 +9,8 @@ struct SoraSubsquidPageInfo: Decodable {
     let hasPreviousPage: Bool?
     let startCursor: String?
 
-    public func toPaginationContext() -> PaginationContext {
+    public func toPaginationContext() -> PaginationContext? {
+        guard hasNextPage != false, endCursor?.isEmpty == false else { return nil }
         var context = PaginationContext()
 
         if let startCursor = startCursor {

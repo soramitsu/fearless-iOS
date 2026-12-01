@@ -14,6 +14,8 @@ final class BalanceInfoPresenter {
     private let logger: LoggerProtocol
 
     private var balances: WalletBalanceInfos = [:]
+    private var hasBalances = false
+    private var contextId = UUID()
     private var minimumBalance: BigUInt?
     private var balanceLocks: BalanceLocks?
 
@@ -34,12 +36,14 @@ final class BalanceInfoPresenter {
         self.eventCenter = eventCenter
         self.localizationManager = localizationManager
 
-        eventCenter.add(observer: self)
+        eventCenter.add(observer: self, dispatchIn: .main)
     }
 
     // MARK: - Private methods
 
     private func buildBalance() {
+        guard hasBalances else { return }
+        let contextId = contextId
         let viewModel = balanceInfoViewModelFactoryProtocol.buildBalanceInfo(
             with: interactor.balanceInfoType,
             balances: balances,
@@ -48,7 +52,8 @@ final class BalanceInfoPresenter {
         )
 
         DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceiveViewModel(viewModel)
+            guard let self, self.contextId == contextId else { return }
+            self.view?.didReceiveViewModel(viewModel)
         }
     }
 }
@@ -70,6 +75,7 @@ extension BalanceInfoPresenter: BalanceInfoInteractorOutput {
         switch result {
         case let .success(balances):
             self.balances = balances
+            hasBalances = true
             buildBalance()
         case let .failure(error):
             logger.error(error.localizedDescription)
@@ -89,6 +95,7 @@ extension BalanceInfoPresenter: BalanceInfoInteractorOutput {
         switch result {
         case let .success(balanceLocks):
             self.balanceLocks = balanceLocks
+            buildBalance()
         case let .failure(error):
             logger.error("Did receive balance locks error: \(error)")
         }
@@ -98,11 +105,19 @@ extension BalanceInfoPresenter: BalanceInfoInteractorOutput {
 // MARK: - Localizable
 
 extension BalanceInfoPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        buildBalance()
+    }
 }
 
 extension BalanceInfoPresenter: BalanceInfoModuleInput {
     func replace(infoType: BalanceInfoType) {
+        contextId = UUID()
+        balances = [:]
+        hasBalances = false
+        minimumBalance = nil
+        balanceLocks = nil
+        view?.didReceiveViewModel(nil)
         interactor.balanceInfoType = infoType
         interactor.fetchBalanceInfo()
     }
@@ -113,21 +128,17 @@ extension BalanceInfoPresenter: EventVisitorProtocol {
         switch interactor.balanceInfoType {
         case let .chainAsset(_, chainAsset):
             let newType = BalanceInfoType.chainAsset(wallet: event.account, chainAsset: chainAsset)
-            interactor.balanceInfoType = newType
-            interactor.fetchBalanceInfo()
+            replace(infoType: newType)
 
         case .wallet:
             let newType = BalanceInfoType.wallet(wallet: event.account)
-            interactor.balanceInfoType = newType
-            interactor.fetchBalanceInfo()
+            replace(infoType: newType)
         case let .chainAssets(chainAssets, _):
             let newType = BalanceInfoType.chainAssets(chainAssets: chainAssets, wallet: event.account)
-            interactor.balanceInfoType = newType
-            interactor.fetchBalanceInfo()
+            replace(infoType: newType)
         case .networkManagement:
             let newType = BalanceInfoType.networkManagement(wallet: event.account)
-            interactor.balanceInfoType = newType
-            interactor.fetchBalanceInfo()
+            replace(infoType: newType)
         }
     }
 }

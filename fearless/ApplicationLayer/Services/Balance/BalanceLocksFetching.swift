@@ -241,8 +241,6 @@ extension BalanceLocksFetchingDefault: BalanceLocksFetching {
         let tokenLockedRewardsValue = tokenLocks?.first { $0.lockType?.lowercased().contains("vest") == true }.map { lock in
             Decimal.fromSubstrateAmount(lock.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
         } ?? .zero
-
-        return [balanceLockedRewardsValue, tokenLockedRewardsValue].reduce(0, +)
     }
 
     func fetchAssetLocks(for accountId: AccountId, currencyId: CurrencyId?) async throws -> Decimal {

@@ -52,7 +52,25 @@ final actor EthereumRemoteBalanceFetching {
                 } else {
                     completion(.success(nil))
                 }
-            })
+            }
+        }
+    }
+
+    private func balanceResult(
+        start: (@escaping (Swift.Result<AccountInfo?, Error>) -> Void) -> Void
+    ) async throws -> AccountInfo? {
+        let request = EthereumBalanceContinuation()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let result: AccountInfo? = try await withCheckedThrowingContinuation { continuation in
+                if request.install(continuation) {
+                    start { request.complete($0) }
+                }
+            }
+            try Task.checkCancellation()
+            return result
+        } onCancel: {
+            request.complete(.failure(CancellationError()))
         }
     }
 
@@ -125,6 +143,7 @@ final actor EthereumRemoteBalanceFetching {
     }
 
     private func cache(accountInfo: AccountInfo?, chainAsset: ChainAsset, accountId: AccountId) throws {
+        try Task.checkCancellation()
         guard let accountInfo else { return }
         let storagePath = chainAsset.storagePath
 
@@ -142,6 +161,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
         for chainAsset: ChainAsset,
         accountId: AccountId
     ) async throws -> (ChainAsset, AccountInfo?) {
+        try Task.checkCancellation()
         guard let address = try? AddressFactory.address(for: accountId, chain: chainAsset.chain) else {
             return (chainAsset, nil)
         }
@@ -177,7 +197,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
 
             let chainAssets = chainAssets.filter { $0.chain.isEthereum }
 
-            chainAssets.forEach { chainAsset in
+            for chainAsset in chainAssets {
                 group.addTask {
                     do {
                         let accountInfo = try await strongSelf.fetchAndCache(chainAsset, wallet: wallet)
@@ -204,6 +224,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
             return result
         }
 
+        try Task.checkCancellation()
         return balances
     }
 

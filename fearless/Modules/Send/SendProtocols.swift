@@ -40,8 +40,6 @@ protocol SendViewOutput: AnyObject {
 }
 
 protocol SendInteractorInput: AnyObject {
-    var dependencyContainer: SendDepencyContainer { get }
-
     func setup(with output: SendInteractorOutput)
     func updateSubscriptions(for chainAsset: ChainAsset)
     func defineAvailableChains(

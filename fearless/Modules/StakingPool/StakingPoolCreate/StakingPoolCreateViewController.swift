@@ -131,6 +131,7 @@ final class StakingPoolCreateViewController: UIViewController, ViewHolder, Hidda
 extension StakingPoolCreateViewController: StakingPoolCreateViewInput {
     func didReceive(nameViewModel: InputViewModelProtocol) {
         poolNameInputViewModel = nameViewModel
+        updateActionButton()
     }
 
     func didReceiveViewModel(_ viewModel: StakingPoolCreateViewModel) {
@@ -139,8 +140,8 @@ extension StakingPoolCreateViewController: StakingPoolCreateViewInput {
 
     func didReceiveAmountInputViewModel(_ amountInputViewModel: IAmountInputViewModel) {
         rootView.amountView.inputFieldText = amountInputViewModel.displayAmount
-        self.amountInputViewModel = amountInputViewModel
         self.amountInputViewModel?.observable.remove(observer: self)
+        self.amountInputViewModel = amountInputViewModel
         self.amountInputViewModel?.observable.add(observer: self)
         updateActionButton()
     }

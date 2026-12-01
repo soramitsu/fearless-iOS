@@ -38,9 +38,11 @@ write_valid_fixture() {
     "  func testBuildsTokenSendWithIdempotentAssociatedTokenAccountCreateThenTransferChecked() {}" \
     "}"
 
-  write_file "$root/fearless/Common/Model/TonTransferTransactionBuilder.swift" \
+  write_file "$root/fearless/Common/Model/TonTransferModels.swift" \
     "struct TonSignedExternalMessage { let signingPayloadHashHex: String; let publicKey: Data }" \
-    "struct TonUnsignedEmulationMessage { let signingPayloadHashHex: String; let publicKey: Data }" \
+    "struct TonUnsignedEmulationMessage { let signingPayloadHashHex: String; let publicKey: Data }"
+
+  write_file "$root/fearless/Common/Model/TonTransferTransactionBuilder.swift" \
     "let maximumAddressInputBytes = 128" \
     "let maximumAmountDigits = 37" \
     "let maximumCommentBytes = 256" \
@@ -95,16 +97,18 @@ write_valid_fixture() {
     "guard pending.hasSameBearer(as: existing)," \
     "      pending.journalPhaseRank >= existing.journalPhaseRank else { return }"
 
-  write_file "$root/fearless/Common/Model/TonSendService.swift" \
+  write_file "$root/fearless/Common/Model/TonSendModels.swift" \
+    "guard request.amountNanotons.utf8.count <= 19 else { return }" \
+    "guard comment.utf8.count > TonTransferTransactionBuilder.maximumCommentBytes else { return }" \
     "protocol TonTransferRemoteProtocol {" \
     "  func emulateUnsigned()" \
     "  func emulateSigned()" \
     "  func reconcile()" \
     "}" \
     "enum TonSendServiceError { case productionSendDisabled; case feeQuoteRequired; case broadcastOutcomeUnknown(messageHashHex: String); case priorIntentConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String) }" \
-    "enum TonTransferRemoteError { case untrustedSignedOperationEndpoint }" \
-    'var coordinationKey: String { network == .testnet ? "testnet:" + sender : sender }' \
-    "_ = TonAPIClientFactory.reviewedSendNetwork(for: url) == (intent.tonConnect?.network ?? .mainnet)" \
+    'var coordinationKey: String { network == .testnet ? "testnet:" + sender : sender }'
+
+  write_file "$root/fearless/Common/Model/TonPendingIntentCoordinator.swift" \
     "actor TonPendingIntentCoordinator {" \
     "  static let shared = TonPendingIntentCoordinator(" \
     "    journal: TonKeychainPendingIntentJournal()" \
@@ -132,7 +136,20 @@ write_valid_fixture() {
     "          pending.identity == identity," \
     "          pending.message.messageHashHex == messageHashHex else { return }" \
     "  }" \
-    "}" \
+    "}"
+
+  write_file "$root/fearless/Common/Model/TonAPIRemoteClient.swift" \
+    "enum TonTransferRemoteError { case untrustedSignedOperationEndpoint }" \
+    "_ = TonAPIClientFactory.reviewedSendNetwork(for: url) == (intent.tonConnect?.network ?? .mainnet)" \
+    "try requireTrustedSignedOperationEndpoint()" \
+    "try requireTrustedSignedOperationEndpoint()" \
+    "try requireTrustedSignedOperationEndpoint()" \
+    "try requireTrustedSignedOperationEndpoint()" \
+    "#if DEBUG" \
+    "init(trustedTestClient client: any APIProtocol) {}" \
+    "#endif"
+
+  write_file "$root/fearless/Common/Model/TonSendService.swift" \
     "func acknowledgeConfirmedTransfer(senderAddress: String, identity: TonTransferIntentIdentity) throws {" \
     "  guard let sender = try? TonSwift.Address.parse(senderAddress)," \
     "        sender.toRaw() == identity.sender else { return }" \
@@ -155,15 +172,6 @@ write_valid_fixture() {
     "guard walletState == feeQuote.walletState else { return }" \
     "guard signedMessage.signingPayloadHashHex == feeQuote.unsignedMessage.signingPayloadHashHex else { return }" \
     "guard emulation.totalFeeNanotons != feeQuote.feeNanotons else { return }" \
-    "guard request.amountNanotons.utf8.count <= 19 else { return }" \
-    "guard comment.utf8.count > TonTransferTransactionBuilder.maximumCommentBytes else { return }" \
-    "try requireTrustedSignedOperationEndpoint()" \
-    "try requireTrustedSignedOperationEndpoint()" \
-    "try requireTrustedSignedOperationEndpoint()" \
-    "try requireTrustedSignedOperationEndpoint()" \
-    "#if DEBUG" \
-    "init(trustedTestClient client: any APIProtocol) {}" \
-    "#endif" \
     "#if DEBUG" \
     "/// Explicitly test-only compatibility seam." \
     "/// Application integration requires a quote." \
@@ -257,11 +265,15 @@ write_valid_fixture() {
     "func replacingWithStructurallyValidInvalidSignature() {}" \
     "final class AlwaysFailingKeystore {}"
 
-  write_file "$root/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift" \
+  write_file "$root/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift" \
     "protocol IrohaTransferSigning {}" \
     "struct IrohaTransferSigningRequest {}" \
-    "struct IrohaSignedTransfer {}" \
-    "enum TransferServiceError { case tonProductionSendDisabled; case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String) }" \
+    "struct IrohaSignedTransfer {}"
+
+  write_file "$root/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift" \
+    "enum TransferServiceError { case tonProductionSendDisabled; case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String) }"
+
+  write_file "$root/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift" \
     "private final class TonTransferFeeQuoteStore: @unchecked Sendable {" \
     "  private let lock = NSLock()" \
     "  var generation: UInt64 = 0" \
@@ -543,7 +555,7 @@ expect_failure "missing TON raw-body binding test" "$missing_ton_binding" "TON r
 
 missing_ton_unsigned_type="$tmp_dir/missing-ton-unsigned-type"
 write_valid_fixture "$missing_ton_unsigned_type"
-perl -0pi -e 's/TonUnsignedEmulationMessage/TonBroadcastablePreviewMessage/' "$missing_ton_unsigned_type/fearless/Common/Model/TonTransferTransactionBuilder.swift"
+perl -0pi -e 's/TonUnsignedEmulationMessage/TonBroadcastablePreviewMessage/' "$missing_ton_unsigned_type/fearless/Common/Model/TonTransferModels.swift"
 expect_failure "missing TON unsigned preview type" "$missing_ton_unsigned_type" "TON unsigned emulation-only type"
 
 missing_ton_unsigned_builder="$tmp_dir/missing-ton-unsigned-builder"
@@ -553,17 +565,17 @@ expect_failure "missing TON unsigned preview builder" "$missing_ton_unsigned_bui
 
 missing_ton_coordinator="$tmp_dir/missing-ton-coordinator"
 write_valid_fixture "$missing_ton_coordinator"
-perl -0pi -e 's/TonPendingIntentCoordinator/TonUncoordinatedSender/' "$missing_ton_coordinator/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/TonPendingIntentCoordinator/TonUncoordinatedSender/' "$missing_ton_coordinator/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "missing TON pending-intent coordinator" "$missing_ton_coordinator" "TON per-sender pending-intent coordinator"
 
 missing_ton_unknown_hash="$tmp_dir/missing-ton-unknown-hash"
 write_valid_fixture "$missing_ton_unknown_hash"
-perl -0pi -e 's/broadcastOutcomeUnknown\(messageHashHex: String\)/broadcastFailed/' "$missing_ton_unknown_hash/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/broadcastOutcomeUnknown\(messageHashHex: String\)/broadcastFailed/' "$missing_ton_unknown_hash/fearless/Common/Model/TonSendModels.swift"
 expect_failure "missing TON exact unknown-outcome hash" "$missing_ton_unknown_hash" "TON exact-hash unknown outcome"
 
 missing_ton_unsigned_seam="$tmp_dir/missing-ton-unsigned-seam"
 write_valid_fixture "$missing_ton_unsigned_seam"
-perl -0pi -e 's/emulateUnsigned/emulateSignedPreview/' "$missing_ton_unsigned_seam/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/emulateUnsigned/emulateSignedPreview/' "$missing_ton_unsigned_seam/fearless/Common/Model/TonSendModels.swift"
 expect_failure "missing TON unsigned emulation seam" "$missing_ton_unsigned_seam" "TON unsigned preview emulation seam"
 
 missing_ton_retry="$tmp_dir/missing-ton-retry"
@@ -593,7 +605,7 @@ expect_failure "missing TON builder input cap" "$missing_ton_builder_input_cap" 
 
 missing_ton_pending_amount_cap="$tmp_dir/missing-ton-pending-amount-cap"
 write_valid_fixture "$missing_ton_pending_amount_cap"
-perl -0pi -e 's/request\.amountNanotons\.utf8\.count <= 19/request.amountNanotons.utf8.count <= Int.max/' "$missing_ton_pending_amount_cap/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/request\.amountNanotons\.utf8\.count <= 19/request.amountNanotons.utf8.count <= Int.max/' "$missing_ton_pending_amount_cap/fearless/Common/Model/TonSendModels.swift"
 expect_failure "missing TON pending amount cap" "$missing_ton_pending_amount_cap" "TON cheap service amount-input cap"
 
 bypassed_ton_release_service_guard="$tmp_dir/bypassed-ton-release-service-guard"
@@ -618,7 +630,7 @@ expect_failure "missing TON broadcast contract test" "$missing_ton_broadcast_con
 
 bypassed_ton_release_integration_guard="$tmp_dir/bypassed-ton-release-integration-guard"
 write_valid_fixture "$bypassed_ton_release_integration_guard"
-perl -0pi -e 's/#if !DEBUG/#if DEBUG/' "$bypassed_ton_release_integration_guard/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/#if !DEBUG/#if DEBUG/' "$bypassed_ton_release_integration_guard/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "bypassed TON Release integration guard" "$bypassed_ton_release_integration_guard" "TON Release integration legacy-account-only guard"
 
 missing_ton_release_integration_behavior_test="$tmp_dir/missing-ton-release-integration-behavior-test"
@@ -688,12 +700,12 @@ expect_failure "bypassed TON send endpoint factory guard" "$bypassed_ton_send_en
 
 missing_ton_signed_operation_endpoint_guard="$tmp_dir/missing-ton-signed-operation-endpoint-guard"
 write_valid_fixture "$missing_ton_signed_operation_endpoint_guard"
-perl -0pi -e 's/try requireTrustedSignedOperationEndpoint\(\)//' "$missing_ton_signed_operation_endpoint_guard/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/try requireTrustedSignedOperationEndpoint\(\)//' "$missing_ton_signed_operation_endpoint_guard/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "missing TON signed operation endpoint guard" "$missing_ton_signed_operation_endpoint_guard" "TON every signed remote operation endpoint guard"
 
 escaped_ton_signed_operation_test_capability="$tmp_dir/escaped-ton-signed-operation-test-capability"
 write_valid_fixture "$escaped_ton_signed_operation_test_capability"
-perl -0pi -e 's/#if DEBUG\ninit\(trustedTestClient/#if true\ninit(trustedTestClient/' "$escaped_ton_signed_operation_test_capability/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/#if DEBUG\ninit\(trustedTestClient/#if true\ninit(trustedTestClient/' "$escaped_ton_signed_operation_test_capability/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "escaped TON signed operation test capability" "$escaped_ton_signed_operation_test_capability" "TON DEBUG-only signed-operation test capability"
 
 missing_ton_hostile_origin_zero_request_test="$tmp_dir/missing-ton-hostile-origin-zero-request-test"
@@ -773,7 +785,7 @@ expect_failure "missing TON funded-mainnet blocker" "$missing_ton_live_evidence_
 
 missing_ton_signing_payload_field="$tmp_dir/missing-ton-signing-payload-field"
 write_valid_fixture "$missing_ton_signing_payload_field"
-perl -0pi -e 's/signingPayloadHashHex/signatureHashHex/g' "$missing_ton_signing_payload_field/fearless/Common/Model/TonTransferTransactionBuilder.swift"
+perl -0pi -e 's/signingPayloadHashHex/signatureHashHex/g' "$missing_ton_signing_payload_field/fearless/Common/Model/TonTransferModels.swift"
 expect_failure "missing TON signing payload field" "$missing_ton_signing_payload_field" "TON signing-payload binding field"
 
 missing_ton_restore_builder="$tmp_dir/missing-ton-restore-builder"
@@ -858,17 +870,17 @@ expect_failure "missing TON journal BOC equality" "$missing_ton_journal_boc_equa
 
 bypassed_ton_shared_keychain_journal="$tmp_dir/bypassed-ton-shared-keychain-journal"
 write_valid_fixture "$bypassed_ton_shared_keychain_journal"
-perl -0pi -e 's/journal: TonKeychainPendingIntentJournal\(\)/journal: TonInMemoryPendingIntentJournal()/' "$bypassed_ton_shared_keychain_journal/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/journal: TonKeychainPendingIntentJournal\(\)/journal: TonInMemoryPendingIntentJournal()/' "$bypassed_ton_shared_keychain_journal/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "bypassed TON shared Keychain journal" "$bypassed_ton_shared_keychain_journal" "TON production coordinator Keychain journal binding"
 
 missing_ton_journal_first_load="$tmp_dir/missing-ton-journal-first-load"
 write_valid_fixture "$missing_ton_journal_first_load"
-perl -0pi -e 's/journal\.load\(senderRaw: identity\.coordinationKey\)/memory.load(senderRaw: identity.coordinationKey)/' "$missing_ton_journal_first_load/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/journal\.load\(senderRaw: identity\.coordinationKey\)/memory.load(senderRaw: identity.coordinationKey)/' "$missing_ton_journal_first_load/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "missing TON journal-first load" "$missing_ton_journal_first_load" "TON journal-first network-scoped sender recovery"
 
 reordered_ton_durable_reserve="$tmp_dir/reordered-ton-durable-reserve"
 write_valid_fixture "$reordered_ton_durable_reserve"
-perl -0pi -e 's/try journal\.save\(pending\)\n[[:space:]]*statesBySender\[pending\.identity\.coordinationKey\] = \.pending\(pending\)/statesBySender[pending.identity.coordinationKey] = .pending(pending)\n    try journal.save(pending)/' "$reordered_ton_durable_reserve/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/try journal\.save\(pending\)\n[[:space:]]*statesBySender\[pending\.identity\.coordinationKey\] = \.pending\(pending\)/statesBySender[pending.identity.coordinationKey] = .pending(pending)\n    try journal.save(pending)/' "$reordered_ton_durable_reserve/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "reordered TON durable reserve" "$reordered_ton_durable_reserve" "TON durable reserve before in-memory exposure state"
 
 bypassed_ton_quote_requirement="$tmp_dir/bypassed-ton-quote-requirement"
@@ -913,7 +925,7 @@ expect_failure "missing TON journal corruption test" "$missing_ton_journal_corru
 
 missing_ton_quote_consumption="$tmp_dir/missing-ton-quote-consumption"
 write_valid_fixture "$missing_ton_quote_consumption"
-perl -0pi -e 's/feeQuoteStore\.consume\(identity: identity\)/feeQuoteStore.peek(identity: identity)/' "$missing_ton_quote_consumption/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/feeQuoteStore\.consume\(identity: identity\)/feeQuoteStore.peek(identity: identity)/' "$missing_ton_quote_consumption/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "missing TON quote consumption" "$missing_ton_quote_consumption" "TON atomic one-use quote consumption"
 
 missing_ton_fee_parity_blocker="$tmp_dir/missing-ton-fee-parity-blocker"
@@ -933,7 +945,7 @@ expect_failure "missing TON tombstone before success" "$missing_ton_tombstone_be
 
 missing_ton_confirmed_acknowledgement="$tmp_dir/missing-ton-confirmed-acknowledgement"
 write_valid_fixture "$missing_ton_confirmed_acknowledgement"
-perl -0pi -e 's/func acknowledgeConfirmed\(senderRaw:/func clearConfirmed(senderRaw:/' "$missing_ton_confirmed_acknowledgement/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/func acknowledgeConfirmed\(senderRaw:/func clearConfirmed(senderRaw:/' "$missing_ton_confirmed_acknowledgement/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "missing TON confirmed acknowledgement" "$missing_ton_confirmed_acknowledgement" "TON explicit confirmed tombstone acknowledgement"
 
 weakened_ton_stored_endpoint_equality="$tmp_dir/weakened-ton-stored-endpoint-equality"
@@ -993,17 +1005,17 @@ expect_failure "weakened TON credential ASCII range" "$weakened_ton_credential_a
 
 unlocked_ton_quote_store="$tmp_dir/unlocked-ton-quote-store"
 write_valid_fixture "$unlocked_ton_quote_store"
-perl -0pi -e 's/private let lock = NSLock\(\)/private let lock = NSObject()/' "$unlocked_ton_quote_store/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/private let lock = NSLock\(\)/private let lock = NSObject()/' "$unlocked_ton_quote_store/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "unlocked TON quote store" "$unlocked_ton_quote_store" "TON quote-store synchronization"
 
 asynchronous_ton_unsubscribe="$tmp_dir/asynchronous-ton-unsubscribe"
 write_valid_fixture "$asynchronous_ton_unsubscribe"
-perl -0pi -e 's/func unsubscribe\(\) \{\n  feeQuoteStore\.invalidate\(\)\n  feeTask\?\.cancel\(\)/func unsubscribe() {\n  feeTask?.cancel()\n  feeQuoteStore.invalidate()/' "$asynchronous_ton_unsubscribe/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/func unsubscribe\(\) \{\n  feeQuoteStore\.invalidate\(\)\n  feeTask\?\.cancel\(\)/func unsubscribe() {\n  feeTask?.cancel()\n  feeQuoteStore.invalidate()/' "$asynchronous_ton_unsubscribe/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "asynchronous TON unsubscribe revocation" "$asynchronous_ton_unsubscribe" "TON synchronous unsubscribe quote revocation"
 
 bypassed_ton_quote_id_activation="$tmp_dir/bypassed-ton-quote-id-activation"
 write_valid_fixture "$bypassed_ton_quote_id_activation"
-perl -0pi -e 's/quote\.quoteIDHex == presentationID/true/' "$bypassed_ton_quote_id_activation/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/quote\.quoteIDHex == presentationID/true/' "$bypassed_ton_quote_id_activation/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "bypassed TON quote-ID activation" "$bypassed_ton_quote_id_activation" "TON exact quote-ID presentation activation"
 
 unserialized_send_dependency_cache="$tmp_dir/unserialized-send-dependency-cache"
@@ -1038,7 +1050,7 @@ expect_failure "missing TON finality absence blocker" "$missing_ton_finality_abs
 
 submittable_ton_direct_estimate="$tmp_dir/submittable-ton-direct-estimate"
 write_valid_fixture "$submittable_ton_direct_estimate"
-perl -0pi -e 's/readyForSubmission: false/readyForSubmission: true/' "$submittable_ton_direct_estimate/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/readyForSubmission: false/readyForSubmission: true/' "$submittable_ton_direct_estimate/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "submittable TON direct estimate" "$submittable_ton_direct_estimate" "TON every fee-estimate path stages a non-submittable quote"
 
 missing_ton_direct_estimate_regression="$tmp_dir/missing-ton-direct-estimate-regression"
@@ -1048,7 +1060,7 @@ expect_failure "missing TON direct-estimate regression" "$missing_ton_direct_est
 
 downgraded_ton_prior_confirmed_mapping="$tmp_dir/downgraded-ton-prior-confirmed-mapping"
 write_valid_fixture "$downgraded_ton_prior_confirmed_mapping"
-perl -0pi -e 's/throw TransferServiceError\.tonPriorTransferConfirmed\(/throw TransferServiceError.tonBroadcastOutcomeUnknown(/' "$downgraded_ton_prior_confirmed_mapping/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/throw TransferServiceError\.tonPriorTransferConfirmed\(/throw TransferServiceError.tonBroadcastOutcomeUnknown(/' "$downgraded_ton_prior_confirmed_mapping/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "downgraded TON prior-confirmed mapping" "$downgraded_ton_prior_confirmed_mapping" "TON prior-confirmed service-to-integration mapping"
 
 missing_ton_different_intent_integration="$tmp_dir/missing-ton-different-intent-integration"
@@ -1063,7 +1075,7 @@ expect_failure "missing TON prior-confirmed presenter UX" "$missing_ton_prior_co
 
 bypassed_ton_confirmed_identity_ack="$tmp_dir/bypassed-ton-confirmed-identity-ack"
 write_valid_fixture "$bypassed_ton_confirmed_identity_ack"
-perl -0pi -e 's/pending\.identity == identity/true/' "$bypassed_ton_confirmed_identity_ack/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/pending\.identity == identity/true/' "$bypassed_ton_confirmed_identity_ack/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "bypassed TON confirmed identity acknowledgement" "$bypassed_ton_confirmed_identity_ack" "TON exact identity/hash confirmed acknowledgement"
 
 missing_ton_friendly_ack_regression="$tmp_dir/missing-ton-friendly-ack-regression"
@@ -1113,12 +1125,12 @@ expect_failure "bypassed TON journal bearer guard" "$bypassed_ton_journal_bearer
 
 reordered_ton_retain_durable_save="$tmp_dir/reordered-ton-retain-durable-save"
 write_valid_fixture "$reordered_ton_retain_durable_save"
-perl -0pi -e 's/    try journal\.save\(retained\)\n    statesBySender\[pending\.identity\.coordinationKey\] = \.pending\(retained\)/    statesBySender[pending.identity.coordinationKey] = .pending(retained)\n    try journal.save(retained)/' "$reordered_ton_retain_durable_save/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/    try journal\.save\(retained\)\n    statesBySender\[pending\.identity\.coordinationKey\] = \.pending\(retained\)/    statesBySender[pending.identity.coordinationKey] = .pending(retained)\n    try journal.save(retained)/' "$reordered_ton_retain_durable_save/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "reordered TON retain durable save" "$reordered_ton_retain_durable_save" "TON retained pending durable-save-before-state ordering"
 
 dropped_ton_stale_confirmed_preservation="$tmp_dir/dropped-ton-stale-confirmed-preservation"
 write_valid_fixture "$dropped_ton_stale_confirmed_preservation"
-perl -0pi -e 's/storedPending\.confirmed \|\|/false ||/' "$dropped_ton_stale_confirmed_preservation/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/storedPending\.confirmed \|\|/false ||/' "$dropped_ton_stale_confirmed_preservation/fearless/Common/Model/TonPendingIntentCoordinator.swift"
 expect_failure "dropped TON stale confirmed preservation" "$dropped_ton_stale_confirmed_preservation" "TON stale recovery preserves confirmed phase"
 
 missing_ton_deterministic_downgrade_regression="$tmp_dir/missing-ton-deterministic-downgrade-regression"
@@ -1170,7 +1182,7 @@ expect_failure "bypassed legacy private-key validation" "$bypassed_legacy_privat
 
 bypassed_wallet_legacy_account="$tmp_dir/bypassed-wallet-legacy-account"
 write_valid_fixture "$bypassed_wallet_legacy_account"
-perl -0pi -e 's/guard wallet\.legacyTonAccount != nil/guard true/' "$bypassed_wallet_legacy_account/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+perl -0pi -e 's/guard wallet\.legacyTonAccount != nil/guard true/' "$bypassed_wallet_legacy_account/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 expect_failure "bypassed wallet legacy account requirement" "$bypassed_wallet_legacy_account" "TON Release integration legacy-account-only guard"
 
 substituted_mainnet_origin="$tmp_dir/substituted-mainnet-origin"
@@ -1195,13 +1207,27 @@ expect_failure "mismatched testnet origin mapping" "$mismatched_testnet_mapping"
 
 merged_network_pending_namespace="$tmp_dir/merged-network-pending-namespace"
 write_valid_fixture "$merged_network_pending_namespace"
-perl -0pi -e 's/network == \.testnet \? "testnet:" \+ sender : sender/sender/' "$merged_network_pending_namespace/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/network == \.testnet \? "testnet:" \+ sender : sender/sender/' "$merged_network_pending_namespace/fearless/Common/Model/TonSendModels.swift"
 expect_failure "merged network pending namespace" "$merged_network_pending_namespace" "TON network-separated pending-intent key"
 
 bypassed_signed_network_binding="$tmp_dir/bypassed-signed-network-binding"
 write_valid_fixture "$bypassed_signed_network_binding"
-perl -0pi -e 's/TonAPIClientFactory\.reviewedSendNetwork\(for: url\) == \(intent\.tonConnect\?\.network \?\? \.mainnet\)/true/' "$bypassed_signed_network_binding/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/TonAPIClientFactory\.reviewedSendNetwork\(for: url\) == \(intent\.tonConnect\?\.network \?\? \.mainnet\)/true/' "$bypassed_signed_network_binding/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "bypassed signed-operation network binding" "$bypassed_signed_network_binding" "TON signed remote-operation network binding"
+
+# Missing extracted files must fail, rather than silently skipping their checks.
+for extracted_source in \
+  fearless/Common/Model/TonTransferModels.swift \
+  fearless/Common/Model/TonSendModels.swift \
+  fearless/Common/Model/TonPendingIntentCoordinator.swift \
+  fearless/Common/Model/TonAPIRemoteClient.swift \
+  fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift \
+  fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift; do
+  missing_extracted="$tmp_dir/missing-$(basename "$extracted_source")"
+  write_valid_fixture "$missing_extracted"
+  rm "$missing_extracted/$extracted_source"
+  expect_failure "missing extracted source $extracted_source" "$missing_extracted" "extracted source missing"
+done
 
 if ((executed_destructive_fixtures != EXPECTED_DESTRUCTIVE_FIXTURES)); then
   fail "expected exactly $EXPECTED_DESTRUCTIVE_FIXTURES destructive fixtures, executed $executed_destructive_fixtures"

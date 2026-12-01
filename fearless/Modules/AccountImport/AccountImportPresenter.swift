@@ -259,6 +259,11 @@ private extension AccountImportPresenter {
             return
         }
 
+        isCryptoTypePreselected = false
+        if let cryptoType = preferredData?.cryptoType {
+            selectedCryptoType = cryptoType
+        }
+
         switch flow {
         case let .chain(model):
             let chainType: AccountCreateChainType
@@ -1082,7 +1087,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
                 selectedSourceType: data.selectedSourceType,
                 source: data.source,
                 username: data.username,
-                ethereumDerivationPath: data.ethereumDerivationPath,
+                ethereumDerivationPath: "",
                 substrateDerivationPath: data.substrateDerivationPath,
                 selectedCryptoType: data.selectedCryptoType,
                 password: data.password

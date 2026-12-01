@@ -21,6 +21,8 @@ final class ChainAccountViewLayout: UIView {
         static let navigationBarSpacing: CGFloat = 32
     }
 
+    private var currentModel: ChainAccountViewModel?
+
     weak var delegate: ChainAccountViewDelegate?
 
     /// The sun-lit page (sun-lit redesign).
@@ -195,6 +197,7 @@ final class ChainAccountViewLayout: UIView {
     }
 
     func bind(viewModel: ChainAccountViewModel) {
+        currentModel = viewModel
         walletNameTitle.text = viewModel.walletName
         sendButton.isHidden = !viewModel.sendButtonVisible
         buyButton.isHidden = !viewModel.buyButtonVisible
@@ -204,7 +207,10 @@ final class ChainAccountViewLayout: UIView {
         optionsButton.isHidden = viewModel.mode == .simple || !viewModel.optionsButtonVisible
         switch viewModel.mode {
         case .simple:
-            selectNetworkButton.set(text: R.string.localizable.chainSelectionAllNetworks(preferredLanguages: locale.rLanguages), image: BundleImageViewModel(image: R.image.iconNetwotkManagmentAll()))
+            selectNetworkButton.set(
+                text: R.string.localizable.chainSelectionAllNetworks(preferredLanguages: locale.rLanguages),
+                image: BundleImageViewModel(image: R.image.iconNetwotkManagmentAll())
+            )
             addressCopyableLabel.isHidden = true
         case .extended:
             selectNetworkButton.set(text: viewModel.selectedChainName, image: viewModel.selectedChainIcon)
@@ -373,12 +379,24 @@ private extension ChainAccountViewLayout {
     }
 
     func applyLocalization() {
+        if let currentModel { bind(viewModel: currentModel) }
         sendButton.setTitle(R.string.localizable.walletSendTitle(preferredLanguages: locale.rLanguages), for: .normal)
-        receiveButton.setTitle(R.string.localizable.commonActionReceive(preferredLanguages: locale.rLanguages), for: .normal)
+        receiveButton.setTitle(
+            R.string.localizable.commonActionReceive(preferredLanguages: locale.rLanguages),
+            for: .normal
+        )
         buyButton.setTitle(R.string.localizable.walletAssetBuy(preferredLanguages: locale.rLanguages), for: .normal)
-        polkaswapButton.setTitle(R.string.localizable.polkaswapConfirmationSwapStub(preferredLanguages: locale.rLanguages), for: .normal)
-        transferableBalanceView.titleLabel.text = R.string.localizable.assetdetailsBalanceTransferable(preferredLanguages: locale.rLanguages)
-        balanceLocksView.titleLabel.text = R.string.localizable.walletBalanceLocked(preferredLanguages: locale.rLanguages)
-        crossChainButton.setTitle(R.string.localizable.xcmCrossChainButtonTitle(preferredLanguages: locale.rLanguages), for: .normal)
+        polkaswapButton.setTitle(
+            R.string.localizable.polkaswapConfirmationSwapStub(preferredLanguages: locale.rLanguages),
+            for: .normal
+        )
+        transferableBalanceView.titleLabel.text = R.string.localizable
+            .assetdetailsBalanceTransferable(preferredLanguages: locale.rLanguages)
+        balanceLocksView.titleLabel.text = R.string.localizable
+            .walletBalanceLocked(preferredLanguages: locale.rLanguages)
+        crossChainButton.setTitle(
+            R.string.localizable.xcmCrossChainButtonTitle(preferredLanguages: locale.rLanguages),
+            for: .normal
+        )
     }
 }

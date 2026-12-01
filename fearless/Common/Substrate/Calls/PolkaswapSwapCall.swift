@@ -24,21 +24,39 @@ class SwapAmount: Codable {
         self.type = type
     }
 
-    public required init(from decoder: Decoder) throws {
+    required init(from decoder: Decoder) throws {
         if let container = try? decoder.container(keyedBy: CodingKeysIn.self),
            !container.allKeys.isEmpty {
             let slip = try container.decode(String.self, forKey: CodingKeysIn.slip)
             let desired = try container.decode(String.self, forKey: CodingKeysIn.desired)
-            self.slip = BigUInt(string: slip) ?? 0
-            self.desired = BigUInt(string: desired) ?? 0
+            guard !slip.isEmpty, !desired.isEmpty,
+                  slip.utf8.allSatisfy({ (48 ... 57).contains($0) }),
+                  desired.utf8.allSatisfy({ (48 ... 57).contains($0) }),
+                  let slipValue = BigUInt(slip), let desiredValue = BigUInt(desired) else {
+                throw DecodingError.dataCorrupted(.init(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Swap amounts must be unsigned integers"
+                ))
+            }
+            self.slip = slipValue
+            self.desired = desiredValue
             type = .desiredInput
         } else
         if let container = try? decoder.container(keyedBy: CodingKeysOut.self),
            !container.allKeys.isEmpty {
-            let desired = try container.decode(String.self, forKey: CodingKeysOut.slip)
-            let slip = try container.decode(String.self, forKey: CodingKeysOut.desired)
-            self.slip = BigUInt(slip) ?? 0
-            self.desired = BigUInt(desired) ?? 0
+            let desired = try container.decode(String.self, forKey: CodingKeysOut.desired)
+            let slip = try container.decode(String.self, forKey: CodingKeysOut.slip)
+            guard !slip.isEmpty, !desired.isEmpty,
+                  slip.utf8.allSatisfy({ (48 ... 57).contains($0) }),
+                  desired.utf8.allSatisfy({ (48 ... 57).contains($0) }),
+                  let slipValue = BigUInt(slip), let desiredValue = BigUInt(desired) else {
+                throw DecodingError.dataCorrupted(.init(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Swap amounts must be unsigned integers"
+                ))
+            }
+            self.slip = slipValue
+            self.desired = desiredValue
             type = .desiredOutput
         } else {
             let context = DecodingError.Context(
@@ -49,7 +67,7 @@ class SwapAmount: Codable {
         }
     }
 
-    public func encode(to encoder: Encoder) throws {
+    func encode(to encoder: Encoder) throws {
         switch type {
         // please, mind that we encode .description, because metadata requires string, and @stringCodable somehow fails
         case .desiredOutput:

@@ -15,6 +15,15 @@ final class StakingRebondConfirmationPresenter {
     private let wallet: MetaAccountModel
     private let submissionAuthorizer: SubmissionAuthorizing
 
+    private enum SubmissionState {
+        case idle
+        case submitting
+        case closed
+    }
+
+    private var submissionState: SubmissionState = .idle
+    private weak var submittingView: StakingRebondConfirmationViewProtocol?
+
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
@@ -89,11 +98,20 @@ extension StakingRebondConfirmationPresenter: StakingRebondConfirmationPresenter
 
 extension StakingRebondConfirmationPresenter: StakingRebondConfirmationInteractorOutputProtocol {
     func didSubmitRebonding(result: Result<String, Error>) {
-        view?.didStopLoading()
-
-        guard let view = view else {
+        guard submissionState == .submitting else { return }
+        let originalView = submittingView
+        submittingView = nil
+        guard let view = view, originalView === view else {
+            submissionState = .closed
             return
         }
+        switch result {
+        case .success:
+            submissionState = .closed
+        case .failure:
+            submissionState = .idle
+        }
+        view.didStopLoading()
 
         FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
         switch result {

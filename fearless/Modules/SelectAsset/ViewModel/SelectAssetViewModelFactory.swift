@@ -32,8 +32,6 @@ final class SelectAssetCellViewModel: SelectableViewModelProtocol {
         self.balanceString = balanceString
         self.fiatBalanceString = fiatBalanceString
         self.isSelected = isSelected
-        self.balanceDecimal = balanceDecimal
-        self.fiatBalanceDecimal = fiatBalanceDecimal
     }
 }
 
@@ -48,6 +46,13 @@ protocol SelectAssetViewModelFactoryProtocol {
 }
 
 final class SelectAssetViewModelFactory: SelectAssetViewModelFactoryProtocol {
+    private struct Context {
+        let wallet: MetaAccountModel
+        let accountInfos: [ChainAssetKey: AccountInfo?]
+        let locale: Locale
+        let selectedAssetId: String?
+    }
+
     private let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
 
     init(assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol) {
@@ -77,17 +82,19 @@ final class SelectAssetViewModelFactory: SelectAssetViewModelFactoryProtocol {
             )
         }
 
+        let context = Context(
+            wallet: wallet,
+            accountInfos: accountInfos,
+            locale: locale,
+            selectedAssetId: selectedAssetId
+        )
         let selectAssetCellModels: [SelectAssetCellViewModel] = chainAssets.compactMap { chainAsset in
             let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
 
             return buildSelectAssetCellViewModel(
                 chainAsset: chainAsset,
                 priceData: priceData,
-                accountInfos: accountInfos,
-                currency: wallet.selectedCurrency,
-                wallet: wallet,
-                locale: locale,
-                selectedAssetId: selectedAssetId
+                context: context
             )
         }
 
@@ -108,29 +115,24 @@ final class SelectAssetViewModelFactory: SelectAssetViewModelFactoryProtocol {
 }
 
 private extension SelectAssetViewModelFactory {
-    func buildSelectAssetCellViewModel(
+    private func buildSelectAssetCellViewModel(
         chainAsset: ChainAsset,
         priceData: PriceData?,
-        accountInfos: [ChainAssetKey: AccountInfo?],
-        currency: Currency,
-        wallet: MetaAccountModel,
-        locale: Locale,
-        selectedAssetId: String?
+        context: Context
     ) -> SelectAssetCellViewModel {
         let totalAssetBalance = getBalanceString(
             for: chainAsset,
-            accountInfos: accountInfos,
-            locale: locale,
-            wallet: wallet
+            accountInfos: context.accountInfos,
+            locale: context.locale,
+            wallet: context.wallet
         )
 
         let totalFiatBalance = getFiatBalanceString(
             for: chainAsset,
-            accountInfos: accountInfos,
+            accountInfos: context.accountInfos,
             priceData: priceData,
-            locale: locale,
-            currency: currency,
-            wallet: wallet
+            locale: context.locale,
+            wallet: context.wallet
         )
 
         return SelectAssetCellViewModel(
@@ -160,7 +162,10 @@ private extension SelectAssetViewModelFactory {
 
         let minDigits = totalAssetBalance > 0 ? 3 : 0
         let maxDigits = totalAssetBalance > 0 ? 8 : 0
-        return (totalAssetBalance.toString(locale: locale, minimumDigits: minDigits, maximumDigits: maxDigits), totalAssetBalance)
+        return (
+            totalAssetBalance.toString(locale: locale, minimumDigits: minDigits, maximumDigits: maxDigits),
+            totalAssetBalance
+        )
     }
 
     func getBalance(
@@ -186,7 +191,6 @@ private extension SelectAssetViewModelFactory {
         accountInfos: [ChainAssetKey: AccountInfo?],
         priceData: PriceData?,
         locale: Locale,
-        currency: Currency,
         wallet: MetaAccountModel
     ) -> (String?, Decimal)? {
         var totalFiatBalance: Decimal = .zero
@@ -201,7 +205,7 @@ private extension SelectAssetViewModelFactory {
 
         guard totalFiatBalance != .zero else { return nil }
 
-        let balanceTokenFormatterValue = tokenFormatter(for: currency, locale: locale)
+        let balanceTokenFormatterValue = tokenFormatter(for: wallet.selectedCurrency, locale: locale)
         return (balanceTokenFormatterValue.stringFromDecimal(totalFiatBalance), totalFiatBalance)
     }
 
@@ -326,12 +330,83 @@ private extension SelectAssetViewModelFactory {
         let chainAssetsSorted = chainAssets
             .sorted { ca1, ca2 in
                 if let orderByKey = orderByKey {
-                    return sortByOrderKey(ca1: ca1, ca2: ca2, orderByKey: orderByKey)
+                    return sortByOrderKey(ca1: ca1, ca2: ca2, orderByKey: orderByKey, wallet: wallet)
                 } else {
-                    return sortByDefaultList(ca1: ca1, ca2: ca2)
+                    return sortByDefaultList(ca1: ca1, ca2: ca2, wallet: wallet, accountInfos: accountInfos)
                 }
             }
 
         return chainAssetsSorted
+    }
+
+    func fetchAccountIds(
+        for ca1: ChainAsset,
+        for ca2: ChainAsset,
+        wallet: MetaAccountModel
+    ) -> (ca1AccountId: AccountId, ca2AccountId: AccountId)? {
+        let ca1Request = ca1.chain.accountRequest()
+        let ca2Request = ca2.chain.accountRequest()
+
+        guard
+            let ca1AccountId = wallet.fetch(for: ca1Request)?.accountId,
+            let ca2AccountId = wallet.fetch(for: ca2Request)?.accountId
+        else {
+            return nil
+        }
+
+        return (ca1AccountId: ca1AccountId, ca2AccountId: ca2AccountId)
+    }
+
+    func sortByOrderKey(
+        ca1: ChainAsset,
+        ca2: ChainAsset,
+        orderByKey: [String: Int],
+        wallet: MetaAccountModel
+    ) -> Bool {
+        guard let accountIds = fetchAccountIds(for: ca1, for: ca2, wallet: wallet) else {
+            return false
+        }
+
+        let ca1Order = orderByKey[ca1.uniqueKey(accountId: accountIds.ca1AccountId)] ?? Int.max
+        let ca2Order = orderByKey[ca2.uniqueKey(accountId: accountIds.ca2AccountId)] ?? Int.max
+
+        return ca1Order < ca2Order
+    }
+
+    func sortByDefaultList(
+        ca1: ChainAsset,
+        ca2: ChainAsset,
+        wallet: MetaAccountModel,
+        accountInfos: [ChainAssetKey: AccountInfo?]
+    ) -> Bool {
+        guard let accountIds = fetchAccountIds(for: ca1, for: ca2, wallet: wallet) else {
+            return false
+        }
+
+        let ca1AccountInfo = accountInfos[ca1.uniqueKey(accountId: accountIds.ca1AccountId)] ?? nil
+        let ca2AccountInfo = accountInfos[ca2.uniqueKey(accountId: accountIds.ca2AccountId)] ?? nil
+
+        let ca1PriceData = ca1.asset.getPrice(for: wallet.selectedCurrency)
+        let ca2PriceData = ca2.asset.getPrice(for: wallet.selectedCurrency)
+
+        let fiatBalanceCa1 = getFiatBalance(for: ca1, accountInfo: ca1AccountInfo, priceData: ca1PriceData)
+        let fiatBalanceCa2 = getFiatBalance(for: ca2, accountInfo: ca2AccountInfo, priceData: ca2PriceData)
+
+        let balanceCa1 = getBalance(for: ca1, accountInfo: ca1AccountInfo)
+        let balanceCa2 = getBalance(for: ca2, accountInfo: ca2AccountInfo)
+
+        return (
+            fiatBalanceCa1,
+            balanceCa1,
+            ca1.chain.isTestnet.intValue,
+            ca1.chain.isPolkadotOrKusama.intValue,
+            ca1.chain.name
+        ) > (
+            fiatBalanceCa2,
+            balanceCa2,
+            ca2.chain.isTestnet.intValue,
+            ca2.chain.isPolkadotOrKusama.intValue,
+            ca2.chain.name
+        )
     }
 }

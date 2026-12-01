@@ -102,7 +102,7 @@ final class SelectedValidatorListViewController: UIViewController, ViewHolder, I
                 )
 
         } else {
-            isEnabled = true
+            isEnabled = !cellViewModels.isEmpty
             buttonTitle = R.string.localizable
                 .commonContinue(
                     preferredLanguages: selectedLocale.rLanguages

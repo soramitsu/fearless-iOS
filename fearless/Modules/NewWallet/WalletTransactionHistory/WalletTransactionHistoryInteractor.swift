@@ -96,15 +96,9 @@ final class WalletTransactionHistoryInteractor {
             historyRecoveryNeeded = false
             let loadedTransactionData = transactionData ?? AssetTransactionPageData(transactions: [])
 
-            dataLoadingState = WalletTransactionHistoryDataState.loading(
-                page: Pagination(count: transactionsPerPage),
-                previousPage: nil
-            )
+            dataLoadingState = .loading(page: Pagination(count: transactionsPerPage), previousPage: nil)
 
-            presenter?.didReceive(
-                pageData: loadedTransactionData,
-                reload: true
-            )
+            presenter?.didReceive(pageData: loadedTransactionData, reload: true)
 
             pages = [loadedTransactionData]
 
@@ -119,10 +113,7 @@ final class WalletTransactionHistoryInteractor {
                     nextContext: transactionData.context
                 )
 
-                presenter?.didReceive(
-                    pageData: transactionData,
-                    reload: true
-                )
+                presenter?.didReceive(pageData: transactionData, reload: true)
 
                 pages = [transactionData]
 
@@ -132,10 +123,7 @@ final class WalletTransactionHistoryInteractor {
                     page: loadedPage,
                     nextContext: firstPage.context
                 )
-                presenter?.didReceive(
-                    pageData: firstPage,
-                    reload: true
-                )
+                presenter?.didReceive(pageData: firstPage, reload: true)
 
             } else {
                 logger?.error("Inconsistent data loading before cache")
@@ -161,7 +149,9 @@ final class WalletTransactionHistoryInteractor {
         logger?.debug("History provider refresh failed")
         presenter?.didReceiveHistoryFailure(hasCachedHistory: hasCachedHistory)
     }
+}
 
+extension WalletTransactionHistoryInteractor {
     private func handleNext(transactionData: AssetTransactionPageData, for pagination: Pagination) {
         historyRecoveryNeeded = false
         switch dataLoadingState {
@@ -174,10 +164,7 @@ final class WalletTransactionHistoryInteractor {
                     page: loadedPage,
                     nextContext: transactionData.context
                 )
-                presenter?.didReceive(
-                    pageData: transactionData,
-                    reload: false
-                )
+                presenter?.didReceive(pageData: transactionData, reload: false)
 
                 pages.append(transactionData)
 
@@ -188,19 +175,13 @@ final class WalletTransactionHistoryInteractor {
             logger?.debug("Context loaded \(String(describing: pagination.context)) loaded but not expected")
         case let .filtering(currentPagination, prevPagination):
             if currentPagination == pagination {
-                let loadedPage = Pagination(
-                    count: transactionData.transactions.count,
-                    context: pagination.context
-                )
+                let loadedPage = Pagination(count: transactionData.transactions.count, context: pagination.context)
                 dataLoadingState = WalletTransactionHistoryDataState.filtered(
                     page: loadedPage,
                     nextContext: transactionData.context
                 )
 
-                presenter?.didReceive(
-                    pageData: transactionData,
-                    reload: prevPagination == nil
-                )
+                presenter?.didReceive(pageData: transactionData, reload: prevPagination == nil)
 
                 if prevPagination == nil {
                     pages = [transactionData]
@@ -257,6 +238,7 @@ final class WalletTransactionHistoryInteractor {
         let context = contextGeneration
         do {
             try dependencyContainer.createDependencies(for: chainAsset, selectedAccount: selectedAccount)
+            dependenciesReady = true
 
             let changesBlock = { [weak self] (changes: [DataProviderChange<AssetTransactionPageData>]) -> Void in
                 guard let self, context == self.contextGeneration else { return }
@@ -289,11 +271,13 @@ final class WalletTransactionHistoryInteractor {
                 failing: failBlock,
                 options: options
             )
+            return true
         } catch {
             dependencyContainer.dependencies = nil
             historyRecoveryNeeded = true
             dataLoadingState = .loaded(page: nil, nextContext: nil)
             presenter?.didReceiveUnsupported()
+            return false
         }
     }
 }
@@ -307,7 +291,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
 
         presenter?.didReceive(filters: filters)
 
-        eventCenter.add(observer: self)
+        eventCenter.add(observer: self, dispatchIn: .main)
     }
 
     func loadNext() -> Bool {
@@ -360,6 +344,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
         contextGeneration &+= 1
         historyRecoveryNeeded = false
         self.filters = filters
+        providerIdentifier = UUID()
 
         dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
 
@@ -414,6 +399,8 @@ extension WalletTransactionHistoryInteractor: EventVisitorProtocol {
     }
 
     func processSelectedAccountChanged(event: SelectedAccountChanged) {
+        requestIdentifier = UUID()
+        dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
         selectedAccount = event.account
         resetHistoryContext()
     }

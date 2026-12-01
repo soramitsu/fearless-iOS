@@ -113,19 +113,26 @@ final class StakingAmountViewController: UIViewController, AdaptiveDesignable, L
         accountView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: 0.0).isActive = true
     }
 
-    private func updateAccountView() {
-        if restakeView.isSelected, let containerView = accountContainerView {
-            stackView.removeArrangedSubview(containerView)
-            containerView.removeFromSuperview()
+    private func clearAccountView() {
+        guard let containerView = accountContainerView else {
+            return
+        }
+        stackView.removeArrangedSubview(containerView)
+        containerView.removeFromSuperview()
+        accountContainerView = nil
+        accountView = nil
+    }
 
-            accountContainerView = nil
-            accountView = nil
+    private func updateAccountView() {
+        if restakeView.isSelected {
+            clearAccountView()
         }
 
         if payoutView.isSelected {
             createAccountViewIfNeeded()
 
             if let containerView = accountContainerView,
+               !stackView.arrangedSubviews.contains(containerView),
                let insertionIndex = stackView.arrangedSubviews
                .firstIndex(where: { $0 == chooseRewardView }) {
                 stackView.insertArrangedSubview(containerView, at: insertionIndex + 1)
@@ -201,6 +208,7 @@ final class StakingAmountViewController: UIViewController, AdaptiveDesignable, L
         applyAsset()
         applyFee()
         applyRewardDestinationViewModel()
+        applyYourRewardDestinationViewModel(yourRewardDestinationViewModel)
 
         if let accountView = accountView {
             accountView.title = R.string.localizable
@@ -241,6 +249,7 @@ final class StakingAmountViewController: UIViewController, AdaptiveDesignable, L
         chooseRewardView.isHidden = rewardDestinationViewModel == nil
 
         guard let rewardDestViewModel = rewardDestinationViewModel else {
+            clearAccountView()
             return
         }
 
@@ -264,6 +273,15 @@ final class StakingAmountViewController: UIViewController, AdaptiveDesignable, L
             payoutView.amountTitle = reward.payoutAmount
             payoutView.incomeTitle = reward.payoutPercentage
             payoutView.priceTitle = reward.payoutPrice
+        } else {
+            restakeView.amountTitle = nil
+            restakeView.incomeTitle = nil
+            restakeView.priceTitle = nil
+            payoutView.amountTitle = nil
+            payoutView.incomeTitle = nil
+            payoutView.priceTitle = nil
+            restakeView.startLoadingIfNeeded()
+            payoutView.startLoadingIfNeeded()
         }
 
         restakeView.titleLabel.textColor = restakeColor
@@ -346,13 +364,9 @@ extension StakingAmountViewController: StakingAmountViewProtocol {
             didReceiveAsset(viewModel: assetViewModel)
         }
 
-        if let rewardDestinationViewModel = viewModel.rewardDestinationViewModel {
-            didReceiveRewardDestination(viewModel: rewardDestinationViewModel)
-        }
-
-        if let feeViewModel = viewModel.feeViewModel {
-            didReceiveFee(viewModel: feeViewModel)
-        }
+        rewardDestinationViewModel = viewModel.rewardDestinationViewModel
+        applyRewardDestinationViewModel()
+        didReceiveFee(viewModel: viewModel.feeViewModel)
 
         if let inputViewModel = viewModel.inputViewModel {
             didReceiveInput(viewModel: inputViewModel)

@@ -52,6 +52,62 @@ final class ChainSyncServiceCompatibilityTests: XCTestCase {
         XCTAssertTrue(merged.contains(where: { $0.chainId == remote.chainId }))
     }
 
+    func testSyncPreservesDeclaredAssetsForNexusNamesAndIdentifiers() throws {
+        let declaredAsset = AssetModel(
+            id: "declared-iroha-definition", name: "Declared asset", symbol: "DECL",
+            precision: 6, isUtility: false, isNative: false
+        )
+        let base = makeValidChain(generatingAssets: 0, addressPrefix: 42)
+        let remoteChains = [
+            copy(base, chainId: UniversalWalletRegistry.nexus.chainId, name: "SORA Nexus", disabled: true, assets: [declaredAsset]),
+            copy(base, chainId: "sora-nexus-future", name: "Future network", disabled: true, assets: []),
+            copy(base, chainId: String(repeating: "a", count: 64), name: "SORA Nexus", assets: [declaredAsset])
+        ]
+        // AssetModel.encode is intentionally empty in SSFModels. Supply the
+        // registry wire representation explicitly instead of encoding assets.
+        var payload = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(remoteChains)
+        ) as? [[String: Any]])
+        for index in payload.indices {
+            payload[index]["assets"] = remoteChains[index].assets.map { asset in
+                ["id": asset.id, "name": asset.name, "symbol": asset.symbol,
+                 "precision": Int(asset.precision), "isUtility": false, "isNative": false] as [String: Any]
+            }
+        }
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        let decoded = try JSONDecoder().decode([ChainModel].self, from: data)
+        XCTAssertEqual(decoded.map(\.assets), remoteChains.map(\.assets))
+        let repository = ScriptedChainRepository()
+        let eventCenter = RecordingChainSyncEventCenter()
+        let completed = expectation(description: "declared asset catalogs persisted")
+        eventCenter.onEvent = { event in
+            if event is ChainSyncDidComplete {
+                completed.fulfill()
+            } else if let failure = event as? ChainSyncDidFail {
+                XCTFail("Registry sync failed: \(failure.error)")
+                completed.fulfill()
+            }
+        }
+        let service = makeService(
+            data: data,
+            repository: AnyDataProviderRepository(repository), eventCenter: eventCenter
+        )
+
+        service.syncUp()
+        wait(for: [completed], timeout: 2)
+
+        for remote in remoteChains {
+            let saved = try XCTUnwrap(repository.savedModels.first { $0.chainId == remote.chainId })
+            XCTAssertEqual(saved.assets, remote.assets)
+            XCTAssertEqual(saved.disabled, remote.disabled)
+            XCTAssertFalse(saved.assets.contains { $0.currencyId?.hasPrefix("0x0200") == true })
+            XCTAssertTrue(saved.assets.allSatisfy { $0.staking == nil && $0.priceProvider == nil })
+        }
+        XCTAssertEqual(eventCenter.failureCount, 0)
+        XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertFalse(UniversalWalletRegistry.tairaChainModel.disabled)
+    }
+
     func testSuccessfulSyncDeletesObsoleteBitcoinAliasAndPersistsCanonicalChain() throws {
         let remote = makeValidChain(generatingAssets: 1, addressPrefix: 42)
         let bitcoinAlias = copy(

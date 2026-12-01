@@ -31,7 +31,10 @@ final class SendViewLayout: UIView {
 
     let crossNetworkButton: UIButton = {
         let button = UIButton(type: .system)
-        button.setTitle(NSLocalizedString("ux.transfer_networks", value: "Transfer between networks →", comment: ""), for: .normal)
+        button.setTitle(
+            NSLocalizedString("ux.transfer_networks", value: "Transfer between networks →", comment: ""),
+            for: .normal
+        )
         button.titleLabel?.font = .p1Paragraph
         button.titleLabel?.adjustsFontForContentSizeCategory = true
         button.titleLabel?.numberOfLines = 0
@@ -166,7 +169,7 @@ final class SendViewLayout: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func bind(assetViewModel: AssetBalanceViewModelProtocol) {
+    func bind(assetViewModel: AssetBalanceViewModelProtocol?) {
         amountView.bind(viewModel: assetViewModel)
     }
 

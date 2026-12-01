@@ -407,7 +407,9 @@ final class IrohaConnectPromptViewController: UIViewController, ControllerBacked
         row.axis = .horizontal
         row.alignment = .firstBaseline
         row.spacing = 12
-        row.accessibilityLabel = "\(label), \(value)"
+        row.isAccessibilityElement = true
+        row.accessibilityLabel = label
+        row.accessibilityValue = accessibilityValue ?? value
         return row
     }
 

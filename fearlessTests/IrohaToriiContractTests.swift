@@ -2,6 +2,26 @@ import XCTest
 @testable import fearless
 
 final class IrohaToriiContractTests: XCTestCase {
+    func testRejectsUnsafeBaseURLComponentsAndLoopbackSchemes() {
+        for url in [
+            "ftp://localhost:8080", "file://localhost/path", "https://user:secret@taira.sora.org",
+            "https://taira.sora.org?route=other", "https://taira.sora.org#fragment",
+            "http://localhost.evil.example", "http://127.0.0.1.evil.example"
+        ] {
+            XCTAssertThrowsError(try IrohaToriiRoutes.normalizeBaseURL(url), url)
+        }
+    }
+
+    func testMCPMirroredHeaderValueEncodesAmbiguousAndUnicodeNames() {
+        XCTAssertEqual(IrohaMcpJsonRPCRequest.mirroredHeaderValue("iroha.health"), "iroha.health")
+        for value in ["", " leading", "trailing ", "iroha.健康", "a\nb", "=?base64?literal?="] {
+            XCTAssertEqual(
+                IrohaMcpJsonRPCRequest.mirroredHeaderValue(value),
+                "=?base64?\(Data(value.utf8).base64EncodedString())?="
+            )
+        }
+    }
+
     func testBuildsTairaToriiEndpointURLsWithValidatedParameters() throws {
         XCTAssertEqual(try IrohaToriiRoutes.healthURL().absoluteString, "https://taira.sora.org/health")
         XCTAssertEqual(

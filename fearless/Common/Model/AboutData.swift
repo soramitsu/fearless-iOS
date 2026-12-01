@@ -9,7 +9,7 @@ struct AboutData {
     let medium: URL
     let wiki: URL
     let telegram: TelegramData
-    let writeUs: SupportData
+    let supportUrl: URL
     let version: String
     let legal: LegalData
 }

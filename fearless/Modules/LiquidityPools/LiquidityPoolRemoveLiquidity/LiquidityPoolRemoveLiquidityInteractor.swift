@@ -28,6 +28,8 @@ final class LiquidityPoolRemoveLiquidityInteractor {
     private let chain: ChainModel
     private let accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol
     private let wallet: MetaAccountModel
+    private var feeRequestId = UUID()
+    private var feeTask: Task<Void, Never>?
 
     init(
         lpOperationService: PoolsOperationService,
@@ -43,6 +45,10 @@ final class LiquidityPoolRemoveLiquidityInteractor {
         self.chain = chain
         self.accountInfoSubscriptionAdapter = accountInfoSubscriptionAdapter
         self.wallet = wallet
+    }
+
+    deinit {
+        feeTask?.cancel()
     }
 
     private func subscribeToAccountInfo() {
@@ -107,9 +113,13 @@ final class LiquidityPoolRemoveLiquidityInteractor {
         Task {
             do {
                 let totalIssuance = try await lpDataService.fetchTotalIssuance(reservesId: reservesId)
-                output?.didReceiveTotalIssuance(totalIssuance: totalIssuance)
+                await MainActor.run {
+                    output?.didReceiveTotalIssuance(totalIssuance: totalIssuance)
+                }
             } catch {
-                output?.didReceiveTotalIssuanceError(error: error)
+                await MainActor.run {
+                    output?.didReceiveTotalIssuanceError(error: error)
+                }
             }
         }
     }
@@ -126,13 +136,31 @@ extension LiquidityPoolRemoveLiquidityInteractor: LiquidityPoolRemoveLiquidityIn
         subscribeToAccountInfo()
     }
 
+    func cancelFeeEstimate() {
+        feeRequestId = UUID()
+        feeTask?.cancel()
+        feeTask = nil
+    }
+
     func estimateFee(removeLiquidityInfo: RemoveLiquidityInfo) {
-        Task {
+        cancelFeeEstimate()
+        let requestId = feeRequestId
+        feeTask = Task { [weak self, lpOperationService] in
             do {
-                let fee = try await lpOperationService.estimateFee(liquidityOperation: .substrateRemoveLiquidity(removeLiquidityInfo))
-                output?.didReceiveFee(fee)
+                let fee = try await lpOperationService.estimateFee(
+                    liquidityOperation: .substrateRemoveLiquidity(removeLiquidityInfo)
+                )
+                try Task.checkCancellation()
+                await MainActor.run {
+                    guard self?.feeRequestId == requestId else { return }
+                    self?.output?.didReceiveFee(fee)
+                }
             } catch {
-                output?.didReceiveFeeError(error)
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                await MainActor.run {
+                    guard self?.feeRequestId == requestId else { return }
+                    self?.output?.didReceiveFeeError(error)
+                }
             }
         }
     }
@@ -182,9 +210,13 @@ extension LiquidityPoolRemoveLiquidityInteractor: LiquidityPoolRemoveLiquidityIn
 extension LiquidityPoolRemoveLiquidityInteractor: AccountInfoSubscriptionAdapterHandler {
     func handleAccountInfo(
         result: Result<AccountInfo?, Error>,
-        accountId _: AccountId,
+        accountId: AccountId,
         chainAsset: ChainAsset
     ) {
+        guard chainAsset.chain.chainId == chain.chainId,
+              wallet.fetch(for: chain.accountRequest())?.accountId == accountId else {
+            return
+        }
         output?.didReceiveAccountInfo(result: result, for: chainAsset)
     }
 }

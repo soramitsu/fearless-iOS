@@ -170,7 +170,16 @@ final class SelectValidatorsConfirmViewLayout: UIView {
         infoStackView.addArrangedSubview(poolView)
         infoStackView.addArrangedSubview(amountView)
         infoStackView.addArrangedSubview(rewardDestinationView)
+        infoStackView.addArrangedSubview(selectedCollatorTitle)
+        infoStackView.addArrangedSubview(selectedCollatorView)
         infoStackView.addArrangedSubview(validatorsView)
+        selectedCollatorTitle.isHidden = true
+        selectedCollatorView.isHidden = true
+
+        selectedCollatorView.snp.makeConstraints { make in
+            make.leading.trailing.equalToSuperview()
+            make.height.equalTo(UIConstants.cellHeight).priority(.high)
+        }
 
         mainAccountView.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview()

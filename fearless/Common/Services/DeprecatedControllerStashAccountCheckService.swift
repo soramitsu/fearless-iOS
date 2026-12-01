@@ -125,7 +125,7 @@ final class DeprecatedControllerStashAccountCheckService: DeprecatedControllerSt
                 if accountId != ownAccountId {
                     if let accountId = accountId,
                        let address = try? AddressFactory.address(for: accountId, chain: chainAsset.chain) {
-                        if let meta = await getStashAccountWallet(chain: chainAsset.chain, address: address) {
+                        if let meta = try await getStashAccountWallet(chain: chainAsset.chain, address: address) {
                             let caIssue = ControllerAccountIssue(
                                 chainAsset: chainAsset,
                                 wallet: meta,
@@ -266,8 +266,8 @@ final class DeprecatedControllerStashAccountCheckService: DeprecatedControllerSt
         }
     }
 
-    private func getStashAccountWallet(chain: ChainModel, address: String) async -> MetaAccountModel? {
-        try? await withCheckedThrowingContinuation { continuation in
+    private func getStashAccountWallet(chain: ChainModel, address: String) async throws -> MetaAccountModel? {
+        try await withCheckedThrowingContinuation { continuation in
             fetchMetaAccount(
                 chain: chain,
                 address: address,
@@ -280,8 +280,11 @@ final class DeprecatedControllerStashAccountCheckService: DeprecatedControllerSt
                         return continuation.resume(with: .success(nil))
                     }
                     return continuation.resume(with: .success(meta))
-                case .failure:
-                    return continuation.resume(with: .success(nil))
+                case let .failure(error):
+                    if case ChainAccountFetchingError.accountNotExists = error {
+                        return continuation.resume(with: .success(nil))
+                    }
+                    return continuation.resume(with: .failure(error))
                 }
             }
         }

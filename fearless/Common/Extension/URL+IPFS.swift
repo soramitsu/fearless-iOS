@@ -2,18 +2,21 @@ import Foundation
 
 extension URL {
     var normalizedIpfsURL: URL? {
-        guard !isTLSScheme, absoluteString.contains("ipfs"), let scheme = scheme else {
+        guard scheme?.lowercased() == "ipfs" else {
             return self
         }
 
-        let pathWithoutScheme = absoluteString.replacingOccurrences(of: scheme, with: "").replacingOccurrences(of: "://", with: "")
-
-        let pathDecoratedWithHttps = "https://ipfs.io/ipfs/\(pathWithoutScheme)"
-
-        guard let url = URL(string: pathDecoratedWithHttps) else {
+        var resource = String(absoluteString.dropFirst("ipfs:".count))
+        while resource.hasPrefix("/") {
+            resource.removeFirst()
+        }
+        if resource.hasPrefix("ipfs/") {
+            resource.removeFirst("ipfs/".count)
+        }
+        guard !resource.isEmpty else {
             return nil
         }
 
-        return url
+        return URL(string: "https://ipfs.io/ipfs/\(resource)")
     }
 }

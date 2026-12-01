@@ -129,6 +129,8 @@ final class StakingPoolManagementViewLayout: UIView {
         return optionsButton
     }()
 
+    private var redeemDelayViewModel: LocalizableResource<String>?
+
     var locale: Locale = .current {
         didSet {
             applyLocalization()
@@ -175,6 +177,7 @@ final class StakingPoolManagementViewLayout: UIView {
     }
 
     func bind(redeemDelayViewModel: LocalizableResource<String>?) {
+        self.redeemDelayViewModel = redeemDelayViewModel
         reedeemDelayView.isHidden = redeemDelayViewModel == nil
         reedeemDelayView.bind(viewModel: redeemDelayViewModel?.value(for: locale))
     }
@@ -308,6 +311,7 @@ final class StakingPoolManagementViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        reedeemDelayView.bind(viewModel: redeemDelayViewModel?.value(for: locale))
         navigationBar.setTitle(R.string.localizable.stakingPoolInfoTitle(
             preferredLanguages: locale.rLanguages
         ))

@@ -117,6 +117,8 @@ final class ChainAssetListViewLayout: UIView {
     }
 
     func addBanners(view: UIView) {
+        guard bannersView !== view else { return }
+        bannersView?.removeFromSuperview()
         bannersView = view
         bannersView?.isHidden = true
         headerViewContainer.addArrangedSubview(view)

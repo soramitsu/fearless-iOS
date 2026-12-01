@@ -83,6 +83,7 @@ final class ArrowsquidRewardOperationFactory {
             timestamp
                 id
                 address
+                success
                 reward {
                   amount
                   era

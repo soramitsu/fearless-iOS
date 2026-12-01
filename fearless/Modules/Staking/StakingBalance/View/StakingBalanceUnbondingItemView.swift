@@ -142,7 +142,9 @@ extension StakingBalanceUnbondingItemView: CountdownTimerDelegate {
         updateTimeleftLabel(with: remainedInterval)
     }
 
-    func didStop(with _: TimeInterval) {
-        daysLeftLabel.text = ""
+    func didStop(with interval: TimeInterval) {
+        daysLeftLabel.text = interval <= 0
+            ? R.string.localizable.parachainStakingRequestFinished(preferredLanguages: locale.rLanguages)
+            : ""
     }
 }

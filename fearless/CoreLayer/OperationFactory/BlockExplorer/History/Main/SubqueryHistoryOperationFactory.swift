@@ -25,12 +25,17 @@ class SubqueryHistoryOperationFactory {
         url: URL,
         filters: [WalletTransactionHistoryFilter]
     ) -> BaseOperation<SubqueryHistoryData> {
-        let queryString = prepareQueryForAddress(
-            address,
-            count: count,
-            cursor: cursor,
-            filters: filters
-        )
+        let queryString: String
+        do {
+            queryString = try prepareQueryForAddress(
+                address,
+                count: count,
+                cursor: cursor,
+                filters: filters
+            )
+        } catch {
+            return BaseOperation.createWithError(error)
+        }
 
         let requestFactory = BlockNetworkRequestFactory {
             var request = URLRequest(url: url)
@@ -119,8 +124,8 @@ class SubqueryHistoryOperationFactory {
         count: Int,
         cursor: String?,
         filters: [WalletTransactionHistoryFilter]
-    ) -> String {
-        let after = cursor.map { "\"\($0)\"" } ?? "null"
+    ) throws -> String {
+        let after = try GraphQLQueryLiteral.string(cursor)
         let filterString = prepareFilter(filters: filters)
         return """
         {
@@ -137,7 +142,8 @@ class SubqueryHistoryOperationFactory {
              ) {
                  pageInfo {
                      startCursor,
-                     endCursor
+                     endCursor,
+                     hasNextPage
                  },
                  nodes {
                      id

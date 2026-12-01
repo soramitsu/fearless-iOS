@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import fearless
 import SoraKeystore
 import IrohaCrypto
@@ -29,10 +30,12 @@ class AccountCreateTests: XCTestCase {
         let interactor = AccountCreateInteractor(mnemonicCreator: mnemonicCreator)
 
         let usernameSetup = UsernameSetupModel(username: "myname")
-        let presenter = AccountCreatePresenter(usernameSetup: usernameSetup,
-                                               wireframe: wireframe,
-                                               interactor: interactor,
-                                               flow: .wallet)
+        let presenter = AccountCreatePresenter(
+            usernameSetup: usernameSetup,
+            wireframe: wireframe,
+            interactor: interactor,
+            flow: .wallet
+        )
         interactor.presenter = presenter
         presenter.view = view
 
@@ -52,7 +55,8 @@ class AccountCreateTests: XCTestCase {
                 setupExpectation.fulfill()
             }
 
-            when(stub.setSelectedSubstrateCrypto(model: any(SelectableViewModel<TitleWithSubtitleViewModel>.self))).thenDoNothing()
+            when(stub.setSelectedSubstrateCrypto(model: any(SelectableViewModel<TitleWithSubtitleViewModel>.self)))
+                .thenDoNothing()
         }
 
         let expectation = XCTestExpectation()
@@ -60,12 +64,13 @@ class AccountCreateTests: XCTestCase {
         var receivedRequest: MetaAccountImportMnemonicRequest?
 
         stub(wireframe) { stub in
-            when(stub.confirm(from: any(AccountCreateViewProtocol?.self), flow: any(AccountConfirmFlow.self))).then { (_, flow) in
-                if case .wallet(let request) = flow {
-                    receivedRequest = request
-                    expectation.fulfill()
+            when(stub.confirm(from: any(AccountCreateViewProtocol?.self), flow: any(AccountConfirmFlow.self)))
+                .then { _, flow in
+                    if case let .wallet(request) = flow {
+                        receivedRequest = request
+                        expectation.fulfill()
+                    }
                 }
-            }
         }
 
         // when

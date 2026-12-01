@@ -25,7 +25,7 @@ struct SubqueryHistoryElement: Decodable, RewardOrSlashData {
 }
 
 extension SubqueryHistoryElement: WalletRemoteHistoryItemProtocol {
-    var extrinsicHash: String? { nil }
+    var extrinsicHash: String? { transfer?.extrinsicHash ?? extrinsic?.hash }
     var itemBlockNumber: UInt64 { 0 }
     var itemExtrinsicIndex: UInt16 { 0 }
     var itemTimestamp: Int64 { Int64(timestamp) ?? 0 }

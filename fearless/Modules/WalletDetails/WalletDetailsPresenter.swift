@@ -9,6 +9,7 @@ final class WalletDetailsPresenter {
     private let wireframe: WalletDetailsWireframeProtocol
     private let viewModelFactory: WalletDetailsViewModelFactoryProtocol
     private var flow: WalletDetailsFlow
+    private var flowIdentifier = UUID()
     private let availableExportOptionsProvider = AvailableExportOptionsProvider()
 
     private var chains: [ChainModel] = []
@@ -77,6 +78,7 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
     }
 
     func showActions(for chain: ChainModel, account: ChainAccountResponse?) {
+        let flowIdentifier = self.flowIdentifier
         let unused = (flow.wallet.unusedChainIds ?? []).contains(chain.chainId)
         let options: [MissingAccountOption?] = [.create, .import, unused ? nil : .skip]
 
@@ -93,7 +95,8 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
                     chain: chain
                 )
             ) { [weak self] chain in
-                self?.interactor.markUnused(chain: chain)
+                guard let self = self, self.flowIdentifier == flowIdentifier, self.view != nil else { return }
+                self.interactor.markUnused(chain: chain)
             }
             return
         }
@@ -117,7 +120,8 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
 
 extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
     func didReceiveExportOptions(options: [ExportOption], for chainAccount: ChainAccountInfo) {
-        guard let address = chainAccount.account.toAddress() else {
+        guard chainAccount.matchesWallet(flow.wallet),
+              let address = chainAccount.account.toAddress() else {
             return
         }
         let storedAccounts = storedAccountsByAddress(for: chainAccount.chain)
@@ -126,8 +130,8 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
             + accountSelectionActions(for: chainAccount, storedAddresses: storedAccounts.keys.sorted())
             + (noPasswordAccount == nil ? [] : [.switchToPasswordAccount])
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
-            guard let self = self,
-                  let view = self.view
+            guard let self = self, self.flowIdentifier == flowIdentifier,
+                  items.indices.contains(selectedIndex), let view = self.view
             else { return }
             let action = items[selectedIndex]
             switch action {
@@ -158,21 +162,7 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
             case let .reefscan(url):
                 self.wireframe.present(from: view, url: url)
             case .replace:
-                let model = UniqueChainModel(meta: self.flow.wallet, chain: chainAccount.chain)
-                let options: [ReplaceChainOption] = ReplaceChainOption.allCases
-                self.wireframe.showUniqueChainSourceSelection(
-                    from: view,
-                    items: options,
-                    callback: { [weak self] selectedIndex in
-                        let option = options[selectedIndex]
-                        switch option {
-                        case .create:
-                            self?.wireframe.showCreate(uniqueChainModel: model, from: view)
-                        case .import:
-                            self?.wireframe.showImport(uniqueChainModel: model, from: view)
-                        }
-                    }
-                )
+                self.presentReplacement(for: chainAccount.chain, flowIdentifier: flowIdentifier, from: view)
             case let .oklink(url: url):
                 self.wireframe.present(from: view, url: url)
             case .useStoredAccount, .useWalletAccount:
@@ -197,6 +187,7 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
     }
 
     func didReceive(updatedFlow: WalletDetailsFlow) {
+        flowIdentifier = UUID()
         flow = updatedFlow
         provideViewModel(chains: chains)
     }

@@ -30,6 +30,9 @@ final class StakingRewardDestSetupInteractor: AccountFetching {
 
     private var stashItem: StashItem?
     private var rewardDestination: RewardDestination<AccountAddress>?
+    private var stashIdentity = UUID()
+    private var payeeIdentity = UUID()
+    private var feeIdentity: ExtrinsicFeeId?
 
     private let callFactory: SubstrateCallFactoryProtocol
 
@@ -104,6 +107,7 @@ final class StakingRewardDestSetupInteractor: AccountFetching {
 extension StakingRewardDestSetupInteractor: StakingRewardDestSetupInteractorInputProtocol {
     func estimateFee(rewardDestination: RewardDestination<AccountAddress>) {
         self.rewardDestination = rewardDestination
+        feeIdentity = nil
 
         guard let extrinsicService = extrinsicService,
               let stashItem = stashItem else {
@@ -116,9 +120,11 @@ extension StakingRewardDestSetupInteractor: StakingRewardDestSetupInteractorInpu
                 chainAsset: chainAsset
             )
 
+            let identity = UUID().uuidString
+            feeIdentity = identity
             feeProxy.estimateFee(
                 using: extrinsicService,
-                reuseIdentifier: UUID().uuidString
+                reuseIdentifier: identity
             ) { builder in
                 try builder.adding(call: setPayeeCall)
             }
@@ -158,13 +164,19 @@ extension StakingRewardDestSetupInteractor: AccountInfoSubscriptionAdapterHandle
 
 extension StakingRewardDestSetupInteractor: RelaychainStakingLocalStorageSubscriber, RelaychainStakingLocalSubscriptionHandler {
     func handleStashItem(result: Result<StashItem?, Error>, for _: AccountAddress) {
+        let identity = UUID()
+        stashIdentity = identity
+        payeeIdentity = UUID()
+        feeIdentity = nil
+        extrinsicService = nil
+        stashItem = nil
+        accountInfoSubscriptionAdapter.reset()
+        clear(dataProvider: &ledgerProvider)
+        clear(dataProvider: &payeeProvider)
+        clear(dataProvider: &nominationProvider)
+
         do {
             stashItem = try result.get()
-
-            accountInfoSubscriptionAdapter.reset()
-            clear(dataProvider: &ledgerProvider)
-            clear(dataProvider: &payeeProvider)
-            clear(dataProvider: &nominationProvider)
 
             presenter.didReceiveStashItem(result: result)
 
@@ -197,11 +209,12 @@ extension StakingRewardDestSetupInteractor: RelaychainStakingLocalStorageSubscri
                     from: accountRepository,
                     operationManager: operationManager
                 ) { [weak self] result in
+                    guard let self = self, self.stashIdentity == identity else { return }
                     if case let .success(stash) = result, let stash = stash {
-                        self?.setupExtrinsicServiceIfNeeded(stash)
+                        self.setupExtrinsicServiceIfNeeded(stash)
                     }
 
-                    self?.presenter.didReceiveStash(result: result)
+                    self.presenter.didReceiveStash(result: result)
                 }
 
                 fetchChainAccount(
@@ -210,11 +223,12 @@ extension StakingRewardDestSetupInteractor: RelaychainStakingLocalStorageSubscri
                     from: accountRepository,
                     operationManager: operationManager
                 ) { [weak self] result in
+                    guard let self = self, self.stashIdentity == identity else { return }
                     if case let .success(controller) = result, let controller = controller {
-                        self?.setupExtrinsicServiceIfNeeded(controller)
+                        self.setupExtrinsicServiceIfNeeded(controller)
                     }
 
-                    self?.presenter.didReceiveController(result: result)
+                    self.presenter.didReceiveController(result: result)
                 }
 
             } else {
@@ -223,11 +237,13 @@ extension StakingRewardDestSetupInteractor: RelaychainStakingLocalStorageSubscri
                 presenter.didReceiveRewardDestinationAccount(result: .success(nil))
                 presenter.didReceiveNomination(result: .success(nil))
                 presenter.didReceiveController(result: .success(nil))
+                presenter.didReceiveStash(result: .success(nil))
             }
 
         } catch {
             presenter.didReceiveStashItem(result: .failure(error))
             presenter.didReceiveController(result: .failure(error))
+            presenter.didReceiveStash(result: .failure(error))
             presenter.didReceiveStakingLedger(result: .failure(error))
             presenter.didReceiveAccountInfo(result: .failure(error))
             presenter.didReceiveRewardDestinationAccount(result: .failure(error))
@@ -244,6 +260,9 @@ extension StakingRewardDestSetupInteractor: RelaychainStakingLocalStorageSubscri
     }
 
     func handlePayee(result: Result<RewardDestinationArg?, Error>, accountId _: AccountId, chainId _: ChainModel.Id) {
+        let identity = UUID()
+        payeeIdentity = identity
+        feeIdentity = nil
         do {
             guard let payee = try result.get(), let stashItem = stashItem else {
                 presenter.didReceiveRewardDestinationAccount(result: .failure(CommonError.undefined))
@@ -276,19 +295,20 @@ extension StakingRewardDestSetupInteractor: RelaychainStakingLocalStorageSubscri
                     from: accountRepository,
                     operationManager: operationManager
                 ) { [weak self] result in
+                    guard let self = self, self.payeeIdentity == identity else { return }
                     switch result {
                     case let .success(accountItem):
                         if let accountItem = accountItem {
-                            self?.presenter.didReceiveRewardDestinationAccount(
+                            self.presenter.didReceiveRewardDestinationAccount(
                                 result: .success(.payout(account: accountItem))
                             )
                         } else {
-                            self?.presenter.didReceiveRewardDestinationAddress(
+                            self.presenter.didReceiveRewardDestinationAddress(
                                 result: .success(.payout(account: account))
                             )
                         }
                     case .failure:
-                        self?.presenter.didReceiveRewardDestinationAddress(
+                        self.presenter.didReceiveRewardDestinationAddress(
                             result: .success(.payout(account: account))
                         )
                     }
@@ -303,7 +323,8 @@ extension StakingRewardDestSetupInteractor: RelaychainStakingLocalStorageSubscri
 extension StakingRewardDestSetupInteractor: AnyProviderAutoCleaning {}
 
 extension StakingRewardDestSetupInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
+        guard identifier == feeIdentity else { return }
         presenter.didReceiveFee(result: result)
     }
 }

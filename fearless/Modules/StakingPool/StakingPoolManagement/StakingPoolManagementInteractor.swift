@@ -24,6 +24,9 @@ final class StakingPoolManagementInteractor: RuntimeConstantFetching {
 
     private var poolMemberProvider: AnyDataProvider<DecodedPoolMember>?
     private var nominationProvider: AnyDataProvider<DecodedNomination>?
+    private var membershipIdentity = UUID()
+    private var balanceIdentity = UUID()
+    private var nominationIdentity = UUID()
 
     init(
         stakingPoolOperationFactory: StakingPoolOperationFactoryProtocol,
@@ -60,7 +63,7 @@ final class StakingPoolManagementInteractor: RuntimeConstantFetching {
     private func provideEraStakersInfo() {
         let operation = eraValidatorService.fetchInfoOperation()
 
-        operation.completionBlock = {
+        operation.completionBlock = { [weak self] in
             DispatchQueue.main.async { [weak self] in
                 do {
                     let info = try operation.extractNoCancellableResultData()
@@ -107,15 +110,18 @@ final class StakingPoolManagementInteractor: RuntimeConstantFetching {
     }
 
     private func fetchPoolInfo(poolId: String) {
+        let identity = membershipIdentity
         let fetchPoolInfoOperation = stakingPoolOperationFactory.fetchBondedPoolOperation(poolId: poolId)
         fetchPoolInfoOperation.targetOperation.completionBlock = { [weak self] in
-            do {
-                let stakingPool = try fetchPoolInfoOperation.targetOperation.extractNoCancellableResultData()
-
-                DispatchQueue.main.async {
-                    self?.output?.didReceive(stakingPool: stakingPool)
+            DispatchQueue.main.async {
+                guard let self = self, self.membershipIdentity == identity else { return }
+                do {
+                    let stakingPool = try fetchPoolInfoOperation.targetOperation.extractNoCancellableResultData()
+                    self.output?.didReceive(stakingPool: stakingPool)
+                } catch {
+                    self.output?.didReceive(error: error)
                 }
-            } catch {}
+            }
         }
 
         operationManager.enqueue(operations: fetchPoolInfoOperation.allOperations, in: .transient)
@@ -139,15 +145,17 @@ final class StakingPoolManagementInteractor: RuntimeConstantFetching {
     }
 
     private func fetchPoolRewards(poolId: String) {
+        let identity = membershipIdentity
         let stakeInfoOperation = stakingPoolOperationFactory.fetchPoolRewardsOperation(poolId: poolId)
 
         stakeInfoOperation.targetOperation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
+                guard let self = self, self.membershipIdentity == identity else { return }
                 do {
                     let poolRewards = try stakeInfoOperation.targetOperation.extractNoCancellableResultData()
-                    self?.output?.didReceive(poolRewards: poolRewards)
+                    self.output?.didReceive(poolRewards: poolRewards)
                 } catch {
-                    self?.output?.didReceive(poolRewardsError: error)
+                    self.output?.didReceive(poolRewardsError: error)
                 }
             }
         }
@@ -224,13 +232,19 @@ extension StakingPoolManagementInteractor: StakingPoolManagementInteractorInput 
     }
 
     func fetchPoolBalance(poolAccountId: AccountId) {
+        let identity = UUID()
+        balanceIdentity = identity
         let fetchAccountInfoOperation = accountOperationFactory.createAccountInfoFetchOperation(poolAccountId)
 
         fetchAccountInfoOperation.targetOperation.completionBlock = { [weak self] in
-            let poolAccountInfo = try? fetchAccountInfoOperation.targetOperation.extractNoCancellableResultData()
-
             DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceive(poolAccountInfo: poolAccountInfo)
+                guard let self = self, self.balanceIdentity == identity else { return }
+                do {
+                    let poolAccountInfo = try fetchAccountInfoOperation.targetOperation.extractNoCancellableResultData()
+                    self.output?.didReceive(poolAccountInfo: poolAccountInfo)
+                } catch {
+                    self.output?.didReceive(error: error)
+                }
             }
         }
 
@@ -238,14 +252,17 @@ extension StakingPoolManagementInteractor: StakingPoolManagementInteractorInput 
     }
 
     func fetchPoolNomination(poolStashAccountId: AccountId) {
+        let identity = UUID()
+        nominationIdentity = identity
         let nominationOperation = validatorOperationFactory.nomination(accountId: poolStashAccountId)
         nominationOperation.targetOperation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
+                guard let self = self, self.nominationIdentity == identity else { return }
                 do {
                     let nomination = try nominationOperation.targetOperation.extractNoCancellableResultData()
-                    self?.output?.didReceive(nomination: nomination)
+                    self.output?.didReceive(nomination: nomination)
                 } catch {
-                    self?.output?.didReceive(error: error)
+                    self.output?.didReceive(error: error)
                 }
             }
         }
@@ -259,9 +276,15 @@ extension StakingPoolManagementInteractor:
     RelaychainStakingLocalSubscriptionHandler {
     func handlePoolMember(
         result: Result<StakingPoolMember?, Error>,
-        accountId _: AccountId,
-        chainId _: ChainModel.Id
+        accountId: AccountId,
+        chainId: ChainModel.Id
     ) {
+        guard chainId == chainAsset.chain.chainId,
+              accountId == wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else { return }
+        let identity = UUID()
+        membershipIdentity = identity
+        balanceIdentity = UUID()
+        nominationIdentity = UUID()
         switch result {
         case let .success(poolMember):
             if let poolId = poolMember?.poolId.value {
@@ -270,18 +293,28 @@ extension StakingPoolManagementInteractor:
             }
 
             DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceive(stakeInfo: poolMember)
+                guard let self = self, self.membershipIdentity == identity else { return }
+                self.output?.didReceive(stakeInfo: poolMember)
+                if poolMember == nil {
+                    self.output?.didReceive(stakingPool: nil)
+                    self.output?.didReceive(poolRewards: nil)
+                    self.output?.didReceive(poolAccountInfo: nil)
+                    self.output?.didReceive(nomination: nil)
+                }
             }
         case let .failure(error):
             DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceive(stakeInfoError: error)
+                guard let self = self, self.membershipIdentity == identity else { return }
+                self.output?.didReceive(stakeInfoError: error)
             }
         }
     }
 }
 
 extension StakingPoolManagementInteractor: AccountInfoSubscriptionAdapterHandler {
-    func handleAccountInfo(result: Result<AccountInfo?, Error>, accountId _: AccountId, chainAsset _: ChainAsset) {
+    func handleAccountInfo(result: Result<AccountInfo?, Error>, accountId: AccountId, chainAsset: ChainAsset) {
+        guard chainAsset.chainAssetId == self.chainAsset.chainAssetId,
+              accountId == wallet.fetch(for: self.chainAsset.chain.accountRequest())?.accountId else { return }
         output?.didReceiveAccountInfo(result: result)
     }
 }

@@ -225,6 +225,9 @@ class ExportMnemonicTests: XCTestCase {
             walletId: givenAccount.metaId
         )
 
+        XCTAssertTrue(chain.isEthereumBased)
+        XCTAssertEqual(givenAccount.fetch(for: chain.accountRequest()), accountResponse)
+
         let presenter = ExportMnemonicPresenter(flow: .multiple(wallet: givenAccount,
                                                                 accounts: [ChainAccountInfo(chain: chain, account: accountResponse)]),
                                                 localizationManager: LocalizationManager.shared)
@@ -257,11 +260,14 @@ class ExportMnemonicTests: XCTestCase {
                   XCTFail()
                   return
               }
+        let exportedDerivationPath = try XCTUnwrap(presenter.exportDatas?.first?.derivationPath)
+        XCTAssertEqual(exportedDerivationPath, derivationPath)
+
         let importRequest = MetaAccountImportMnemonicRequest(
             mnemonic: mnemonic,
             username: "testUsername",
             substrateDerivationPath: "",
-            ethereumDerivationPath: presenter.exportDatas?.first?.derivationPath ?? DerivationPathConstants.defaultEthereum,
+            ethereumDerivationPath: exportedDerivationPath,
             cryptoType: .sr25519,
             defaultChainId: nil
         )
@@ -274,6 +280,10 @@ class ExportMnemonicTests: XCTestCase {
         XCTAssertEqual(givenAccount.substrateCryptoType, importedAccount.substrateCryptoType)
         XCTAssertEqual(try XCTUnwrap(givenAccount.substrateAccountId), importedAccount.substrateAccountId)
         XCTAssertEqual(try XCTUnwrap(givenAccount.substratePublicKey), importedAccount.substratePublicKey)
+        XCTAssertEqual(ethereumAddress, try XCTUnwrap(importedAccount.ethereumAddress))
+        XCTAssertEqual(ethereumPublicKey, try XCTUnwrap(importedAccount.ethereumPublicKey))
+        let importedDerivationTag = KeystoreTagV2.ethereumDerivationTagForMetaId(importedAccount.metaId)
+        XCTAssertEqual(try keychain.fetchDeriviationForAddress(importedDerivationTag), derivationPath)
     }
 }
 

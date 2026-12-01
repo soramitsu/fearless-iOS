@@ -1,7 +1,7 @@
 import Foundation
 
 final class ValidatorInfoRelaychainViewModelState: ValidatorInfoViewModelState {
-    var stateListener: ValidatorInfoModelStateListener?
+    weak var stateListener: ValidatorInfoModelStateListener?
     var validatorInfo: ValidatorInfoProtocol?
 
     var validatorAddress: String? {

@@ -45,7 +45,7 @@ final class NetworkIssuesNotificationViewModelFactory: NetworkIssuesNotification
             var issueDescription: String
             var buttonType: NetworkIssuesActionButtonType
 
-            if chain.nodes.count == 1 {
+            if chain.nodes.count <= 1 {
                 issueDescription = R.string.localizable.networkIssueStub(
                     preferredLanguages: locale.rLanguages
                 )

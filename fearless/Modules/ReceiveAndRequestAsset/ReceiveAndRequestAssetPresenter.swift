@@ -63,6 +63,8 @@ final class ReceiveAndRequestAssetPresenter {
         self.localizationManager = localizationManager
     }
 
+    deinit { qrOperation?.cancel() }
+
     // MARK: - Private methods
 
     private func provideViewModel() {
@@ -135,7 +137,32 @@ final class ReceiveAndRequestAssetPresenter {
         return balanceViewModelFactory
     }
 
+    private func requestQRType() throws -> QRType {
+        guard let address = address else { throw ChainAccountFetchingError.accountNotExists }
+        guard chainAsset.chain.isSora else { return .address(address) }
+        guard let account = wallet.fetch(for: chainAsset.chain.accountRequest()) else {
+            throw ChainAccountFetchingError.accountNotExists
+        }
+        let balance = getBalance()
+        var inputAmount = inputResult?.absoluteValue(from: balance).stringWithPointSeparator
+        if chainAsset.asset.currencyId == BokoloConstants.bokoloCashAssetCurrencyId,
+           var input = inputResult?.absoluteValue(from: balance) {
+            var rounded = Decimal()
+            NSDecimalRound(&rounded, &input, 2, .plain)
+            inputAmount = rounded.stringWithPointSeparator
+        }
+        return .addressInfo(SoraQRInfo(
+            prefix: SubstrateQRConstants.prefix,
+            address: address,
+            rawPublicKey: account.publicKey,
+            username: wallet.name,
+            assetId: chainAsset.asset.currencyId ?? "",
+            amount: inputAmount
+        ))
+    }
+
     private func generateQR() {
+        guard !isClosed else { return }
         cancelQRGeneration()
         guard !isClosed else { return }
         view?.didStartQRGeneration()
@@ -201,7 +228,8 @@ final class ReceiveAndRequestAssetPresenter {
         currentQRImage = nil
     }
 
-    private func processOperation(result: Result<UIImage, Error>) {
+    private func processOperation(result: Result<UIImage, Error>, generation: UUID) {
+        guard !isClosed, qrGeneration == generation else { return }
         switch result {
         case let .success(image):
             currentQRImage = image

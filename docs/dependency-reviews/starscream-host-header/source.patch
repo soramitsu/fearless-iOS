@@ -1,0 +1,103 @@
+diff --git a/Sources/Framer/HTTPHandler.swift b/Sources/Framer/HTTPHandler.swift
+index a1818d25a2ea626e553756731683b20a39260934..edf9c097ba78b2675c6b87ff57956a4a40949285 100644
+--- a/Sources/Framer/HTTPHandler.swift
++++ b/Sources/Framer/HTTPHandler.swift
+@@ -70,8 +70,12 @@ public struct HTTPWSHeader {
+             let val = "permessage-deflate; client_max_window_bits; server_max_window_bits=15"
+             req.setValue(val, forHTTPHeaderField: HTTPWSHeader.extensionName)
+         }
+-        let hostValue = req.allHTTPHeaderFields?[HTTPWSHeader.hostName] ?? "\(parts.host):\(parts.port)"
+-        req.setValue(hostValue, forHTTPHeaderField: HTTPWSHeader.hostName)
++        if req.value(forHTTPHeaderField: HTTPWSHeader.hostName) == nil {
++            let host = parts.host.contains(":") && !parts.host.hasPrefix("[") ? "[\(parts.host)]" : parts.host
++            let defaultPort = parts.isTLS ? 443 : 80
++            let hostValue = parts.port == defaultPort ? host : "\(host):\(parts.port)"
++            req.setValue(hostValue, forHTTPHeaderField: HTTPWSHeader.hostName)
++        }
+         return req
+     }
+     
+diff --git a/Tests/AuthorizedWriteTests/HandshakeSecurityTests.swift b/Tests/AuthorizedWriteTests/HandshakeSecurityTests.swift
+index 8abb9739c3601d13afee619f50043deb017ee88b..d1d0e19fda2e0fb203dc0032844d9b5a4158624d 100644
+--- a/Tests/AuthorizedWriteTests/HandshakeSecurityTests.swift
++++ b/Tests/AuthorizedWriteTests/HandshakeSecurityTests.swift
+@@ -33,4 +33,79 @@ final class HandshakeSecurityTests: XCTestCase {
+         XCTAssertNotNil(verifier.validate(headers: wrongConnection, key: key))
+         XCTAssertNotNil(verifier.validate(headers: valid, key: "different-client-nonce"))
+     }
++
++    func testUpgradeHostOmitsImplicitAndExplicitDefaultPorts() throws {
++        for address in [
++            "wss://example.com/socket", "wss://example.com:443/socket",
++            "https://example.com/socket", "https://example.com:443/socket",
++            "ws://example.com/socket", "ws://example.com:80/socket",
++            "http://example.com/socket", "http://example.com:80/socket"
++        ] {
++            let request = URLRequest(url: try XCTUnwrap(URL(string: address)))
++            let upgraded = HTTPWSHeader.createUpgrade(request: request, supportsCompression: false, secKeyValue: key)
++
++            XCTAssertEqual(upgraded.value(forHTTPHeaderField: "Host"), "example.com", address)
++            XCTAssertEqual(upgraded.value(forHTTPHeaderField: "Upgrade"), "websocket", address)
++            XCTAssertEqual(upgraded.value(forHTTPHeaderField: "Sec-WebSocket-Key"), key, address)
++        }
++    }
++
++    func testUpgradeHostPreservesNonDefaultPorts() throws {
++        for (address, expected) in [
++            ("wss://example.com:8443/socket", "example.com:8443"),
++            ("https://example.com:8443/socket", "example.com:8443"),
++            ("ws://example.com:8080/socket", "example.com:8080"),
++            ("http://example.com:8080/socket", "example.com:8080"),
++            ("wss://example.com:80/socket", "example.com:80"),
++            ("ws://example.com:443/socket", "example.com:443")
++        ] {
++            let request = URLRequest(url: try XCTUnwrap(URL(string: address)))
++            let upgraded = HTTPWSHeader.createUpgrade(request: request, supportsCompression: false, secKeyValue: key)
++
++            XCTAssertEqual(upgraded.value(forHTTPHeaderField: "Host"), expected, address)
++        }
++    }
++
++    func testUpgradeHostBracketsIPv6WithoutDuplicatingBrackets() throws {
++        for (address, expected) in [
++            ("wss://[2001:db8::1]/socket", "[2001:db8::1]"),
++            ("wss://[2001:db8::1]:443/socket", "[2001:db8::1]"),
++            ("ws://[::1]/socket", "[::1]"),
++            ("ws://[::1]:80/socket", "[::1]"),
++            ("wss://[2001:db8::1]:8443/socket", "[2001:db8::1]:8443"),
++            ("ws://[::1]:8080/socket", "[::1]:8080")
++        ] {
++            let request = URLRequest(url: try XCTUnwrap(URL(string: address)))
++            let upgraded = HTTPWSHeader.createUpgrade(request: request, supportsCompression: false, secKeyValue: key)
++
++            XCTAssertEqual(upgraded.value(forHTTPHeaderField: "Host"), expected, address)
++        }
++    }
++
++    func testUpgradeHostPreservesExplicitCaseInsensitiveOverride() throws {
++        for field in ["Host", "host", "hOsT"] {
++            for value in ["custom.example:443", "custom.example:9443", "[2001:db8::2]:443"] {
++                var request = URLRequest(url: try XCTUnwrap(URL(string: "wss://example.com/socket")))
++                request.allHTTPHeaderFields = [field: value]
++                let upgraded = HTTPWSHeader.createUpgrade(request: request, supportsCompression: false, secKeyValue: key)
++
++                XCTAssertEqual(upgraded.value(forHTTPHeaderField: "Host"), value, "\(field): \(value)")
++                let hostFields = upgraded.allHTTPHeaderFields?.keys.filter { $0.lowercased() == "host" }
++                XCTAssertEqual(hostFields?.count, 1, "\(field): \(value)")
++            }
++        }
++    }
++
++    func testUpgradeHostExcludesUserInfoPathQueryAndFragment() throws {
++        for (address, expected) in [
++            ("wss://fixture-user:fixture-password@example.com:443/path?host=ignored#fragment", "example.com"),
++            ("ws://fixture-user:fixture-password@[2001:db8::1]:8080/path?host=ignored#fragment", "[2001:db8::1]:8080")
++        ] {
++            let request = URLRequest(url: try XCTUnwrap(URL(string: address)))
++            let upgraded = HTTPWSHeader.createUpgrade(request: request, supportsCompression: false, secKeyValue: key)
++
++            XCTAssertEqual(upgraded.value(forHTTPHeaderField: "Host"), expected, address)
++            XCTAssertEqual(upgraded.url, request.url, address)
++        }
++    }
+ }

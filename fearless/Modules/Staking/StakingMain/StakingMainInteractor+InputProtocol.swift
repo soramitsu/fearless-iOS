@@ -25,7 +25,10 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
     }
 
     func setup() {
+        guard !hasSetup else { return }
         setupSelectedAccountAndChainAsset()
+        guard selectedAccount != nil, selectedChainAsset != nil else { return }
+        hasSetup = true
 
         setupChainRemoteSubscription()
         setupAccountRemoteSubscription()

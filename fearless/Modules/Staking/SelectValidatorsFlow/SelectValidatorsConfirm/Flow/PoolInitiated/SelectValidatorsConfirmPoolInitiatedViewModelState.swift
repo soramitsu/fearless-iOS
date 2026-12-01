@@ -6,9 +6,12 @@ import SSFModels
 // swiftlint:disable type_name
 final class SelectValidatorsConfirmPoolInitiatedViewModelState: SelectValidatorsConfirmViewModelState {
     var balance: Decimal?
-    var amount: Decimal? { initiatedBonding.amount }
+    var amount: Decimal? {
+        initiatedBonding.amount
+    }
+
     let poolId: UInt32
-    var stateListener: SelectValidatorsConfirmModelStateListener?
+    weak var stateListener: SelectValidatorsConfirmModelStateListener?
     let targets: [SelectedValidatorInfo]
     let maxTargets: Int
     let initiatedBonding: InitiatedBonding

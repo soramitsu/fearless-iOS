@@ -12,7 +12,7 @@
 "NSPhotoLibraryUsageDescription" = "ライブラリーから写真をアップロードする";
 "about.announcement" = "お知らせを受け取る";
 "about.ask.for.support" = "サポートを求める";
-"about.contact.email" = "お問い合わせ";
+"about.help.support" = "ヘルプとサポート";
 "about.contact.us" = "お問い合わせ";
 "about.crowdloans" = "クラウドローン(Crowdloans)について学ぶ";
 "about.follow.on.twitter" = "Twitterでフォロー";
@@ -837,7 +837,7 @@
 "staking.hint.reward.bond.more" = "次の時代から報酬が増加します";
 "staking.hint.rewards.format" = "ステークされたトークンは、各時代ごとに補修を生成します (%@)";
 "staking.hint.unbond.kills.stash" = "ステークが残らないようにするために、フィアレス・ウォレットが報酬の宛先をあなたのアカウントに変更します";
-"staking.hint.unstake.format" = "トークンをステーク解除するには、ステーキング解除期間待つ必要があります";
+"staking.hint.unstake.format" = "トークンのステークを解除するには、ステーク解除期間（%@）が過ぎるまで待つ必要があります。";
 "staking.history.title" = "ステーキング履歴";
 "staking.inactive.bond" = "非アクティブ・ボンド";
 "staking.inactive.current.minimal.stake" = "ステーキングは現在非アクティブです。 \n現在の最少ステークは%@です";

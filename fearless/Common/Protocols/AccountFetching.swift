@@ -116,8 +116,11 @@ extension AccountFetching {
         operation.completionBlock = {
             DispatchQueue.main.async {
                 if let result = operation.result {
-                    guard let accounts = try? result.get() else {
-                        closure(.failure(ChainAccountFetchingError.accountNotExists))
+                    let accounts: [MetaAccountModel]
+                    switch result {
+                    case let .success(value): accounts = value
+                    case let .failure(error):
+                        closure(.failure(error))
                         return
                     }
 
@@ -158,8 +161,11 @@ extension AccountFetching {
         operation.completionBlock = {
             DispatchQueue.main.async {
                 if let result = operation.result {
-                    guard let accounts = try? result.get() else {
-                        closure(.failure(ChainAccountFetchingError.accountNotExists))
+                    let accounts: [MetaAccountModel]
+                    switch result {
+                    case let .success(value): accounts = value
+                    case let .failure(error):
+                        closure(.failure(error))
                         return
                     }
 
@@ -220,8 +226,11 @@ extension AccountFetching {
         operation.completionBlock = {
             DispatchQueue.main.async {
                 if let result = operation.result {
-                    guard let accounts = try? result.get() else {
-                        closure(.failure(ChainAccountFetchingError.accountNotExists))
+                    let accounts: [MetaAccountModel]
+                    switch result {
+                    case let .success(value): accounts = value
+                    case let .failure(error):
+                        closure(.failure(error))
                         return
                     }
 
@@ -237,11 +246,13 @@ extension AccountFetching {
                         }
 
                         for chainAccount in meta.chainAccounts {
-                            guard !UniversalWalletChainAccountSupport.isUniversalWalletChain(chainAccount.chainId) else {
+                            guard !UniversalWalletChainAccountSupport.isUniversalWalletChain(chainAccount.chainId)
+                            else {
                                 continue
                             }
 
-                            let chainFormat: ChainFormat = chainAccount.ethereumBased ? .ethereum : .substrate(chain.addressPrefix)
+                            let chainFormat: ChainFormat = chainAccount
+                                .ethereumBased ? .ethereum : .substrate(chain.addressPrefix)
                             if let chainAddress = try? chainAccount.accountId.toAddress(using: chainFormat),
                                chainAddress == address {
                                 closure(.success(meta))

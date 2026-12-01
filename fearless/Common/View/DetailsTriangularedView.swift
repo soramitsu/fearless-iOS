@@ -35,10 +35,17 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     private(set) var subtitleLabel: UILabel?
     private(set) var actionButton: TriangularedButton?
     private(set) var additionalInfoView: UIButton?
-    var iconView: UIImageView { lazyIconViewOrCreateIfNeeded() }
-    var actionView: UIImageView { lazyActionViewOrCreateIfNeeded() }
+    var iconView: UIImageView {
+        lazyIconViewOrCreateIfNeeded()
+    }
+
+    var actionView: UIImageView {
+        lazyActionViewOrCreateIfNeeded()
+    }
+
     var actionColor: UIColor?
 
+    private let copyingActionIdentifier = UIAction.Identifier("fearless.details.copy")
     private var lazyIconView: UIImageView?
     private var lazyActionView: UIImageView?
     private var wrappingHeight: NSLayoutConstraint?
@@ -181,7 +188,7 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
 
     func setupCopiable(for label: DetailsTriangularedView.Copiable) {
         actionView.image = R.image.iconCopy()
-        addAction { [weak self] in
+        addAction(UIAction(identifier: copyingActionIdentifier) { [weak self] _ in
             switch label {
             case .title:
                 UIPasteboard.general.string = self?.titleLabel.text
@@ -189,7 +196,7 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
                 UIPasteboard.general.string = self?.subtitleLabel?.text
             }
             self?.onCopied?()
-        }
+        }, for: .touchUpInside)
     }
 
     // MARK: - Private methods
@@ -332,7 +339,8 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
             )
         }
 
-        frame.size.height = titleHeight + subtitleRect.height + contentInsets.top + contentInsets.bottom
+        // The containing stack view owns this control’s size. Resizing here
+        // fights its height constraint and repeatedly invalidates Auto Layout.
     }
 
     private func layoutWithoutIcon() {

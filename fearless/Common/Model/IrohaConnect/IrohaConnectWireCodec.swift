@@ -224,6 +224,7 @@ enum IrohaConnectWireCodec {
         try reader.done()
         return nonce
     }
+}
 
     private static func decodeFixed32(_ data: Data, label: String) throws -> Data {
         guard data.count == fixedBytes * elementFrameBytes else {

@@ -151,9 +151,9 @@ class MetaAccountMapperTests: XCTestCase {
         let maxChainAccountCount = 3
         let accountCount = 10
 
-        let metaAccounts: [fearless.ManagedMetaAccountModel] = (0..<accountCount).map { _ in
+        let metaAccounts: [fearless.ManagedMetaAccountModel] = (0 ..< accountCount).map { _ in
             let account = AccountGenerator.generateMetaAccount(
-                generatingChainAccounts: (0..<maxChainAccountCount).randomElement()!
+                generatingChainAccounts: (0 ..< maxChainAccountCount).randomElement()!
             )
 
             return fearless.ManagedMetaAccountModel(
@@ -165,7 +165,7 @@ class MetaAccountMapperTests: XCTestCase {
 
         // when
 
-        let saveOperation = repository.saveOperation( { metaAccounts }, { [] })
+        let saveOperation = repository.saveOperation({ metaAccounts }, { [] })
         operationQueue.addOperations([saveOperation], waitUntilFinished: true)
 
         // then
@@ -623,7 +623,7 @@ class MetaAccountMapperTests: XCTestCase {
                     try mapper.populate(entity: entity, from: model, using: context)
                     guard
                         let child = entity.chainAccounts?.allObjects.first
-                            as? CDChainAccount
+                        as? CDChainAccount
                     else {
                         throw MetaAccountMapperTestFixtureError(
                             message: "Generated wallet has no child chain account"
@@ -673,11 +673,11 @@ class MetaAccountMapperTests: XCTestCase {
                             recordState: projection.recordState,
                             hasProjectedWallet: projection.wallet != nil,
                             allowsStoredRecordUpdates:
-                                projection.recordState.allowsStoredRecordUpdates,
+                            projection.recordState.allowsStoredRecordUpdates,
                             replacementUpdatesWalletPayload:
-                                replacement.updatesWalletPayload,
+                            replacement.updatesWalletPayload,
                             replacementUpdatesSelection:
-                                replacement.updatesSelection
+                            replacement.updatesSelection
                         )
                     )
 
@@ -1173,7 +1173,6 @@ class MetaAccountMapperTests: XCTestCase {
         context.persistentStoreCoordinator = coordinator
         return context
     }
-
 }
 
 private enum NonPersistableSupportedWalletCorruption: CaseIterable {

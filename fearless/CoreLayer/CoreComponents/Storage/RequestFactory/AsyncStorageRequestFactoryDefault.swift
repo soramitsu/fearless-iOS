@@ -4,6 +4,16 @@ import SSFRuntimeCodingService
 import SSFUtils
 
 final actor AsyncStorageRequestDefault: AsyncStorageRequestFactory {
+    private let valueQueryPageSize: Int
+    private let maximumConcurrentValueRequests: Int?
+
+    init(valueQueryPageSize: Int = 1000, maximumConcurrentValueRequests: Int? = nil) {
+        precondition(valueQueryPageSize > 0)
+        precondition(maximumConcurrentValueRequests.map { $0 > 0 } ?? true)
+        self.valueQueryPageSize = valueQueryPageSize
+        self.maximumConcurrentValueRequests = maximumConcurrentValueRequests
+    }
+
     private lazy var storageKeyFactory: StorageKeyFactoryProtocol = {
         StorageKeyFactory()
     }()
@@ -183,7 +193,7 @@ final actor AsyncStorageRequestDefault: AsyncStorageRequestFactory {
         at blockHash: Data?,
         engine: JSONRPCEngine
     ) async throws -> [[StorageUpdate]] {
-        let itemsPerPage = 1000
+        let itemsPerPage = valueQueryPageSize
 
         let pageCount = (keys.count % itemsPerPage == 0)
             ? keys.count / itemsPerPage
@@ -205,8 +215,10 @@ final actor AsyncStorageRequestDefault: AsyncStorageRequestFactory {
             return worker
         }
 
-        let updates = try await runRPCWorkers(workers)
-        return updates
+        if let maximumConcurrentValueRequests {
+            return try await runBoundedRPCWorkers(workers, limit: maximumConcurrentValueRequests)
+        }
+        return try await runRPCWorkers(workers)
     }
 
     // MARK: - Private methods
@@ -285,6 +297,29 @@ final actor AsyncStorageRequestDefault: AsyncStorageRequestFactory {
     ) async throws -> [[String]] {
         try await keys.asyncCompactMap {
             try await queryKeysByPrefix(for: $0, engine: engine)
+        }
+    }
+
+    private func runBoundedRPCWorkers<P: Encodable, T: Decodable>(
+        _ workers: [JSONRPCWorker<P, T>],
+        limit: Int
+    ) async throws -> [T] {
+        try await withThrowingTaskGroup(of: (Int, T).self) { group in
+            let initialCount = min(limit, workers.count)
+            for index in 0 ..< initialCount {
+                group.addTask { (index, try await workers[index].performCall()) }
+            }
+            var nextIndex = initialCount
+            var results: [(Int, T)] = []
+            while let result = try await group.next() {
+                results.append(result)
+                if nextIndex < workers.count {
+                    let index = nextIndex
+                    nextIndex += 1
+                    group.addTask { (index, try await workers[index].performCall()) }
+                }
+            }
+            return results.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
     }
 

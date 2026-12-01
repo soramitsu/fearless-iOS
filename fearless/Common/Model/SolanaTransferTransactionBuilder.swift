@@ -18,11 +18,16 @@ enum SolanaTransferTransactionBuilder {
     private static let maxExtraTokenAccounts = 32
     private static let programDerivedAddressMarker = Data("ProgramDerivedAddress".utf8)
     private static let ed25519Prime = (BigUInt(1) << 255) - BigUInt(19)
-    private static let ed25519D = BigUInt("37095705934669439343138083508754565189542113879843219016388785533085940283555")
-    private static let ed25519SqrtMinusOne = BigUInt("19681161376707505956807079304988542015446066515923890162744021073123829784752")
+    private static let ed25519D =
+        BigUInt("37095705934669439343138083508754565189542113879843219016388785533085940283555")
+    private static let ed25519SqrtMinusOne =
+        BigUInt("19681161376707505956807079304988542015446066515923890162744021073123829784752")
     private static let ed25519SqrtExponent = (((BigUInt(1) << 255) - BigUInt(19)) - BigUInt(5)) >> 3
     private static let base58Alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
-    private static let base58Index = Dictionary(uniqueKeysWithValues: base58Alphabet.enumerated().map { ($0.element, $0.offset) })
+    private static let base58Index = Dictionary(
+        uniqueKeysWithValues: base58Alphabet.enumerated()
+            .map { ($0.element, $0.offset) }
+    )
 
     /// `computeBudget` adds the ComputeBudget instructions (unit limit, then unit price) in
     /// front of the transfer; without it the message is the plain one-instruction transfer.
@@ -106,7 +111,10 @@ enum SolanaTransferTransactionBuilder {
 
         let normalizedOwner = try normalizePublicKey(ownerAddress, error: .invalidSender)
         let normalizedSource = try normalizePublicKey(sourceTokenAccount, error: .invalidSourceTokenAccount)
-        let normalizedDestination = try normalizePublicKey(destinationTokenAccount, error: .invalidDestinationTokenAccount)
+        let normalizedDestination = try normalizePublicKey(
+            destinationTokenAccount,
+            error: .invalidDestinationTokenAccount
+        )
         let normalizedMint = try normalizePublicKey(mintAddress, error: .invalidMint)
         let normalizedProgram = try normalizePublicKey(tokenProgram.programAddress, error: .invalidTokenProgram)
         let normalizedBlockhash = try normalizeRecentBlockhash(recentBlockhash)
@@ -181,6 +189,37 @@ enum SolanaTransferTransactionBuilder {
         )
     }
 
+    @discardableResult
+    static func requireLamports(_ lamports: Int64) throws -> Int64 {
+        guard lamports > 0 else {
+            throw SolanaTransferTransactionError.invalidLamports
+        }
+
+        return lamports
+    }
+
+    static func normalizeSenderAddress(_ senderAddress: String) throws -> String {
+        try normalizePublicKey(senderAddress, error: .invalidSender)
+    }
+
+    static func normalizeRecipientAddress(_ recipientAddress: String) throws -> String {
+        try normalizePublicKey(recipientAddress, error: .invalidRecipient)
+    }
+
+    static func normalizeRecentBlockhash(_ recentBlockhash: String) throws -> String {
+        try normalizePublicKey(recentBlockhash, error: .invalidRecentBlockhash)
+    }
+
+    private struct CompiledSolanaInstruction {
+        let programAddress: String
+        let accountAddresses: [String]
+        let data: Data
+    }
+}
+
+// MARK: - Associated token account and composite send construction
+
+extension SolanaTransferTransactionBuilder {
     static func buildCreateAssociatedTokenAccount(
         fundingAddress: String,
         walletAddress: String,
@@ -194,7 +233,10 @@ enum SolanaTransferTransactionBuilder {
         let normalizedWallet = try normalizePublicKey(walletAddress, error: .invalidWallet)
         let normalizedMint = try normalizePublicKey(mintAddress, error: .invalidMint)
         let normalizedTokenProgram = try normalizePublicKey(tokenProgram.programAddress, error: .invalidTokenProgram)
-        let normalizedAssociatedProgram = try normalizePublicKey(associatedTokenProgramAddress, error: .invalidAssociatedTokenProgram)
+        let normalizedAssociatedProgram = try normalizePublicKey(
+            associatedTokenProgramAddress,
+            error: .invalidAssociatedTokenProgram
+        )
         let derivedAssociated = try deriveAssociatedTokenAccountAddress(
             walletAddress: normalizedWallet,
             mintAddress: normalizedMint,
@@ -310,7 +352,10 @@ enum SolanaTransferTransactionBuilder {
         }
         let normalizedMint = try normalizePublicKey(mintAddress, error: .invalidMint)
         let normalizedProgram = try normalizePublicKey(tokenProgram.programAddress, error: .invalidTokenProgram)
-        let normalizedAssociatedProgram = try normalizePublicKey(associatedTokenProgramAddress, error: .invalidAssociatedTokenProgram)
+        let normalizedAssociatedProgram = try normalizePublicKey(
+            associatedTokenProgramAddress,
+            error: .invalidAssociatedTokenProgram
+        )
         let derivedAssociated = try normalizedDestinationWallet.map {
             try deriveAssociatedTokenAccountAddress(
                 walletAddress: $0,
@@ -466,6 +511,129 @@ enum SolanaTransferTransactionBuilder {
         )
     }
 
+    private struct TokenSendContext {
+        let normalizedOwner: String
+        let normalizedSource: String
+        let normalizedDestination: String
+        let normalizedDestinationWallet: String?
+        let normalizedMint: String
+        let normalizedProgram: String
+        let normalizedAssociatedProgram: String
+        let normalizedExtras: [SolanaTokenTransferExtraAccount]
+        let rawAmount: Int64
+        let decimals: Int
+        let associatedTokenAccountInstruction: SolanaAssociatedTokenAccountInstruction
+        let normalizedBlockhash: String
+    }
+
+    private static func tokenSendAccountLayout(_ context: TokenSendContext) throws -> (keys: [String], readonlyCount: Int) {
+        var uniqueRoleKeys = [
+            context.normalizedOwner,
+            context.normalizedSource,
+            context.normalizedDestination
+        ]
+        if let normalizedDestinationWallet = context.normalizedDestinationWallet, normalizedDestinationWallet != context.normalizedOwner {
+            uniqueRoleKeys.append(normalizedDestinationWallet)
+        }
+        uniqueRoleKeys.append(context.normalizedMint)
+        if context.normalizedDestinationWallet != nil {
+            uniqueRoleKeys.append(systemProgramAddress)
+        }
+        uniqueRoleKeys.append(context.normalizedProgram)
+        if context.normalizedDestinationWallet != nil {
+            uniqueRoleKeys.append(context.normalizedAssociatedProgram)
+        }
+        uniqueRoleKeys.append(contentsOf: context.normalizedExtras.map(\.address))
+        guard Set(uniqueRoleKeys).count == uniqueRoleKeys.count else {
+            throw SolanaTransferTransactionError.duplicateAccount
+        }
+
+        let writableExtras = context.normalizedExtras.filter(\.isWritable)
+        let readonlyExtras = context.normalizedExtras.filter { !$0.isWritable }
+        let unsignedWritableAccounts = [
+            context.normalizedSource,
+            context.normalizedDestination
+        ] + writableExtras.map(\.address)
+        var unsignedReadonlyAccounts: [String] = []
+        if let normalizedDestinationWallet = context.normalizedDestinationWallet, normalizedDestinationWallet != context.normalizedOwner {
+            unsignedReadonlyAccounts.append(normalizedDestinationWallet)
+        }
+        unsignedReadonlyAccounts.append(context.normalizedMint)
+        if context.normalizedDestinationWallet != nil {
+            unsignedReadonlyAccounts.append(systemProgramAddress)
+        }
+        unsignedReadonlyAccounts.append(context.normalizedProgram)
+        if context.normalizedDestinationWallet != nil {
+            unsignedReadonlyAccounts.append(context.normalizedAssociatedProgram)
+        }
+        unsignedReadonlyAccounts.append(contentsOf: readonlyExtras.map(\.address))
+
+        let accountKeys = [context.normalizedOwner] + unsignedWritableAccounts + unsignedReadonlyAccounts
+        return (accountKeys, unsignedReadonlyAccounts.count)
+    }
+
+    private static func tokenSendInstructions(_ context: TokenSendContext) -> [CompiledSolanaInstruction] {
+        var instructions: [CompiledSolanaInstruction] = []
+
+        if let normalizedDestinationWallet = context.normalizedDestinationWallet {
+            instructions.append(
+                CompiledSolanaInstruction(
+                    programAddress: context.normalizedAssociatedProgram,
+                    accountAddresses: [
+                        context.normalizedOwner,
+                        context.normalizedDestination,
+                        normalizedDestinationWallet,
+                        context.normalizedMint,
+                        systemProgramAddress,
+                        context.normalizedProgram
+                    ],
+                    data: Data([context.associatedTokenAccountInstruction.discriminator])
+                )
+            )
+        }
+
+        var transferData = Data([tokenTransferCheckedInstruction])
+        transferData.append(littleEndian(UInt64(context.rawAmount)))
+        transferData.append(UInt8(context.decimals))
+        instructions.append(
+            CompiledSolanaInstruction(
+                programAddress: context.normalizedProgram,
+                accountAddresses: [
+                    context.normalizedSource,
+                    context.normalizedMint,
+                    context.normalizedDestination,
+                    context.normalizedOwner
+                ] + context.normalizedExtras.map(\.address),
+                data: transferData
+            )
+        )
+
+        return instructions
+    }
+
+    private static func compileTokenSendMessage(_ context: TokenSendContext) throws -> Data {
+        let layout = try tokenSendAccountLayout(context)
+        let accountKeys = layout.keys
+        let accountIndex = Dictionary(uniqueKeysWithValues: accountKeys.enumerated().map { ($0.element, $0.offset) })
+        let instructions = tokenSendInstructions(context)
+        var message = Data([1, 0, UInt8(layout.readonlyCount)])
+        message.append(compactU16(accountKeys.count))
+        for accountKey in accountKeys {
+            message.append(try decodePublicKey(accountKey, error: .invalidExtraAccount))
+        }
+        message.append(try decodePublicKey(context.normalizedBlockhash, error: .invalidRecentBlockhash))
+        message.append(compactU16(instructions.count))
+        for instruction in instructions {
+            message.append(UInt8(accountIndex[instruction.programAddress]!))
+            message.append(compactU16(instruction.accountAddresses.count))
+            message.append(contentsOf: instruction.accountAddresses.map { UInt8(accountIndex[$0]!) })
+            message.append(compactU16(instruction.data.count))
+            message.append(instruction.data)
+        }
+
+        return message
+    }
+
     static func deriveAssociatedTokenAccountAddress(
         walletAddress: String,
         mintAddress: String,
@@ -474,7 +642,10 @@ enum SolanaTransferTransactionBuilder {
         let normalizedWallet = try normalizePublicKey(walletAddress, error: .invalidWallet)
         let normalizedMint = try normalizePublicKey(mintAddress, error: .invalidMint)
         let normalizedTokenProgram = try normalizePublicKey(tokenProgram.programAddress, error: .invalidTokenProgram)
-        let normalizedAssociatedProgram = try normalizePublicKey(associatedTokenProgramAddress, error: .invalidAssociatedTokenProgram)
+        let normalizedAssociatedProgram = try normalizePublicKey(
+            associatedTokenProgramAddress,
+            error: .invalidAssociatedTokenProgram
+        )
 
         return try deriveAssociatedTokenAccountAddress(
             walletAddress: normalizedWallet,
@@ -483,28 +654,11 @@ enum SolanaTransferTransactionBuilder {
             associatedTokenProgramAddress: normalizedAssociatedProgram
         )
     }
+}
 
-    @discardableResult
-    static func requireLamports(_ lamports: Int64) throws -> Int64 {
-        guard lamports > 0 else {
-            throw SolanaTransferTransactionError.invalidLamports
-        }
+// MARK: - Address derivation and binary encoding primitives
 
-        return lamports
-    }
-
-    static func normalizeSenderAddress(_ senderAddress: String) throws -> String {
-        try normalizePublicKey(senderAddress, error: .invalidSender)
-    }
-
-    static func normalizeRecipientAddress(_ recipientAddress: String) throws -> String {
-        try normalizePublicKey(recipientAddress, error: .invalidRecipient)
-    }
-
-    static func normalizeRecentBlockhash(_ recentBlockhash: String) throws -> String {
-        try normalizePublicKey(recentBlockhash, error: .invalidRecentBlockhash)
-    }
-
+extension SolanaTransferTransactionBuilder {
     private static func normalizePublicKey(_ value: String, error: SolanaTransferTransactionError) throws -> String {
         let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
         _ = try decodePublicKey(normalized, error: error)
@@ -535,7 +689,8 @@ enum SolanaTransferTransactionBuilder {
         let programId = try decodePublicKey(associatedTokenProgramAddress, error: .invalidAssociatedTokenProgram)
 
         for bump in stride(from: 255, through: 0, by: -1) {
-            guard let candidate = createProgramAddress(seeds: seeds + [Data([UInt8(bump)])], programId: programId) else {
+            guard let candidate = createProgramAddress(seeds: seeds + [Data([UInt8(bump)])], programId: programId)
+            else {
                 continue
             }
 
@@ -574,12 +729,12 @@ enum SolanaTransferTransactionBuilder {
 
         var yBytes = Array(publicKey)
         yBytes[31] &= 0x7F
-        let y = littleEndianBigUInt(yBytes)
-        guard y < ed25519Prime else {
+        let coordinateY = littleEndianBigUInt(yBytes)
+        guard coordinateY < ed25519Prime else {
             return false
         }
 
-        let ySquared = mod(y * y)
+        let ySquared = mod(coordinateY * coordinateY)
         let numerator = mod(ySquared + ed25519Prime - BigUInt(1))
         let denominator = mod(ed25519D * ySquared + BigUInt(1))
 
@@ -590,15 +745,15 @@ enum SolanaTransferTransactionBuilder {
         let denominatorSquared = mod(denominator * denominator)
         let denominatorCubed = mod(denominatorSquared * denominator)
         let denominatorSeventh = mod(mod(denominatorCubed * denominatorCubed) * denominator)
-        var x = mod(numerator * denominatorCubed)
-        x = mod(x * mod(mod(numerator * denominatorSeventh).power(ed25519SqrtExponent, modulus: ed25519Prime)))
+        var rootCandidate = mod(numerator * denominatorCubed)
+        rootCandidate = mod(rootCandidate * mod(mod(numerator * denominatorSeventh).power(ed25519SqrtExponent, modulus: ed25519Prime)))
 
-        let check = mod(denominator * mod(x * x))
+        let check = mod(denominator * mod(rootCandidate * rootCandidate))
         if check == numerator {
-            return x
+            return rootCandidate
         }
         if check == mod(ed25519Prime - numerator) {
-            return mod(x * ed25519SqrtMinusOne)
+            return mod(rootCandidate * ed25519SqrtMinusOne)
         }
 
         return nil
@@ -714,12 +869,6 @@ enum SolanaTransferTransactionBuilder {
         transaction.append(message)
 
         return transaction
-    }
-
-    private struct CompiledSolanaInstruction {
-        let programAddress: String
-        let accountAddresses: [String]
-        let data: Data
     }
 }
 
