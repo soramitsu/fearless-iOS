@@ -26,6 +26,15 @@ public class ExtrinsicSignatureNode: Node {
         let resolver = runtimeMetadata.schemaResolver
         
         let addressTypes: [KnownType] = [.address] + KnownType.addressIdTypes
+        // V14 describes the signer as the extrinsic's Address type parameter. Other address
+        // types can appear in unrelated pallets without being valid in the signed envelope.
+        if let extrinsic = try? resolver.typeMetadata(for: runtimeMetadata.extrinsic.type),
+           let address = extrinsic.params.first(where: { $0.name == "Address" })?.type,
+           let declared = try? resolver.typeMetadata(for: address),
+           let known = addressTypes.first(where: { $0.name == declared.path.joined(separator: "::") }) {
+            _addressType = known
+            return known
+        }
         for type in addressTypes {
             let hasTypeInRuntime = (try? resolver.resolveType(name: type.name)) != nil
             if hasTypeInRuntime {

@@ -293,6 +293,10 @@ final class BackupWalletPresenter {
 // MARK: - BackupWalletViewOutput
 
 extension BackupWalletPresenter: BackupWalletViewOutput {
+    func didTapEncryptedBackup() {
+        WalletBackupNavigation.present(from: view, wallet: wallet)
+    }
+
     func viewDidAppear() {
         if backupIsCompleted {
             let text = R.string.localizable
@@ -368,7 +372,12 @@ extension BackupWalletPresenter: BackupWalletInteractorOutput {
             googleAuthorized = false
             backupAccounts = nil
             logger.error(failure.localizedDescription)
-            showGoogleIssueAlert()
+            if failure as? GoogleDrivePasskeyBackupError == .unavailableConfiguration {
+                // This build has no cloud provider. End loading and leave local export rows usable.
+                googleAuthorized = true
+            } else {
+                showGoogleIssueAlert()
+            }
         }
         provideViewModel()
     }

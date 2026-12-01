@@ -1,0 +1,144 @@
+import Foundation
+import WalletCore
+
+/// Esplora requests use only public addresses, outpoints and signed transactions.
+struct BitcoinIndexer: Sendable {
+    let session: URLSession
+
+    func address(_ address: String) async throws -> BitcoinEsploraAddress {
+        try await json { try BitcoinIndexerRoutes.addressURL(address: address, baseURL: $0) }
+    }
+
+    func unspent(_ address: String) async throws -> [BitcoinEsploraUtxo] {
+        try await json { try BitcoinIndexerRoutes.utxosURL(address: address, baseURL: $0) }
+    }
+
+    func transactions(_ address: String, after: String?, mempool: Bool) async throws -> [BitcoinEsploraTransaction] {
+        try await json {
+            if after == nil, !mempool {
+                let all = try BitcoinIndexerRoutes.transactionsURL(address: address, baseURL: $0)
+                return all.appending(path: "chain")
+            }
+            return try BitcoinIndexerRoutes.transactionsURL(
+                address: address, baseURL: $0, lastSeenTxid: after, mempool: mempool
+            )
+        }
+    }
+
+    func transaction(_ txid: String) async throws -> BitcoinEsploraTransaction? {
+        do {
+            let transaction: BitcoinEsploraTransaction = try await json {
+                try BitcoinIndexerRoutes.transactionURL(txid: txid, baseURL: $0)
+            }
+            guard try BitcoinIndexerRoutes.normalizeTxid(transaction.txid) == txid else {
+                throw WalletError.network("Bitcoin indexer returned a different transaction.")
+            }
+            return transaction
+        } catch HTTPFailure.notFound {
+            return nil
+        }
+    }
+
+    func outspend(_ outpoint: BitcoinOutpoint) async throws -> BitcoinEsploraOutspend {
+        try await json { try BitcoinIndexerRoutes.outspendURL(txid: outpoint.txid, vout: outpoint.vout, baseURL: $0) }
+    }
+
+    func tipHeight() async throws -> Int64 {
+        try await get { baseURL in
+            guard let url = URL(string: baseURL) else { throw BitcoinIndexerRouteError.invalidBaseURL }
+            return url.appending(path: "blocks/tip/height")
+        } decode: { data in
+            let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let height = Int64(text), (0 ... Int64(UInt32.max)).contains(height) else {
+                throw WalletError.network("Bitcoin indexer reported an invalid chain height.")
+            }
+            return height
+        }
+    }
+
+    func medianBlockTime(_ hash: String, height: Int64) async throws -> Int64 {
+        struct Block: Decodable {
+            let id: String
+            let height: Int64
+            let mediantime: Int64
+        }
+        let hash = try BitcoinIndexerRoutes.normalizeTxid(hash)
+        let block: Block = try await json { baseURL in
+            guard let url = URL(string: baseURL) else { throw BitcoinIndexerRouteError.invalidBaseURL }
+            return url.appending(path: "block").appending(path: hash)
+        }
+        guard block.id == hash, block.height == height,
+              block.mediantime > 0, block.mediantime <= Int64(UInt32.max) else {
+            throw WalletError.network("Bitcoin indexer reported an invalid block.")
+        }
+        return block.mediantime
+    }
+
+    func feeRate() async throws -> Double {
+        let estimates: [String: Double] = try await json { try BitcoinIndexerRoutes.feeEstimatesURL(baseURL: $0) }
+        let valid = estimates.compactMap { entry -> (Int, Double)? in
+            guard let blocks = Int(entry.key), blocks > 0, entry.value.isFinite, entry.value > 0 else { return nil }
+            return (blocks, entry.value)
+        }.sorted { $0.0 < $1.0 }
+        guard let rate = (valid.first { $0.0 >= 2 } ?? valid.last)?.1,
+              rate <= BitcoinUtxoSelector.maxFeeRateSatPerVbyte else {
+            throw WalletError.network("Bitcoin fee estimates are unavailable.")
+        }
+        return min(max(rate, 1), 1_000)
+    }
+
+    /// Retrying sends only the same signed bytes, so both endpoints see one transaction ID.
+    /// A lost reply or rejection at one endpoint leaves the outcome unknown.
+    func broadcast(_ hex: String, txid: String) async throws {
+        let body = try BitcoinIndexerRoutes.normalizeBroadcastTransactionBody(hex)
+        for endpoint in BitcoinIndexerNetwork.mainnet.baseURLs {
+            let url = try BitcoinIndexerRoutes.broadcastTransactionURL(baseURL: endpoint.absoluteString)
+            var request = URLRequest(url: url, timeoutInterval: 12)
+            request.httpMethod = "POST"
+            request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(body.utf8)
+            do {
+                let bytes = try await response(request)
+                let hash = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                if hash.lowercased() == txid { return }
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        if (try? await transaction(txid)) != nil { return }
+        throw WalletError.network("Bitcoin submission status is unknown. Check Activity before sending again.")
+    }
+
+    private enum HTTPFailure: Error { case notFound, unavailable }
+
+    private func json<Value: Decodable>(_ route: (String) throws -> URL) async throws -> Value {
+        try await get(route) { try JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    private func get<Value>(_ route: (String) throws -> URL, decode: (Data) throws -> Value) async throws -> Value {
+        let endpoints = BitcoinIndexerNetwork.mainnet.baseURLs
+        var missing = 0
+        for endpoint in endpoints {
+            try Task.checkCancellation()
+            let url = try route(endpoint.absoluteString)
+            do {
+                let bytes = try await response(URLRequest(url: url, timeoutInterval: 7))
+                return try decode(bytes)
+            } catch HTTPFailure.notFound {
+                missing += 1
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        if missing == endpoints.count { throw HTTPFailure.notFound }
+        throw WalletError.network("Bitcoin indexers are unavailable.")
+    }
+
+    private func response(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw HTTPFailure.unavailable }
+        guard http.statusCode != 404 else { throw HTTPFailure.notFound }
+        guard (200 ..< 300).contains(http.statusCode) else { throw HTTPFailure.unavailable }
+        return data
+    }
+}

@@ -5,6 +5,7 @@ import UIKit
 
 class AccountConfirmInteractor: BaseAccountConfirmInteractor {
     private(set) var settings: SelectedWalletSettings
+    private(set) var savedWallet: MetaAccountModel?
     private var currentOperation: Operation?
 
     let eventCenter: EventCenterProtocol
@@ -53,6 +54,7 @@ class AccountConfirmInteractor: BaseAccountConfirmInteractor {
                         switch result {
                         case let .success(savedAccount):
                             (importOperation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+                            self?.savedWallet = savedAccount
                             self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
                             self?.presenter?.didCompleteConfirmation()
                         case let .failure(error):

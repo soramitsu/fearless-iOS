@@ -181,9 +181,9 @@ enum IrohaAddressCodec {
 
     private static func networkFromDiscriminant(_ discriminant: Int) -> IrohaNetworkKind {
         switch discriminant {
-        case UniversalWalletRegistry.taira.chainDiscriminant:
+        case tairaDiscriminant:
             return .taira
-        case UniversalWalletRegistry.nexus.chainDiscriminant:
+        case nexusDiscriminant:
             return .nexus
         case devDiscriminant:
             return .dev
@@ -194,9 +194,9 @@ enum IrohaAddressCodec {
 
     private static func sentinelForDiscriminant(_ discriminant: Int) -> String {
         switch discriminant {
-        case UniversalWalletRegistry.nexus.chainDiscriminant:
+        case nexusDiscriminant:
             return i105SentinelSora
-        case UniversalWalletRegistry.taira.chainDiscriminant:
+        case tairaDiscriminant:
             return i105SentinelTest
         case devDiscriminant:
             return i105SentinelDev
@@ -207,10 +207,10 @@ enum IrohaAddressCodec {
 
     private static func discriminantFromSentinel(_ input: String) -> Int? {
         if input.hasPrefix(i105SentinelSora) {
-            return UniversalWalletRegistry.nexus.chainDiscriminant
+            return nexusDiscriminant
         }
         if input.hasPrefix(i105SentinelTest) {
-            return UniversalWalletRegistry.taira.chainDiscriminant
+            return tairaDiscriminant
         }
         if input.hasPrefix(i105SentinelDev) {
             return devDiscriminant
