@@ -6,7 +6,7 @@ final class ExportMnemonicMaterialTests: XCTestCase {
     private let zeroEntropyMnemonic = Array(repeating: "abandon", count: 11).joined(separator: " ") + " about"
 
     func testWalletMnemonicRetainsBothPathsAndEthereumCryptoPolicy() async throws {
-        let fixture = try ExportMaterialFixture()
+        let fixture = try ExportMaterialFixture(mnemonic: true)
         defer { fixture.cleanup() }
         try fixture.mnemonic.fetchExportDataForWallet(
             wallet: fixture.backup.wallet,
@@ -21,7 +21,7 @@ final class ExportMnemonicMaterialTests: XCTestCase {
     }
 
     func testForeignWalletCannotBorrowCapturedEntropy() async throws {
-        let fixture = try ExportMaterialFixture()
+        let fixture = try ExportMaterialFixture(mnemonic: true)
         defer { fixture.cleanup() }
         try fixture.mnemonic.fetchExportDataForWallet(wallet: fixture.backup.wallet, accounts: [
             fixture.backup.account(), fixture.backup.account(ethereum: true, walletId: "foreign")
@@ -31,14 +31,14 @@ final class ExportMnemonicMaterialTests: XCTestCase {
     }
 
     func testEmptySelectionCannotReportSuccessfulMnemonicExport() async throws {
-        let fixture = try ExportMaterialFixture()
+        let fixture = try ExportMaterialFixture(mnemonic: true)
         defer { fixture.cleanup() }
         fixture.mnemonic.fetchExportDataForWallet(wallet: fixture.backup.wallet, accounts: [])
         await assertRejected(fixture)
     }
 
     func testEntropyFailureIsReportedRatherThanSuccessfulEmptyExport() async throws {
-        let fixture = try ExportMaterialFixture()
+        let fixture = try ExportMaterialFixture(mnemonic: true)
         defer { fixture.cleanup() }
         fixture.backup.keychain.failures[fixture.backup.entropyTag] = BackupCreateFixtureError.export
         try fixture.mnemonic.fetchExportDataForWallet(
@@ -49,19 +49,22 @@ final class ExportMnemonicMaterialTests: XCTestCase {
         XCTAssertTrue(fixture.output.errors.first is BackupCreateFixtureError)
     }
 
-    func testSecondPathReadFailureCannotPublishPartialMnemonicExport() async throws {
-        let fixture = try ExportMaterialFixture()
+    func testSecondPathReadFailureNamesTheOmittedAccountAndPreventsBackupProof() async throws {
+        let fixture = try ExportMaterialFixture(mnemonic: true)
         defer { fixture.cleanup() }
         fixture.backup.keychain.failures[fixture.backup.ethereumPathTag] = BackupCreateFixtureError.export
         try fixture.mnemonic.fetchExportDataForWallet(
             wallet: fixture.backup.wallet,
             accounts: fixture.backup.accounts()
         )
-        await assertRejected(fixture)
+        await fulfillment(of: [fixture.output.terminal], timeout: 3)
+        XCTAssertEqual(fixture.output.mnemonics.first?.count, 1)
+        XCTAssertEqual(fixture.output.missingMnemonics.map(\.chain.chainId), [fixture.backup.ethereum.chainId])
+        XCTAssertNil(fixture.output.mnemonics.first?.first?.backupProof)
     }
 
     func testMissingOptionalPathStillExportsValidMnemonic() async throws {
-        let fixture = try ExportMaterialFixture()
+        let fixture = try ExportMaterialFixture(mnemonic: true, path: "")
         defer { fixture.cleanup() }
         fixture.backup.keychain.values.removeValue(forKey: fixture.backup.substratePathTag)
         try fixture.mnemonic.fetchExportDataForWallet(
@@ -74,9 +77,9 @@ final class ExportMnemonicMaterialTests: XCTestCase {
     }
 
     func testAddressMnemonicUsesMatchedDedicatedAccountEntropy() async throws {
-        let fixture = try ExportMaterialFixture()
+        let fixture = try ExportMaterialFixture(mnemonic: true)
         defer { fixture.cleanup() }
-        let account = fixture.alternateAccount()
+        let account = try fixture.alternateAccount(mnemonic: true)
         let wallet = fixture.backup.wallet.replacingChainAccounts([account])
         let tag = fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: account.accountId)
         fixture.backup.keychain.values[tag] = Data(repeating: 0, count: 16)
@@ -89,7 +92,7 @@ final class ExportMnemonicMaterialTests: XCTestCase {
     }
 
     func testUnknownAddressCannotReadMnemonicMaterial() async throws {
-        let fixture = try ExportMaterialFixture()
+        let fixture = try ExportMaterialFixture(mnemonic: true)
         defer { fixture.cleanup() }
         fixture.mnemonic.fetchExportDataForAddress(
             "unknown", chain: fixture.backup.substrate, wallet: fixture.backup.wallet

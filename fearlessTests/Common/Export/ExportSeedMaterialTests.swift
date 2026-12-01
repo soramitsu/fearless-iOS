@@ -43,18 +43,21 @@ final class ExportSeedMaterialTests: XCTestCase {
         defer { fixture.cleanup() }
         fixture.backup.keychain.failures[fixture.backup.substrateSeedTag] = BackupCreateFixtureError.export
         fixture.backup.keychain.values[fixture.backup.substrateKeyTag] = Data(repeating: 0x33, count: 32)
-        try fixture.seed.fetchExportDataForWallet(fixture.backup.wallet, accounts: fixture.backup.accounts())
+        try fixture.seed.fetchExportDataForWallet(fixture.backup.wallet, accounts: [fixture.backup.account()])
         await assertRejected(fixture)
         XCTAssertTrue(fixture.output.errors.first is BackupCreateFixtureError)
         XCTAssertFalse(fixture.backup.keychain.reads.contains(fixture.backup.substrateKeyTag))
     }
 
-    func testMissingSecondSeedCannotPublishPartialWalletExport() async throws {
+    func testMissingSecondSeedIsNamedWhenShowingAReviewedPartialExport() async throws {
         let fixture = try ExportMaterialFixture()
         defer { fixture.cleanup() }
         fixture.backup.keychain.values.removeValue(forKey: fixture.backup.ethereumSeedTag)
         try fixture.seed.fetchExportDataForWallet(fixture.backup.wallet, accounts: fixture.backup.accounts())
-        await assertRejected(fixture)
+        await fulfillment(of: [fixture.output.terminal], timeout: 3)
+        XCTAssertEqual(fixture.output.seeds.first?.map(\.chain.chainId), [fixture.backup.substrate.chainId])
+        XCTAssertEqual(fixture.output.missingSeeds.map(\.chain.chainId), [fixture.backup.ethereum.chainId])
+        XCTAssertTrue(fixture.marker.saved.isEmpty)
     }
 
     func testForeignWalletSelectionCannotBorrowRootSeed() async throws {
@@ -110,7 +113,7 @@ final class ExportSeedMaterialTests: XCTestCase {
     func testAddressExportUsesMatchedDedicatedAccountRatherThanRootAccountId() async throws {
         let fixture = try ExportMaterialFixture()
         defer { fixture.cleanup() }
-        let account = fixture.alternateAccount()
+        let account = try fixture.alternateAccount()
         let wallet = fixture.backup.wallet.replacingChainAccounts([account])
         let tag = fearless.KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId, accountId: account.accountId)
         fixture.backup.keychain.values[tag] = Data(repeating: 0x77, count: 32)
@@ -138,10 +141,12 @@ final class ExportSeedMaterialTests: XCTestCase {
     func testBackupMarkNotifiesOnlyAfterPersistenceSucceeds() async throws {
         let fixture = try ExportMaterialFixture()
         defer { fixture.cleanup() }
-        fixture.events.onEvent = { fixture.output.terminal.fulfill() }
-        fixture.seed.didBackupSeed(wallet: fixture.backup.wallet)
+        fixture.seed.didBackupSeed(wallet: fixture.backup.wallet) { result in
+            if case let .failure(error) = result { XCTFail("Unexpected failure: \(error)") }
+            fixture.output.terminal.fulfill()
+        }
         await fulfillment(of: [fixture.output.terminal], timeout: 3)
-        XCTAssertEqual(fixture.backup.repository.saved, [fixture.backup.wallet.replacingIsBackuped(true)])
+        XCTAssertEqual(fixture.marker.saved, [fixture.backup.wallet.replacingIsBackuped(true)])
         XCTAssertEqual(fixture.events.events.count, 1)
         XCTAssertTrue(fixture.output.errors.isEmpty)
     }
@@ -149,13 +154,14 @@ final class ExportSeedMaterialTests: XCTestCase {
     func testFailedBackupMarkDoesNotPublishSuccessfulWalletChange() async throws {
         let fixture = try ExportMaterialFixture()
         defer { fixture.cleanup() }
-        fixture.backup.repository.failure = BackupCreateFixtureError.repository
-        fixture.events.onEvent = { fixture.output.terminal.fulfill() }
-        fixture.seed.didBackupSeed(wallet: fixture.backup.wallet)
+        fixture.marker.failure = BackupCreateFixtureError.repository
+        fixture.seed.didBackupSeed(wallet: fixture.backup.wallet) { result in
+            guard case .failure = result else { return XCTFail("Expected backup failure") }
+            fixture.output.terminal.fulfill()
+        }
         await fulfillment(of: [fixture.output.terminal], timeout: 3)
-        XCTAssertTrue(fixture.backup.repository.saved.isEmpty)
+        XCTAssertTrue(fixture.marker.saved.isEmpty)
         XCTAssertTrue(fixture.events.events.isEmpty)
-        XCTAssertEqual(fixture.output.errors.count, 1)
     }
 
     private func assertRejected(_ fixture: ExportMaterialFixture) async {

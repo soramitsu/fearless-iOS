@@ -22,10 +22,10 @@ final class BackupCreateFixture {
     private var subjects: [BackupCreatePasswordInteractor] = []
     private var temporaryFiles: [(URL, Data?)] = []
 
-    init(crypto: CryptoType = .sr25519) throws {
+    init(crypto: CryptoType = .sr25519, wallet verifiedWallet: fearless.MetaAccountModel? = nil) throws {
         // Public fixture identifiers, unrelated to the synthetic export bytes below.
         let identity = Data(UUID().uuidString.utf8)
-        wallet = fearless.MetaAccountModel(
+        wallet = verifiedWallet ?? fearless.MetaAccountModel(
             metaId: UUID().uuidString, name: "Reviewed wallet",
             substrateAccountId: identity.prefix(32), substrateCryptoType: crypto.rawValue,
             substratePublicKey: identity.prefix(32), ethereumAddress: identity.suffix(20),

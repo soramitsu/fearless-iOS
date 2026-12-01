@@ -45,6 +45,12 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
     }
 
     func fetchExportDataForWallet(_ wallet: MetaAccountModel, accounts: [ChainAccountInfo]) {
+        guard !accounts.isEmpty, accounts.allSatisfy({ $0.matchesWallet(wallet) }) else {
+            DispatchQueue.main.async { [weak self] in
+                self?.presenter.didReceive(error: ExportSeedInteractorError.missingAccount)
+            }
+            return
+        }
         var seeds: [ExportSeedData] = []
         var notShown: [ExportSeedNotShown] = []
 
