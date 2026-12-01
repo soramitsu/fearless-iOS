@@ -38,7 +38,7 @@ protocol LegacyTonConnectSessionStoring {
 /// rewrites a store that can be hundreds of megabytes while the wallet starts, and changes the files the
 /// cache-recovery transaction verifies by SHA-256. `LegacyTonConnectReconnectStoreTests` checks that the system
 /// SQLite library reports `secure_delete` on, and that a store closed after the move held no raw key in its files.
-final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
+final class LegacyTonConnectStore: LegacyTonConnectSessionStoring, RetainedTonConnectSessionStoring {
     /// Points where a test can stop a key move, as an interrupted process would.
     enum KeyMigrationBoundary: Equatable {
         /// The key is in the Keychain and verified; the row still holds the raw key.
@@ -106,6 +106,15 @@ final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
     }
 
     func save(_ session: LegacyTonConnectSession) async throws {
+        try await save(session, needsReconnectOffer: false)
+    }
+
+    func restoreRetained(_ session: LegacyTonConnectSession) async throws {
+        // Archived rows may still contain the old plaintext transport key.
+        try await save(session, needsReconnectOffer: true)
+    }
+
+    private func save(_ session: LegacyTonConnectSession, needsReconnectOffer: Bool) async throws {
         _ = try session.validated()
         try await perform { context in
             // A session disconnected meanwhile (for example while its connection was being approved) stays gone.
@@ -138,7 +147,7 @@ final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
                 row.setValue(session.name, forKey: "name")
                 row.setValue(session.iconUrl, forKey: "iconUrl")
                 row.setValue(session.publicKey, forKey: "publicKey")
-                row.setValue(reference.column, forKey: "privateKey")
+                row.setValue(needsReconnectOffer ? reference.movedColumn : reference.column, forKey: "privateKey")
                 row.setValue(session.connectionType, forKey: "connectionType")
                 try context.save()
             } catch {
@@ -399,14 +408,33 @@ final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
         }
     }
 
+    static func session(reading value: (String) -> Any?, privateKey: Data? = nil) throws -> LegacyTonConnectSession {
+        guard let identifier = value("identifier") as? String,
+              let walletId = value("walletId") as? String,
+              let clientId = value("clientId") as? String,
+              let appUrl = value("appUrl") as? URL,
+              let publicKey = value("publicKey") as? Data,
+              let key = privateKey ?? value("privateKey") as? Data else {
+            throw LegacyTonConnectError.invalidSession
+        }
+        // Historical models lack the connection type. The bridge peer uses a public key and the JS peer a UUID.
+        let type: String
+        if let saved = value("connectionType") as? String { type = saved }
+        else if LegacyTonConnectProtocol.clientKey(clientId) != nil { type = "http" }
+        else if UUID(uuidString: clientId) != nil { type = "js" }
+        else { throw LegacyTonConnectError.invalidSession }
+        return LegacyTonConnectSession(
+            identifier: identifier, walletId: walletId, clientId: clientId, appUrl: appUrl,
+            name: (value("name") as? String) ?? appUrl.host ?? appUrl.absoluteString,
+            iconUrl: value("iconUrl") as? URL, publicKey: publicKey, privateKey: key, connectionType: type
+        )
+    }
+
     private func read(_ row: NSManagedObject) throws -> StoredSession {
         var stored: StoredSession?
         // Swift errors, a Keychain error included, pass through the boundary unchanged.
         try SafeObjectiveCExceptionBoundary.perform {
             guard let identifier = row.value(forKey: "identifier") as? String,
-                  let walletId = row.value(forKey: "walletId") as? String,
-                  let clientId = row.value(forKey: "clientId") as? String,
-                  let appUrl = row.value(forKey: "appUrl") as? URL,
                   let publicKey = row.value(forKey: "publicKey") as? Data,
                   let column = row.value(forKey: "privateKey") as? Data else {
                 throw LegacyTonConnectError.invalidSession
@@ -435,25 +463,8 @@ final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
             case .removing, .none:
                 throw LegacyTonConnectError.invalidSession
             }
-            // Before 4.0.4 the released model had no connectionType. HTTP peers
-            // used their 32-byte hex key; the JS presenter generated a UUID.
-            let connectionType: String
-            if let storedType = row.value(forKey: "connectionType") as? String {
-                connectionType = storedType
-            } else if LegacyTonConnectProtocol.clientKey(clientId) != nil {
-                connectionType = "http"
-            } else if UUID(uuidString: clientId) != nil {
-                connectionType = "js"
-            } else {
-                throw LegacyTonConnectError.invalidSession
-            }
-            let name = (row.value(forKey: "name") as? String) ?? appUrl.host ?? appUrl.absoluteString
             stored = StoredSession(
-                session: LegacyTonConnectSession(
-                    identifier: identifier, walletId: walletId, clientId: clientId, appUrl: appUrl,
-                    name: name, iconUrl: row.value(forKey: "iconUrl") as? URL,
-                    publicKey: publicKey, privateKey: privateKey, connectionType: connectionType
-                ),
+                session: try Self.session(reading: { row.value(forKey: $0) }, privateKey: privateKey),
                 isLegacy: isLegacy,
                 wasMoved: wasMoved
             )

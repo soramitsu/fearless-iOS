@@ -13,6 +13,8 @@ protocol NavigationControlling: AnyObject {
 }
 
 class FearlessNavigationController: UINavigationController, UINavigationControllerDelegate {
+    private var navigationBarUsesFoldPane = false
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -47,6 +49,10 @@ class FearlessNavigationController: UINavigationController, UINavigationControll
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
 
+        navigationBarUsesFoldPane = AdaptiveLayout.layoutHorizontalBar(
+            navigationBar, in: view, wasUsingPane: navigationBarUsesFoldPane
+        )
+
         // Rotation, split view and window resizing all lay the stack out again.
         viewControllers.forEach { applyContentColumn(to: $0) }
     }
@@ -78,7 +84,8 @@ class FearlessNavigationController: UINavigationController, UINavigationControll
         viewController.applyAdaptiveContentColumn(
             containerWidth: view.bounds.width,
             containerSafeArea: view.safeAreaInsets,
-            traits: traitCollection
+            traits: traitCollection,
+            fold: AdaptiveLayout.fold(in: view)
         )
     }
 
@@ -107,3 +114,19 @@ class FearlessNavigationController: UINavigationController, UINavigationControll
 }
 
 extension FearlessNavigationController: NavigationControlling, ControllerBackedProtocol {}
+
+extension FearlessNavigationController {
+    /// A flow presented on its own keeps horizontal bars like the tab bar behind it
+    /// (`AdaptiveLayout.keepsHorizontalBars`); iPad keeps the system's choice.
+    @available(iOS 27.1, *)
+    override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? .disabled : super.preferredVerticalBarBehavior
+    }
+
+    @available(iOS 27.1, *)
+    override var childForPreferredVerticalBarBehavior: UIViewController? {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? nil : super.childForPreferredVerticalBarBehavior
+    }
+}

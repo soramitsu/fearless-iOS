@@ -224,7 +224,7 @@ private func withoutKeyColumn(_ row: [String: Data]) -> [String: Data] {
     row.filter { $0.key != "privateKey" }
 }
 
-private final class TonConnectFakeSessionKeys: LegacyTonConnectSessionKeyStoring {
+final class TonConnectFakeSessionKeys: LegacyTonConnectSessionKeyStoring {
     private let guardLock = NSLock()
     private var storage: [String: Data] = [:]
     private var inFlight = 0

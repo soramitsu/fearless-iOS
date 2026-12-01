@@ -470,3 +470,12 @@ extension PinSetupViewController: FWFlightTiered {
             + rest.compactMap { $0 }.map { FWFlightTier(view: $0, tier: 2) }
     }
 }
+
+extension PinSetupViewController {
+    /// The PIN over the app keeps horizontal bars like the app behind it (`AdaptiveLayout.keepsHorizontalBars`).
+    @available(iOS 27.1, *)
+    override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? .disabled : super.preferredVerticalBarBehavior
+    }
+}

@@ -45,6 +45,8 @@ final class WalletMainContainerViewLayout: UIView {
     /// header alone, beside the list.
     let headerScrollView = WalletHomePageScrollView()
     private var headerHeightLimit: Constraint?
+    private var splitHeaderWidth: Constraint?
+    private var splitListSpacing: Constraint?
     /// Side by side the header's content ends the scroll content; on the page the list does.
     private var contentBottom: Constraint?
     /// On the page: the list sits under the whole header and is as tall as the page, so scrolling the header away
@@ -133,6 +135,7 @@ final class WalletMainContainerViewLayout: UIView {
 
     override func layoutSubviews() {
         updatePlacement()
+        alignSplitWithFold()
         super.layoutSubviews()
         updateNestedListScrolling()
         updateSunPosition()
@@ -467,6 +470,23 @@ private extension WalletMainContainerViewLayout {
         applySearchFold()
     }
 
+    /// Half open, the balance and the list each take one side of the fold; otherwise the header keeps its width.
+    func alignSplitWithFold() {
+        guard placement == .split else {
+            return
+        }
+        let frame = bounds.inset(by: safeAreaInsets).insetBy(dx: Constants.splitSpacing, dy: 0)
+        let panes = AdaptiveLayout.panes(of: frame, avoiding: AdaptiveLayout.fold(in: self))
+        let headerWidth = panes?.first.width ?? Constants.splitHeaderWidth
+        let spacing = panes.map { $0.second.minX - $0.first.maxX } ?? Constants.splitSpacing
+        if splitHeaderWidth?.layoutConstraints.first?.constant != headerWidth {
+            splitHeaderWidth?.update(offset: headerWidth)
+        }
+        if splitListSpacing?.layoutConstraints.first?.constant != spacing {
+            splitListSpacing?.update(offset: spacing)
+        }
+    }
+
     func placeHeaderAndList() {
         switch placement {
         case .compact:
@@ -489,7 +509,7 @@ private extension WalletMainContainerViewLayout {
             headerScrollView.snp.remakeConstraints { make in
                 make.top.equalTo(AdaptiveLayout.contentLayoutGuide(in: self).snp.top).offset(5)
                 make.leading.equalTo(safeAreaLayoutGuide).offset(Constants.splitSpacing)
-                make.width.equalTo(Constants.splitHeaderWidth)
+                splitHeaderWidth = make.width.equalTo(Constants.splitHeaderWidth).constraint
                 make.height.equalTo(contentView.snp.height).priority(.high)
                 headerHeightLimit = make.height.lessThanOrEqualTo(safeAreaLayoutGuide.snp.height)
                     .offset(-5).constraint
@@ -505,7 +525,8 @@ private extension WalletMainContainerViewLayout {
             addSubview(pageViewControllerContainer)
             pageViewControllerContainer.snp.remakeConstraints { make in
                 make.top.equalTo(AdaptiveLayout.contentLayoutGuide(in: self).snp.top).offset(5)
-                make.leading.equalTo(headerScrollView.snp.trailing).offset(Constants.splitSpacing)
+                splitListSpacing = make.leading.equalTo(headerScrollView.snp.trailing)
+                    .offset(Constants.splitSpacing).constraint
                 make.trailing.equalTo(safeAreaLayoutGuide).offset(-Constants.splitSpacing)
                 make.bottom.equalTo(safeAreaLayoutGuide)
             }

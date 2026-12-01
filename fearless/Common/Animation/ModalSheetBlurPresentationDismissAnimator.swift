@@ -23,7 +23,7 @@ extension ModalSheetBlurPresentationDismissAnimator: UIViewControllerAnimatedTra
             return
         }
 
-        guard transitionContext.containerView.traitCollection.userInterfaceIdiom == .pad else {
+        guard AdaptiveLayout.usesAdaptiveLayout(transitionContext.containerView.traitCollection) else {
             animateBottomSheetDismissal(of: presentedController, using: transitionContext)
             return
         }

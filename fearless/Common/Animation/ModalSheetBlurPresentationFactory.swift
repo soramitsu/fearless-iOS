@@ -20,12 +20,14 @@ final class ModalSheetBlurPresentationFactory: NSObject {
     }
 
     /// Pickers supply a preferred height rather than an intrinsic table height.
-    /// Keep their existing iPhone presentation and use resizable cards on iPad.
+    /// Keep their existing iPhone presentation and use resizable cards on iPad and
+    /// in a foldable's large window, where they follow the window as it folds.
     static func forPicker(
         configuration: ModalSheetPresentationConfiguration,
-        idiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom
+        idiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom,
+        windowTraits: UITraitCollection? = SceneWindowFinder.mainWindow()?.traitCollection
     ) -> UIViewControllerTransitioningDelegate {
-        if idiom == .pad {
+        if idiom == .pad || windowTraits?.isLargePhoneWindow == true {
             return ModalSheetBlurPresentationFactory(configuration: configuration, usesPreferredContentSize: true)
         }
         return ModalSheetPresentationFactory(configuration: configuration)
