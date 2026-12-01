@@ -20,6 +20,7 @@ final class WalletMainContractFixture {
         presenter = try WalletMainContainerPresenter(
             balanceInfoModuleInput: balance, assetListModuleInput: assets, nftModuleInput: nft,
             wallet: wallet ?? Self.wallet(), viewModelFactory: factory, interactor: input, router: router,
+            updateSecurityNotice: CovHUpdateNotice(), operatingSystemSecurityNotice: CovHOperatingSystemNotice(),
             localizationManager: XCTUnwrap(LocalizationManager(localization: "en"))
         )
         if load {
@@ -92,7 +93,7 @@ final class WalletMainFactoryProbe: WalletMainContainerViewModelFactoryProtocol 
     var requests: [Request] = []
     func buildViewModel(selectedFilter: NetworkManagmentFilter, selectedChains: [ChainModel], selectedMetaAccount: fearless.MetaAccountModel, locale: Locale) -> WalletMainContainerViewModel {
         requests.append(Request(filter: selectedFilter, chains: selectedChains, wallet: selectedMetaAccount, locale: locale))
-        return WalletMainContainerViewModel(walletName: selectedMetaAccount.name, selectedFilter: selectedFilter.identifier, selectedFilterImage: nil, address: nil, accountScoreViewModel: nil)
+        return WalletMainContainerViewModel(walletName: selectedMetaAccount.name, selectedFilter: selectedFilter.identifier, selectedFilterImage: nil, address: nil)
     }
 }
 
