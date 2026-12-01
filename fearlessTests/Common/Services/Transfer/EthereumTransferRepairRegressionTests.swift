@@ -13,48 +13,35 @@ final class EthereumTransferRepairRegressionTests: EthereumTransferTestCase {
         XCTAssertEqual(context.provider.requests.filter { $0.method == "eth_maxPriorityFeePerGas" }.count, 1)
     }
 
-    func testWalletConnectEstimateAndSignedEnvelopeCarryTheSameAccessList() async throws {
+    func testApprovedEnvelopeIsBroadcastWithoutReestimatingGas() async throws {
         let context = try fixture()
-        var transaction = try context.transaction()
-        let address = try EthereumAddress(hex: EthereumTransferFixture.contract, eip55: false)
-        let storageKey = EthereumData(Array(repeating: 0x44, count: 32))
-        transaction.accessList[address] = [storageKey]
-        _ = try await context.service.send(transaction: transaction, chain: EthereumTransferFixture.chain())
-        let list = try XCTUnwrap(context.call()["accessList"] as? [[String: Any]])
-        XCTAssertEqual(list.count, 1)
-        XCTAssertEqual(list.first?["address"] as? String, address.hex(eip55: false))
-        XCTAssertEqual(list.first?["storageKeys"] as? [String], [storageKey.hex()])
+        let quote = try context.reviewedQuote(for: context.transaction(), chain: EthereumTransferFixture.chain())
+        _ = try await context.service.send(quote: quote)
         let envelope = try context.broadcast()
+        XCTAssertEqual(envelope.gasLimit, 21000)
         XCTAssertEqual(try envelope.number(2), 3)
-        XCTAssertEqual(envelope.fields[8].array?.count, 1)
+        XCTAssertEqual(context.provider.requests.map(\.method), ["eth_sendRawTransaction"])
     }
 
-    func testUnsupportedAccessListCannotBeSilentlyDowngradedToLegacy() async throws {
+    func testApprovedFeeTypeCannotBeDowngradedDuringBroadcast() async throws {
         let context = try fixture()
+        let quote = try context.reviewedQuote(for: context.transaction(), chain: EthereumTransferFixture.chain())
+        context.provider.reply("eth_maxPriorityFeePerGas", with: .failure(EthereumTransferProbeError.rpc("unsupported")))
+        _ = try await context.service.send(quote: quote)
+        let envelope = try context.broadcast()
+        XCTAssertTrue(envelope.typed)
+        XCTAssertEqual(context.provider.requests.map(\.method), ["eth_sendRawTransaction"])
+    }
+
+    func testApprovedLegacyQuoteStaysLegacyDuringBroadcast() async throws {
+        let context = try fixture()
+        context.provider.reply(
+            "eth_maxPriorityFeePerGas",
+            with: .failure(EthereumTransferProbeError.rpc("unsupported"))
+        )
         var transaction = try context.transaction()
-        let address = try EthereumAddress(hex: EthereumTransferFixture.contract, eip55: false)
-        transaction.accessList[address] = []
-        context.provider.reply(
-            "eth_maxPriorityFeePerGas",
-            with: .failure(EthereumTransferProbeError.rpc("unsupported"))
-        )
-        do {
-            _ = try await context.service.send(transaction: transaction, chain: EthereumTransferFixture.chain())
-            XCTFail("Unsupported access list must be rejected")
-        } catch TransferServiceError.transferFailed {}
-        XCTAssertFalse(context.provider.requests.contains { $0.method == "eth_sendRawTransaction" })
-    }
-
-    func testWalletConnectWithoutAccessListCanUseLegacyWhenPriorityRpcIsUnsupported() async throws {
-        let context = try fixture()
-        context.provider.reply(
-            "eth_maxPriorityFeePerGas",
-            with: .failure(EthereumTransferProbeError.rpc("unsupported"))
-        )
-        _ = try await context.service.send(
-            transaction: context.transaction(),
-            chain: EthereumTransferFixture.chain("137")
-        )
+        transaction.transactionType = .legacy
+        _ = try await context.service.send(quote: context.reviewedQuote(for: transaction, chain: EthereumTransferFixture.chain("137")))
         let envelope = try context.broadcast()
         XCTAssertFalse(envelope.typed)
         XCTAssertEqual(try envelope.chainId(), 137)
@@ -80,22 +67,18 @@ final class EthereumTransferRepairRegressionTests: EthereumTransferTestCase {
         XCTAssertFalse(context.provider.requests.contains { $0.method == "eth_maxPriorityFeePerGas" })
     }
 
-    func testCancellationDuringWalletConnectNonceReadPreventsBroadcast() async throws {
+    func testCancelledApprovedRequestCannotBroadcast() async throws {
         let context = try fixture()
-        let held = expectation(description: "WalletConnect nonce held")
-        context.provider.holdNext("eth_getTransactionCount") { held.fulfill() }
-        let transaction = try context.transaction()
+        let quote = try context.reviewedQuote(for: context.transaction(), chain: EthereumTransferFixture.chain())
         let task = Task {
-            try await context.service.send(transaction: transaction, chain: EthereumTransferFixture.chain())
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await context.service.send(quote: quote)
         }
-        await fulfillment(of: [held], timeout: 3)
-        task.cancel()
-        context.provider.releaseHeld(.success("0x7"))
         do {
             _ = try await task.value
-            XCTFail("Cancelled WalletConnect transfer must fail")
+            XCTFail("A cancelled WalletConnect transfer must fail")
         } catch is CancellationError {}
-        XCTAssertEqual(context.provider.requests.map(\.method), ["eth_getTransactionCount"])
+        XCTAssertTrue(context.provider.requests.isEmpty)
     }
 
     func testPriorityCancellationCannotBecomeLegacySuccess() async throws {
@@ -192,7 +175,7 @@ final class EthereumTransferRepairRegressionTests: EthereumTransferTestCase {
         let context = try fixture()
         XCTAssertThrowsError(
             try context.service
-                .sign(transaction: context.transaction(), chain: EthereumTransferFixture.chain("not-a-chain"))
+                .sign(quote: context.reviewedQuote(for: context.transaction(), chain: EthereumTransferFixture.chain("not-a-chain")))
         )
         XCTAssertTrue(context.provider.requests.isEmpty)
     }
@@ -205,7 +188,7 @@ final class EthereumTransferRepairRegressionTests: EthereumTransferTestCase {
         )
         var transaction = try context.transaction()
         transaction.from = try EthereumAddress(hex: EthereumTransferFixture.receiver, eip55: false)
-        XCTAssertThrowsError(try service.sign(transaction: transaction, chain: EthereumTransferFixture.chain()))
+        XCTAssertThrowsError(try service.sign(quote: context.reviewedQuote(for: transaction, chain: EthereumTransferFixture.chain())))
         XCTAssertTrue(context.provider.requests.isEmpty)
     }
 

@@ -520,6 +520,10 @@ struct WalletConnectEthereumTransactionParams {
             throw WalletConnectRequestError.unsupported
         }
 
+        if let accessList = fields["accessList"], accessList.arrayValue?.isEmpty != true {
+            throw WalletConnectRequestError.unsupported
+        }
+
         guard let from = try Self.address(fields["from"]) else {
             throw WalletConnectRequestError.unsupported
         }

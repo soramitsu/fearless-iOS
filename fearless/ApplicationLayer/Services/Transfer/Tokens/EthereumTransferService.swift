@@ -144,7 +144,9 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
     }
 
     func send(quote: WalletConnectEthereumTransactionQuote) async throws -> EthereumData {
+        try Task.checkCancellation()
         let signedTransaction = try signedTransaction(for: quote)
+        try Task.checkCancellation()
 
         return try await withCheckedThrowingContinuation { continuation in
             do {

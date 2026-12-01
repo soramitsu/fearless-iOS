@@ -62,6 +62,37 @@ final class EthereumTransferFixture {
         )
     }
 
+    func reviewedQuote(
+        for transaction: EthereumTransaction,
+        chain: ChainModel
+    ) throws -> WalletConnectEthereumTransactionQuote {
+        let from = try XCTUnwrap(transaction.from)
+        let to = try XCTUnwrap(transaction.to)
+        let fee: WalletConnectEthereumTransactionQuote.Fee
+        switch transaction.transactionType {
+        case .legacy:
+            fee = try .legacy(gasPrice: XCTUnwrap(transaction.gasPrice).quantity)
+        case .eip1559:
+            fee = try .eip1559(
+                maxFeePerGas: XCTUnwrap(transaction.maxFeePerGas).quantity,
+                maxPriorityFeePerGas: XCTUnwrap(transaction.maxPriorityFeePerGas).quantity
+            )
+        default:
+            throw WalletConnectRequestError.unsupported
+        }
+        return try WalletConnectEthereumTransactionQuote(
+            chainId: WalletConnectEthereumChainId.value(of: chain),
+            from: Data(from.rawAddress),
+            to: Data(to.rawAddress),
+            value: XCTUnwrap(transaction.value).quantity,
+            data: Data(transaction.data.bytes),
+            nonce: XCTUnwrap(transaction.nonce).quantity,
+            gasLimit: XCTUnwrap(transaction.gasLimit).quantity,
+            fee: fee,
+            tokenCall: nil
+        )
+    }
+
     func call() throws -> [String: Any] {
         let request = try XCTUnwrap(provider.requests.last { $0.method == "eth_estimateGas" })
         return try XCTUnwrap(request.params.first as? [String: Any])
