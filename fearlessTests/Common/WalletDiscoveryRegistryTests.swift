@@ -93,11 +93,12 @@ final class WalletDiscoveryRegistryTests: WalletDiscoveryLifecycleCase {
         await fulfillment(of: [entered], timeout: 3)
         let replacement = AccountGenerator.generateMetaAccount()
         f.track(replacement)
-        f.observer.processMetaAccountChanged(event: MetaAccountModelChangedEvent(account: replacement))
+        f.observer.update(wallet: replacement)
         await f.catalog.releasePending()
         await f.tasks.drain()
-        XCTAssertEqual(f.observer.wallet.metaId, replacement.metaId)
+        try await f.registryChanges([.update(newItem: chain)])
         let calls = await f.scans.calls
-        XCTAssertEqual(calls.first?.walletId, f.wallet.metaId)
+        XCTAssertTrue(calls.contains { $0.walletId == f.wallet.metaId })
+        XCTAssertEqual(calls.last?.walletId, replacement.metaId)
     }
 }

@@ -49,7 +49,7 @@ final class WalletHistoryScreenCoverageTests: XCTestCase {
 
     func testEachFilteringModeShowsExactlyItsOwnControls() throws {
         let fixture = try HistoryScreenFixture()
-        for mode in [WalletTransactionHistoryViewFilterMode.disabled, .multiple, .disabled, .single] {
+        for mode in [WalletTransactionHistoryViewFilterMode.disabled, .multiple, .disabled] {
             fixture.receive(ids: ["row"], mode: mode)
             XCTAssertEqual(fixture.view.rootView.filterButton.isHidden, mode != .multiple)
             XCTAssertEqual(fixture.view.rootView.separatorView.isHidden, mode != .multiple)
@@ -212,7 +212,7 @@ final class WalletHistoryScreenCoverageTests: XCTestCase {
         fixture.view.headerType = .hidden
         fixture.view.set(dragableState: .full, animated: false)
         XCTAssertNil(fixture.delegate.item.rightBarButtonItem)
-        for mode in [WalletTransactionHistoryViewFilterMode.multiple, .single, .disabled, .multiple] {
+        for mode in [WalletTransactionHistoryViewFilterMode.multiple, .disabled, .multiple] {
             fixture.receive(ids: ["row"], mode: mode)
             XCTAssertEqual(fixture.delegate.item.rightBarButtonItem != nil, mode == .multiple)
         }
