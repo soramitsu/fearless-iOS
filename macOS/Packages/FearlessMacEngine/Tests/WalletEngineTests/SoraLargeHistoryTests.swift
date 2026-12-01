@@ -29,7 +29,8 @@ final class SoraLargeHistoryTests: XCTestCase {
 
         func respond(_ request: URLRequest) throws -> Any {
             let url = try XCTUnwrap(request.url)
-            if url.host == "pi.soramitsu.io" { return SoraHistoryFixture.emptyPi }
+            if url.host == "pi.soramitsu.io" { throw URLError(.cannotConnectToHost) }
+            if url.path.hasPrefix("/history/extrinsics/") { return SoraHistoryFixture.emptySigner }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             func parameter(_ name: String) -> String? { query.first { $0.name == name }?.value }
             if url.path == "/search" {

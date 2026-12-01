@@ -32,25 +32,18 @@ final class SoraMergeRecoveryTests: XCTestCase {
             hosts?.mutate { $0.append(url.host ?? "") }
             let unavailable = EngineStubURLProtocol.Response(status: 503, body: ["error": "temporarily unavailable"])
             if url.host == "pi.soramitsu.io" {
-                let body = try EngineStubURLProtocol.body(request)
-                // Always fail hash enrichment, independently of signer discovery.
-                guard pi, (body["query"] as? String)?.contains("WalletXorAccount") == true else { return unavailable }
-                let variables = try XCTUnwrap(body["variables"] as? [String: Any])
-                let indices = [3, 2].filter { index in
-                    guard let cursor = variables["after"] as? String, let previous = Int(cursor) else { return true }
-                    return index < previous
+                guard pi else { return unavailable }
+                XCTAssertEqual(url.path, "/xor-history/v1/accounts/" + address)
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                let after = query.first { $0.name == "after" }?.value.flatMap(Int.init) ?? 4
+                let limit = Int(query.first { $0.name == "first" }?.value ?? "") ?? 0
+                let ids = [3, 2, 1].filter { $0 < after }
+                let edges: [[String: Any]] = ids.prefix(limit).map { index in
+                    ["cursor": String(index), "node": ["hash": tx(index), "ordinal": 0, "block": 100, "timestamp": 1795977492,
+                     "from": index == 1 ? peer : address, "to": index == 1 ? address : peer, "amount": String(index),
+                     "success": true, "fee": index == 1 ? NSNull() as Any : "100"]]
                 }
-                let limit = try XCTUnwrap(variables["first"] as? Int)
-                let edges: [[String: Any]] = indices.prefix(limit).map { index in
-                    let node: [String: Any] = ["id": tx(index), "type": "CALL", "module": "assets", "method": "transfer",
-                                               "blockHeight": 100, "timestamp": 1795977492, "address": address,
-                                               "data": ["assetId": NetworkServices.soraXorAssetID, "from": address, "to": peer, "amount": String(index)],
-                                               "networkFee": "100", "execution": ["success": true]]
-                    return ["cursor": String(index), "node": node]
-                }
-                return ["data": ["indexerCapabilities": ["genesisHash": "0x" + ChainID.soraMainnet.rawValue,
-                                                         "historyReady": true, "indexedBlock": 100],
-                                 "historyElements": ["edges": edges, "pageInfo": ["hasNextPage": indices.count > limit]]]]
+                return SoraHistoryFixture.piPage(edges, more: ids.count > limit)
             }
             guard archive else { return unavailable }
             if url.path == "/history/extrinsics/" + address {
@@ -88,8 +81,9 @@ final class SoraMergeRecoveryTests: XCTestCase {
         }
     }
 
-    func testSameBlockOppositeOrderWithFailedHashEnrichmentEmitsEachTransferExactlyOnce() async throws {
-        install()
+    func testPiAccountFeedPaginatesThroughSendsAndReceiptsWithoutArchiveRequests() async throws {
+        let hosts = Locked<[String]>([])
+        install(archive: false, hosts: hosts)
         let (service, wallet) = try await watch()
         var cursor: ActivityCursor?
         for index in [3, 2, 1] {
@@ -100,6 +94,7 @@ final class SoraMergeRecoveryTests: XCTestCase {
             if index != 1 { XCTAssertNotNil(cursor) }
         }
         XCTAssertNil(cursor)
+        XCTAssertEqual(Set(hosts.value), ["pi.soramitsu.io"])
     }
 
     func testPiOutageSwitchesToSoraMetricsForTheWholePageIncludingDetails() async throws {
@@ -174,24 +169,19 @@ final class SoraMergeRecoveryTests: XCTestCase {
 
     func testRecoveringProviderWaitsForRefreshAcrossEveryOlderPage() async throws {
         let (service, wallet) = try await watch()
-        for piDown in [true, false] {
-            install(pi: !piDown, archive: piDown)
-            let order = piDown ? [1, 2, 3] : [3, 2]
-            var cursor: ActivityCursor?
-            for (position, index) in order.enumerated() {
-                if position == 1 { install() }
-                let page = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 1)
-                XCTAssertNotNil(page.unavailable[.soraMainnet])
-                XCTAssertEqual(page.items.compactMap(\.hash), [tx(index)])
-                cursor = page.nextCursor
-                if position < order.count - 1 { XCTAssertNotNil(cursor) }
-            }
-            XCTAssertNil(cursor)
-            let refreshed = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
-            XCTAssertTrue(refreshed.unavailable.isEmpty)
-            XCTAssertEqual(Set(refreshed.items.compactMap(\.hash)), Set([tx(1), tx(2), tx(3)]))
-            XCTAssertEqual(refreshed.items.count, 3)
+        install(pi: false, archive: true)
+        var cursor: ActivityCursor?
+        for index in [1, 2, 3] {
+            if index == 2 { install() }
+            let page = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 1)
+            XCTAssertNotNil(page.unavailable[.soraMainnet])
+            XCTAssertEqual(page.items.compactMap(\.hash), [tx(index)])
+            cursor = page.nextCursor
         }
+        XCTAssertNil(cursor)
+        let refreshed = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
+        XCTAssertTrue(refreshed.unavailable.isEmpty)
+        XCTAssertEqual(refreshed.items.compactMap(\.hash), [tx(3), tx(2), tx(1)])
     }
 
     func testExplorerSignerPagesPreserveFailedSendsAndReceiptsDuringPiOutage() async throws {
@@ -215,18 +205,21 @@ final class SoraMergeRecoveryTests: XCTestCase {
         XCTAssertEqual(Set(hosts.value.dropFirst()), ["sorametrics.org"])
     }
 
-    func testPiCursorResumesAtExactExtrinsicWhenTheNextPageUsesTheExplorer() async throws {
+    func testPiCursorCannotEnterADifferentlyOrderedArchiveFeed() async throws {
         install()
         let (service, wallet) = try await watch()
         let first = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 1)
         XCTAssertTrue(first.unavailable.isEmpty)
         XCTAssertEqual(first.items.compactMap(\.hash), [tx(3)])
         let cursor = try XCTUnwrap(first.nextCursor)
-        install(pi: false, explorerSigner: true)
+        let hosts = Locked<[String]>([])
+        install(pi: false, explorerSigner: true, hosts: hosts)
         let older = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 10)
-        XCTAssertTrue(older.unavailable.isEmpty, "\(older.unavailable)")
-        XCTAssertEqual(Set(older.items.compactMap(\.hash)), Set([tx(2), tx(1)]))
-        XCTAssertEqual(older.items.count, 2)
-        XCTAssertNil(older.nextCursor)
+        XCTAssertNotNil(older.unavailable[.soraMainnet])
+        XCTAssertTrue(older.items.isEmpty)
+        XCTAssertEqual(Set(hosts.value), ["pi.soramitsu.io"])
+        let refreshed = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
+        XCTAssertTrue(refreshed.unavailable.isEmpty)
+        XCTAssertEqual(refreshed.items.compactMap(\.hash), [tx(4), tx(3), tx(2), tx(1)])
     }
 }
