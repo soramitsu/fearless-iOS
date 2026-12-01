@@ -81,7 +81,10 @@ public struct TonConnectRequest: Equatable, Sendable {
               let publicKey = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: key),
               (try? Curve25519.KeyAgreement.PrivateKey().sharedSecretFromKeyAgreement(with: publicKey)) != nil,
               let wire = try? JSONDecoder().decode(Wire.self, from: Data(value("r").utf8)),
-              origin(of: wire.manifestUrl) != nil, (1...16).contains(wire.items.count),
+              let manifest = URLComponents(url: wire.manifestUrl, resolvingAgainstBaseURL: false),
+              manifest.scheme?.lowercased() == "https", manifest.host?.isEmpty == false,
+              manifest.user == nil, manifest.password == nil, manifest.fragment == nil,
+              (1...16).contains(wire.items.count),
               Set(wire.items.map(\.name)).count == wire.items.count,
               wire.items.allSatisfy({ !$0.name.isEmpty && $0.name.utf8.count <= 128 }),
               let address = wire.items.first(where: { $0.name == "ton_addr" }) else { throw TonConnectError.invalidLink }
