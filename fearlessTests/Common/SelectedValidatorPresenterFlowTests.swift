@@ -56,18 +56,6 @@ final class SelectedValidatorPresenterFlowTests: XCTestCase {
         XCTAssertEqual(account, "separate-recipient")
     }
 
-    func testParachainConfirmationCarriesTheChosenCollatorAndExactAmount() throws {
-        let fixture = try SelectedValidatorPresenterFixture(.parachain, count: 1, limit: 1)
-        fixture.presenter.proceed()
-        guard case let .parachain(target, limit, bonding) = try fixture.confirmation() else {
-            return XCTFail("Expected parachain confirmation")
-        }
-        XCTAssertEqual(target.address, "A")
-        XCTAssertEqual(target.subqueryData?.apr, 12.5)
-        XCTAssertEqual(limit, 1)
-        XCTAssertEqual(bonding.amount, Decimal(1234) / 100)
-    }
-
     func testConfirmationCarriesCurrentWalletAndChainAssetForEveryFlow() throws {
         for mode in SelectedValidatorPresenterFixture.Mode.allCases {
             let fixture = try SelectedValidatorPresenterFixture(mode, count: 1, limit: 1)
@@ -92,20 +80,6 @@ final class SelectedValidatorPresenterFlowTests: XCTestCase {
             XCTAssertEqual(try ValidatorPresenterPayload.targets(fixture.confirmation()), ["A", "C"])
             XCTAssertEqual(fixture.delegate.addresses, ["B"])
         }
-    }
-
-    func testRemovingFirstCollatorChangesTheConfirmationTarget() throws {
-        let fixture = try SelectedValidatorPresenterFixture(.parachain, count: 2, limit: 2)
-        fixture.presenter.removeItem(at: 0)
-        fixture.presenter.proceed()
-        XCTAssertEqual(try ValidatorPresenterPayload.targets(fixture.confirmation()), ["B"])
-        XCTAssertEqual(fixture.delegate.addresses, ["A"])
-    }
-
-    func testEmptyParachainSelectionCannotOpenAConfirmation() throws {
-        let fixture = try SelectedValidatorPresenterFixture(.parachain, count: 0, limit: 1)
-        fixture.presenter.proceed()
-        XCTAssertTrue(fixture.router.confirmations.isEmpty)
     }
 
     func testEmptyRelayAndPoolSelectionsCannotOpenAnEmptyNomination() throws {

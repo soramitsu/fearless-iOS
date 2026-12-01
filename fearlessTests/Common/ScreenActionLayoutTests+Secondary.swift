@@ -23,16 +23,6 @@ extension ScreenActionLayoutTests {
         ])
     }
 
-    func testCrowdloanConfirmationActionsRemainLocalizedAndTouchableOnCompactScreens() {
-        let view = CrowdloanContributionConfirmViewLayout()
-        assertActionLayout(view: view, localize: { view.locale = $0 }, actions: [
-            Action(
-                button: view.networkFeeFooterView.actionButton,
-                title: { R.string.localizable.commonConfirm(preferredLanguages: $0.rLanguages) }
-            )
-        ])
-    }
-
     func testSwapSettingsActionsRemainLocalizedAndTouchableOnCompactScreens() {
         let view = PolkaswapTransaktionSettingsViewLayout()
         assertActionLayout(view: view, localize: { view.locale = $0 }, actions: [

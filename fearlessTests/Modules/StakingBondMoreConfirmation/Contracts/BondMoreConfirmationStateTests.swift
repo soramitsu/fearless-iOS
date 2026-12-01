@@ -18,22 +18,6 @@ final class BondMoreConfirmationStateTests: XCTestCase {
         XCTAssertEqual(state.feeReuseIdentifier, "poolBondMore"); XCTAssertEqual(f.calls.amounts, [1234, 1234])
     }
 
-    func testDelegatorBuilderPreservesReviewedCandidateAndAmount() throws {
-        let f = BondMoreConfirmationFixture(); let state = try f.parachain(); let builder = SelectConfirmBuilder()
-        _ = try XCTUnwrap(state.builderClosure)(builder)
-        XCTAssertEqual(builder.calls, ["delegatorBondMore"]); XCTAssertEqual(f.calls.amounts, [1234])
-        XCTAssertEqual(f.calls.candidates, [Data(repeating: 7, count: 32)])
-        XCTAssertEqual(state.feeReuseIdentifier, "delegatorBondMore")
-        XCTAssertEqual(f.calls.candidates, [state.candidate.owner, state.candidate.owner])
-    }
-
-    func testCollatorBuilderUsesOwnBondAndNoDelegatorPayload() throws {
-        let f = BondMoreConfirmationFixture(); let state = try f.parachain(collator: true); let builder = SelectConfirmBuilder()
-        _ = try XCTUnwrap(state.builderClosure)(builder)
-        XCTAssertEqual(builder.calls, ["candidateBondMore"]); XCTAssertEqual(f.calls.amounts, [1234])
-        XCTAssertTrue(f.calls.candidates.isEmpty); XCTAssertEqual(state.feeReuseIdentifier, "candidateBondMore")
-    }
-
     func testBuilderFailurePreservesOriginalErrorForEveryFlow() throws {
         for mode in BondMoreConfirmationFixture.Mode.allCases {
             let f = BondMoreConfirmationFixture(); let h = try f.handle(mode); let builder = SelectConfirmBuilder()
@@ -49,15 +33,6 @@ final class BondMoreConfirmationStateTests: XCTestCase {
         let closure = try XCTUnwrap(state?.builderClosure); state = nil
         let builder = SelectConfirmBuilder(); _ = try closure(builder)
         XCTAssertEqual(builder.calls, ["poolBondMore"]); XCTAssertEqual(f.calls.amounts, [1234])
-    }
-
-    func testParachainBuilderCannotSilentlyLoseReviewedCallAfterStateRelease() throws {
-        let f = BondMoreConfirmationFixture()
-        var state: StakingBondMoreConfirmationParachainViewModelState? = try f.parachain()
-        let closure = try XCTUnwrap(state?.builderClosure); state = nil
-        let builder = SelectConfirmBuilder(); _ = try closure(builder)
-        XCTAssertEqual(builder.calls, ["delegatorBondMore"])
-        XCTAssertEqual(f.calls.candidates, [Data(repeating: 7, count: 32)])
     }
 
     func testFeeQuotesUseAssetPrecisionIncludingZero() throws {

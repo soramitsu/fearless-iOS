@@ -76,20 +76,6 @@ enum RewardEngineFixture {
         )
     }
 
-    static func reef(
-        validators: [EraValidatorInfo] = RewardEngineFixture.validators,
-        points: [EraIndex: EraRewardPoints]? = nil,
-        rewards: [EraIndex: BigUInt] = RewardEngineFixture.rewards
-    ) throws -> ReefRewardCalculatorEngine {
-        ReefRewardCalculatorEngine(
-            totalStakeByEra: [:],
-            rewardPointsByEra: try points ?? history(points: self.points()),
-            validatorRewardsByEra: rewards,
-            validators: validators,
-            chainAsset: asset
-        )
-    }
-
     static func sora(
         validators: [EraValidatorInfo] = RewardEngineFixture.validators,
         points: [EraIndex: EraRewardPoints]? = nil,
@@ -105,40 +91,6 @@ enum RewardEngineFixture {
             chainAsset: asset,
             eraDurationInSeconds: duration,
             rewardAssetRate: rate
-        )
-    }
-
-    static func collator(_ id: Data, apr: Double) -> ParachainStakingCandidateInfo {
-        ParachainStakingCandidateInfo(
-            address: id.base64EncodedString(),
-            owner: id,
-            amount: .init(value: 100),
-            metadata: nil,
-            identity: nil,
-            subqueryData: SubqueryCollatorAprInfo(
-                collatorId: id.base64EncodedString(),
-                apr: apr
-            )
-        )
-    }
-
-    static func parachain(
-        staked: BigUInt = 500,
-        issuance: BigUInt = 1000,
-        collators: [ParachainStakingCandidateInfo]? = nil
-    )
-        -> ParachainRewardCalculatorEngine {
-        ParachainRewardCalculatorEngine(
-            chainId: "para",
-            assetPrecision: 0,
-            totalIssuance: issuance,
-            totalStaked: staked,
-            eraDurationInSeconds: 43200,
-            commission: 0,
-            collators: collators ?? [
-                collator(first, apr: 4),
-                collator(second, apr: 8)
-            ]
         )
     }
 

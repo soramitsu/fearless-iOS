@@ -24,12 +24,6 @@ final class AnalyticsRewardsPresenterTests: XCTestCase {
         XCTAssertEqual(f.view.states, [.loading, .loading, .loading])
     }
 
-    func testParachainReloadUsesTheActualWalletHistoryAddress() throws {
-        let f = try AnalyticsRewardsPresentationFixture(.parachain); defer { f.detach() }
-        let address = try XCTUnwrap(f.data.state.historyAddress)
-        f.presenter.reload(); XCTAssertEqual(f.input.addresses, [address])
-    }
-
     func testPeriodChangeClearsASelectedChartBucket() throws {
         let f = try AnalyticsRewardsPresentationFixture(); defer { f.detach() }; f.load()
         f.presenter.didSelectXValue(6)

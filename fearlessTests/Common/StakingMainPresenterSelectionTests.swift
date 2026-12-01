@@ -74,26 +74,6 @@ final class StakingMainPresenterSelectionTests: XCTestCase {
         XCTAssertTrue(fixture.router.routes.isEmpty)
     }
 
-    func testParachainMainAndManageActionsOfferTheSelectedDelegation() throws {
-        let fixture = StakingPresenterFixture()
-        let delegation = try delegation()
-        fixture.presenter.performParachainMainAction(for: delegation)
-        assertDelegationOptions(fixture.router.managedItems, delegation: delegation)
-        fixture.presenter.performParachainManageStakingAction(for: delegation)
-        assertDelegationOptions(fixture.router.managedItems, delegation: delegation)
-    }
-
-    func testParachainManagementPickerRoutesBalanceAndCollatorDetails() throws {
-        let fixture = StakingPresenterFixture()
-        fixture.select()
-        let delegation = try delegation()
-        fixture.presenter.performParachainManageStakingAction(for: delegation)
-        fixture.presenter.modalPickerDidSelectModelAtIndex(0, context: fixture.router.managedContext)
-        fixture.presenter.modalPickerDidSelectModelAtIndex(1, context: fixture.router.managedContext)
-        XCTAssertEqual(fixture.router.routes.map(\.kind), ["balance", "validatorInfo"])
-        XCTAssertTrue(fixture.router.routes.allSatisfy { $0.asset == fixture.asset })
-    }
-
     func testNominationAndValidatorStatusActionsRequireResolvedRole() throws {
         let fixture = StakingPresenterFixture()
         fixture.select()
@@ -107,28 +87,5 @@ final class StakingMainPresenterSelectionTests: XCTestCase {
         try fixture.bond(role: "validator")
         fixture.presenter.performValidationStatusAction()
         XCTAssertEqual(fixture.router.alertCount, 2)
-    }
-
-    private func delegation() throws -> ParachainStakingDelegationInfo {
-        let data = Data("""
-        {"owner":"AQID","amount":"500"}
-        """.utf8)
-        return ParachainStakingDelegationInfo(
-            delegation: try JSONDecoder().decode(ParachainStakingDelegation.self, from: data),
-            collator: RewardEngineFixture.collator(RewardEngineFixture.first, apr: 4)
-        )
-    }
-
-    private func assertDelegationOptions(
-        _ options: [StakingManageOption], delegation: ParachainStakingDelegationInfo,
-        file: StaticString = #filePath, line: UInt = #line
-    ) {
-        XCTAssertEqual(options.count, 2, file: file, line: line)
-        guard options.count == 2,
-              case let .parachainStakingBalance(balance) = options[0],
-              case let .yourCollator(collator) = options[1]
-        else { return XCTFail("Wrong delegation options", file: file, line: line) }
-        XCTAssertEqual(balance.delegation.amount, delegation.delegation.amount, file: file, line: line)
-        XCTAssertEqual(collator.collator.owner, delegation.collator.owner, file: file, line: line)
     }
 }

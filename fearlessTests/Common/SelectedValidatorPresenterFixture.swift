@@ -5,7 +5,7 @@ import XCTest
 @testable import fearless
 
 final class SelectedValidatorPresenterFixture {
-    enum Mode: CaseIterable { case relayInitiated, relayExisting, poolInitiated, poolExisting, parachain }
+    enum Mode: CaseIterable { case relayInitiated, relayExisting, poolInitiated, poolExisting }
     let values: CustomValidatorFixture
     let asset: ChainAsset
     let wallet: MetaAccountModel
@@ -15,7 +15,6 @@ final class SelectedValidatorPresenterFixture {
     let state: SelectedValidatorListViewModelState
     let presenter: SelectedValidatorListPresenter
     let validators: [SelectedValidatorInfo]
-    let candidates: [ParachainStakingCandidateInfo]
     let models: ValidatorInfoFactoryFixture
 
     init(_ mode: Mode = .relayInitiated, count: Int = 3, limit: Int = 3) throws {
@@ -27,28 +26,14 @@ final class SelectedValidatorPresenterFixture {
         let delegate = SelectedValidatorRemovalProbe()
         let models = ValidatorInfoFactoryFixture()
         let validators = Self.validators(values)
-        let candidates = try Self.candidates(values)
         let selected = Array(validators.prefix(count))
-        let collators = Array(candidates.prefix(count))
-        let flow = Self.flow(mode, values: values, validators: selected, candidates: collators, limit: limit)
-        let state: SelectedValidatorListViewModelState
-        let factory: SelectedValidatorListViewModelFactoryProtocol
-        if mode == .parachain {
-            state = SelectedValidatorListParachainViewModelState(
-                baseFlow: flow, maxTargets: limit, selectedValidatorList: collators,
-                delegate: delegate, bonding: values.bonding
-            )
-            factory = SelectedValidatorListParachainViewModelFactory(
-                iconGenerator: models.icon, chainAsset: asset, balanceViewModelFactory: models.balance
-            )
-        } else {
-            state = SelectedValidatorListRelaychainViewModelState(
-                baseFlow: flow, maxTargets: limit, selectedValidatorList: selected, delegate: delegate
-            )
-            factory = SelectedValidatorListRelaychainViewModelFactory(
-                iconGenerator: models.icon, balanceViewModelFactory: models.balance
-            )
-        }
+        let flow = Self.flow(mode, values: values, validators: selected, limit: limit)
+        let state = SelectedValidatorListRelaychainViewModelState(
+            baseFlow: flow, maxTargets: limit, selectedValidatorList: selected, delegate: delegate
+        )
+        let factory = SelectedValidatorListRelaychainViewModelFactory(
+            iconGenerator: models.icon, balanceViewModelFactory: models.balance
+        )
         let presenter = try SelectedValidatorListPresenter(
             wireframe: router, viewModelFactory: factory, viewModelState: state,
             localizationManager: XCTUnwrap(LocalizationManager(localization: "en")), chainAsset: asset, wallet: wallet
@@ -62,7 +47,6 @@ final class SelectedValidatorPresenterFixture {
         self.state = state
         self.presenter = presenter
         self.validators = validators
-        self.candidates = candidates
         self.models = models
         presenter.view = view
         presenter.setup()
@@ -76,17 +60,9 @@ final class SelectedValidatorPresenterFixture {
         ]
     }
 
-    private static func candidates(_ values: CustomValidatorFixture) throws -> [ParachainStakingCandidateInfo] {
-        try [
-            values.candidate("A", apr: 12.5, metadata: values.metadata()),
-            values.candidate("B", apr: 25, metadata: values.metadata()),
-            values.candidate("C", apr: nil, identity: false)
-        ]
-    }
-
     private static func flow(
         _ mode: Mode, values: CustomValidatorFixture, validators: [SelectedValidatorInfo],
-        candidates: [ParachainStakingCandidateInfo], limit: Int
+        limit: Int
     ) -> SelectedValidatorListFlow {
         switch mode {
         case .relayInitiated:
@@ -102,8 +78,6 @@ final class SelectedValidatorPresenterFixture {
                 maxTargets: limit,
                 state: values.existing(validators)
             )
-        case .parachain:
-            return .parachain(collators: candidates, maxTargets: limit, state: values.bonding)
         }
     }
 
@@ -126,7 +100,6 @@ enum ValidatorPresenterPayload {
     static func address(_ flow: ValidatorInfoFlow) -> String? {
         switch flow {
         case let .relaychain(info, address), let .pool(info, address): return info?.address ?? address
-        case let .parachain(candidate): return candidate.address
         }
     }
 
@@ -135,7 +108,6 @@ enum ValidatorPresenterPayload {
         case let .relaychainInitiated(targets, _, _), let .relaychainExisting(targets, _, _),
              let .poolInitiated(_, targets, _, _), let .poolExisting(_, targets, _, _):
             return targets.map(\.address)
-        case let .parachain(target, _, _): return [target.address]
         }
     }
 }

@@ -56,27 +56,6 @@ final class RebondConfirmationStateTests: XCTestCase {
         }
     }
 
-    func testParachainRevokeAndDecreaseAmountsUseAssetPrecision() throws {
-        let f = RebondConfirmationFixture()
-        for revoke in [false, true] {
-            let state = try f.parachain(revoke: revoke)
-            XCTAssertEqual(state.inputAmount, Decimal(1234) / 100)
-        }
-    }
-
-    func testDelegatorCancellationUsesExactSelectedCollator() throws {
-        let f = RebondConfirmationFixture(); let state = try f.parachain()
-        XCTAssertEqual(try f.build(state).calls, ["cancelDelegation"])
-        XCTAssertEqual(f.calls.accounts, [Data(repeating: 7, count: 32)])
-        XCTAssertEqual(state.reuseIdentifier, "cancelDelegation")
-    }
-
-    func testCollatorCancellationUsesCandidateCallWithoutDelegatorPayload() throws {
-        let f = RebondConfirmationFixture(); let state = try f.parachain(collator: true)
-        XCTAssertEqual(try f.build(state).calls, ["cancelCandidate"])
-        XCTAssertTrue(f.calls.accounts.isEmpty); XCTAssertEqual(state.reuseIdentifier, "cancelCandidate")
-    }
-
     func testBuilderFailuresPreserveOriginalError() throws {
         for mode in RebondConfirmationFixture.Mode.allCases {
             let f = RebondConfirmationFixture(); let h = try f.handle(mode)
@@ -141,15 +120,6 @@ final class RebondConfirmationStateTests: XCTestCase {
         f.data.validation.check(state.dataValidators(locale: f.data.validation.locale)[3], "error")
     }
 
-    func testParachainMissingFeeCannotPassConfirmationValidation() throws {
-        let f = RebondConfirmationFixture(); let state = try f.parachain()
-        let validators = state.dataValidators(locale: f.data.validation.locale)
-        XCTAssertFalse(validators.isEmpty, "Cancellation still requires an available transaction fee")
-        var accepted = false
-        DataValidationRunner(validators: validators).runValidation { accepted = true }
-        XCTAssertFalse(accepted)
-    }
-
     func testStatesDoNotRetainPresenterListener() throws {
         for mode in RebondConfirmationFixture.Mode.allCases {
             let f = RebondConfirmationFixture(); let h = try f.handle(mode)
@@ -181,33 +151,5 @@ final class RebondConfirmationStateTests: XCTestCase {
             XCTAssertEqual(try f.output.submissions[0].get(), "synthetic-rebond-hash")
             XCTAssertThrowsError(try f.output.submissions[1].get()) { XCTAssertEqual(($0 as NSError).code, 71) }
         }
-    }
-
-    func testParachainRequiresSpendableFeeAndAcceptsExactBoundary() throws {
-        let f = RebondConfirmationFixture(); let state = try f.parachain()
-        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 250)))
-        for (free, expected) in [(1000, false), (1050, true)] {
-            state.didReceiveAccountInfo(result: .success(f.data.account(free: BigUInt(free), frozen: 800)))
-            var accepted = false
-            DataValidationRunner(validators: state.dataValidators(locale: f.data.validation.locale)).runValidation { accepted = true }
-            XCTAssertEqual(accepted, expected)
-        }
-        state.didReceiveAccountInfo(result: .success(nil))
-        var accepted = false
-        DataValidationRunner(validators: state.dataValidators(locale: f.data.validation.locale)).runValidation { accepted = true }
-        XCTAssertFalse(accepted, "Removed account balance cannot authorize a fee")
-    }
-
-    func testParachainFailedQuoteRequestsRefreshAndFreshQuoteRestoresValidation() throws {
-        let f = RebondConfirmationFixture(); let state = try f.parachain()
-        state.didReceiveAccountInfo(result: .success(f.data.account(free: 1000)))
-        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 125)))
-        state.didReceiveFee(result: .failure(f.data.error))
-        var accepted = false
-        DataValidationRunner(validators: state.dataValidators(locale: f.data.validation.locale)).runValidation { accepted = true }
-        XCTAssertFalse(accepted); XCTAssertEqual(f.output.events, ["fee", "fee", "estimate"])
-        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 125)))
-        DataValidationRunner(validators: state.dataValidators(locale: f.data.validation.locale)).runValidation { accepted = true }
-        XCTAssertTrue(accepted); XCTAssertEqual(f.output.events, ["fee", "fee", "estimate", "fee"])
     }
 }

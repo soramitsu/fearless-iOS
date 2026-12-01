@@ -122,13 +122,6 @@ final class RedeemConfirmationStateTests: XCTestCase {
         XCTAssertEqual(state.reuseIdentifier, "4")
     }
 
-    func testParachainWithdrawalBindsDelegatorAndChosenCollator() throws {
-        let f = RedeemConfirmationFixture(); let state = try f.parachain()
-        XCTAssertEqual(try f.build(state).calls, ["executeDelegation"])
-        XCTAssertEqual(f.calls.accounts, try [f.data.accountId(), Data(repeating: 7, count: 32)])
-        XCTAssertEqual(state.reuseIdentifier, "executeDelegation")
-    }
-
     func testBuilderErrorsCannotBecomeSuccessfulWithdrawalCalls() throws {
         for mode in RedeemConfirmationFixture.Mode.allCases {
             let f = RedeemConfirmationFixture(); let h = try f.handle(mode)

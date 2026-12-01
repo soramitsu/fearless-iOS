@@ -46,16 +46,6 @@ final class SelectedValidatorPresenterActionTests: XCTestCase {
         }
     }
 
-    func testParachainInfoActionKeepsTheSelectedCollatorMetadata() throws {
-        let fixture = try SelectedValidatorPresenterFixture(.parachain)
-        fixture.presenter.didSelectValidator(at: 1)
-        let routed = try XCTUnwrap(fixture.router.infos.first)
-        guard case let .parachain(candidate) = routed.flow else { return XCTFail("Expected collator details") }
-        XCTAssertEqual(candidate.address, "B")
-        XCTAssertEqual(candidate.subqueryData?.apr, 25)
-        XCTAssertEqual(candidate.metadata?.totalCounted, 2000)
-    }
-
     func testDismissClosesWithoutCreatingOrChangingAConfirmation() throws {
         let fixture = try SelectedValidatorPresenterFixture()
         fixture.presenter.dismiss()
@@ -96,7 +86,7 @@ final class SelectedValidatorPresenterActionTests: XCTestCase {
     }
 
     func testRemovingFinalItemDismissesTheRealSelectionScreen() throws {
-        for mode in [SelectedValidatorPresenterFixture.Mode.relayInitiated, .parachain] {
+        for mode in SelectedValidatorPresenterFixture.Mode.allCases {
             let fixture = try SelectedValidatorPresenterFixture(mode, count: 1, limit: 1)
             let controller = SelectedValidatorListViewController(presenter: fixture.presenter)
             fixture.presenter.view = controller

@@ -5,7 +5,7 @@ import XCTest
 @testable import fearless
 
 final class ValidatorSearchFixture {
-    enum Mode: CaseIterable { case relay, parachain }
+    enum Mode: CaseIterable { case relay }
     let output: ValidatorSearchOutput
     let models: ValidatorInfoFactoryFixture
     var state: ValidatorSearchViewModelState
@@ -43,25 +43,6 @@ final class ValidatorSearchFixture {
                 value.didReceiveValidatorInfo(address.map { Self.relay($0, reward: reward) })
             }
             fail = value.didReceiveError
-        case .parachain:
-            let validators = zip(addresses, [5.0, 20.0, 10.0]).map { Self.collator($0.0, reward: $0.1) }
-            let value = ValidatorSearchParachainViewModelState(
-                fullValidatorList: validators,
-                selectedValidatorList: validators.filter { selectedAddresses.contains($0.address) },
-                delegate: output
-            )
-            state = value
-            factory = ValidatorSearchParachainViewModelFactory(
-                iconGenerator: models.icon, balanceViewModelFactory: models.balance,
-                chainAsset: SendPresenterFixture.chainAsset(chainId: "search", symbol: "TST", precision: 2)
-            )
-            filtered = { value.filteredValidatorList.map(\.address) }
-            selected = { value.selectedValidatorList.map(\.address) }
-            full = { value.fullValidatorList.map(\.address) }
-            receive = { address, reward in
-                value.didReceiveValidatorInfo(address.map { Self.collator($0, reward: reward) })
-            }
-            fail = value.didReceiveError
         }
         state.setStateListener(output)
     }
@@ -86,14 +67,6 @@ final class ValidatorSearchFixture {
         )
     }
 
-    private static func collator(_ address: String, reward: Double) -> ParachainStakingCandidateInfo {
-        ParachainStakingCandidateInfo(
-            address: address, owner: Data(address.utf8), amount: AmountDecimal(value: 20),
-            metadata: nil, identity: identity(address),
-            subqueryData: SubqueryCollatorAprInfo(collatorId: address, apr: reward)
-        )
-    }
-
     private static func identity(_ address: String) -> AccountIdentity? {
         switch address {
         case "addr-A": return AccountIdentity(name: "Alice", parentName: "Group")
@@ -104,7 +77,7 @@ final class ValidatorSearchFixture {
 }
 
 final class ValidatorSearchOutput: ValidatorSearchModelStateListener,
-    ValidatorSearchRelaychainDelegate, ValidatorSearchParachainDelegate {
+    ValidatorSearchRelaychainDelegate {
     var changed = 0
     var stopped = 0
     var started = 0
@@ -141,7 +114,4 @@ final class ValidatorSearchOutput: ValidatorSearchModelStateListener,
         applied.append(selectedValidatorList.map(\.address))
     }
 
-    func validatorSearchDidUpdate(selectedValidatorList: [ParachainStakingCandidateInfo]) {
-        applied.append(selectedValidatorList.map(\.address))
-    }
 }

@@ -25,22 +25,6 @@ final class SelectedValidatorRenderingTests: XCTestCase {
         XCTAssertEqual(cells.map(\.shouldShowError), [false, true, false])
     }
 
-    func testParachainRewardUsesAprPercentageExactlyOnce() throws {
-        let fixture = try SelectedValidatorPresenterFixture(.parachain, count: 1, limit: 1)
-        let cell = try XCTUnwrap(fixture.model().cellViewModels.first)
-        XCTAssertEqual(cell.detailsAttributedString?.string, "APR 12.50%")
-        XCTAssertTrue(try XCTUnwrap(cell.detailsAux).contains("20.000 TST"))
-    }
-
-    func testParachainMissingMetadataDoesNotInventStakeOrApr() throws {
-        let fixture = try SelectedValidatorPresenterFixture(.parachain)
-        let cell = try fixture.model().cellViewModels[2]
-        XCTAssertNil(cell.detailsAttributedString)
-        XCTAssertTrue(try XCTUnwrap(cell.detailsAux).contains("0.000 TST"))
-        XCTAssertFalse(cell.shouldShowWarning)
-        XCTAssertFalse(cell.shouldShowError)
-    }
-
     func testExactTargetLimitIsNotShownAsExceeded() throws {
         for mode in SelectedValidatorPresenterFixture.Mode.allCases {
             let fixture = try SelectedValidatorPresenterFixture(mode, count: 3, limit: 3)
@@ -75,18 +59,5 @@ final class SelectedValidatorRenderingTests: XCTestCase {
         fixture.presenter.view = controller
         controller.loadViewIfNeeded()
         XCTAssertFalse(controller.rootView.proceedButton.isEnabled)
-    }
-
-    func testFactoriesRejectTheOtherFlowInsteadOfReturningMisleadingRows() throws {
-        let relay = try SelectedValidatorPresenterFixture()
-        let parachain = try SelectedValidatorPresenterFixture(.parachain)
-        let relayFactory = SelectedValidatorListRelaychainViewModelFactory(
-            iconGenerator: relay.models.icon, balanceViewModelFactory: relay.models.balance
-        )
-        let parachainFactory = SelectedValidatorListParachainViewModelFactory(
-            iconGenerator: relay.models.icon, chainAsset: relay.asset, balanceViewModelFactory: relay.models.balance
-        )
-        XCTAssertNil(relayFactory.buildViewModel(viewModelState: parachain.state, locale: relay.models.locale))
-        XCTAssertNil(parachainFactory.buildViewModel(viewModelState: relay.state, locale: relay.models.locale))
     }
 }

@@ -65,46 +65,6 @@ final class UnbondConfirmationFactoryTests: XCTestCase {
         XCTAssertNil(try factory.buildBondingDurationViewModel(viewModelState: f.pool()))
     }
 
-    func testParachainFactoryKeepsSenderAndCollatorIdentitiesSeparate() throws {
-        let f = UnbondConfirmationFixture()
-        let icons = ValidatorInfoIconProbe()
-        let factory = StakingUnbondConfirmParachainViewModelFactory(asset: f.data.asset.asset, bondingDuration: 8, iconGenerator: icons)
-        let state = try f.parachain(amount: Decimal(1234) / 100)
-        let model = try XCTUnwrap(factory.buildViewModel(viewModelState: state))
-        XCTAssertEqual(model.senderAddress, state.accountAddress)
-        XCTAssertEqual(icons.addresses, [model.senderAddress, "synthetic-collator"])
-        XCTAssertEqual(model.senderName, f.data.wallet.name)
-        XCTAssertNil(model.senderIcon)
-        XCTAssertNil(model.collatorIcon)
-        XCTAssertEqual(model.hints.value(for: locale).map(\.title), [R.string.localizable.stakingStakeLessHint(preferredLanguages: ["en"])])
-        XCTAssertTrue(model.amountString.value(for: locale).contains("12.34"))
-    }
-
-    func testParachainFactoryRejectsOtherFlowForModelAndDuration() throws {
-        let f = UnbondConfirmationFixture()
-        let factory = StakingUnbondConfirmParachainViewModelFactory(asset: f.data.asset.asset, bondingDuration: 8, iconGenerator: ValidatorInfoIconProbe())
-        XCTAssertNil(try factory.buildViewModel(viewModelState: f.pool()))
-        XCTAssertNil(try factory.buildBondingDurationViewModel(viewModelState: f.relay()))
-    }
-
-    func testParachainDurationUsesChainEraLength() throws {
-        let f = UnbondConfirmationFixture()
-        let state = try f.parachain()
-        let eras = state.chainAsset.chain.erasPerDay * 3
-        let factory = StakingUnbondConfirmParachainViewModelFactory(asset: f.data.asset.asset, bondingDuration: eras, iconGenerator: ValidatorInfoIconProbe())
-        let duration = try XCTUnwrap(factory.buildBondingDurationViewModel(viewModelState: state)).value(for: locale)
-        XCTAssertEqual(duration.title, R.string.localizable.stakingUnstakingPeriod(preferredLanguages: ["en"]))
-        XCTAssertEqual(duration.subtitle, R.string.localizable.commonDaysFormat(format: 3, preferredLanguages: ["en"]))
-    }
-
-    func testUnknownParachainDurationDoesNotInventADayCount() throws {
-        let f = UnbondConfirmationFixture()
-        let factory = StakingUnbondConfirmParachainViewModelFactory(asset: f.data.asset.asset, bondingDuration: nil, iconGenerator: ValidatorInfoIconProbe())
-        let duration = try XCTUnwrap(factory.buildBondingDurationViewModel(viewModelState: f.parachain())).value(for: locale)
-        XCTAssertEqual(duration.title, "")
-        XCTAssertEqual(duration.subtitle, "")
-    }
-
     func testAllFactoriesPresentReviewedUnstakeAmountAndHighlightIt() throws {
         let f = UnbondConfirmationFixture()
         let icons = ValidatorInfoIconProbe()

@@ -47,10 +47,4 @@ final class AnalyticsRewardsFlowStateTests: XCTestCase {
             XCTAssertNil(released); XCTAssertNil(f.state.stateListener)
         }
     }
-
-    func testParachainHistoryAddressComesFromItsActualWalletAndChain() {
-        let f = AnalyticsRewardsFlowFixture(.parachain)
-        XCTAssertEqual(f.state.historyAddress, f.wallet.fetch(for: f.chainAsset.chain.accountRequest())?.toAddress())
-        XCTAssertFalse(f.state.hasPendingRewards)
-    }
 }

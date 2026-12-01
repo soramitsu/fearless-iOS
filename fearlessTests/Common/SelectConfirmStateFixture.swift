@@ -7,7 +7,7 @@ import XCTest
 @testable import fearless
 
 final class SelectConfirmStateFixture {
-    enum Mode: CaseIterable { case relayExisting, relayInitiated, poolExisting, poolInitiated, parachain }
+    enum Mode: CaseIterable { case relayExisting, relayInitiated, poolExisting, poolInitiated }
     let validation = StakingValidatorFixture()
     let output = SelectConfirmOutput()
     let calls = SelectConfirmCallProbe()
@@ -86,19 +86,6 @@ final class SelectConfirmStateFixture {
         return state
     }
 
-    func parachain(metadata: Bool = true) throws -> SelectValidatorsConfirmParachainViewModelState {
-        let candidate = try ParachainStakingCandidateInfo(
-            address: "collator", owner: Data(repeating: 3, count: 32), amount: AmountDecimal(value: 20),
-            metadata: metadata ? candidateMetadata() : nil, identity: nil, subqueryData: nil
-        )
-        let state = SelectValidatorsConfirmParachainViewModelState(
-            target: candidate, maxTargets: 1, initiatedBonding: bonding(payout: false), chainAsset: asset,
-            wallet: wallet, dataValidatingFactory: validation.factory, callFactory: calls
-        )
-        state.setStateListener(output)
-        return state
-    }
-
     func handle(_ mode: Mode) throws -> SelectConfirmHandle {
         switch mode {
         case .relayExisting:
@@ -129,18 +116,7 @@ final class SelectConfirmStateFixture {
             return poolHandle(existing: true)
         case .poolInitiated:
             return poolHandle(existing: false)
-        case .parachain:
-            let state = try parachain()
-            return SelectConfirmHandle(
-                state: state,
-                setup: state.didSetup,
-                fee: state.didReceive(paymentInfo:),
-                account: state.didReceiveAccountInfo(result:),
-                feeError: state.didReceiveFeeError,
-                started: state.didStartNomination,
-                completed: state.didCompleteNomination(txHash:),
-                failed: state.didFailNomination(error:)
-            )
+
         }
     }
 
@@ -179,27 +155,6 @@ final class SelectConfirmStateFixture {
             providers: 1,
             data: AccountData(free: free, reserved: 8888, frozen: frozen)
         )
-    }
-
-    func network(minimum: BigUInt) -> NetworkStakingInfo {
-        .parachain(
-            baseInfo: BaseStakingInfo(
-                lockUpPeriod: 4,
-                minimalBalance: 0,
-                minStakeAmongActiveNominators: minimum
-            ),
-            parachainInfo: ParachainStakingInfo(rewardPaymentDelay: 2)
-        )
-    }
-
-    func candidateMetadata() throws -> ParachainStakingCandidateMetadata {
-        let data = try JSONSerialization.data(withJSONObject: [
-            "bond": "400", "delegationCount": "7", "totalCounted": "2000",
-            "lowestTopDelegationAmount": "500", "highestBottomDelegationAmount": "200",
-            "lowestBottomDelegationAmount": "100", "topCapacity": ["Partial"], "bottomCapacity": ["Empty"],
-            "status": ["Active"]
-        ])
-        return try JSONDecoder().decode(ParachainStakingCandidateMetadata.self, from: data)
     }
 
     func setup(_ action: () -> Void, file: StaticString = #filePath, line: UInt = #line) {

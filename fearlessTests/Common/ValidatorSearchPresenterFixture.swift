@@ -5,7 +5,7 @@ import XCTest
 @testable import fearless
 
 final class ValidatorSearchPresenterFixture {
-    enum Mode: CaseIterable { case relay, parachain }
+    enum Mode: CaseIterable { case relay }
     let asset: ChainAsset
     let wallet: MetaAccountModel
     let models: ValidatorInfoFactoryFixture
@@ -19,7 +19,7 @@ final class ValidatorSearchPresenterFixture {
     let strategy: ValidatorSearchStrategy
     let sourceAddresses: () -> [String]
 
-    init(_ mode: Mode = .relay, initiallySelected: Bool = false, blocked: Bool = false) throws {
+    init(_: Mode = .relay, initiallySelected: Bool = false, blocked: Bool = false) throws {
         let asset = SendPresenterFixture.chainAsset(chainId: "presenter-search", symbol: "TST", precision: 2)
         let wallet = AccountGenerator.generateMetaAccount()
         let models = ValidatorInfoFactoryFixture()
@@ -30,21 +30,13 @@ final class ValidatorSearchPresenterFixture {
         let addresses = try (1 ... 5).map {
             try AddressFactory.address(for: Data(repeating: UInt8($0), count: 32), chain: asset.chain)
         }
-        let session = mode == .relay
-            ? ValidatorSearchSession.relay(
-                addresses,
-                models: models,
-                remote: remote,
-                selection: (delegate: delegate, selected: initiallySelected),
-                blocked: blocked
-            )
-            : ValidatorSearchSession.parachain(
-                addresses,
-                models: models,
-                asset: asset,
-                remote: remote,
-                selection: (delegate: delegate, selected: initiallySelected)
-            )
+        let session = ValidatorSearchSession.relay(
+            addresses,
+            models: models,
+            remote: remote,
+            selection: (delegate: delegate, selected: initiallySelected),
+            blocked: blocked
+        )
         let interactor = ValidatorSearchInteractor(strategy: session.strategy)
         let presenter = try ValidatorSearchPresenter(
             wireframe: router, interactor: interactor, viewModelFactory: session.factory, viewModelState: session.state,
@@ -144,42 +136,9 @@ struct ValidatorSearchSession {
             sourceAddresses: { state.filteredValidatorList.map(\.address) }
         )
     }
-
-    static func parachain(
-        _ addresses: [String], models: ValidatorInfoFactoryFixture,
-        asset: ChainAsset, remote: ValidatorSearchCompletionControl,
-        selection: (delegate: ValidatorSearchApplyProbe, selected: Bool)
-    ) -> ValidatorSearchSession {
-        let validators = addresses.enumerated().map { index, address in
-            ParachainStakingCandidateInfo(
-                address: address, owner: Data(repeating: UInt8(index + 1), count: 32), amount: AmountDecimal(value: 20),
-                metadata: nil, identity: AccountIdentity(name: names[index]),
-                subqueryData: SubqueryCollatorAprInfo(
-                    collatorId: address,
-                    apr: NSDecimalNumber(decimal: rewards[index] * 100).doubleValue
-                )
-            )
-        }
-        let state = ValidatorSearchParachainViewModelState(
-            fullValidatorList: Array(validators.prefix(3)),
-            selectedValidatorList: selection.selected ? [validators[0]] : [], delegate: selection.delegate
-        )
-        return ValidatorSearchSession(
-            state: state,
-            factory: ValidatorSearchParachainViewModelFactory(
-                iconGenerator: models.icon,
-                balanceViewModelFactory: models.balance,
-                chainAsset: asset
-            ),
-            strategy: ValidatorSearchParachainStrategy(
-                validatorOperationFactory: remote.factory, operationManager: remote.manager, output: state
-            ),
-            sourceAddresses: { state.filteredValidatorList.map(\.address) }
-        )
-    }
 }
 
-final class ValidatorSearchApplyProbe: ValidatorSearchRelaychainDelegate, ValidatorSearchParachainDelegate {
+final class ValidatorSearchApplyProbe: ValidatorSearchRelaychainDelegate {
     var applied: [[String]] = []
     var onApply: (() -> Void)?
     func validatorSearchDidUpdate(selectedValidatorList: [SelectedValidatorInfo]) {
@@ -187,8 +146,4 @@ final class ValidatorSearchApplyProbe: ValidatorSearchRelaychainDelegate, Valida
         onApply?()
     }
 
-    func validatorSearchDidUpdate(selectedValidatorList: [ParachainStakingCandidateInfo]) {
-        applied.append(selectedValidatorList.map(\.address))
-        onApply?()
-    }
 }

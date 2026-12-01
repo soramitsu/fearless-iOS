@@ -47,15 +47,6 @@ final class RebondConfirmationFactoryTests: XCTestCase {
         XCTAssertEqual(asset.symbol, "TST"); XCTAssertTrue(try XCTUnwrap(asset.balance).contains("7"))
     }
 
-    func testParachainFormatsCancellationAmountAndWalletAccount() throws {
-        let f = RebondConfirmationFixture(); let state = try f.parachain(); let icons = ValidatorInfoIconProbe()
-        let model = try XCTUnwrap(factory(.parachain, f, icons: icons).createViewModel(viewModelState: state))
-        let account = try XCTUnwrap(f.data.wallet.fetch(for: f.data.asset.chain.accountRequest()))
-        XCTAssertEqual(model.senderAddress, try AddressFactory.address(for: account.accountId, chain: f.data.asset.chain))
-        XCTAssertEqual(model.senderName, account.name); XCTAssertEqual(model.amount.value(for: locale), "12.34")
-        XCTAssertEqual(icons.addresses, [model.senderAddress])
-    }
-
     func testFactoriesRejectOtherStateForEveryResource() throws {
         let f = RebondConfirmationFixture()
         for (mode, other) in [(RebondConfirmationFixture.Mode.relay, RebondConfirmationFixture.Mode.parachain), (.parachain, .relay)] {

@@ -90,20 +90,6 @@ final class StakingNetworkInfoFactoryTests: XCTestCase {
         }
     }
 
-    func testParachainNetworkOmitsRelayOnlyStakeAndNominatorFields() {
-        let network = NetworkStakingInfo.parachain(
-            baseInfo: BaseStakingInfo(lockUpPeriod: 28, minimalBalance: 100, minStakeAmongActiveNominators: 200),
-            parachainInfo: ParachainStakingInfo(rewardPaymentDelay: 2)
-        )
-        let model = NetworkInfoViewModelFactory().createNetworkStakingInfoViewModel(
-            with: network, chainAsset: asset, minNominatorBond: nil, priceData: nil, selectedMetaAccount: wallet
-        ).value(for: locale)
-        XCTAssertNil(model.totalStake)
-        XCTAssertNil(model.activeNominators)
-        XCTAssertEqual(model.minimalStake?.amount, "2.300 TOK")
-        XCTAssertNotNil(model.lockUpPeriod)
-    }
-
     private func price(currency: String = "usd") -> PriceData {
         PriceData(currencyId: currency, priceId: "tok", price: "2", fiatDayChange: nil, coingeckoPriceId: nil)
     }

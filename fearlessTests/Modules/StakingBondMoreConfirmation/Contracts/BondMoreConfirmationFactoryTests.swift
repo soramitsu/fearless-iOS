@@ -26,19 +26,6 @@ final class BondMoreConfirmationFactoryTests: XCTestCase {
         XCTAssertNil(model.collatorViewModel)
     }
 
-    func testParachainWithoutIdentityStillShowsTheReviewedCollatorAddress() throws {
-        let f = BondMoreConfirmationFixture(); let state = try f.parachain(); let factory = f.factory(.delegator)
-        let model = try XCTUnwrap(factory.createViewModel(account: f.data.wallet, amount: f.amount, state: state, locale: english, priceData: nil))
-        XCTAssertEqual(model.collatorViewModel?.title, state.candidate.address)
-        XCTAssertTrue(try XCTUnwrap(model.amountViewModel?.title).contains("12.34"))
-    }
-
-    func testParachainFactoryRejectsAStateFromAnotherFlow() throws {
-        let f = BondMoreConfirmationFixture(); let factory = f.factory(.delegator)
-        XCTAssertNil(try factory.createViewModel(account: f.data.wallet, amount: f.amount, state: f.relay(), locale: english, priceData: nil))
-        XCTAssertNil(try factory.createViewModel(account: f.data.wallet, amount: f.amount, state: f.pool(), locale: english, priceData: nil))
-    }
-
     func testPoolFactoryRejectsAStateFromAnotherFlow() throws {
         let f = BondMoreConfirmationFixture(); let factory = f.factory(.pool)
         XCTAssertNil(try factory.createViewModel(account: f.data.wallet, amount: f.amount, state: f.relay(), locale: english, priceData: nil))

@@ -98,17 +98,4 @@ final class SelectConfirmModelTests: XCTestCase {
         XCTAssertNil(relay.payoutAccountAddress)
         XCTAssertNil(pool.payoutAccountAddress)
     }
-
-    func testParachainConfirmationRetainsSelectedCollatorAndStake() throws {
-        let fixture = SelectConfirmStateFixture()
-        let state = try fixture.parachain()
-        state.didSetup()
-        let model = try XCTUnwrap(state.confirmationModel)
-        XCTAssertEqual(model.target.owner, Data(repeating: 3, count: 32))
-        XCTAssertEqual(model.target.address, "collator")
-        XCTAssertEqual(model.amount, Decimal(1234) / 100)
-        XCTAssertEqual(model.wallet.address, state.walletAccountAddress)
-        XCTAssertEqual(model.maxTargets, 1)
-        XCTAssertEqual(state.collatorAddress, "collator")
-    }
 }

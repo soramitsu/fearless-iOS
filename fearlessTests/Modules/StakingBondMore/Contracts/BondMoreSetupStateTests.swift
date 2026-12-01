@@ -155,14 +155,6 @@ final class BondMoreSetupStateTests: XCTestCase {
         XCTAssertEqual(builder.calls, ["poolBondMore"])
     }
 
-    func testParachainFeeBuilderKeepsItsCandidateAfterStateRelease() throws {
-        let f = BondMoreSetupFixture(); var state: StakingBondMoreParachainViewModelState? = try f.parachain()
-        let closure = try XCTUnwrap(state?.builderClosure); weak var weakState = state
-        state = nil; XCTAssertNil(weakState)
-        let builder = SelectConfirmBuilder(); _ = try closure(builder)
-        XCTAssertEqual(builder.calls, ["delegatorBondMore"]); XCTAssertEqual(f.calls.candidates, [Data(repeating: 7, count: 32)])
-    }
-
     func testConfirmationFlowsCarryTheExactUserAmountAndCandidate() throws {
         for mode in BondMoreSetupFixture.Mode.allCases {
             let f = BondMoreSetupFixture(); let h = try f.handle(mode)

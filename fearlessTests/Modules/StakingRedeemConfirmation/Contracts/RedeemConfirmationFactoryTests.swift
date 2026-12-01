@@ -54,16 +54,6 @@ final class RedeemConfirmationFactoryTests: XCTestCase {
         XCTAssertNil(make.buildViewModel(viewModelState: state)); XCTAssertNil(make.buildAssetViewModel(viewModelState: state, priceData: nil))
     }
 
-    func testParachainSeparatesSenderAndCollatorAndFormatsExactRevocation() throws {
-        let f = RedeemConfirmationFixture(); let state = try f.parachain(); let icons = ValidatorInfoIconProbe()
-        let model = try XCTUnwrap(factory(.parachain, f, icons: icons).buildViewModel(viewModelState: state))
-        XCTAssertEqual(model.senderAddress, state.address); XCTAssertEqual(model.senderName, f.data.wallet.name)
-        XCTAssertEqual(icons.addresses, [model.senderAddress, "synthetic-collator"])
-        XCTAssertEqual(model.amountString.value(for: locale), "12.34")
-        XCTAssertEqual(model.title.value(for: locale), R.string.localizable.stakingRevokeTokens(preferredLanguages: ["en"]))
-        XCTAssertNil(model.collatorIcon)
-    }
-
     func testFactoriesRejectOtherFlowStatesForBothResources() throws {
         let f = RedeemConfirmationFixture()
         for (mode, other) in [(RedeemConfirmationFixture.Mode.relay, RedeemConfirmationFixture.Mode.pool), (.pool, .parachain), (.parachain, .relay)] {

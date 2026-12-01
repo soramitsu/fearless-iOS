@@ -35,30 +35,6 @@ struct CustomValidatorFixture {
         )
     }
 
-    func candidate(
-        _ address: String, apr: Double? = 1, identity: Bool = true,
-        metadata: ParachainStakingCandidateMetadata? = nil
-    ) -> ParachainStakingCandidateInfo {
-        ParachainStakingCandidateInfo(
-            address: address, owner: Data(address.utf8), amount: AmountDecimal(value: 20),
-            metadata: metadata, identity: identity ? AccountIdentity(name: address) : nil,
-            subqueryData: apr.map { SubqueryCollatorAprInfo(collatorId: address, apr: $0) }
-        )
-    }
-
-    func metadata(
-        bond: String = "400", total: String = "2000", delegations: String = "7",
-        topMinimum: String = "500", bottomMinimum: String = "100", full: Bool = false
-    ) throws -> ParachainStakingCandidateMetadata {
-        let json = try JSONSerialization.data(withJSONObject: [
-            "bond": bond, "delegationCount": delegations, "totalCounted": total,
-            "lowestTopDelegationAmount": topMinimum, "highestBottomDelegationAmount": "200",
-            "lowestBottomDelegationAmount": bottomMinimum, "topCapacity": [full ? "Full" : "Partial"],
-            "bottomCapacity": ["Empty"], "status": ["Active"]
-        ])
-        return try JSONDecoder().decode(ParachainStakingCandidateMetadata.self, from: json)
-    }
-
     func relayState(
         _ validators: [SelectedValidatorInfo], selected: [SelectedValidatorInfo] = [],
         recommended: [SelectedValidatorInfo] = [], limit: Int = 3
@@ -71,17 +47,6 @@ struct CustomValidatorFixture {
         let state = CustomValidatorListRelaychainViewModelState(
             baseFlow: flow, fullValidatorList: validators, recommendedValidatorList: recommended,
             selectedValidatorList: shared, maxTargets: limit
-        )
-        state.setStateListener(output)
-        return state
-    }
-
-    func parachainState(
-        _ candidates: [ParachainStakingCandidateInfo], selected: [ParachainStakingCandidateInfo] = []
-    ) -> CustomValidatorListParachainViewModelState {
-        let state = CustomValidatorListParachainViewModelState(
-            candidates: candidates, maxTargets: 1, bonding: bonding,
-            selectedValidatorList: SharedList(items: selected), chainAsset: asset
         )
         state.setStateListener(output)
         return state

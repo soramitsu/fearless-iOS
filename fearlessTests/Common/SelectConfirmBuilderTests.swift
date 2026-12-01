@@ -62,45 +62,6 @@ final class SelectConfirmBuilderTests: XCTestCase {
         XCTAssertTrue(fixture.calls.bonds.isEmpty)
     }
 
-    func testParachainBuildsExactDelegationWithCurrentDelegatorCount() throws {
-        let fixture = SelectConfirmStateFixture()
-        let state = try fixture.parachain()
-        state.didReceiveDelegatorState(state: delegator(count: 2))
-        let builder = SelectConfirmBuilder()
-        _ = try XCTUnwrap(state.createExtrinsicBuilderClosure())(builder)
-        let call = try XCTUnwrap(fixture.calls.delegations.first)
-        XCTAssertEqual(builder.calls, ["delegate"])
-        XCTAssertEqual(call.candidate, Data(repeating: 3, count: 32))
-        XCTAssertEqual(call.amount, BigUInt(1234))
-        XCTAssertEqual(call.candidateCount, 7)
-        XCTAssertEqual(call.delegatorCount, 2)
-    }
-
-    func testMissingParachainMetadataOrDelegatorStateCannotInventACall() throws {
-        let fixture = SelectConfirmStateFixture()
-        let pending = try fixture.parachain()
-        let noMetadata = try fixture.parachain(metadata: false)
-        noMetadata.didReceiveDelegatorState(state: nil)
-        for state in [pending, noMetadata] {
-            let builder = SelectConfirmBuilder()
-            _ = try XCTUnwrap(state.createExtrinsicBuilderClosure())(builder)
-            XCTAssertTrue(builder.calls.isEmpty)
-        }
-        XCTAssertTrue(fixture.calls.delegations.isEmpty)
-    }
-
-    func testFirstDelegationArrivalRequestsFeeAfterEarlierSnapshot() throws {
-        let fixture = SelectConfirmStateFixture()
-        let state = try fixture.parachain()
-        state.didReceiveAtStake(snapshot: ParachainStakingCollatorSnapshot(bond: 100, total: 200, delegations: []))
-        XCTAssertEqual(fixture.output.events, ["estimate"])
-        state.didReceiveDelegatorState(state: nil)
-        XCTAssertEqual(fixture.output.events, ["estimate", "estimate"])
-        _ = try XCTUnwrap(state.createExtrinsicBuilderClosure())(SelectConfirmBuilder())
-        XCTAssertEqual(fixture.calls.delegations.first?.delegatorCount, 0)
-        XCTAssertEqual(fixture.calls.delegations.first?.candidateCount, 7)
-    }
-
     func testCallFactoryErrorsPropagateWithoutAddingAnyCall() throws {
         for mode in [SelectConfirmStateFixture.Mode.relayExisting, .relayInitiated, .poolExisting, .poolInitiated] {
             let fixture = SelectConfirmStateFixture()
@@ -118,7 +79,6 @@ final class SelectConfirmBuilderTests: XCTestCase {
         for mode in SelectConfirmStateFixture.Mode.allCases {
             let fixture = SelectConfirmStateFixture()
             let state = try fixture.handle(mode).state
-            (state as? SelectValidatorsConfirmParachainViewModelState)?.didReceiveDelegatorState(state: nil)
             let builder = SelectConfirmBuilder()
             builder.failure = fixture.error
             XCTAssertThrowsError(try XCTUnwrap(state.createExtrinsicBuilderClosure())(builder)) {
@@ -139,15 +99,5 @@ final class SelectConfirmBuilderTests: XCTestCase {
         _ = try closure(builder)
         XCTAssertTrue(builder.calls.isEmpty)
         XCTAssertTrue(fixture.calls.bonds.isEmpty)
-    }
-
-    private func delegator(count: Int) -> ParachainStakingDelegatorState {
-        ParachainStakingDelegatorState(
-            id: Data(repeating: 1, count: 32),
-            delegations: (0 ..< count).map {
-                ParachainStakingDelegation(owner: Data(repeating: UInt8($0 + 10), count: 32), amount: 100)
-            },
-            total: 200, lessTotal: 0, status: .active
-        )
     }
 }

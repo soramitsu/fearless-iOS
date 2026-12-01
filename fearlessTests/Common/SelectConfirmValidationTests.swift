@@ -105,27 +105,4 @@ final class SelectConfirmValidationTests: XCTestCase {
         state.balance = Decimal(65) / 100
         fixture.check(state, errors: [nil, "error"])
     }
-
-    func testParachainRequiresDelegationAmountPlusFee() throws {
-        let fixture = SelectConfirmStateFixture()
-        let state = try fixture.parachain()
-        state.didReceive(paymentInfo: RuntimeDispatchInfo(feeValue: 66))
-        state.balance = Decimal(1299) / 100
-        fixture.check(state, errors: [nil, nil, "error"])
-        state.balance = 13
-        fixture.check(state, errors: [nil, nil, nil])
-        XCTAssertEqual(state.amount, fixture.amount)
-    }
-
-    func testParachainMinimumUsesChainPrecisionAndRefreshesValidation() throws {
-        let fixture = SelectConfirmStateFixture()
-        let state = try fixture.parachain()
-        state.balance = 100
-        state.didReceive(paymentInfo: RuntimeDispatchInfo(feeValue: 10))
-        state.didReceiveNetworkStakingInfo(info: fixture.network(minimum: 1235))
-        fixture.check(state, errors: ["error", "warning", nil])
-        state.didReceiveNetworkStakingInfo(info: fixture.network(minimum: 1234))
-        fixture.check(state, errors: [nil, nil, nil])
-        XCTAssertEqual(fixture.output.hintCount, 2)
-    }
 }

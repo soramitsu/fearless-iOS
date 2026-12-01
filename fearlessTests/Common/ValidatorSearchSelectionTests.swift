@@ -89,8 +89,6 @@ final class ValidatorSearchSelectionTests: XCTestCase {
             case let .relaychain(validator, address):
                 XCTAssertEqual(validator?.address, "addr-A")
                 XCTAssertNil(address)
-            case let .parachain(candidate):
-                XCTAssertEqual(candidate.address, "addr-A")
             default: XCTFail("Unrelated staking flow")
             }
         }

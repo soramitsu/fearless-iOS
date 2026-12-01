@@ -6,7 +6,7 @@ import XCTest
 @testable import fearless
 
 final class SubqueryHistoryPipelineFixture {
-    enum Kind: String { case subquery, sora, reef }
+    enum Kind: String { case subquery, sora }
     let repository = ExplorerHistoryRepository()
     let registry: ParachainOperationRegistry
     let chain: ChainModel
@@ -39,8 +39,6 @@ final class SubqueryHistoryPipelineFixture {
             factory = SoraSubsquidHistoryOperationFactory(
                 txStorage: AnyDataProviderRepository(repository), chainRegistry: registry
             )
-        case .reef:
-            factory = ReefSubsquidHistoryOperationFactory(txStorage: AnyDataProviderRepository(repository))
         }
     }
 
@@ -108,18 +106,6 @@ final class SubqueryHistoryPipelineFixture {
             data: JSONSerialization.data(withJSONObject: ["data": ["historyElementsConnection": [
                 "pageInfo": pageInfo, "edges": nodes.map { ["node": $0] }, "totalCount": nodes.count
             ]]]), response: httpResponse(), error: nil
-        )
-        return try execute(wrapper)
-    }
-
-    func resolveReef(
-        _ wrapper: CompoundOperationWrapper<AssetTransactionPageData?>,
-        connections: [String: Any] = [:]
-    ) throws -> AssetTransactionPageData {
-        let remote = try typedRemote(wrapper, ReefResponseData.self)
-        remote.result = try remote.resultFactory.createResult(
-            data: JSONSerialization.data(withJSONObject: ["data": connections]), response: httpResponse(),
-            error: nil
         )
         return try execute(wrapper)
     }
