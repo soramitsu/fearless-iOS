@@ -18,7 +18,6 @@ final class StakingMainFixture {
     let balance = PoolMainBalanceProbe()
     let services = PoolMainServiceFactory()
     let local = RelaySubscriptionFactorySpy()
-    let parachainLocal = StakingMainParachainLocal()
     let updating = PoolMainUpdating()
     let remote = PoolMainRemote()
     let application = StakingMainApplication()
@@ -31,7 +30,6 @@ final class StakingMainFixture {
     let shared: StakingSharedState
     let controllers: StakingMainControllerFactory
     let registry: ParachainOperationRegistry
-    let collators: ParachainOperationFixture
     var interactor: StakingMainInteractor!
     let failure = NSError(domain: "staking-main-contract", code: 71)
 
@@ -46,12 +44,10 @@ final class StakingMainFixture {
         settings.applySetupResult(.success(hasAsset ? asset : nil))
         shared = StakingSharedState(
             settings: settings, eraValidatorService: era, rewardCalculationService: reward,
-            relaychainStakingLocalSubscriptionFactory: local,
-            stakingAnalyticsLocalSubscriptionFactory: StakingAnalyticsLocalSubscriptionFactoryStub(),
-            parachainStakingLocalSubscriptionFactory: parachainLocal
+            relaychainStakingLocalSubscriptionFactory: local
         )
-        collators = try ParachainOperationFixture()
-        registry = collators.registry; registry.hasRuntime = hasRuntime
+        registry = try ParachainOperationRegistry()
+        registry.hasRuntime = hasRuntime
         interactor = StakingMainInteractor(
             selectedWalletSettings: selected, sharedState: shared, chainRegistry: registry,
             stakingRemoteSubscriptionService: remote, stakingAccountUpdatingService: updating,
@@ -59,7 +55,7 @@ final class StakingMainFixture {
             accountProviderFactory: controllers,
             eventCenter: eventCenter, operationManager: manager, applicationHandler: application,
             eraCountdownOperationFactory: countdown, commonSettings: preferences,
-            collatorOperationFactory: collators.factory, chainAssetFetching: catalog
+            chainAssetFetching: catalog
         )
         interactor.presenter = output
         interactor.setupSelectedAccountAndChainAsset()

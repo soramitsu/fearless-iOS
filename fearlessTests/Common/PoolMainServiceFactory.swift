@@ -12,8 +12,7 @@ final class PoolMainServiceFactory: StakingServiceFactoryProtocol {
     func createRewardCalculatorService(
         for _: ChainAsset,
         assetPrecision _: Int16,
-        validatorService _: EraValidatorServiceProtocol,
-        collatorOperationFactory _: ParachainCollatorOperationFactory?
+        validatorService _: EraValidatorServiceProtocol
     ) throws
         -> RewardCalculatorServiceProtocol { reward }
 }

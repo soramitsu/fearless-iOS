@@ -9,20 +9,6 @@ final class StakingMainApplication: ApplicationHandlerProtocol {
     weak var delegate: ApplicationHandlerDelegate?
 }
 
-final class StakingMainParachainLocal: ParachainStakingLocalSubscriptionFactoryProtocol {
-    let candidates = RelaySubscriptionProvider<DecodedParachainStakingCandidate>()
-    let delegator = RelaySubscriptionProvider<DecodedParachainDelegatorState>()
-    let scheduled = RelaySubscriptionProvider<DecodedParachainScheduledRequests>()
-    func getCandidatePool(for _: ChainModel.Id) throws -> AnyDataProvider<DecodedParachainStakingCandidate> {
-        AnyDataProvider(candidates)
-    }
-
-    func getDelegatorState(chainAsset _: ChainAsset, accountId _: AccountId) throws
-        -> AnyDataProvider<DecodedParachainDelegatorState> { AnyDataProvider(delegator) }
-    func getDelegationScheduledRequests(chainAsset _: ChainAsset, accountId _: AccountId) throws
-        -> AnyDataProvider<DecodedParachainScheduledRequests> { AnyDataProvider(scheduled) }
-}
-
 final class StakingMainEra: EraValidatorServiceProtocol {
     var setups = 0
     var throttles = 0

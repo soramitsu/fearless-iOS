@@ -51,31 +51,22 @@ final class RewardStorageProviderSpy: SubstrateDataProviderFactoryProtocol {
 }
 
 final class RewardSubscriptionFixture {
-    enum Kind { case inflation, parachain }
     let facade = SubstrateStorageTestFacade()
     let manager = OperationManager()
     let provider: RewardStorageProviderSpy
     let service: RewardCalculatorServiceProtocol
     let key: String
-    init(_ kind: Kind) throws {
-        let operations = try ParachainOperationFixture()
+    init() throws {
+        let asset = SendPresenterFixture.chainAsset(chainId: "inflation", symbol: "TEST", precision: 2)
+        let registry = try ParachainOperationRegistry()
         provider = RewardStorageProviderSpy(facade: facade, manager: manager)
         key = try LocalStorageKeyFactory()
-            .createFromStoragePath(.totalIssuance, chainId: operations.asset.chain.chainId)
-        switch kind {
-        case .inflation:
-            service = InflationRewardCalculatorService(
-                chainAsset: operations.asset, assetPrecision: 2, eraValidatorsService: RewardEraService(),
-                operationManager: manager, providerFactory: provider, chainRegistry: operations.registry,
-                stakingDurationFactory: RewardDurationFactory(), storageFacade: facade
-            )
-        case .parachain:
-            service = ParachainRewardCalculatorService(
-                chainAsset: operations.asset, assetPrecision: 2, operationManager: manager,
-                providerFactory: provider, chainRegistry: operations.registry, storageFacade: facade,
-                collatorOperationFactory: operations.factory
-            )
-        }
+            .createFromStoragePath(.totalIssuance, chainId: asset.chain.chainId)
+        service = InflationRewardCalculatorService(
+            chainAsset: asset, assetPrecision: 2, eraValidatorsService: RewardEraService(),
+            operationManager: manager, providerFactory: provider, chainRegistry: registry,
+            stakingDurationFactory: RewardDurationFactory(), storageFacade: facade
+        )
     }
 
     func waitForSubscriptions(_ count: Int, file: StaticString = #filePath, line: UInt = #line) {
