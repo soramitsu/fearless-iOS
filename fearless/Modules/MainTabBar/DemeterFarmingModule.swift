@@ -1069,7 +1069,7 @@ final class DemeterMutationService {
 
 enum DemeterFormatting {
     static func asset(for id: String, in chain: ChainModel) -> AssetModel? {
-        chain.assets.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+        chain.assets.first { $0.canonicalAssetId.caseInsensitiveCompare(id) == .orderedSame }
     }
 
     static func symbol(for id: String, in chain: ChainModel) -> String {
@@ -1081,7 +1081,7 @@ enum DemeterFormatting {
     }
 
     static func natural(_ planks: String, assetId: String, chain: ChainModel) -> Decimal? {
-        guard let value = BigUInt(planks, radix: 10) else { return nil }
+        guard !planks.isEmpty, let value = BigUInt(planks, radix: 10) else { return nil }
         return Decimal.fromSubstrateAmount(value, precision: Int16(precision(for: assetId, in: chain)))
     }
 

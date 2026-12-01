@@ -2232,8 +2232,8 @@ extension PolkamarktMarketListViewController: UITableViewDataSource, UITableView
             return cell
         }
 
-        let probability = market.yesProbability.flatMap { Decimal(string: $0) }.map {
-            "YES \(NSDecimalNumber(decimal: $0 * 100).stringValue)%"
+        let probability = PolkamarktDisplayFormatting.probability(market.yesProbability).map {
+            "YES \($0)"
         } ?? "Probability unavailable"
         config.text = market.title
         config.secondaryText = "#\(market.marketId) · \(market.category) · \(probability) · KUSD"
@@ -2658,7 +2658,7 @@ extension PolkamarktMarketDetailViewController: UITableViewDataSource, UITableVi
             let rows: [(String, String)] = [
                 ("Status", market.displayStatus(currentBlock: currentBlock).rawValue.capitalized),
                 ("Category", market.category),
-                ("YES probability", market.yesProbability.map { "\((Decimal(string: $0) ?? .zero) * 100)%" } ?? "Unavailable"),
+                ("YES probability", PolkamarktDisplayFormatting.probability(market.yesProbability) ?? "Unavailable"),
                 ("Liquidity", "\(market.liquidityUSD) KUSD")
             ]
             config.text = rows[indexPath.row].0
@@ -2670,7 +2670,9 @@ extension PolkamarktMarketDetailViewController: UITableViewDataSource, UITableVi
                 break
             }
             config.text = "Block \(point.blockHeight ?? "—")"
-            config.secondaryText = "YES \((Decimal(string: point.probability) ?? .zero) * 100)%"
+            config.secondaryText = PolkamarktDisplayFormatting.probability(point.probability).map {
+                "YES \($0)"
+            } ?? "Probability unavailable"
         case .trade:
             let rows = ["Buy YES with KUSD", "Buy NO with KUSD", "Sell YES for KUSD", "Sell NO for KUSD"]
             config.text = rows[indexPath.row]
