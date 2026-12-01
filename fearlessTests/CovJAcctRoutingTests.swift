@@ -40,10 +40,13 @@ final class CovJAcctConfirmRoutingTests: XCTestCase {
         let wallet = try CovJAcctConfirmFixture.walletFlow()
         let chain = try CovJAcctConfirmFixture.chainFlow()
         let first = try XCTUnwrap(AccountConfirmViewFactory.createViewForOnboarding(flow: wallet)?.controller)
-        first.loadViewIfNeeded()
-        XCTAssertTrue(first.navigationItem.rightBarButtonItems?.contains {
+        let host = try CovJHostedView(controller: first)
+        defer { host.close() }
+        let backup = try XCTUnwrap(CovJViewFixture.descendants(UIButton.self, in: first.view).first {
             $0.accessibilityIdentifier == "onboardingEncryptedBackup"
-        } == true)
+        })
+        XCTAssertTrue(backup.isEnabled)
+        XCTAssertEqual(first.navigationItem.rightBarButtonItems?.count, 1)
         for other in [
             AccountConfirmViewFactory.createViewForOnboarding(flow: chain),
             AccountConfirmViewFactory.createViewForAdding(flow: wallet),

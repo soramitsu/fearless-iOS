@@ -891,6 +891,8 @@ final class AccountConfirmPresentationTests: XCTestCase {
     func testOrdinaryFactoryLiveTextKeepsHeadingSelectionAndNativeBack() async throws {
         let fixture = try ordinaryTextFixture(language: "en", creating: true)
         let controller = fixture.controller
+        var backupTaps = 0
+        controller.useEncryptedBackup = { backupTaps += 1 }
         let window = try show(controller, category: .large)
         defer { close(window) }
         let navigation = try XCTUnwrap(controller.navigationController)
@@ -911,6 +913,13 @@ final class AccountConfirmPresentationTests: XCTestCase {
             await settle(window)
             XCTAssertEqual(controller.title, R.string.localizable.accountConfirmationTitle(preferredLanguages: [language]))
             XCTAssertEqual(wordButtons(controller), choices)
+            let backup = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? FWWelcomeActionButton }
+                .first { $0.accessibilityIdentifier == "onboardingEncryptedBackup" })
+            XCTAssertEqual(backup.accessibilityLabel, RecoveryText.string("export_create", locale: language))
+            assertCompleteLabel(backup.label)
+            let beforeTap = backupTaps
+            await activate(backup, in: window, scroll: try scrollView(controller), dispatchWithDisplayedTraits: true)
+            XCTAssertEqual(backupTaps, beforeTap + 1)
             XCTAssertTrue(controller.navigationItem.rightBarButtonItem?.customView === reset)
             let heading = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }
                 .first { $0.text == controller.title })
@@ -929,9 +938,14 @@ final class AccountConfirmPresentationTests: XCTestCase {
         fixture.presenter.resetWords = fixture.words
         await activate(reset, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
         XCTAssertEqual(fixture.presenter.resets, 1)
-        let back = try XCTUnwrap(descendants(navigation.navigationBar).compactMap { $0 as? UIControl }.first {
-            let frame = $0.convert($0.bounds, to: window)
-            return self.isVisible($0) && frame.width > 0 && frame.maxX < window.bounds.midX && $0 !== reset
+        // UIKit can place Back on either side of this compact navigation bar.
+        // Reset and Back are its only actions, and each must have its own hit target.
+        let back = try XCTUnwrap(descendants(navigation.navigationBar).compactMap { $0 as? UIControl }.first { control in
+            guard control.isEnabled, isVisible(control), !control.bounds.isEmpty,
+                  !control.isDescendant(of: reset), !reset.isDescendant(of: control) else { return false }
+            let frame = control.convert(control.bounds, to: window)
+            let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+            return hit === control || hit?.isDescendant(of: control) == true
         })
         await activate(back, in: window, scroll: nil)
         XCTAssertTrue(navigation.topViewController === previous, "The original native Back control must still navigate")
