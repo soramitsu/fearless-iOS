@@ -236,17 +236,19 @@ final class CovCPJPoolInteractorsTests: XCTestCase {
         XCTAssertTrue(output.log.contains("ed:10000000000"))
     }
 
-    func testCreateEstimateFeeNeedsCompleteInput() {
+    func testCreateEstimateFeeNeedsCompleteInput() throws {
+        let accountId = try XCTUnwrap(wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId)
+        let roles = StakingPoolRoles(depositor: accountId, root: accountId, nominator: accountId, bouncer: accountId)
         let interactor = makeCreateInteractor()
         let output = CovCPJIntCreateOutput()
         interactor.setup(with: output)
 
-        interactor.estimateFee(amount: nil, poolName: "Pool", poolId: 3, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
-        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: nil, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
-        interactor.estimateFee(amount: 100, poolName: "Pool \u{2713}", poolId: 3, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
+        interactor.estimateFee(amount: nil, poolName: "Pool", poolId: 3, roles: roles)
+        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: nil, roles: roles)
+        interactor.estimateFee(amount: 100, poolName: "Pool \u{2713}", poolId: 3, roles: roles)
         XCTAssertTrue(feeProxy.reuseIdentifiers.isEmpty)
 
-        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: 3, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
+        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: 3, roles: roles)
         XCTAssertEqual(feeProxy.reuseIdentifiers, ["Pool100"])
     }
 

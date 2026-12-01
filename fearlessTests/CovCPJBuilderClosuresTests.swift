@@ -197,6 +197,8 @@ final class CovCPJBuilderClosuresTests: XCTestCase {
     }
 
     func testCreateFeeClosureNeedsRuntimeMetadata() throws {
+        let accountId = try XCTUnwrap(wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId)
+        let roles = StakingPoolRoles(depositor: accountId, root: accountId, nominator: accountId, bouncer: accountId)
         let interactor = StakingPoolCreateInteractor(
             accountInfoSubscriptionAdapter: CovCPJIntAccountAdapter(),
             chainAsset: chainAsset,
@@ -209,7 +211,7 @@ final class CovCPJBuilderClosuresTests: XCTestCase {
             callFactory: callFactory
         )
 
-        interactor.estimateFee(amount: 10, poolName: "Pool", poolId: 1, roles: StakingPoolRoles(depositor: wallet, root: wallet, nominator: wallet, bouncer: wallet))
+        interactor.estimateFee(amount: 10, poolName: "Pool", poolId: 1, roles: roles)
 
         let closure = try XCTUnwrap(feeProxy.closures.first)
         let builder = CovCPJBCBuilder()

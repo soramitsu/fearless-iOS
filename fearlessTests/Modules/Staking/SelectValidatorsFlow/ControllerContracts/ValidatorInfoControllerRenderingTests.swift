@@ -37,15 +37,15 @@ final class ValidatorInfoControllerRenderingTests: XCTestCase {
         XCTAssertTrue(fixture.labels.contains("5Alice"))
     }
 
-    func testReplacingRelayWithParachainRemovesStaleStakeAndMinimumRows() throws {
+    func testUnelectedValidatorRemovesStaleStakeAndMinimumRows() throws {
         let fixture = try ValidatorInfoControllerFixture(); fixture.show()
         let oldRows = fixture.view.rootView.stackView.arrangedSubviews
-        fixture.show(ValidatorInfoControllerFixture.model(status: ValidatorInfoControllerFixture.parachain()))
+        fixture.show(ValidatorInfoControllerFixture.model(status: .unelected(commission: "1.25%")))
         XCTAssertTrue(oldRows.allSatisfy { $0.superview == nil })
         for oldValue in ["123.000 DOT", "5 DOT", "3.75%", "12 / 256"] {
             XCTAssertFalse(fixture.labels.contains(oldValue), oldValue)
         }
-        XCTAssertTrue(fixture.labels.contains("900.000 GLMR"))
+        XCTAssertTrue(fixture.labels.contains("1.25%"))
     }
 
     func testIdentityRowsUseControllerLocaleAndKeepTextAndLinkValuesSeparate() throws {
