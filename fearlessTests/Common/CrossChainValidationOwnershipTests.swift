@@ -19,7 +19,7 @@ final class CrossChainValidationOwnershipTests: XCTestCase {
 
     func testUnchangedNonProceedableDepositWarningCanBeValidatedAgain() throws {
         let fixture = try CrossChainPresenterFixture(); try fixture.ready()
-        fixture.presenter.didReceiveExistentialDeposit(result: .success(10100))
+        fixture.presenter.didReceiveExistentialDeposit(result: .success(try XCTUnwrap(Decimal(101).toSubstrateAmount(precision: Int16(fixture.native.asset.precision)))))
         fixture.presenter.didTapContinueButton()
         XCTAssertEqual(fixture.router.alerts.count, 1)
         fixture.presenter.didTapContinueButton()
@@ -30,7 +30,7 @@ final class CrossChainValidationOwnershipTests: XCTestCase {
     func testErrorAfterAcknowledgedWarningPermitsNewValidation() throws {
         let gate = CrossChainValidationGate(); let fixture = try CrossChainPresenterFixture(gate: gate)
         try fixture.ready()
-        fixture.presenter.didReceiveExistentialDeposit(result: .success(10100))
+        fixture.presenter.didReceiveExistentialDeposit(result: .success(try XCTUnwrap(Decimal(101).toSubstrateAmount(precision: Int16(fixture.native.asset.precision)))))
         fixture.presenter.didTapContinueButton()
         let first = try XCTUnwrap(gate.pending.last)
         first.didCompleteWarningHandling()

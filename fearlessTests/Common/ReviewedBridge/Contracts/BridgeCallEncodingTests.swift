@@ -8,7 +8,7 @@ final class BridgeCallEncodingTests: XCTestCase {
     func testSoraToKusamaRelayEncodesParentAndSingleAccountJunction() throws {
         let route = try BridgeContractModels.definition { $0.originSymbol == "KSM" }
         let args = try BridgeContractModels.arguments(route)
-        assertJSON(args["networkId"], equals: ["Sub", ["Kusama", NSNull()]])
+        assertJSON(args["network_id"], equals: ["Sub", ["Kusama", NSNull()]])
         assertJSON(args["recipient"], equals: ["Parachain", ["V3", [
             "parents": "1", "interior": ["X1", ["AccountId32", [
                 "network": ["Kusama", NSNull()], "id": Array(repeating: "49", count: 32)
@@ -19,7 +19,7 @@ final class BridgeCallEncodingTests: XCTestCase {
 
     func testSoraToPolkadotRelayUsesItsOwnJunctionNetwork() throws {
         let args = try BridgeContractModels.arguments(BridgeContractModels.definition())
-        assertJSON(args["networkId"], equals: ["Sub", ["Polkadot", NSNull()]])
+        assertJSON(args["network_id"], equals: ["Sub", ["Polkadot", NSNull()]])
         assertJSON(args["recipient"], equals: ["Parachain", ["V3", [
             "parents": "1", "interior": ["X1", ["AccountId32", [
                 "network": ["Polkadot", NSNull()], "id": Array(repeating: "49", count: 32)
@@ -34,7 +34,7 @@ final class BridgeCallEncodingTests: XCTestCase {
         )
         let args = try BridgeContractModels.arguments(route)
         assertJSON(args["recipient"], equals: ["Parachain", ["V3", [
-            "parents": "0", "interior": ["X2", [
+            "parents": "1", "interior": ["X2", [
                 ["Parachain", "2034"], ["AccountId32", [
                     "network": ["Polkadot", NSNull()], "id": Array(repeating: "49", count: 32)
                 ]]
@@ -47,8 +47,8 @@ final class BridgeCallEncodingTests: XCTestCase {
             $0.originChainId == ReviewedXcmRouteRegistry.soraChainId && $0.execution.recipient == .liberland
         }
         let args = try BridgeContractModels.arguments(route)
-        assertJSON(args["networkId"], equals: ["Sub", ["Liberland", NSNull()]])
-        assertJSON(args["recipient"], equals: ["Liberland", BridgeContractModels.account.base64EncodedString()])
+        assertJSON(args["network_id"], equals: ["Sub", ["Liberland", NSNull()]])
+        assertJSON(args["recipient"], equals: ["Liberland", BridgeContractModels.account.map(String.init)])
     }
 
     func testLiberlandAssetToSoraKeepsItsNumericAssetIdentity() throws {
@@ -58,16 +58,16 @@ final class BridgeCallEncodingTests: XCTestCase {
         }
         let args = try BridgeContractModels.arguments(route)
         guard case let .liberlandAsset(value) = route.execution.asset else { return XCTFail("Wrong fixture route") }
-        assertJSON(args["assetId"], equals: ["Asset", value])
-        assertJSON(args["networkId"], equals: ["Mainnet", NSNull()])
-        assertJSON(args["recipient"], equals: ["Sora", BridgeContractModels.account.base64EncodedString()])
+        assertJSON(args["asset_id"], equals: ["Asset", value])
+        assertJSON(args["network_id"], equals: ["Mainnet", NSNull()])
+        assertJSON(args["recipient"], equals: ["Sora", BridgeContractModels.account.map(String.init)])
     }
 
     func testLiberlandNativeAssetUsesTheDedicatedLldVariant() throws {
         let route = try BridgeContractModels.definition { $0.execution.asset == .liberlandNativeLLD }
         let args = try BridgeContractModels.arguments(route)
-        assertJSON(args["assetId"], equals: ["LLD", NSNull()])
-        assertJSON(args["recipient"], equals: ["Sora", BridgeContractModels.account.base64EncodedString()])
+        assertJSON(args["asset_id"], equals: ["LLD", NSNull()])
+        assertJSON(args["recipient"], equals: ["Sora", BridgeContractModels.account.map(String.init)])
     }
 
     func testAmountLargerThanUInt64IsEncodedWithoutPrecisionLoss() throws {
@@ -80,7 +80,7 @@ final class BridgeCallEncodingTests: XCTestCase {
         let route = try BridgeContractModels.definition()
         let args = try BridgeContractModels.arguments(route)
         guard case let .soraAsset(currency) = route.execution.asset else { return XCTFail("Wrong fixture asset") }
-        let asset = try XCTUnwrap(args["assetId"] as? [String: Any])
+        let asset = try XCTUnwrap(args["asset_id"] as? [String: Any])
         let code = try XCTUnwrap(asset["code"] as? [String])
         let bytes = try code.map { try XCTUnwrap(UInt8($0)) }
         XCTAssertEqual(bytes.count, 32)

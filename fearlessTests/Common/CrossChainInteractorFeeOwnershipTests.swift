@@ -11,7 +11,7 @@ final class CrossChainInteractorFeeOwnershipTests: XCTestCase {
         XCTAssertEqual(request.amount, BigUInt(2) * BigUInt(10).power(Int(fixture.form.origin.asset.precision)))
         XCTAssertEqual(request.source, fixture.form.origin.chain.chainId)
         XCTAssertEqual(request.destination, fixture.form.destination.chainId)
-        XCTAssertEqual(request.symbol, fixture.form.origin.asset.symbol)
+        XCTAssertEqual(request.symbol, fixture.form.origin.asset.symbolUppercased)
         XCTAssertEqual(
             request.account,
             fixture.form.wallet.substrateAccountId

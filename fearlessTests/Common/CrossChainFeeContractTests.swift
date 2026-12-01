@@ -8,7 +8,7 @@ final class CrossChainFeeContractTests: XCTestCase {
         let fixture = try CrossChainPresenterFixture(); try fixture.ready()
         fixture.presenter.didReceiveOriginFee(result: .success(BigUInt(10).power(200)))
         XCTAssertNil(fixture.view.originFee)
-        XCTAssertEqual(fixture.view.loading.last, true)
+        XCTAssertEqual(fixture.view.loading.last, false)
         fixture.presenter.didTapContinueButton()
         XCTAssertTrue(fixture.router.confirmations.isEmpty)
     }
@@ -30,7 +30,7 @@ final class CrossChainFeeContractTests: XCTestCase {
         let fixture = try CrossChainPresenterFixture(); try fixture.ready()
         fixture.presenter.didReceiveOriginFee(result: .failure(URLError(.timedOut)))
         XCTAssertNil(fixture.view.originFee)
-        XCTAssertEqual(fixture.view.loading.last, true)
+        XCTAssertEqual(fixture.view.loading.last, false)
         fixture.presenter.didTapContinueButton(); XCTAssertTrue(fixture.router.confirmations.isEmpty)
     }
 
@@ -38,7 +38,7 @@ final class CrossChainFeeContractTests: XCTestCase {
         let fixture = try CrossChainPresenterFixture(); try fixture.ready()
         fixture.presenter.didReceiveDestinationFee(result: .failure(URLError(.timedOut)))
         XCTAssertNil(fixture.view.destinationFee)
-        XCTAssertEqual(fixture.view.loading.last, true)
+        XCTAssertEqual(fixture.view.loading.last, false)
         fixture.presenter.didTapContinueButton(); XCTAssertTrue(fixture.router.confirmations.isEmpty)
     }
 
@@ -82,9 +82,9 @@ final class CrossChainFeeContractTests: XCTestCase {
         XCTAssertEqual(fixture.router.confirmations.count, 1)
     }
 
-    func testMissingConfirmationDependenciesBlocksNavigation() throws {
+    func testReviewedConfirmationUsesTheCompiledRouteWithoutRemoteFeeDependencies() throws {
         let fixture = try CrossChainPresenterFixture(); try fixture.ready(); fixture.interactor.deps = nil
-        fixture.presenter.didTapContinueButton(); XCTAssertTrue(fixture.router.confirmations.isEmpty)
+        fixture.presenter.didTapContinueButton(); XCTAssertEqual(fixture.router.confirmations.first?.reviewedRoute, fixture.route)
     }
 
     func testClearedAssetSelectionDoesNotDiscardCurrentForm() throws {

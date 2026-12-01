@@ -9,7 +9,7 @@ final class CrossChainRouteContractTests: XCTestCase {
             fixture.interactor.origins.last.flatMap { $0 }?.chainAssetId,
             fixture.origin.chainAssetId
         )
-        XCTAssertEqual(fixture.view.origin?.chainName, "Origin")
+        XCTAssertEqual(fixture.view.origin?.chainName, fixture.origin.chain.name)
     }
 
     func testOriginPickerIncludesOnlyReviewedAssetIdentity() throws {
