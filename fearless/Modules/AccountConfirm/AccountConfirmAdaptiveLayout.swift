@@ -37,7 +37,6 @@ final class AccountConfirmAdaptiveLayout {
             headingLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             headingLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             headingLabel.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
-            top.topAnchor.constraint(equalTo: headingLabel.bottomAnchor, constant: 16),
             actions.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             actions.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             actions.topAnchor.constraint(equalTo: bottom.bottomAnchor, constant: 24),

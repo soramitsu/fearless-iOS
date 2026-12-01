@@ -60,6 +60,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     private var contentWidth: CGFloat = 0.0
     private var adaptiveLayout: AccountConfirmAdaptiveLayout?
     private var legacyHeadingLabel: UILabel?
+    private var encryptedBackupButton: FWWelcomeActionButton?
     private var orderedButtons: [RoundedButton] = []
     // Display labels are never used as secret material, including after a locale change.
     private var wordValues: [RoundedButton: String] = [:]
@@ -92,16 +93,20 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        let heading: UILabel
         if FWAppearance.accountConfirmRestyled {
-            adaptiveLayout = AccountConfirmAdaptiveLayout(
+            let layout = AccountConfirmAdaptiveLayout(
                 root: view, scroll: scrollView, content: contentView, top: topPlaneView,
                 bottom: bottomPlaneView, actions: buttonsView, next: nextButton,
                 actionsHeight: buttonsHeightConstraint
             )
+            adaptiveLayout = layout
+            heading = layout.headingLabel
             navigationItem.titleView = UIView()
         } else {
-            setupLegacyHeading()
+            heading = setupLegacyHeading()
         }
+        positionWordArea(below: heading)
         if skipButtonTitle != nil {
             createSkipButton()
         }
@@ -194,9 +199,9 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
             preferredLanguages: locale.rLanguages
         )
 
-        if useEncryptedBackup != nil {
-            navigationItem.rightBarButtonItems?.last?.title = RecoveryText.string("export_create", locale: locale.identifier)
-        }
+        encryptedBackupButton?.configure(
+            title: RecoveryText.string("export_create", locale: locale.identifier), locale: locale
+        )
         detailsLabel.text = showsExactMnemonicSpacing
             ? R.string.localizable.confirmationExactDetails(preferredLanguages: locale.rLanguages)
             : R.string.localizable.accountConfirmationDetails(preferredLanguages: locale.rLanguages)
@@ -276,14 +281,26 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         let resetButton = UIButton(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
         resetButton.setImage(R.image.iconRetry(), for: .normal)
         resetButton.addTarget(self, action: #selector(actionRetry), for: .touchUpInside)
-        let reset = UIBarButtonItem(customView: resetButton)
-        if let useEncryptedBackup {
-            let backup = UIBarButtonItem(primaryAction: UIAction { _ in useEncryptedBackup() })
-            backup.accessibilityIdentifier = "onboardingEncryptedBackup"
-            navigationItem.rightBarButtonItems = [reset, backup]
-        } else {
-            navigationItem.rightBarButtonItem = reset
+        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: resetButton)
+    }
+
+    private func positionWordArea(below heading: UILabel) {
+        var precedingView: UIView = heading
+        if useEncryptedBackup != nil {
+            let button = FWWelcomeActionButton(style: .secondary, effects: .shared)
+            button.accessibilityIdentifier = "onboardingEncryptedBackup"
+            button.addAction(UIAction { [weak self] _ in self?.useEncryptedBackup?() }, for: .touchUpInside)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+                button.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+                button.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 16)
+            ])
+            encryptedBackupButton = button
+            precedingView = button
         }
+        topPlaneView.topAnchor.constraint(equalTo: precedingView.bottomAnchor, constant: 16).isActive = true
     }
 
     private func createSkipButton() {
@@ -342,7 +359,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 }
 
 extension AccountConfirmViewController {
-    private func setupLegacyHeading() {
+    private func setupLegacyHeading() -> UILabel {
         // A navigation-bar title cannot wrap at large text sizes. Keep the native navigation
         // controls and controller title, and expose the full heading in the scroll content.
         navigationItem.titleView = UIView()
@@ -358,10 +375,10 @@ extension AccountConfirmViewController {
         NSLayoutConstraint.activate([
             heading.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             heading.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            heading.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 26),
-            topPlaneView.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 16)
+            heading.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 26)
         ])
         legacyHeadingLabel = heading
+        return heading
     }
 
     private func refreshAdaptiveTypography() {
