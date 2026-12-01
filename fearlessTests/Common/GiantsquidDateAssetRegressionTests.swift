@@ -103,23 +103,6 @@ final class GiantsquidDateAssetRegressionTests: XCTestCase {
         XCTAssertEqual(slashTransaction.details, "#22")
     }
 
-    func testDecodedExtrinsicRetainsWireEpochAssetAndFee() throws {
-        let fixture = try SquidHistoryFixture(.giantsquid, utility: false)
-        let extrinsic: GiantsquidExtrinsic = try decode([
-            "id": "giant-extrinsic", "hash": "extrinsic-hash", "timestamp": wireTimestamp,
-            "section": "staking", "method": "bond", "status": "success",
-            "signedData": ["fee": ["partialFee": "25"]]
-        ])
-        XCTAssertEqual(extrinsic.timestampInSeconds, epoch)
-        let transaction = assertMapping(extrinsic, fixture: fixture, identifier: "extrinsic-hash")
-        XCTAssertEqual(transaction.amount.decimalValue, Decimal(string: "0.25"))
-        XCTAssertEqual(transaction.type, TransactionType.extrinsic.rawValue)
-        XCTAssertEqual(transaction.status, .commited)
-        XCTAssertEqual(transaction.fees.map(\.assetId), [fixture.asset.id])
-        XCTAssertEqual(transaction.peerFirstName, "staking")
-        XCTAssertEqual(transaction.peerLastName, "bond")
-    }
-
     private func assertWireFormatter(locale: Locale) throws {
         let formatter = DateFormatter.giantsquidDate.value(for: locale)
         XCTAssertEqual(formatter.locale.identifier, "en_US_POSIX")

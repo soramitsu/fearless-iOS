@@ -26,7 +26,7 @@ final class EthereumTransferEmptyResponseTests: EthereumTransferTestCase {
         let context = try fixture()
         let service = emptyResponseService(context)
         await assertEmptyResponse {
-            _ = try await service.send(transaction: context.transaction(), chain: EthereumTransferFixture.chain())
+            _ = try await service.send(quote: context.reviewedQuote(for: context.transaction(), chain: EthereumTransferFixture.chain()))
         }
         XCTAssertEqual(context.provider.requests.filter { $0.method == "eth_sendRawTransaction" }.count, 1)
     }

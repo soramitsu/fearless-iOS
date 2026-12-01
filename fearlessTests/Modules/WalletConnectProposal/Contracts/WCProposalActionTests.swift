@@ -67,7 +67,7 @@ final class WCProposalActionTests: WCProposalTestCase {
         await start(fixture) { fixture.presenter.rejectButtonDidTapped() }
         guard case let .reject(proposal) = try XCTUnwrap(fixture.transport.submitted.first)
         else { return XCTFail("Expected rejection") }
-        XCTAssertEqual(proposal.id, "test")
+        XCTAssertEqual(proposal.id, try fixture.data.proposal().id)
         XCTAssertEqual(proposal.requiredNamespaces, try fixture.data.proposal().requiredNamespaces)
         await succeed(fixture)
         XCTAssertEqual(fixture.router.completions.count, 1)
