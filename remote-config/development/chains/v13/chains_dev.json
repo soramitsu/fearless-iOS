@@ -5467,56 +5467,6 @@
       ]
     },
     {
-      "disabled": false,
-      "chainId": "b91746b45e0346cc2f815a520b9c6cb4d5c0902af848db0a80f85932d2e8276a",
-      "name": "Avail DA Mainnet",
-      "externalApi": {
-        "explorers": [
-          {
-            "type": "subscan",
-            "types": [
-              "extrinsic",
-              "account"
-            ],
-            "url": "https://avail.subscan.io/{type}/{value}"
-          }
-        ],
-        "history": {
-          "type": "subquery",
-          "url": "https://subquery-history-avail-prod.novasama-tech.org"
-        }
-      },
-      "assets": [
-          {
-              "id": "c1f11fa8-7369-4456-a0f2-be66030715c2",
-              "name": "avail token",
-              "symbol": "avail",
-              "precision": 18,
-              "priceId": "avail",
-              "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/Avail.svg",
-              "color": "56E5FF",
-              "isUtility": true,
-              "type": "normal"
-          }
-      ],
-      "ecosystem": "substrate",
-      "nodes": [
-        {
-          "url": "wss://rpc-avail.globalstake.io",
-          "name": " GlobalStake node"
-        },
-        {
-          "url": "wss://avail.api.onfinality.io/public-ws",
-          "name": "Avail primary node"
-        }
-      ],
-      "options": [
-          "checkAppId"
-      ],
-      "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/Avail.svg",
-      "addressPrefix": 42
-    },
-    {
       "disabled": true,
       "chainId": "0614f7b74a2e47f7c8d8e2a5335be84bdde9402a43f5decdec03200a87c8b943",
       "name": "Analog Testnet",
