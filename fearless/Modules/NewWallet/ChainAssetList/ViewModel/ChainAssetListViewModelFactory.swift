@@ -4,19 +4,6 @@ import SoraKeystore
 import BigInt
 import SSFModels
 
-struct ChainAssetListViewModelInput {
-    let wallet: MetaAccountModel
-    let chainAssets: [ChainAsset]
-    let locale: Locale
-    let accountInfos: [ChainAssetKey: AccountInfo?]
-    let chainsWithIssue: [ChainIssue]
-    let shouldRunManageAssetAnimate: Bool
-    let displayType: AssetListDisplayType
-    let chainSettings: [ChainSettings]
-    let networkFilter: NetworkManagmentFilter?
-    let search: String?
-}
-
 protocol ChainAssetListViewModelFactoryProtocol {
     func buildViewModel(
         wallet: MetaAccountModel,
@@ -69,16 +56,6 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         search: String?,
         lens: PortfolioLens = .token
     ) -> ChainAssetListViewModel {
-        let wallet = input.wallet
-        let chainAssets = input.chainAssets
-        let locale = input.locale
-        let accountInfos = input.accountInfos
-        let chainsWithIssue = input.chainsWithIssue
-        let displayType = input.displayType
-        let chainSettings = input.chainSettings
-        let networkFilter = input.networkFilter
-        let search = input.search
-
         let displayedChainAssets = filterChainAssets(
             with: networkFilter,
             chainAssets: chainAssets,
@@ -125,7 +102,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 ? AssetTrustResolver.trustedPrice(for: chainAsset, currency: wallet.selectedCurrency)
                 : nil
 
-            return buildChainAccountBalanceCellViewModel(input: BalanceCellInput(
+            return buildChainAccountBalanceCellViewModel(
                 chainAssets: [chainAsset],
                 chainAsset: chainAsset,
                 value: value,
@@ -136,7 +113,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 wallet: wallet,
                 chainsWithIssue: chainsWithIssue,
                 displayType: displayType
-            ))
+            )
         }
         let chainAssetCellModels = enabledChainAssets.compactMap { cell(for: $0) }
         let networkSections = buildNetworkSections(
@@ -326,13 +303,6 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         }
     }
 
-    private struct RankedNetworkSections {
-        let hasPositiveSubtotal: Bool
-        let subtotal: Decimal
-        let name: String
-        let sections: [AssetNetworkSectionViewModel]
-    }
-
     private func buildNetworkSections(
         cells: [ChainAccountBalanceCellViewModel],
         sectionChainAssets _: [ChainAsset],
@@ -443,11 +413,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             return "Substrate"
         }
     }
-}
 
-// MARK: - Display state and balance cell construction
-
-extension ChainAssetListViewModelFactory {
     private func createDisplayState(
         wallet: MetaAccountModel,
         displayType: AssetListDisplayType,
@@ -492,18 +458,6 @@ extension ChainAssetListViewModelFactory {
         }
     }
 
-    private struct BalanceCellInput {
-        let chainAssets: [ChainAsset]
-        let chainAsset: ChainAsset
-        let metadataTrust: AssetMetadataTrustInfo
-        let priceData: PriceData?
-        let accountInfos: [ChainAssetKey: AccountInfo?]
-        let locale: Locale
-        let wallet: MetaAccountModel
-        let chainsWithIssue: [ChainIssue]
-        let displayType: AssetListDisplayType
-    }
-
     private func buildChainAccountBalanceCellViewModel(
         chainAssets: [ChainAsset],
         chainAsset: ChainAsset,
@@ -516,16 +470,6 @@ extension ChainAssetListViewModelFactory {
         chainsWithIssue: [ChainIssue],
         displayType: AssetListDisplayType
     ) -> ChainAccountBalanceCellViewModel? {
-        let chainAssets = input.chainAssets
-        let chainAsset = input.chainAsset
-        let metadataTrust = input.metadataTrust
-        let priceData = input.priceData
-        let accountInfos = input.accountInfos
-        let locale = input.locale
-        let wallet = input.wallet
-        let chainsWithIssue = input.chainsWithIssue
-        let displayType = input.displayType
-
         let priceAttributedString = getPriceAttributedString(
             priceData: priceData,
             locale: locale,

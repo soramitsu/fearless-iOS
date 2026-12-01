@@ -4,53 +4,73 @@ import SSFUtils
 import SSFModels
 import SSFRuntimeCodingService
 
-enum RuntimeProviderError: Error { case providerUnavailable }
+enum RuntimeProviderError: Error {
+    case providerUnavailable
+}
 
 final class RuntimeProvider {
+    // Local factory to avoid Xcode project reference issues
+    private struct RuntimeCoderFactoryImpl: RuntimeCoderFactoryProtocol {
+        let catalog: TypeRegistryCatalogProtocol
+        let specVersion: UInt32
+        let txVersion: UInt32
+        let metadata: RuntimeMetadata
+
+        init(snapshot: RuntimeSnapshot) {
+            catalog = snapshot.typeRegistryCatalog
+            specVersion = snapshot.specVersion
+            txVersion = snapshot.txVersion
+            metadata = snapshot.metadata
+        }
+
+        func createEncoder() -> DynamicScaleEncoding {
+            DynamicScaleEncoder(registry: catalog, version: UInt64(specVersion))
+        }
+
+        func createDecoder(from data: Data) throws -> DynamicScaleDecoding {
+            try DynamicScaleDecoder(data: data, registry: catalog, version: UInt64(specVersion))
+        }
+    }
+
     struct PendingRequest {
-        let id: UUID
         let resultClosure: (RuntimeCoderFactoryProtocol?) -> Void
         let queue: DispatchQueue?
     }
 
-    let chainId: ChainModel.Id
+    internal let chainId: ChainModel.Id
     private let chainName: String
     private let chainModel: ChainModel
     private let usedRuntimePaths: [String: [String]]
+
     private let snapshotOperationFactory: RuntimeSnapshotFactoryProtocol
     private let snapshotHotOperationFactory: RuntimeHotBootSnapshotFactoryProtocol?
     private let eventCenter: EventCenterProtocol
     private let operationQueue: OperationQueue
+    private let dataHasher: StorageHasher
     private let logger: LoggerProtocol?
-    private let timeout: TimeInterval
-    private let timeoutScheduler: RuntimeProviderTimeoutScheduling
-    private let mutex = NSLock()
-    private var currentSnapshot: RuntimeSnapshot?
-    private var requests: [PendingRequest] = []
-    private var activeWrapper: BaseOperation<RuntimeSnapshot?>?
-    private var readyRequest: RuntimeProviderAsyncRequest<RuntimeSnapshot>?
-    private var revision = UUID()
-    private var chainTypes: Data?
-    private var initialChainMetadata: RuntimeMetadataItem?
+    private let repository: AnyDataProviderRepository<RuntimeMetadataItem>
 
-    var snapshot: RuntimeSnapshot? {
-        mutex.withLock { currentSnapshot }
-    }
+    private lazy var completionQueue: DispatchQueue = {
+        DispatchQueue(
+            label: "jp.co.soramitsu.fearless.fetchCoder.\(self.chainId)",
+            qos: .userInitiated
+        )
+    }()
 
-    var pendingRequests: [PendingRequest] {
-        mutex.withLock { requests }
-    }
-
-    var currentWrapper: BaseOperation<RuntimeSnapshot?>? {
-        mutex.withLock { activeWrapper }
-    }
+    private(set) var snapshot: RuntimeSnapshot?
+    private(set) var pendingRequests: [PendingRequest] = []
+    private(set) var currentWrapper: BaseOperation<RuntimeSnapshot?>?
+    private var mutex = NSLock()
 
     /// Never wait on runtime work from inside a socket's final write boundary.
     var mutationAuthorizationSpecVersion: UInt32? {
         guard mutex.try() else { return nil }
         defer { mutex.unlock() }
-        return currentSnapshot?.specVersion
+        return snapshot?.specVersion
     }
+
+    private var chainTypes: Data?
+    private var initialChainMetadata: RuntimeMetadataItem?
 
     init(
         chainModel: ChainModel,
@@ -58,14 +78,12 @@ final class RuntimeProvider {
         snapshotHotOperationFactory: RuntimeHotBootSnapshotFactoryProtocol?,
         eventCenter: EventCenterProtocol,
         operationQueue: OperationQueue,
-        dataHasher _: StorageHasher = .twox256,
+        dataHasher: StorageHasher = .twox256,
         logger: LoggerProtocol? = nil,
-        repository _: AnyDataProviderRepository<RuntimeMetadataItem>,
+        repository: AnyDataProviderRepository<RuntimeMetadataItem>,
         usedRuntimePaths: [String: [String]],
         chainMetadata: RuntimeMetadataItem?,
-        chainTypes: Data?,
-        coderFactoryTimeout: TimeInterval = 10,
-        timeoutScheduler: RuntimeProviderTimeoutScheduling = RuntimeProviderTimeoutScheduler()
+        chainTypes: Data?
     ) {
         chainId = chainModel.chainId
         chainName = chainModel.name
@@ -74,167 +92,140 @@ final class RuntimeProvider {
         self.snapshotHotOperationFactory = snapshotHotOperationFactory
         self.eventCenter = eventCenter
         self.operationQueue = operationQueue
+        self.dataHasher = dataHasher
         self.logger = logger
+        self.repository = repository
         self.usedRuntimePaths = usedRuntimePaths
-        timeout = coderFactoryTimeout
-        self.timeoutScheduler = timeoutScheduler
         initialChainMetadata = chainMetadata
         self.chainTypes = AssetHubStakingRoute.runtimeTypes(for: chainModel.chainId, existing: chainTypes)
 
         self.operationQueue.maxConcurrentOperationCount = 10
+
         eventCenter.add(observer: self, dispatchIn: DispatchQueue.global())
     }
 
-    /// Called with mutex held. Enqueue, cancellation, callbacks and event delivery happen after unlocking.
-    private func makeSnapshot(hot: Bool = false) -> BaseOperation<RuntimeSnapshot?>? {
-        guard let chainTypes else { return nil }
-        let wrapper: BaseOperation<RuntimeSnapshot?>
-        if hot {
-            guard let snapshotHotOperationFactory else { return nil }
-            wrapper = snapshotHotOperationFactory.createRuntimeSnapshotWrapper(
-                usedRuntimePaths: usedRuntimePaths, chainTypes: chainTypes
-            )
-        } else {
-            guard let initialChainMetadata else { return nil }
-            wrapper = snapshotOperationFactory.createRuntimeSnapshotWrapper(
-                chainTypes: chainTypes, chainMetadata: initialChainMetadata, usedRuntimePaths: usedRuntimePaths
-            )
-        }
-        wrapper.completionBlock = { [weak self, weak wrapper] in
-            guard let self, let wrapper else { return }
-            self.handleCompletion(wrapper: wrapper)
-        }
-        revision = UUID()
-        activeWrapper = wrapper
-        return wrapper
-    }
-
-    private func handleCompletion(wrapper: BaseOperation<RuntimeSnapshot?>) {
-        mutex.lock()
-        guard activeWrapper === wrapper else { mutex.unlock(); return }
-        activeWrapper = nil
-        let ready = readyRequest
-        readyRequest = nil
-        let result = wrapper.result
-        var publishes = false
-        if case let .success(snapshot)? = result, let snapshot {
-            currentSnapshot = snapshot
-            publishes = true
-        }
-        let snapshot = currentSnapshot
-        let pending = requests
-        requests = []
-        let publication = revision
-        mutex.unlock()
-
-        for request in pending {
-            let available = mutex.withLock { revision == publication ? snapshot : nil }
-            deliver(snapshot: available, to: request)
-        }
-        if publishes, mutex.withLock({ revision == publication }) {
-            eventCenter.notify(with: RuntimeSnapshotReady(chainModel: chainModel))
-        }
-        guard mutex.withLock({ revision == publication }) else {
-            ready?.finish(.failure(RuntimeProviderError.providerUnavailable))
+    private func buildSnapshot(for metadata: RuntimeMetadataItem?) {
+        guard
+            let chainTypes = chainTypes,
+            let chainMetadata = metadata
+        else {
             return
         }
-        switch result {
-        case let .success(value)?:
-            if let value {
-                ready?.finish(.success(value))
-            } else {
-                ready?.finish(.failure(RuntimeProviderError.providerUnavailable))
+
+        logger?.debug("Will start building snapshot for \(chainName)")
+
+        let wrapper = snapshotOperationFactory.createRuntimeSnapshotWrapper(
+            chainTypes: chainTypes,
+            chainMetadata: chainMetadata,
+            usedRuntimePaths: usedRuntimePaths
+        )
+
+        wrapper.completionBlock = { [weak self] in
+            DispatchQueue.global(qos: .userInitiated).async {
+                self?.handleCompletion(result: wrapper.result)
             }
-        case let .failure(error)?:
-            logger?.error("Failed to build snapshot for \(chainName): \(error)")
-            ready?.finish(.failure(error))
-        case nil: ready?.finish(.failure(RuntimeProviderError.providerUnavailable))
         }
-    }
 
-    private func deliver(snapshot: RuntimeSnapshot?, to request: PendingRequest) {
-        let coderFactory = snapshot.map { RuntimeProviderCoderFactory(snapshot: $0) }
-        dispatchInQueueWhenPossible(request.queue) { request.resultClosure(coderFactory) }
-    }
+        currentWrapper = wrapper
 
-    private func register(_ request: RuntimeProviderAsyncRequest<RuntimeCoderFactoryProtocol>) {
-        let pending = PendingRequest(id: request.id, resultClosure: { factory in
-            if let factory {
-                request.finish(.success(factory))
-            } else {
-                request.finish(.failure(RuntimeProviderError.providerUnavailable))
-            }
-        }, queue: nil)
-        mutex.lock()
-        guard !request.isCompleted else { mutex.unlock(); return }
-        let snapshot = currentSnapshot
-        if snapshot == nil {
-            requests.append(pending)
-        }
-        mutex.unlock()
-        if let snapshot {
-            deliver(snapshot: snapshot, to: pending)
-        }
-    }
-
-    private func finishReadyRequest(_ id: UUID) {
-        let wrapper = mutex.withLock { () -> BaseOperation<RuntimeSnapshot?>? in
-            guard readyRequest?.id == id else { return nil }
-            let wrapper = activeWrapper
-            activeWrapper = nil
-            readyRequest = nil
-            revision = UUID()
-            return wrapper
-        }
-        wrapper?.cancel()
-    }
-
-    private func installReadyRequest(_ request: RuntimeProviderAsyncRequest<RuntimeSnapshot>) {
-        mutex.lock()
-        guard !request.isCompleted else { mutex.unlock(); return }
-        let previous = activeWrapper
-        let previousReady = readyRequest
-        let wrapper = makeSnapshot()
-        if wrapper != nil {
-            readyRequest = request
-        }
-        mutex.unlock()
-        guard let wrapper else {
-            request.finish(.failure(RuntimeProviderError.providerUnavailable))
-            return
-        }
-        previous?.cancel()
-        previousReady?.finish(.failure(RuntimeProviderError.providerUnavailable))
         operationQueue.addOperation(wrapper)
     }
 
-    private func setupSnapshot(hot: Bool) {
-        let wrapper = mutex.withLock { () -> BaseOperation<RuntimeSnapshot?>? in
-            guard activeWrapper == nil else { return nil }
-            return makeSnapshot(hot: hot)
+    private func buildHotSnapshot() {
+        logger?.debug("Will start building hot snapshot for \(chainName)")
+
+        guard let snapshotHotOperationFactory = snapshotHotOperationFactory,
+              let chainTypes = chainTypes
+        else {
+            return
         }
-        if let wrapper {
-            operationQueue.addOperation(wrapper)
+
+        let wrapper = snapshotHotOperationFactory.createRuntimeSnapshotWrapper(
+            usedRuntimePaths: usedRuntimePaths,
+            chainTypes: chainTypes
+        )
+
+        wrapper.completionBlock = { [weak self] in
+            DispatchQueue.global(qos: .userInitiated).async {
+                self?.handleCompletion(result: wrapper.result)
+            }
+        }
+
+        currentWrapper = wrapper
+
+        operationQueue.addOperation(wrapper)
+    }
+
+    private func handleCompletion(result: Result<RuntimeSnapshot?, Error>?) {
+        mutex.lock()
+
+        defer {
+            mutex.unlock()
+        }
+
+        switch result {
+        case let .success(snapshot):
+            currentWrapper = nil
+
+            if let snapshot = snapshot {
+                self.snapshot = snapshot
+
+                logger?.debug("Did complete snapshot for: \(chainName), Will notify waiters: \(pendingRequests.count)")
+
+                resolveRequests()
+
+                let event = RuntimeSnapshotReady(chainModel: chainModel)
+                eventCenter.notify(with: event)
+            }
+        case let .failure(error):
+            currentWrapper = nil
+
+            logger?.error("Failed to build snapshot for \(chainName): \(error)")
+        case .none:
+            break
         }
     }
 
-    private func updateSnapshot(_ update: () -> Bool) {
+    private func resolveRequests() {
+        guard !pendingRequests.isEmpty else {
+            return
+        }
+
+        let requests = pendingRequests
+        pendingRequests = []
+
+        requests.forEach { deliver(snapshot: snapshot, to: $0) }
+    }
+
+    private func deliver(snapshot: RuntimeSnapshot?, to request: PendingRequest) {
+        let coderFactory = snapshot.map { RuntimeCoderFactoryImpl(snapshot: $0) }
+
+        dispatchInQueueWhenPossible(request.queue) {
+            request.resultClosure(coderFactory)
+        }
+    }
+
+    private func fetchCoderFactory(
+        runCompletionIn queue: DispatchQueue?,
+        executing closure: @escaping (RuntimeCoderFactoryProtocol?) -> Void
+    ) {
         mutex.lock()
-        guard update() else { mutex.unlock(); return }
-        let previous = activeWrapper
-        let previousReady = readyRequest
-        activeWrapper = nil
-        readyRequest = nil
-        revision = UUID()
-        let wrapper = makeSnapshot()
-        mutex.unlock()
-        previous?.cancel()
-        previousReady?.finish(.failure(RuntimeProviderError.providerUnavailable))
-        if let wrapper {
-            operationQueue.addOperation(wrapper)
+
+        defer {
+            mutex.unlock()
+        }
+
+        let request = PendingRequest(resultClosure: closure, queue: queue)
+
+        if let snapshot = snapshot {
+            deliver(snapshot: snapshot, to: request)
+        } else {
+            pendingRequests.append(request)
         }
     }
 }
+
+// MARK: - RuntimeProviderProtocol
 
 extension RuntimeProvider: RuntimeProviderProtocol {
     var runtimeSnapshot: RuntimeSnapshot? {
@@ -246,75 +237,160 @@ extension RuntimeProvider: RuntimeProviderProtocol {
     }
 
     func setup() {
-        setupSnapshot(hot: false)
+        mutex.lock()
+        defer {
+            mutex.unlock()
+        }
+
+        guard currentWrapper == nil else {
+            return
+        }
+
+        buildSnapshot(for: initialChainMetadata)
     }
 
     func setupHot() {
-        setupSnapshot(hot: true)
+        mutex.lock()
+        defer {
+            mutex.unlock()
+        }
+
+        guard currentWrapper == nil else {
+            return
+        }
+
+        buildHotSnapshot()
     }
 
-    func readySnapshot() async throws -> RuntimeSnapshot {
-        let request = RuntimeProviderAsyncRequest<RuntimeSnapshot> { [weak self] id in
-            self?.finishReadyRequest(id)
+    func readySnapshot() async throws -> SSFRuntimeCodingService.RuntimeSnapshot {
+        guard
+            let chainTypes = chainTypes,
+            let chainMetadata = initialChainMetadata
+        else {
+            throw RuntimeProviderError.providerUnavailable
         }
-        return try await request.value(timeout: nil, scheduler: timeoutScheduler) {
-            self.installReadyRequest(request)
+        let wrapper = snapshotOperationFactory.createRuntimeSnapshotWrapper(
+            chainTypes: chainTypes,
+            chainMetadata: chainMetadata,
+            usedRuntimePaths: usedRuntimePaths
+        )
+        currentWrapper = wrapper
+        operationQueue.addOperation(wrapper)
+
+        return try await withUnsafeThrowingContinuation { continuation in
+            wrapper.completionBlock = { [weak self] in
+                let result = wrapper.result
+                self?.handleCompletion(result: result)
+                switch result {
+                case let .success(snapshot):
+                    guard let snapshot = snapshot else {
+                        return continuation.resume(throwing: RuntimeProviderError.providerUnavailable)
+                    }
+                    return continuation.resume(returning: snapshot)
+                case let .failure(error):
+                    return continuation.resume(throwing: error)
+                case .none:
+                    return continuation.resume(throwing: RuntimeProviderError.providerUnavailable)
+                }
+            }
         }
     }
 
     func fetchCoderFactoryOperation() -> BaseOperation<RuntimeCoderFactoryProtocol> {
         AwaitOperation { [weak self] in
-            guard let self else { throw RuntimeProviderError.providerUnavailable }
-            return try await self.fetchCoderFactory()
+            try await withCheckedThrowingContinuation { continuation in
+                self?.fetchCoderFactory(runCompletionIn: nil) { factory in
+                    guard let factory = factory else {
+                        continuation.resume(with: .failure(RuntimeProviderError.providerUnavailable))
+                        return
+                    }
+
+                    continuation.resume(with: .success(factory))
+                }
+            }
         }
     }
 
     func fetchCoderFactory() async throws -> RuntimeCoderFactoryProtocol {
-        let request = RuntimeProviderAsyncRequest<RuntimeCoderFactoryProtocol> { [weak self] id in
-            guard let self else { return }
-            self.mutex.withLock { self.requests.removeAll { $0.id == id } }
+        try await withUnsafeThrowingContinuation { continuation in
+            Task {
+                var nillableContinuation: UnsafeContinuation<RuntimeCoderFactoryProtocol, Error>? = continuation
+                self.fetchCoderFactory(runCompletionIn: nil) { factory in
+                    guard let unwrapedContinuation = nillableContinuation else {
+                        return
+                    }
+                    guard let factory = factory else {
+                        unwrapedContinuation.resume(with: .failure(RuntimeProviderError.providerUnavailable))
+                        nillableContinuation = nil
+                        return
+                    }
+
+                    unwrapedContinuation.resume(with: .success(factory))
+                    nillableContinuation = nil
+                }
+
+                let duration = UInt64(10 * 1_000_000_000)
+                try await Task.sleep(nanoseconds: duration)
+                guard let unwrapedContinuation = nillableContinuation else {
+                    return
+                }
+                unwrapedContinuation.resume(throwing: RuntimeProviderError.providerUnavailable)
+                nillableContinuation = nil
+            }
         }
-        return try await request.value(timeout: timeout, scheduler: timeoutScheduler) { self.register(request) }
     }
 
     func cleanup() {
         mutex.lock()
-        currentSnapshot = nil
-        let previous = activeWrapper
-        let previousReady = readyRequest
-        let pending = requests
-        activeWrapper = nil
-        readyRequest = nil
-        requests = []
-        revision = UUID()
-        mutex.unlock()
-        previous?.cancel()
-        previousReady?.finish(.failure(RuntimeProviderError.providerUnavailable))
-        pending.forEach { deliver(snapshot: nil, to: $0) }
+
+        defer {
+            mutex.unlock()
+        }
+
+        snapshot = nil
+
+        currentWrapper?.cancel()
+        currentWrapper = nil
+
+        resolveRequests()
     }
 }
 
+// MARK: - EventVisitorProtocol
+
 extension RuntimeProvider: EventVisitorProtocol {
     func processRuntimeChainsTypesSyncCompleted(event: RuntimeChainsTypesSyncCompleted) {
-        guard let chainTypes = event.versioningMap[chainId] else { return }
-        updateSnapshot {
-            if let previous = self.chainTypes,
-               let oldJson = try? JSONDecoder().decode(JSON.self, from: previous),
-               let newJson = try? JSONDecoder().decode(JSON.self, from: chainTypes),
-               oldJson.runtime_id?.unsignedIntValue == newJson.runtime_id?.unsignedIntValue {
-                return false
-            }
-            self.chainTypes = chainTypes
-            return true
+        guard let chainTypes = event.versioningMap[chainId] else {
+            return
         }
+
+        if let oldChainTypes = self.chainTypes,
+           let oldChainTypesJson = try? JSONDecoder().decode(JSON.self, from: oldChainTypes),
+           let updatedChainTypes = try? JSONDecoder().decode(JSON.self, from: chainTypes),
+           oldChainTypesJson.runtime_id?.unsignedIntValue == updatedChainTypes.runtime_id?.unsignedIntValue {
+            return
+        }
+
+        mutex.lock()
+
+        defer {
+            mutex.unlock()
+        }
+
+        currentWrapper?.cancel()
+        currentWrapper = nil
+
+        self.chainTypes = chainTypes
+
+        buildSnapshot(for: initialChainMetadata)
     }
 
     func processRuntimeChainMetadataSyncCompleted(event: RuntimeMetadataSyncCompleted) {
-        guard event.chainId == chainId else { return }
-        updateSnapshot {
-            guard self.initialChainMetadata != event.metadata else { return false }
-            self.initialChainMetadata = event.metadata
-            return true
+        guard
+            event.chainId == chainId,
+            initialChainMetadata != event.metadata
+        else {
+            return
         }
 
         mutex.lock()

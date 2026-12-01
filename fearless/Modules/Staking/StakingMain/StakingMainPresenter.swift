@@ -41,7 +41,6 @@ final class StakingMainPresenter {
     private var nomination: Nomination?
 
     private var setupDone: Bool = false
-    private var accountContextId = UUID()
 
     init(
         stateViewModelFactory: StakingStateViewModelFactoryProtocol,
@@ -116,8 +115,6 @@ final class StakingMainPresenter {
     }
 
     func setupValidators(for bondedState: BondedState) {
-        let contextId = accountContextId
-        let selectedAccount = selectedMetaAccount
         let locale = view?.localizationManager?.selectedLocale ?? Locale.current
 
         DataValidationRunner(validators: [
@@ -128,7 +125,7 @@ final class StakingMainPresenter {
             )
         ]).runValidation { [weak self] in
             guard
-                self?.accountContextId == contextId,
+                let selectedAccount = SelectedWalletSettings.shared.value,
                 let chainAsset = bondedState.commonData.chainAsset,
                 let amount = Decimal.fromSubstrateAmount(
                     bondedState.ledgerInfo.active,
@@ -181,12 +178,13 @@ extension StakingMainPresenter: StakingMainPresenterProtocol {
             return
         }
 
-        setupDone = true
         provideState()
         provideMainViewModel()
         provideStakingInfo()
 
         interactor.setup()
+
+        setupDone = true
     }
 
     func performAssetSelection() {
@@ -198,9 +196,8 @@ extension StakingMainPresenter: StakingMainPresenterProtocol {
     }
 
     func performMainAction() {
-        let contextId = accountContextId
-        let selectedAccount = selectedMetaAccount
         guard
+            let selectedAccount = SelectedWalletSettings.shared.value,
             let chainAsset = chainAsset,
             let commonData = stateMachine
             .viewState(using: { (state: BaseStakingState) in state })?.commonData else {
@@ -221,7 +218,6 @@ extension StakingMainPresenter: StakingMainPresenterProtocol {
                 locale: locale
             )
         ]).runValidation { [weak self] in
-            guard self?.accountContextId == contextId else { return }
             self?.wireframe.showSetupAmount(
                 from: self?.view,
                 amount: self?.amount,
@@ -361,8 +357,8 @@ extension StakingMainPresenter: StakingMainPresenterProtocol {
     }
 
     func performChangeValidatorsAction() {
-        let wallet = selectedMetaAccount
         guard
+            let wallet = SelectedWalletSettings.shared.value,
             let chainAsset = chainAsset else {
             return
         }
@@ -383,8 +379,8 @@ extension StakingMainPresenter: StakingMainPresenterProtocol {
     }
 
     func performBondMoreAction() {
-        let selectedAccount = selectedMetaAccount
         guard
+            let selectedAccount = SelectedWalletSettings.shared.value,
             let chainAsset = chainAsset else {
             return
         }
@@ -398,8 +394,8 @@ extension StakingMainPresenter: StakingMainPresenterProtocol {
     }
 
     func performRedeemAction() {
-        let selectedAccount = selectedMetaAccount
         guard
+            let selectedAccount = SelectedWalletSettings.shared.value,
             let view = view,
             let chainAsset = chainAsset else { return }
         let selectedLocale = view.localizationManager?.selectedLocale
@@ -422,8 +418,8 @@ extension StakingMainPresenter: StakingMainPresenterProtocol {
     }
 
     func performAnalyticsAction() {
-        let selectedAccount = selectedMetaAccount
         guard
+            let selectedAccount = SelectedWalletSettings.shared.value,
             let chainAsset = chainAsset else {
             return
         }
@@ -513,10 +509,6 @@ extension StakingMainPresenter: StakingMainInteractorOutputProtocol {
     }
 
     func didReceive(selectedAddress: String) {
-        let currentAddress = stateMachine.viewState { (state: BaseStakingState) in state.commonData.address }
-        if currentAddress != selectedAddress {
-            resetAccountData()
-        }
         stateMachine.state.process(address: selectedAddress)
 
         provideMainViewModel()
@@ -718,9 +710,9 @@ extension StakingMainPresenter: StakingMainInteractorOutputProtocol {
 
 extension StakingMainPresenter: ModalPickerViewControllerDelegate {
     func modalPickerDidSelectModelAtIndex(_ index: Int, context: AnyObject?) {
-        let selectedAccount = selectedMetaAccount
         guard
             let view = view,
+            let selectedAccount = SelectedWalletSettings.shared.value,
             let manageStakingItems = context as? [StakingManageOption],
             index >= 0,
             index < manageStakingItems.count,

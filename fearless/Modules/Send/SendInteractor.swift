@@ -18,7 +18,7 @@ final class SendInteractor: RuntimeConstantFetching {
     private let runtimeItemRepository: AsyncAnyRepository<RuntimeMetadataItem>
     private let accountInfoRemoteService: AccountInfoRemoteService
 
-    private let dependencyContainer: SendDependencyPreparing
+    let dependencyContainer: SendDepencyContainer
 
     private let requestScope = SendRequestScope()
     private let feeScope = SendRequestScope()
@@ -28,26 +28,13 @@ final class SendInteractor: RuntimeConstantFetching {
     private var feeListener: SendScopedFeeListener?
     private var accountInfoListener: SendScopedAccountInfoListener?
     private var dependencies: SendDependencies?
-    private var dependenciesRequestId = UUID()
-    private var dependenciesTask: Task<Void, Never>?
-    private var scamRequestId = UUID()
-    private var scamTask: Task<Void, Never>?
-    private var feeRequestId = UUID()
-    private var feeListener: SendFeeEstimationListener?
-    private var accountInfoHandler: SendAccountInfoHandler?
-
-    deinit {
-        dependenciesTask?.cancel()
-        scamTask?.cancel()
-        dependencies?.transferService.unsubscribe()
-    }
 
     init(
         accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol,
         operationManager: OperationManagerProtocol,
         scamInfoFetching: ScamInfoFetching,
         chainAssetFetching: ChainAssetFetchingProtocol,
-        dependencyContainer: SendDependencyPreparing,
+        dependencyContainer: SendDepencyContainer,
         addressChainDefiner: AddressChainDefiner,
         runtimeItemRepository: AsyncAnyRepository<RuntimeMetadataItem>,
         accountInfoRemoteService: AccountInfoRemoteService,
@@ -78,7 +65,7 @@ final class SendInteractor: RuntimeConstantFetching {
                 }
 
                 do {
-                    let accountInfo = try await remoteService.fetchAccountInfo(
+                    let accountInfo = try await accountInfoRemoteService.fetchAccountInfo(
                         for: chainAsset,
                         wallet: dependencies.wallet
                     )
@@ -103,10 +90,8 @@ final class SendInteractor: RuntimeConstantFetching {
         }
 
         if let accountId = dependencies.wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId {
-            dependencies.accountInfoFetching.fetch(
-                for: chainAsset,
-                accountId: accountId
-            ) { [weak self] receivedAsset, accountInfo in
+            dependencies.accountInfoFetching.fetch(for: chainAsset, accountId: accountId) { [weak self] chainAsset, accountInfo in
+
                 DispatchQueue.main.async {
                     guard let self, self.requestScope.isCurrent(request) else { return }
                     self.output?.didReceiveAccountInfo(result: .success(accountInfo), for: chainAsset)
@@ -160,28 +145,21 @@ final class SendInteractor: RuntimeConstantFetching {
                 }
                 output?.didReceiveMinimumBalance(result: .success(.zero))
                 output?.didReceiveDependencies(for: chainAsset)
-            } catch {
-                guard let self, self.dependenciesRequestId == requestId, !Task.isCancelled else { return }
-                output?.didReceiveAssetAccountInfoError(error: error)
-                output?.didReceiveFee(result: .failure(error))
+                return
             }
-        }
-    }
 
-    private func deliverAccountInfo(
-        _ result: Swift.Result<AccountInfo?, Error>,
-        accountId: AccountId,
-        chainAsset: ChainAsset,
-        requestId: UUID
-    ) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.dependenciesRequestId == requestId,
-                  let dependencies = self.dependencies,
-                  dependencies.wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId,
-                  chainAsset.identifier == dependencies.chainAsset.identifier ||
-                  chainAsset.identifier == self.getFeePaymentChainAsset(for: dependencies.chainAsset)?.identifier
-            else { return }
-            self.output?.didReceiveAccountInfo(result: result, for: chainAsset)
+            getTokensStatus(for: chainAsset)
+
+            if !chainAsset.isUtility,
+               let utilityAsset = getFeePaymentChainAsset(for: chainAsset) {
+                subscribeToAccountInfo(for: chainAsset, utilityAsset: utilityAsset)
+                provideConstants(for: utilityAsset)
+            } else {
+                subscribeToAccountInfo(for: chainAsset)
+                provideConstants(for: chainAsset)
+            }
+
+            output?.didReceiveDependencies(for: chainAsset)
         }
     }
 
@@ -198,8 +176,7 @@ final class SendInteractor: RuntimeConstantFetching {
             return
         }
 
-        let performer = dependencies?.storageRequestPerformer
-        Task { @MainActor [weak self] in
+        Task {
             do {
                 let storageRequest = AssetsAccountRequest(accountId: accountId, currencyId: currencyId)
                 let assetAccountInfo: AssetAccountInfo? = try await dependencies.storageRequestPerformer?.performSingle(storageRequest)
@@ -364,7 +341,6 @@ extension SendInteractor: SendInteractorInput {
             return
         }
 
-        let requestId = dependenciesRequestId
         dependencies.existentialDepositService.fetchExistentialDeposit(
             chainAsset: chainAsset
         ) { [weak self] result in

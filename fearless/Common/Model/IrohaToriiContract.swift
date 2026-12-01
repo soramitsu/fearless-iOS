@@ -137,11 +137,7 @@ enum IrohaToriiRoutes {
         }
 
         let isLocal = host == "localhost" || host == "127.0.0.1"
-        guard scheme == "https" || (scheme == "http" && isLocal),
-              url.user == nil,
-              url.password == nil,
-              url.query == nil,
-              url.fragment == nil else {
+        guard scheme == "https" || isLocal else {
             throw IrohaToriiRouteError.invalidBaseURL
         }
 

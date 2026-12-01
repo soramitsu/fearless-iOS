@@ -28,17 +28,10 @@ final class ScreenAuthorizationPresenter {
     deinit {
         if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
     }
-
-    private func completeAuthorization(with result: Bool) {
-        guard !isCompleted else { return }
-        isCompleted = true
-        wireframe.showAuthorizationCompletion(with: result)
-    }
 }
 
 extension ScreenAuthorizationPresenter: PinSetupPresenterProtocol {
     func didLoad(view: PinSetupViewProtocol) {
-        guard !isCompleted else { return }
         self.view = view
 
         self.view?.didChangeAccessoryState(

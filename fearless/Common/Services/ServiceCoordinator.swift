@@ -15,22 +15,6 @@ protocol ServiceCoordinatorProtocol: ApplicationServiceProtocol {
     func updateOnAccountChange()
 }
 
-struct ServiceCoordinatorEnvironment {
-    var startRegistry: () -> Void = {
-        let registry = ChainRegistryFacade.sharedRegistry
-        registry.subscribeToChains()
-        registry.syncUp()
-    }
-
-    var startLegacyTon: () -> Void = { LegacyTonConnectCoordinator.shared.setup() }
-    var stopLegacyTon: () -> Void = { LegacyTonConnectCoordinator.shared.throttle() }
-    var provisionAccounts: (MetaAccountModel, String) throws -> MetaAccountModel = {
-        try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: $0, mnemonic: $1)
-    }
-
-    var provisioningQueue = DispatchQueue.global(qos: .utility)
-}
-
 final class ServiceCoordinator {
     private let walletSettings: SelectedWalletSettings
     private let accountInfoService: AccountInfoUpdatingServiceProtocol
@@ -84,7 +68,6 @@ final class ServiceCoordinator {
         self.authorizedUnlock = authorizedUnlock
         self.allWallets = allWallets
         self.notificationCenter = notificationCenter
-        self.environment = environment
     }
 
     deinit {
@@ -102,7 +85,9 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
     }
 
     func setup() {
-        environment.startRegistry()
+        let chainRegistry = ChainRegistryFacade.sharedRegistry
+        chainRegistry.subscribeToChains()
+        chainRegistry.syncUp()
 
         githubPhishingService.setup()
         accountInfoService.setup()

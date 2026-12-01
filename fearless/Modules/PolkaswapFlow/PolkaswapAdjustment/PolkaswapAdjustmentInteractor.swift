@@ -212,7 +212,6 @@ extension PolkaswapAdjustmentInteractor: PolkaswapAdjustmentInteractorInput {
     }
 
     func didReceive(_ fromChainAsset: ChainAsset?, _ toChainAsset: ChainAsset?) {
-        latestFeeRequestId = nil
         let chainAssets = [xorChainAsset, fromChainAsset, toChainAsset].compactMap { $0 }
         subscribeToAccountInfo(for: chainAssets)
 
@@ -283,7 +282,7 @@ extension PolkaswapAdjustmentInteractor: PolkaswapAdjustmentInteractorInput {
         toAssetId: String,
         swapVariant: SwapVariant,
         swapAmount: SwapAmount,
-        filter _: PolkaswapLiquidityFilterMode,
+        filter: PolkaswapLiquidityFilterMode,
         liquiditySourceType: LiquiditySourceType
     ) {
         let amountCall = [swapVariant: swapAmount]
@@ -300,8 +299,14 @@ extension PolkaswapAdjustmentInteractor: PolkaswapAdjustmentInteractorInput {
             try builder.adding(call: swap)
         }
 
-        let reuseIdentifier = UUID().uuidString
-        latestFeeRequestId = reuseIdentifier
+        let reuseIdentifier = [
+            dexId,
+            fromAssetId,
+            toAssetId,
+            swapVariant.rawValue,
+            "\(filter.rawValue)",
+            liquiditySourceType.rawValue
+        ].joined()
 
         feeProxy.estimateFee(
             using: extrinsicService,
@@ -338,10 +343,7 @@ extension PolkaswapAdjustmentInteractor: AccountInfoSubscriptionAdapterHandler {
 // MARK: - ExtrinsicFeeProxyDelegate
 
 extension PolkaswapAdjustmentInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
-        guard identifier == latestFeeRequestId else {
-            return
-        }
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
         output?.didReceiveFee(result: result)
     }
 }

@@ -3,20 +3,23 @@ import RobinHood
 import SSFModels
 
 protocol RepositoryCacheWrapper: AnyObject {
-    associatedtype Value: Codable, Equatable
+    associatedtype T: Codable, Equatable
 
-    func save(data: Value?, identifier: String) throws
-    func save(map: [String: Value?]) throws
+    func save(data: T?, identifier: String) throws
+    func save(map: [String: T?]) throws
 }
 
 final class BalanceRepositoryCacheWrapper: RepositoryCacheWrapper {
-    typealias Value = AccountInfo
+    typealias T = AccountInfo
 
     private let logger: LoggerProtocol
     private let repository: AnyDataProviderRepository<AccountInfoStorageWrapper>
     private let operationManager: OperationManagerProtocol
 
-    private var cache: [String: Value?] = [:]
+    private lazy var encoder = JSONEncoder()
+    private lazy var decoder = JSONDecoder()
+
+    private var cache: [String: T?] = [:]
     private let lock = ReaderWriterLock()
 
     init(
@@ -45,31 +48,29 @@ final class BalanceRepositoryCacheWrapper: RepositoryCacheWrapper {
         save([storageWrapper])
     }
 
-    func save(map: [String: Value?]) throws {
-        let changed = lock.concurrentlyRead {
-            map.filter { identifier, data in
-                guard let saved = cache[identifier] else { return true }
-                return saved != data
-            }
-        }
-        guard !changed.isEmpty else { return }
-        let encoder = JSONEncoder()
-        let wrappers = try changed.map { identifier, data in
+    func save(map: [String: T?]) throws {
+        let wrappers = try map.map { identifier, data in
             let encoded = try encoder.encode(data)
             return AccountInfoStorageWrapper(identifier: identifier, data: encoded)
         }
-        let operation = repository.saveOperation { wrappers } _: { [] }
-        operation.completionBlock = { [weak self, weak operation] in
-            guard let self, let result = operation?.result else { return }
-            switch result {
-            case .success:
-                self.lock.exclusivelyWrite {
-                    changed.forEach { identifier, data in self.cache[identifier] = .some(data) }
+
+        save(wrappers)
+    }
+
+    private func save(_ wrappers: [AccountInfoStorageWrapper]) {
+        let operation = repository.saveOperation {
+            wrappers
+        } _: { [] }
+
+        operation.completionBlock = { [weak self] in
+            self?.lock.exclusivelyWrite {
+                wrappers.forEach { wrapper in
+                    let decoded = try? self?.decoder.decode(T.self, from: wrapper.data)
+                    self?.cache[wrapper.identifier] = decoded
                 }
-            case let .failure(error):
-                self.logger.error("Failed to persist account balance: \(error)")
             }
         }
+
         operationManager.enqueue(operations: [operation], in: .transient)
     }
 }

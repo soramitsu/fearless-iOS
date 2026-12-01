@@ -16,15 +16,6 @@ final class StakingUnbondConfirmPresenter {
     let logger: LoggerProtocol?
     private let submissionAuthorizer: SubmissionAuthorizing
 
-    private enum SubmissionState {
-        case idle
-        case submitting
-        case closed
-    }
-
-    private var submissionState: SubmissionState = .idle
-    private weak var submittingView: StakingUnbondConfirmViewProtocol?
-
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
@@ -56,8 +47,6 @@ final class StakingUnbondConfirmPresenter {
 
 extension StakingUnbondConfirmPresenter: StakingUnbondConfirmPresenterProtocol {
     func didTapBackButton() {
-        submissionState = .closed
-        submittingView = nil
         wireframe.dismiss(view: view)
     }
 
@@ -107,19 +96,11 @@ extension StakingUnbondConfirmPresenter: StakingUnbondConfirmModelStateListener 
     }
 
     func didSubmitUnbonding(result: Result<String, Error>) {
-        guard submissionState == .submitting else { return }
-        switch result {
-        case .success:
-            submissionState = .closed
-        case .failure:
-            submissionState = .idle
-        }
-        let originalView = submittingView
-        submittingView = nil
-        guard let view = view, originalView === view else {
+        view?.didStopLoading()
+
+        guard let view = view else {
             return
         }
-        view.didStopLoading()
 
         FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
         switch result {

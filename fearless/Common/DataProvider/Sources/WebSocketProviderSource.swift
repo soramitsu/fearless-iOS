@@ -38,7 +38,6 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
     private var lastSeenResult: LastSeen = .waiting
     private var lastSeenError: Error?
     private var subscriptionId: UInt16?
-    private var subscriptionPending = false
 
     private var mutex = NSLock()
 
@@ -70,14 +69,14 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
 
     private func replaceAndNotifyIfNeeded(_ newData: Data?) {
         let newValue = LastSeen.received(value: newData)
-        mutex.lock()
-        let shouldNotify = newValue != lastSeenResult || lastSeenError != nil
-        if shouldNotify {
+        if newValue != lastSeenResult || lastSeenError != nil {
+            mutex.lock()
+
             lastSeenError = nil
             lastSeenResult = newValue
-        }
-        mutex.unlock()
-        if shouldNotify {
+
+            mutex.unlock()
+
             trigger.delegate?.didTrigger()
         }
     }
@@ -142,8 +141,6 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
         guard subscriptionId == nil else {
             return nil
         }
-        subscriptionPending = true
-        mutex.unlock()
 
         do {
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
@@ -163,7 +160,6 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
                 failureClosure: failureClosure
             )
 
-            mutex.lock()
             self.subscriptionId = subscriptionId
 
             return nil
@@ -183,10 +179,8 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
         }
 
         subscriptionId = nil
+
         mutex.unlock()
-        if let identifier {
-            engine.cancelForIdentifier(identifier)
-        }
     }
 
     private func handleUpdate(_ update: StorageSubscriptionUpdate, for key: Data) {

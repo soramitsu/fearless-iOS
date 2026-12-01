@@ -19,17 +19,13 @@ extension StakingMainInteractor {
             let chainAsset = selectedChainAsset,
             let stashAccountId = try? AddressFactory.accountId(from: stashItem.stash, chain: chainAsset.chain),
             let controllerId = try? AddressFactory.accountId(from: stashItem.controller, chain: chainAsset.chain) {
-            self.stashAccountId = stashAccountId
-            controllerAccountId = controllerId
-            let subscription = StakingMainStorageSubscription(delegate: self)
-            stashSubscription = subscription
-            ledgerProvider = subscription.subscribeLedgerInfo(for: controllerId, chainAsset: chainAsset)
-            nominatorProvider = subscription.subscribeNomination(for: stashAccountId, chainAsset: chainAsset)
-            validatorProvider = subscription.subscribeValidator(for: stashAccountId, chainAsset: chainAsset)
-            payeeProvider = subscription.subscribePayee(for: stashAccountId, chainAsset: chainAsset)
+            ledgerProvider = subscribeLedgerInfo(for: controllerId, chainAsset: chainAsset)
+            nominatorProvider = subscribeNomination(for: stashAccountId, chainAsset: chainAsset)
+            validatorProvider = subscribeValidator(for: stashAccountId, chainAsset: chainAsset)
+            payeeProvider = subscribePayee(for: stashAccountId, chainAsset: chainAsset)
 
             if chainAsset.chain.externalApi?.staking != nil {
-                totalRewardProvider = subscription.subscribeTotalReward(
+                totalRewardProvider = subscribeTotalReward(
                     for: stashItem.stash,
                     chain: chainAsset.chain,
                     assetPrecision: Int16(chainAsset.asset.precision)
@@ -60,14 +56,10 @@ extension StakingMainInteractor {
             return
         }
 
-        let subscriptionId = UUID()
-        accountSubscriptionId = subscriptionId
-        let subscription = StakingMainBalanceSubscription(delegate: self, id: subscriptionId)
-        balanceSubscription = subscription
         accountInfoSubscriptionAdapter.subscribe(
             chainAsset: chainAsset,
             accountId: accountResponse.accountId,
-            handler: subscription
+            handler: self
         )
     }
 
@@ -94,10 +86,7 @@ extension StakingMainInteractor {
     }
 
     func subscribeToControllerAccount(address: AccountAddress, chain: ChainModel) {
-        guard controllerAccountProvider == nil, let accountId = try? AddressFactory.accountId(
-            from: address,
-            chain: chain
-        ) else {
+        guard controllerAccountProvider == nil, let accountId = try? AddressFactory.accountId(from: address, chain: chain) else {
             return
         }
 
@@ -105,22 +94,18 @@ extension StakingMainInteractor {
 
         controllerAccountProvider = controllerAccountItemProvider
 
-        let contextId = stashContextId
-        let updateClosure: ([DataProviderChange<MetaAccountModel>])
-            -> Void = { [weak self] (changes: [DataProviderChange<MetaAccountModel>]) in
-                guard let self, self.stashContextId == contextId else { return }
-                if
-                    let controller = changes.reduceToLastChange(),
-                    let accountItem = controller.fetch(for: chain.accountRequest()) {
-                    self.presenter?.didReceiveControllerAccount(result: .success(accountItem))
-                } else {
-                    self.presenter?.didReceiveControllerAccount(result: .success(nil))
-                }
+        let updateClosure: ([DataProviderChange<MetaAccountModel>]) -> Void = { [weak presenter] (changes: [DataProviderChange<MetaAccountModel>]) in
+            if
+                let controller = changes.reduceToLastChange(),
+                let accountItem = controller.fetch(for: chain.accountRequest()) {
+                presenter?.didReceiveControllerAccount(result: .success(accountItem))
+            } else {
+                presenter?.didReceiveControllerAccount(result: .success(nil))
             }
+        }
 
-        let failureClosure = { [weak self] (error: Error) in
-            guard let self, self.stashContextId == contextId else { return }
-            self.presenter?.didReceiveControllerAccount(result: .failure(error))
+        let failureClosure = { [weak presenter] (error: Error) in
+            presenter?.didReceiveControllerAccount(result: .failure(error))
             return
         }
 
@@ -165,6 +150,7 @@ extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, Relayc
         switch result {
         case let .success(stashItem):
             handle(stashItem: stashItem)
+            presenter?.didReceive(stashItem: stashItem)
         case let .failure(error):
             presenter?.didReceive(stashItemError: error)
         }
@@ -172,10 +158,9 @@ extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, Relayc
 
     func handleLedgerInfo(
         result: Result<StakingLedger?, Error>,
-        accountId: AccountId,
-        chainId: ChainModel.Id
+        accountId _: AccountId,
+        chainId _: ChainModel.Id
     ) {
-        guard selectedChainAsset?.chain.chainId == chainId, controllerAccountId == accountId else { return }
         switch result {
         case let .success(ledgerInfo):
             presenter?.didReceive(ledgerInfo: ledgerInfo)
@@ -186,10 +171,9 @@ extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, Relayc
 
     func handleNomination(
         result: Result<Nomination?, Error>,
-        accountId: AccountId,
-        chainId: ChainModel.Id
+        accountId _: AccountId,
+        chainId _: ChainModel.Id
     ) {
-        guard selectedChainAsset?.chain.chainId == chainId, stashAccountId == accountId else { return }
         switch result {
         case let .success(nomination):
             presenter?.didReceive(nomination: nomination)
@@ -200,10 +184,9 @@ extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, Relayc
 
     func handleValidator(
         result: Result<ValidatorPrefs?, Error>,
-        accountId: AccountId,
-        chainId: ChainModel.Id
+        accountId _: AccountId,
+        chainId _: ChainModel.Id
     ) {
-        guard selectedChainAsset?.chain.chainId == chainId, stashAccountId == accountId else { return }
         switch result {
         case let .success(validatorPrefs):
             presenter?.didReceive(validatorPrefs: validatorPrefs)
@@ -214,10 +197,9 @@ extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, Relayc
 
     func handlePayee(
         result: Result<RewardDestinationArg?, Error>,
-        accountId: AccountId,
-        chainId: ChainModel.Id
+        accountId _: AccountId,
+        chainId _: ChainModel.Id
     ) {
-        guard selectedChainAsset?.chain.chainId == chainId, stashAccountId == accountId else { return }
         switch result {
         case let .success(payee):
             presenter?.didReceive(payee: payee)
@@ -239,18 +221,15 @@ extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, Relayc
         }
     }
 
-    func handleMinNominatorBond(result: Result<BigUInt?, Error>, chainId: ChainModel.Id) {
-        guard selectedChainAsset?.chain.chainId == chainId else { return }
+    func handleMinNominatorBond(result: Result<BigUInt?, Error>, chainId _: ChainModel.Id) {
         presenter?.didReceiveMinNominatorBond(result: result)
     }
 
-    func handleCounterForNominators(result: Result<UInt32?, Error>, chainId: ChainModel.Id) {
-        guard selectedChainAsset?.chain.chainId == chainId else { return }
+    func handleCounterForNominators(result: Result<UInt32?, Error>, chainId _: ChainModel.Id) {
         presenter?.didReceiveCounterForNominators(result: result)
     }
 
-    func handleMaxNominatorsCount(result: Result<UInt32?, Error>, chainId: ChainModel.Id) {
-        guard selectedChainAsset?.chain.chainId == chainId else { return }
+    func handleMaxNominatorsCount(result: Result<UInt32?, Error>, chainId _: ChainModel.Id) {
         presenter?.didReceiveMaxNominatorsCount(result: result)
     }
 }
@@ -258,11 +237,9 @@ extension StakingMainInteractor: RelaychainStakingLocalStorageSubscriber, Relayc
 extension StakingMainInteractor: AccountInfoSubscriptionAdapterHandler {
     func handleAccountInfo(
         result: Result<AccountInfo?, Error>,
-        accountId: AccountId,
-        chainAsset: ChainAsset
+        accountId _: AccountId,
+        chainAsset _: ChainAsset
     ) {
-        guard selectedChainAsset?.chainAssetId == chainAsset.chainAssetId,
-              selectedAccount?.accountId == accountId else { return }
         switch result {
         case let .success(accountInfo):
             presenter?.didReceive(accountInfo: accountInfo)

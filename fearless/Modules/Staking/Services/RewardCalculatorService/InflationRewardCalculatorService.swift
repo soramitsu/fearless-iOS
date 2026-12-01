@@ -17,12 +17,10 @@ final class InflationRewardCalculatorService {
         qos: .userInitiated
     )
 
-    private var subscriptionId: UUID?
-    private var issuanceRequestId: UUID?
     private var isActive: Bool = false
-    private var snapshot: Result<BigUInt, Error>?
+    private var snapshot: BigUInt?
 
-    private var totalIssuanceDataProvider: ChainStorageProviderProtocol?
+    private var totalIssuanceDataProvider: StreamableProvider<ChainStorageItem>?
     private var pendingRequests: [PendingRequest] = []
 
     let chainAsset: ChainAsset
@@ -154,24 +152,13 @@ final class InflationRewardCalculatorService {
         requests.forEach {
             deliver(
                 snapshot: totalIssuance,
-                to: request,
+                to: $0,
                 chainId: chainAsset.chain.chainId,
                 assetPrecision: assetPrecision
             )
-        case let .failure(error):
-            dispatchInQueueWhenPossible(request.queue) { request.resultClosure(.failure(error)) }
         }
-    }
 
-    private func notifyPendingClosures(with result: Result<BigUInt, Error>) {
-        let requests = pendingRequests
-        pendingRequests = []
-        requests.forEach { complete($0, with: result) }
-    }
-
-    private func acceptIssuance(_ result: Result<BigUInt, Error>) {
-        snapshot = result
-        notifyPendingClosures(with: result)
+        logger?.debug("Fulfilled pendings")
     }
 
     private func notifyPendingClosures(with error: Error) {
@@ -186,7 +173,8 @@ final class InflationRewardCalculatorService {
     ) {
         switch result {
         case let .success(totalIssuance):
-            acceptIssuance(.success(totalIssuance.value))
+            snapshot = totalIssuance.value
+            notifyPendingClosures(with: totalIssuance.value)
         case let .failure(error):
             logger?.error("Did receive total issuance decoding error: \(error)")
             notifyPendingClosures(with: error)
@@ -202,10 +190,8 @@ final class InflationRewardCalculatorService {
             notifyPendingClosures(with: ChainRegistryError.runtimeMetadaUnavailable)
             return
         }
-        guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId)
-        else {
-            logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
-            acceptIssuance(.failure(ChainRegistryError.runtimeMetadaUnavailable))
+
+        guard let totalIssuanceItem = totalIssuanceItem else {
             return
         }
 
@@ -228,8 +214,7 @@ final class InflationRewardCalculatorService {
 
         decodingOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
-                guard let self, self.isActive, self.issuanceRequestId == requestId else { return }
-                self.handleTotalIssuanceDecodingResult(result: decodingOperation.result)
+                self?.handleTotalIssuanceDecodingResult(result: decodingOperation.result)
             }
         }
 
@@ -239,7 +224,7 @@ final class InflationRewardCalculatorService {
         )
     }
 
-    private func subscribe(subscriptionId: UUID) {
+    private func subscribe() {
         do {
             let localKey = try LocalStorageKeyFactory().createFromStoragePath(
                 .totalIssuance,
@@ -249,7 +234,6 @@ final class InflationRewardCalculatorService {
             let totalIssuanceDataProvider = providerFactory.createStorageProvider(for: localKey)
 
             let updateClosure: ([DataProviderChange<ChainStorageItem>]) -> Void = { [weak self] changes in
-                guard let self, self.isActive, self.subscriptionId == subscriptionId else { return }
                 let finalValue: ChainStorageItem? = changes.reduce(nil) { _, item in
                     switch item {
                     case let .insert(newItem), let .update(newItem):
@@ -259,27 +243,24 @@ final class InflationRewardCalculatorService {
                     }
                 }
 
-                self.didUpdateTotalIssuanceItem(finalValue)
+                self?.didUpdateTotalIssuanceItem(finalValue)
             }
 
             let failureClosure: (Error) -> Void = { [weak self] error in
-                guard let self, self.isActive, self.subscriptionId == subscriptionId else { return }
-                self.issuanceRequestId = nil
-                self.logger?.error("Did receive error: \(error)")
-                self.acceptIssuance(.failure(error))
+                self?.logger?.error("Did receive error: \(error)")
             }
 
             totalIssuanceDataProvider.addObserver(
                 self,
                 deliverOn: syncQueue,
                 executing: updateClosure,
-                failing: failureClosure
+                failing: failureClosure,
+                options: StreamableProviderObserverOptions.substrateSource()
             )
 
             self.totalIssuanceDataProvider = totalIssuanceDataProvider
         } catch {
             logger?.error("Can't make subscription")
-            acceptIssuance(.failure(error))
         }
     }
 
@@ -291,20 +272,16 @@ final class InflationRewardCalculatorService {
 
 extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
+        eraValidatorsService.setup()
+
         syncQueue.async {
             guard !self.isActive else {
                 return
             }
 
             self.isActive = true
-            if case .failure? = self.snapshot {
-                self.snapshot = nil
-            }
-            self.eraValidatorsService.setup()
-            let subscriptionId = UUID()
-            self.subscriptionId = subscriptionId
-            self.issuanceRequestId = nil
-            self.subscribe(subscriptionId: subscriptionId)
+
+            self.subscribe()
         }
     }
 
@@ -315,11 +292,8 @@ extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = false
-            self.subscriptionId = nil
-            self.issuanceRequestId = nil
 
             self.unsubscribe()
-            self.notifyPendingClosures(with: .failure(BaseOperationError.parentOperationCancelled))
         }
     }
 

@@ -6,9 +6,11 @@ import SSFModels
 
 final class StakingAccountSubscriptionV14: BaseStakingAccountSubscription {
     override func subscribeRemote(for stashItem: StashItem) {
-        let generation = beginRemoteSubscription()
         mutex.lock()
-        defer { mutex.unlock() }
+
+        defer {
+            mutex.unlock()
+        }
 
         do {
             guard let runtimeService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
@@ -58,7 +60,7 @@ final class StakingAccountSubscriptionV14: BaseStakingAccountSubscription {
                         SubscriptionStorageKeys(remote: $0.0, local: $0.1)
                     }
 
-                    self?.subscribeToRemote(with: keysList, generation: generation)
+                    self?.subscribeToRemote(with: keysList)
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
                 }

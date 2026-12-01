@@ -16,11 +16,6 @@ final class StakingBondMoreConfirmationPresenter {
     let wallet: MetaAccountModel
     private let submissionAuthorizer: SubmissionAuthorizing
 
-    private enum SubmissionState { case idle, submitting, closed }
-    private var submissionState: SubmissionState = .idle
-    private weak var submittingView: StakingBondMoreConfirmationViewProtocol?
-    private var validationAttempt = UUID()
-
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
@@ -52,9 +47,6 @@ final class StakingBondMoreConfirmationPresenter {
 
 extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationPresenterProtocol {
     func didTapBackButton() {
-        validationAttempt = UUID()
-        submissionState = .closed
-        submittingView = nil
         wireframe.dismiss(view: view)
     }
 
@@ -97,11 +89,9 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationPrese
 
 extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationOutputProtocol {
     func didSubmitBonding(result: Result<String, Error>) {
-        guard submissionState == .submitting else { return }
-        let originalView = submittingView
-        submittingView = nil
-        guard let view = view, originalView === view else {
-            submissionState = .closed
+        view?.didStopLoading()
+
+        guard let view = view else {
             return
         }
 
@@ -140,8 +130,7 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationModel
     }
 
     func provideConfirmationViewModel() {
-        guard let view = view, submissionState != .closed else { return }
-        let locale = view.selectedLocale
+        let locale = view?.selectedLocale ?? Locale.current
 
         do {
             guard let viewModel = try confirmViewModelFactory.createViewModel(
@@ -154,10 +143,8 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationModel
                 return
             }
 
-            DispatchQueue.main.async { [weak self, weak view] in
-                guard let self = self, let view = view,
-                      self.view === view, self.submissionState != .closed else { return }
-                view.didReceiveConfirmation(viewModel: viewModel)
+            DispatchQueue.main.async {
+                self.view?.didReceiveConfirmation(viewModel: viewModel)
             }
         } catch {
             logger?.error("Did receive view model factory error: \(error)")

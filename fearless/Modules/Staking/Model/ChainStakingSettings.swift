@@ -9,41 +9,35 @@ protocol ChainStakingSettings {
     func rewardDestinationArg(accountId: AccountId) -> RewardDestinationArg
     func multiAddress(accountId: AccountId) -> MultiAddress
 
-    func queryItems<T: Decodable>(
+    func queryItems<T>(
         engine: JSONRPCEngine,
         keyParams: @escaping () throws -> [Data],
         factory: @escaping () throws -> RuntimeCoderFactoryProtocol,
         storagePath: StorageCodingPath,
         using requestFactory: StorageRequestFactoryProtocol
-    ) -> CompoundOperationWrapper<[StorageResponse<T>]>
+    ) -> CompoundOperationWrapper<[StorageResponse<T>]> where T: Decodable
 
-    func queryItems<T: Decodable>(
+    func queryItems<T>(
         engine: JSONRPCEngine,
         keyParams: @escaping () throws -> [Data],
         factory: @escaping () throws -> RuntimeCoderFactoryProtocol,
         storagePath: StorageCodingPath,
         using requestFactory: AsyncStorageRequestFactory
-    ) -> AwaitOperation<[StorageResponse<T>]>
+    ) -> AwaitOperation<[StorageResponse<T>]> where T: Decodable
 }
 
 struct DefaultRelaychainChainStakingSettings: ChainStakingSettings {
-    func queryItems<T: Decodable>(
+    func queryItems<T>(
         engine: SSFUtils.JSONRPCEngine,
         keyParams: @escaping () throws -> [Data],
         factory: @escaping () throws -> RuntimeCoderFactoryProtocol,
         storagePath: StorageCodingPath,
         using requestFactory: StorageRequestFactoryProtocol
-    ) -> RobinHood.CompoundOperationWrapper<[StorageResponse<T>]> {
+    ) -> RobinHood.CompoundOperationWrapper<[StorageResponse<T>]> where T: Decodable {
         requestFactory.queryItems(engine: engine, keyParams: keyParams, factory: factory, storagePath: storagePath)
     }
 
-    func queryItems<T: Decodable>(
-        engine: JSONRPCEngine,
-        keyParams: @escaping () throws -> [Data],
-        factory: @escaping () throws -> RuntimeCoderFactoryProtocol,
-        storagePath: StorageCodingPath,
-        using requestFactory: AsyncStorageRequestFactory
-    ) -> AwaitOperation<[StorageResponse<T>]> {
+    func queryItems<T>(engine: JSONRPCEngine, keyParams: @escaping () throws -> [Data], factory: @escaping () throws -> RuntimeCoderFactoryProtocol, storagePath: StorageCodingPath, using requestFactory: AsyncStorageRequestFactory) -> AwaitOperation<[StorageResponse<T>]> where T: Decodable {
         AwaitOperation {
             try await requestFactory.queryItems(
                 engine: engine,
@@ -68,23 +62,17 @@ struct DefaultRelaychainChainStakingSettings: ChainStakingSettings {
 }
 
 struct SoraChainStakingSettings: ChainStakingSettings {
-    func queryItems<T: Decodable>(
+    func queryItems<T>(
         engine: SSFUtils.JSONRPCEngine,
         keyParams: @escaping () throws -> [Data],
         factory: @escaping () throws -> RuntimeCoderFactoryProtocol,
         storagePath: StorageCodingPath,
         using requestFactory: StorageRequestFactoryProtocol
-    ) -> RobinHood.CompoundOperationWrapper<[StorageResponse<T>]> {
+    ) -> RobinHood.CompoundOperationWrapper<[StorageResponse<T>]> where T: Decodable {
         requestFactory.queryItems(engine: engine, keyParams: keyParams, factory: factory, storagePath: storagePath)
     }
 
-    func queryItems<T: Decodable>(
-        engine: JSONRPCEngine,
-        keyParams: @escaping () throws -> [Data],
-        factory: @escaping () throws -> RuntimeCoderFactoryProtocol,
-        storagePath: StorageCodingPath,
-        using requestFactory: AsyncStorageRequestFactory
-    ) -> AwaitOperation<[StorageResponse<T>]> {
+    func queryItems<T>(engine: JSONRPCEngine, keyParams: @escaping () throws -> [Data], factory: @escaping () throws -> RuntimeCoderFactoryProtocol, storagePath: StorageCodingPath, using requestFactory: AsyncStorageRequestFactory) -> AwaitOperation<[StorageResponse<T>]> where T: Decodable {
         AwaitOperation {
             try await requestFactory.queryItems(
                 engine: engine,

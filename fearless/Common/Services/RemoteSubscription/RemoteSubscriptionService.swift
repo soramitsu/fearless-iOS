@@ -74,21 +74,28 @@ class RemoteSubscriptionService<T: StorageWrapper> {
         closure: RemoteSubscriptionClosure?
     ) -> UUID {
         mutex.lock()
+
+        defer {
+            mutex.unlock()
+        }
+
         let subscriptionId = UUID()
 
         if let active = activeSubscriptions[cacheKey] {
             active.subscriptionIds.insert(subscriptionId)
-            mutex.unlock()
+
             callbackClosureIfProvided(closure, queue: queue, result: .success(()))
+
             return subscriptionId
         }
 
         if let pending = pendingSubscriptions[cacheKey] {
             pending.subscriptionIds.insert(subscriptionId)
+
             if let closure = closure {
                 pending.callbacks[subscriptionId] = Callback(queue: queue ?? .main, closure: closure)
             }
-            mutex.unlock()
+
             return subscriptionId
         }
 
@@ -119,19 +126,11 @@ class RemoteSubscriptionService<T: StorageWrapper> {
         if let closure = closure {
             pending.callbacks[subscriptionId] = Callback(queue: queue ?? .main, closure: closure)
         }
-        let targetOperation = wrapper.targetOperation
-        targetOperation.completionBlock = { [weak self, weak pending] in
-            guard let pending = pending else { return }
-            self?.handleSubscriptionInitResult(
-                pending.wrapper.targetOperation.result,
-                cacheKey: cacheKey,
-                pending: pending
-            )
-        }
+
         pendingSubscriptions[cacheKey] = pending
-        mutex.unlock()
 
         operationManager.enqueue(operations: wrapper.allOperations, in: .transient)
+
         return subscriptionId
     }
 
@@ -141,29 +140,33 @@ class RemoteSubscriptionService<T: StorageWrapper> {
         queue: DispatchQueue?,
         closure: RemoteSubscriptionClosure?
     ) {
-        var retiredActive: Active?
-        var retiredPending: Pending?
         mutex.lock()
+
+        defer {
+            mutex.unlock()
+        }
+
         if let active = activeSubscriptions[cacheKey] {
             active.subscriptionIds.remove(subscriptionId)
+
             if active.subscriptionIds.isEmpty {
-                retiredActive = active
                 activeSubscriptions[cacheKey] = nil
             }
+
+            callbackClosureIfProvided(closure, queue: queue ?? .main, result: .success(()))
         } else if let pending = pendingSubscriptions[cacheKey] {
             pending.subscriptionIds.remove(subscriptionId)
             pending.callbacks[subscriptionId] = nil
-            if pending.subscriptionIds.isEmpty {
-                retiredPending = pending
-                pendingSubscriptions[cacheKey] = nil
-            }
-        }
-        mutex.unlock()
 
-        retiredPending?.wrapper.cancel()
-        withExtendedLifetime(retiredActive) {}
-        retiredActive = nil
-        callbackClosureIfProvided(closure, queue: queue ?? .main, result: .success(()))
+            if pending.subscriptionIds.isEmpty {
+                pendingSubscriptions[cacheKey] = nil
+                pending.wrapper.cancel()
+            }
+
+            callbackClosureIfProvided(closure, queue: queue ?? .main, result: .success(()))
+        } else {
+            callbackClosureIfProvided(closure, queue: queue ?? .main, result: .success(()))
+        }
     }
 
     private func subscriptionOperation(
@@ -238,7 +241,7 @@ class RemoteSubscriptionService<T: StorageWrapper> {
             )
         }
 
-        let container = try StorageSubscriptionContainer(
+        let container = StorageSubscriptionContainer(
             engine: connection,
             children: subscriptions,
             logger: logger
@@ -247,41 +250,36 @@ class RemoteSubscriptionService<T: StorageWrapper> {
         return container
     }
 
-    private func handleSubscriptionInitResult(
-        _ result: Result<StorageSubscriptionContainer, Error>?,
-        cacheKey: String,
-        pending: Pending
-    ) {
-        mutex.lock()
-        guard pendingSubscriptions[cacheKey] === pending else {
-            mutex.unlock()
+    func handleSubscriptionInitResult(_ result: Result<StorageSubscriptionContainer, Error>?, cacheKey: String) {
+        guard let pending = pendingSubscriptions[cacheKey] else {
             return
         }
-        pendingSubscriptions[cacheKey] = nil
-        let callbacks = Array(pending.callbacks.values)
-        let completionResult: Result<Void, Error>
+
         switch result {
         case let .success(container):
             if !pending.subscriptionIds.isEmpty {
-                activeSubscriptions[cacheKey] = Active(
-                    subscriptionIds: pending.subscriptionIds,
-                    container: container
-                )
+                let active = Active(subscriptionIds: pending.subscriptionIds, container: container)
+                activeSubscriptions[cacheKey] = active
             }
-            completionResult = .success(())
-        case let .failure(error):
-            completionResult = .failure(error)
-        case .none:
-            completionResult = .failure(BaseOperationError.parentOperationCancelled)
-        }
-        mutex.unlock()
 
-        if case let .failure(error) = completionResult {
-            logger.error("Subscription initialization failed: \(error)")
+            clearPendingWithResult(.success(()), for: cacheKey)
+        case let .failure(error):
+            clearPendingWithResult(.failure(error), for: cacheKey)
+        case .none:
+            clearPendingWithResult(.failure(BaseOperationError.parentOperationCancelled), for: cacheKey)
         }
-        for callback in callbacks {
-            callback.queue.async {
-                callback.closure(completionResult)
+    }
+
+    private func clearPendingWithResult(_ result: Result<Void, Error>, for cacheKey: String) {
+        guard let pendings = pendingSubscriptions[cacheKey] else {
+            return
+        }
+
+        pendingSubscriptions[cacheKey] = nil
+
+        for pending in pendings.callbacks.values {
+            pending.queue.async {
+                pending.closure(result)
             }
         }
     }

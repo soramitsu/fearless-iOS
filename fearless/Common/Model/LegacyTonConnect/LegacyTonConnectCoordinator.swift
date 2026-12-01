@@ -309,8 +309,8 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         if existing != nil {
             context = try await service.context(for: session, selectedNetwork: selectedNetwork)
         } else {
-            context = try LegacyTonConnectSessionContext(
-                bridgeURL: connectionType == "http" ? await store.bridgeURL(network: selectedNetwork) : session.appUrl,
+            context = LegacyTonConnectSessionContext(
+                bridgeURL: connectionType == "http" ? try await store.bridgeURL(network: selectedNetwork) : session.appUrl,
                 network: selectedNetwork, lastEventId: nil
             )
         }
@@ -345,11 +345,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         let details = "\(headline)\nWallet: \(wallet.name)\nAccount: \(account.address)\nNetwork: \(network == "-3" ? "TON Testnet" : "TON Mainnet")" +
             (requestsProof ? "\nThe application also requests proof of wallet ownership." : "")
         guard try await approve(title: "Connect TON wallet", details: details) else {
-            let declined = try JSONSerialization.data(withJSONObject: [
-                "event": "connect_error",
-                "id": UInt64(Date().timeIntervalSince1970),
-                "payload": ["code": 300, "message": "Connection declined"]
-            ])
+            let declined = try JSONSerialization.data(withJSONObject: ["event": "connect_error", "id": UInt64(Date().timeIntervalSince1970), "payload": ["code": 300, "message": "Connection declined"]])
             if connectionType == "http" {
                 await deliverConnectReply(declined, session: session, bridge: context.bridgeURL, sessionIsSaved: false)
             }
@@ -429,20 +425,14 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         let quote = try await sender.quoteTonConnect(transfer)
         let descriptions = transfer.messages.enumerated().map { index, message in
             var details = "\(index + 1). To: \(message.recipientAddress)\nTON: \(Self.formatTon(message.amountNanotons))"
-            if let payload = message.payloadBocBase64 {
-                details += "\nContract payload SHA-256: \(Self.digest(payload))"
-            }
-            if let stateInit = message.stateInitBocBase64 {
-                details += "\nContract deployment SHA-256: \(Self.digest(stateInit))"
-            }
+            if let payload = message.payloadBocBase64 { details += "\nContract payload SHA-256: \(Self.digest(payload))" }
+            if let stateInit = message.stateInitBocBase64 { details += "\nContract deployment SHA-256: \(Self.digest(stateInit))" }
             return details
         }.joined(separator: "\n\n")
         let effects = quote.effectDescriptions.joined(separator: "\n")
-        let details = "Application: \(session.appUrl.absoluteString)\nWallet: \(wallet.name)" +
-            "\nNetwork: \(network == "-3" ? "TON Testnet" : "TON Mainnet")\n\n\(descriptions)" +
-            "\n\nExpected effects:\n\(effects)\n\nNetwork fee: \(Self.formatTon(String(quote.feeNanotons))) TON"
+        let details = "Application: \(session.appUrl.absoluteString)\nWallet: \(wallet.name)\nNetwork: \(network == "-3" ? "TON Testnet" : "TON Mainnet")\n\n\(descriptions)\n\nExpected effects:\n\(effects)\n\nNetwork fee: \(Self.formatTon(String(quote.feeNanotons))) TON"
         guard try await approve(title: "Review TON transaction", details: details) else {
-            return try LegacyTonConnectRPCOutcome(response: LegacyTonConnectProtocol.response(id: request.id, errorCode: 300, message: "Transaction declined"), messageHashHex: nil)
+            return LegacyTonConnectRPCOutcome(response: try LegacyTonConnectProtocol.response(id: request.id, errorCode: 300, message: "Transaction declined"), messageHashHex: nil)
         }
         let current = try await walletLoader(session.walletId)
         guard ready, current.legacyTonAccount == account,
@@ -452,8 +442,8 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         let result = try await sender.sendTonConnect(transfer, feeQuote: quote, legacyAccount: account) { [keystore] in
             try account.signingCredentials(keystore: keystore, metaId: session.walletId)
         }
-        return try LegacyTonConnectRPCOutcome(
-            response: LegacyTonConnectProtocol.response(id: request.id, result: result.prepared.signedMessage.bocBase64),
+        return LegacyTonConnectRPCOutcome(
+            response: try LegacyTonConnectProtocol.response(id: request.id, result: result.prepared.signedMessage.bocBase64),
             messageHashHex: result.messageHashHex
         )
     }
@@ -474,14 +464,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         try await sendService(network: network).acknowledgeTonConnect(request: transfer, messageHashHex: messageHashHex)
     }
 
-    private func transferRequest(
-        parameters: Data,
-        session: LegacyTonConnectSession,
-        requestId: String,
-        network: String,
-        account: LegacyTonAccount,
-        allowExpired: Bool = false
-    ) throws -> TonConnectTransferRequest {
+    private func transferRequest(parameters: Data, session: LegacyTonConnectSession, requestId: String, network: String, account: LegacyTonAccount, allowExpired: Bool = false) throws -> TonConnectTransferRequest {
         let value: LegacyTonConnectTransactionParameters
         do {
             value = try LegacyTonConnectTransactionParameters.decode(
@@ -492,8 +475,8 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         }
         return try TonConnectTransferRequest(
             publicKey: account.publicKey, senderAddress: account.address, network: network == "-3" ? .testnet : .mainnet,
-            validUntil: value.validUntil, replayIdentifier: session.identifier + "/" + requestId,
-            messages: value.messages.map {
+            validUntil: value.valid_until, replayIdentifier: session.identifier + "/" + requestId,
+            messages: try value.messages.map {
                 try TonConnectTransferMessage(
                     recipientAddress: $0.address,
                     amountNanotons: $0.amount,
@@ -510,7 +493,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             throw LegacyTonConnectError.unavailableBridge
         }
         let selected: TonTransferNetwork = network == "-3" ? .testnet : .mainnet
-        return try TonSendService(remote: TonAPIRemoteClient(factory: registry.getTonApiClientFactory(for: selected)))
+        return TonSendService(remote: TonAPIRemoteClient(factory: try registry.getTonApiClientFactory(for: selected)))
     }
 
     @MainActor

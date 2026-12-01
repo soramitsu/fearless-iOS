@@ -73,12 +73,12 @@ class BaseStakingAccountResolver: StakingAccountResolver {
     func unsubscribe() {
         mutex.lock()
 
-        let previous = subscription
-        subscription = nil
-        mutex.unlock()
+        defer {
+            mutex.unlock()
+        }
 
-        if let previous {
-            previous.connection.cancelForIdentifier(previous.subscriptionId)
+        guard let subscription = subscription else {
+            return
         }
 
         endRemoteSubscription(subscription)
@@ -100,13 +100,9 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         ledgerKeys: SubscriptionStorageKeys
     ) {
         mutex.lock()
-        var retired: Subscription?
 
         defer {
             mutex.unlock()
-            if let retired {
-                retired.connection.cancelForIdentifier(retired.subscriptionId)
-            }
         }
 
         do {
@@ -126,9 +122,8 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 ledgerKeys.remote.toHex(includePrefix: true)
             ]
 
-            let token = UUID()
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
-                self?.handleUpdate(update.params.result, subscriptionToken: token)
+                self?.handleUpdate(update.params.result)
             }
 
             let failureClosure: (Error, Bool) -> Void = { [weak self] error, unsubscribed in
@@ -159,7 +154,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         }
     }
 
-    func handleUpdate(_ update: StorageUpdate, subscriptionToken: UUID? = nil) {
+    func handleUpdate(_ update: StorageUpdate) {
         mutex.lock()
 
         defer {
@@ -168,10 +163,6 @@ class BaseStakingAccountResolver: StakingAccountResolver {
 
         guard let subscription = subscription else {
             logger?.warning("Staking update received but subscription is missing")
-            return
-        }
-
-        guard subscriptionToken == nil || subscriptionToken == subscription.token else {
             return
         }
 

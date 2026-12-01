@@ -189,7 +189,9 @@ extension SendViewController: SendViewInput {
     }
 
     func didReceive(assetBalanceViewModel: AssetBalanceViewModelProtocol?) {
-        rootView.bind(assetViewModel: assetBalanceViewModel)
+        if let assetViewModel = assetBalanceViewModel {
+            rootView.bind(assetViewModel: assetViewModel)
+        }
     }
 
     func didReceive(amountInputViewModel: IAmountInputViewModel?) {

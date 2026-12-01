@@ -6,110 +6,135 @@ import Web3ContractABI
 import Web3PromiseKit
 import SSFUtils
 
-final class EthereumTransferService: BaseEthereumService, TransferServiceProtocol,
-    WalletConnectEthereumTransferService {
+final class EthereumTransferService: BaseEthereumService, TransferServiceProtocol, WalletConnectEthereumTransferService {
     private let privateKey: EthereumPrivateKey
     private let senderAddress: String
-    private let feeLock = NSRecursiveLock()
-    private var feeGeneration: UUID?
     private var feeSubscriptionId: String?
-    private var feeQuoteTask: Task<Void, Never>?
 
     init(
-        ws connection: Web3.Eth,
+        ws: Web3.Eth,
         privateKey: EthereumPrivateKey,
         senderAddress: String
     ) {
         self.privateKey = privateKey
         self.senderAddress = senderAddress
 
-        super.init(ws: connection)
+        super.init(ws: ws)
     }
 
     deinit {
         unsubscribe()
     }
 
-    func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
-        unsubscribe()
-        let generation = UUID()
-        feeLock.withLock { feeGeneration = generation }
-        let connection = ws
+    func estimateFee(for transfer: Transfer) async throws -> BigUInt {
+        switch transfer.chainAsset.asset.ethereumType {
+        case .normal:
+            let address = try EthereumAddress(rawAddress: transfer.receiver.hexToBytes())
+            let senderAddress = try EthereumAddress(rawAddress: senderAddress.hexToBytes())
+            let call = EthereumCall(from: senderAddress, to: address)
 
-        do {
-            try connection.subscribeToNewHeads(subscribed: { [weak self, weak listener] response in
-                guard let subscriptionId = response.result else {
-                    if let error = response.error {
-                        self?.deliverFeeEvent(generation: generation) {
-                            listener?.didReceiveFeeError(feeError: error)
-                        }
-                    }
-                    return
-                }
-                guard let self else {
-                    try? connection.unsubscribe(subscriptionId: subscriptionId, completion: { _ in })
-                    return
-                }
-                let accepted = self.feeLock.withLock {
-                    guard self.feeGeneration == generation else { return false }
-                    self.feeSubscriptionId = subscriptionId
-                    return true
-                }
-                if !accepted {
-                    try? connection.unsubscribe(subscriptionId: subscriptionId, completion: { _ in })
-                }
+            let gasPrice = try await queryGasPrice()
+            let gasLimit = try await queryGasLimit(call: call)
+            return gasLimit.quantity * gasPrice.quantity
+        case .erc20, .bep20:
+            let address = try EthereumAddress(rawAddress: transfer.receiver.hexToBytes())
+            let senderAddress = try EthereumAddress(rawAddress: senderAddress.hexToBytes())
+            let contractAddress = try EthereumAddress(rawAddress: transfer.chainAsset.asset.id.hexToBytes())
+            let contract = ws.Contract(
+                type: GenericERC20Contract.self,
+                address: contractAddress
+            )
+            let transfer = contract.transfer(to: address, value: transfer.amount)
+
+            let gasPrice = try await queryGasPrice()
+            let transferGasLimit = try await queryGasLimit(from: senderAddress, amount: EthereumQuantity(quantity: BigUInt.zero), transfer: transfer)
+
+            return gasPrice.quantity * transferGasLimit.quantity
+        case .none:
+            throw TransferServiceError.cannotEstimateFee(reason: "unknown asset")
+        }
+    }
+
+    func estimateFee(for transfer: Transfer, baseFeePerGas: EthereumQuantity) async throws -> BigUInt {
+        switch transfer.chainAsset.asset.ethereumType {
+        case .normal:
+            let address = try EthereumAddress(rawAddress: transfer.receiver.hexToBytes())
+            let call = EthereumCall(to: address)
+
+            let maxPriorityFeePerGas = try await queryMaxPriorityFeePerGas()
+            let gasLimit = try await queryGasLimit(call: call)
+            return gasLimit.quantity * (baseFeePerGas.quantity + maxPriorityFeePerGas.quantity)
+        case .erc20, .bep20:
+            let address = try EthereumAddress(rawAddress: transfer.receiver.hexToBytes())
+            let senderAddress = try EthereumAddress(rawAddress: senderAddress.hexToBytes())
+            let contractAddress = try EthereumAddress(rawAddress: transfer.chainAsset.asset.id.hexToBytes())
+            let contract = ws.Contract(type: GenericERC20Contract.self, address: contractAddress)
+            let transfer = contract.transfer(to: address, value: transfer.amount)
+            let maxPriorityFeePerGas = try await queryMaxPriorityFeePerGas()
+            let transferGasLimit = try await queryGasLimit(from: senderAddress, amount: EthereumQuantity(quantity: BigUInt.zero), transfer: transfer)
+
+            return (maxPriorityFeePerGas.quantity + baseFeePerGas.quantity) * transferGasLimit.quantity
+        case .none:
+            throw TransferServiceError.cannotEstimateFee(reason: "unknown asset")
+        }
+    }
+
+    func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
+        func subscribe() throws {
+            try ws.subscribeToNewHeads(subscribed: { [weak self] subscriptionId in
+                self?.feeSubscriptionId = subscriptionId.result
             }, onEvent: { [weak self, weak listener] result in
-                guard let self, let listener else { return }
-                if let blockObject = result.result {
-                    self.handle(newHead: blockObject, listener: listener, transfer: transfer, generation: generation)
+                if let blockObject = result.result, let listener = listener {
+                    self?.handle(newHead: blockObject, listener: listener, transfer: transfer)
                 } else if let error = result.error {
-                    self.deliverFeeEvent(generation: generation) {
-                        listener.didReceiveFeeError(feeError: error)
-                    }
+                    listener?.didReceiveFeeError(feeError: error)
                 } else {
-                    let error = TransferServiceError.cannotEstimateFee(reason: "unexpected new block head response")
-                    self.deliverFeeEvent(generation: generation) { listener.didReceiveFeeError(feeError: error) }
+                    listener?.didReceiveFeeError(feeError: TransferServiceError.cannotEstimateFee(reason: "unexpected new block head response"))
                 }
             })
+        }
+        do {
+            if let currentSubscription = feeSubscriptionId {
+                try ws.unsubscribe(subscriptionId: currentSubscription, completion: { success in
+                    guard success else { return }
+                    do {
+                        try subscribe()
+                    } catch {
+                        listener.didReceiveFeeError(feeError: error)
+                    }
+                })
+            } else {
+                try subscribe()
+            }
         } catch {
-            startFeeEstimate(transfer: transfer, listener: listener, generation: generation, baseFee: nil)
+            Task {
+                do {
+                    let fee = try await estimateFee(for: transfer)
+                    listener.didReceiveFee(fee: fee)
+                } catch {
+                    listener.didReceiveFeeError(feeError: error)
+                }
+            }
         }
     }
 
     nonisolated func unsubscribe() {
-        let previous = feeLock.withLock {
-            let previous = (feeSubscriptionId, feeQuoteTask)
-            feeGeneration = nil
-            feeSubscriptionId = nil
-            feeQuoteTask = nil
-            return previous
-        }
-        previous.1?.cancel()
-        if let subscriptionId = previous.0 {
-            try? ws.unsubscribe(subscriptionId: subscriptionId, completion: { _ in })
-        }
-    }
-
-    private func deliverFeeEvent(generation: UUID, _ delivery: () -> Void) {
-        // Delivery and cancellation share one lock; callbacks may synchronously unsubscribe.
-        feeLock.withLock {
-            guard feeGeneration == generation, !Task.isCancelled else { return }
-            delivery()
-        }
-    }
-
-    private func handle(
-        newHead: EthereumBlockObject,
-        listener: TransferFeeEstimationListener,
-        transfer: Transfer,
-        generation: UUID
-    ) {
-        guard let baseFeePerGas = newHead.baseFeePerGas else {
-            let error = TransferServiceError.cannotEstimateFee(reason: "unexpected new block head response")
-            deliverFeeEvent(generation: generation) { listener.didReceiveFeeError(feeError: error) }
+        guard let subscriptionId = feeSubscriptionId else {
             return
         }
-        startFeeEstimate(transfer: transfer, listener: listener, generation: generation, baseFee: baseFeePerGas)
+        try? ws.unsubscribe(subscriptionId: subscriptionId, completion: { _ in })
+    }
+
+    private func handle(newHead: EthereumBlockObject, listener: TransferFeeEstimationListener, transfer: Transfer) {
+        guard let baseFeePerGas = newHead.baseFeePerGas else {
+            listener.didReceiveFeeError(feeError: TransferServiceError.cannotEstimateFee(reason: "unexpected new block head response"))
+            return
+        }
+
+        Task {
+            let fee = try await estimateFee(for: transfer, baseFeePerGas: baseFeePerGas)
+            listener.didReceiveFee(fee: fee)
+        }
     }
 
     // MARK: - WalletConnectEthereumTransferService
@@ -133,7 +158,7 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
                     }
                 }
             } catch {
-                continuation.resume(throwing: error)
+                continuation.resume(with: .failure(error))
             }
         }
     }

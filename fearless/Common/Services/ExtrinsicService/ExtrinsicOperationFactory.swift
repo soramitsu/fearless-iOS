@@ -191,10 +191,6 @@ final class ExtrinsicOperationFactory {
             let nonce = try nonceOperation.extractNoCancellableResultData()
             let codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
             let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
-            if let expected = expectedChainId, AssetHubStakingRoute.staking(on: expected) != nil,
-               genesisHash.replacingOccurrences(of: "0x", with: "") != expected {
-                throw ChainRegistryError.chainUnavailable(chainId: expected)
-            }
             let era = try eraWrapper.targetOperation.extractNoCancellableResultData().extrinsicEra
             let eraBlockHash = try eraBlockOperation.extractNoCancellableResultData()
 

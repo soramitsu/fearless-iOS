@@ -221,16 +221,6 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
             return
         }
 
-        [mainActionButton, accessoryActionButton, exportSubstrateButton, exportEthereumButton]
-            .compactMap { $0 }.forEach { button in
-                buttonsStackView.removeArrangedSubview(button)
-                button.removeFromSuperview()
-            }
-        mainActionButton = nil
-        accessoryActionButton = nil
-        exportSubstrateButton = nil
-        exportEthereumButton = nil
-
         optionViews?.forEach { view in
             containerView.stackView.removeArrangedSubview(view)
             view.removeFromSuperview()
@@ -460,7 +450,7 @@ extension ExportGenericViewController {
         button.imageWithTitleView?.title = accessoryOptionTitle?.value(for: selectedLocale)
     }
 
-    private func setupExportDataView(_ exportViewModel: ExportGenericViewModelProtocol, after previousView: UIView) -> UIView? {
+    private func setupExportDataView(_ exportViewModel: ExportGenericViewModelProtocol) -> UIView? {
         if let mnemonicViewModel = exportViewModel as? ExportMnemonicViewModel {
             if alreadyDisplayedMnemonics?.contains(mnemonicViewModel.mnemonic) == true {
                 return nil
@@ -489,7 +479,7 @@ extension ExportGenericViewController {
             }
         #endif
 
-        insert(subview: newOptionView, after: previousView)
+        insert(subview: newOptionView, after: sourceTypeView)
 
         newOptionView.widthAnchor.constraint(
             equalTo: view.safeAreaLayoutGuide.widthAnchor,
@@ -696,9 +686,8 @@ extension ExportGenericViewController {
 
     private func setAdvancedContainer(visibility: Bool) {
         advancedContainer?.isHidden = !visibility
-        let hasAdvancedDetails = visibility && advancedContainerViews?.isEmpty == false
-        expandableControl.isHidden = !hasAdvancedDetails
-        separatorView?.isHidden = !hasAdvancedDetails
+        expandableControl.isHidden = !visibility
+        separatorView?.isHidden = !visibility
     }
 }
 

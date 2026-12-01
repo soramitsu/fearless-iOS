@@ -616,20 +616,19 @@ enum BitcoinKeyDerivation {
 
         let status = password.withUnsafeBufferPointer { passwordBuffer in
             salt.withUnsafeBufferPointer { saltBuffer in
-                passwordBuffer.baseAddress!
-                    .withMemoryRebound(to: Int8.self, capacity: password.count) { passwordPointer in
-                        CCKeyDerivationPBKDF(
-                            CCPBKDFAlgorithm(kCCPBKDF2),
-                            passwordPointer,
-                            password.count,
-                            saltBuffer.baseAddress!,
-                            salt.count,
-                            CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA512),
-                            UInt32(bip39Rounds),
-                            &output,
-                            output.count
-                        )
-                    }
+                passwordBuffer.baseAddress!.withMemoryRebound(to: Int8.self, capacity: password.count) { passwordPointer in
+                    CCKeyDerivationPBKDF(
+                        CCPBKDFAlgorithm(kCCPBKDF2),
+                        passwordPointer,
+                        password.count,
+                        saltBuffer.baseAddress!,
+                        salt.count,
+                        CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA512),
+                        UInt32(bip39Rounds),
+                        &output,
+                        output.count
+                    )
+                }
             }
         }
 
@@ -640,42 +639,6 @@ enum BitcoinKeyDerivation {
         return Data(output)
     }
 
-    private static let ripemd160R1 = [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-        7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8,
-        3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12,
-        1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2,
-        4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13
-    ]
-
-    private static let ripemd160R2 = [
-        5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12,
-        6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2,
-        15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13,
-        8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14,
-        12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11
-    ]
-
-    private static let ripemd160S1 = [
-        11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8,
-        7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12,
-        11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5,
-        11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12,
-        9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6
-    ]
-
-    private static let ripemd160S2 = [
-        8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6,
-        9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11,
-        9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5,
-        15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8,
-        8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11
-    ]
-}
-
-// MARK: - Hash and key serialization primitives
-
-extension BitcoinKeyDerivation {
     private static func hmacSha512(key: Data, data: Data) -> Data {
         var output = [UInt8](repeating: 0, count: Int(CC_SHA512_DIGEST_LENGTH))
 
@@ -732,11 +695,7 @@ extension BitcoinKeyDerivation {
         let checksum = Data(sha256(sha256(payload)).prefix(4))
         return base58Encode(Array(payload + checksum))
     }
-}
 
-// MARK: - Address encodings
-
-extension BitcoinKeyDerivation {
     private static func base58Encode(_ bytes: [UInt8]) -> String {
         guard !bytes.isEmpty else {
             return ""
@@ -839,11 +798,7 @@ extension BitcoinKeyDerivation {
 
         return result
     }
-}
 
-// MARK: - RIPEMD-160 primitives
-
-extension BitcoinKeyDerivation {
     private static func ripemd160(_ data: Data) -> Data {
         var message = Array(data)
         let bitLength = UInt64(message.count) * 8
@@ -932,18 +887,18 @@ extension BitcoinKeyDerivation {
         (value << shift) | (value >> (32 - shift))
     }
 
-    private static func ripemd160F(_ index: Int, _ first: UInt32, _ second: UInt32, _ third: UInt32) -> UInt32 {
+    private static func ripemd160F(_ index: Int, _ x: UInt32, _ y: UInt32, _ z: UInt32) -> UInt32 {
         switch index {
         case 0 ... 15:
-            return first ^ second ^ third
+            return x ^ y ^ z
         case 16 ... 31:
-            return (first & second) | (~first & third)
+            return (x & y) | (~x & z)
         case 32 ... 47:
-            return (first | ~second) ^ third
+            return (x | ~y) ^ z
         case 48 ... 63:
-            return (first & third) | (second & ~third)
+            return (x & z) | (y & ~z)
         default:
-            return first ^ (second | ~third)
+            return x ^ (y | ~z)
         }
     }
 
@@ -976,6 +931,38 @@ extension BitcoinKeyDerivation {
             return 0x0000_0000
         }
     }
+
+    private static let ripemd160R1 = [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8,
+        3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12,
+        1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2,
+        4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13
+    ]
+
+    private static let ripemd160R2 = [
+        5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12,
+        6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2,
+        15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13,
+        8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14,
+        12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11
+    ]
+
+    private static let ripemd160S1 = [
+        11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8,
+        7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12,
+        11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5,
+        11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12,
+        9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6
+    ]
+
+    private static let ripemd160S2 = [
+        8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6,
+        9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11,
+        9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5,
+        15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8,
+        8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11
+    ]
 }
 
 // MARK: - Public account descriptor

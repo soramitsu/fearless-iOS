@@ -124,14 +124,6 @@ private extension AccountImportViewController {
     }
 
     func setupLocalization() {
-        if let sourceSelection = sourceSelection {
-            rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text =
-                sourceSelection.type.titleForLocale(locale)
-            rootView.sourceTypeView.actionControl.sizeToFit()
-            rootView.uploadView.title = sourceSelection.chainType.includeSubstrate
-                ? R.string.localizable.importSubstrateRecoveryJson(preferredLanguages: locale.rLanguages)
-                : R.string.localizable.importEthereumRecoveryJson(preferredLanguages: locale.rLanguages)
-        }
         if isViewLoaded {
             rootView.locale = locale
             view.setNeedsLayout()

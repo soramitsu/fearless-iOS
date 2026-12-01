@@ -57,18 +57,6 @@ final class IrohaConnectURLHandler: URLHandlingServiceProtocol {
     }
 }
 
-struct IrohaConnectCoordinatorEnvironment {
-    var createSession: (IrohaConnectWalletURI) throws -> IrohaConnectSessionService = {
-        try IrohaConnectSessionService(handoff: $0)
-    }
-
-    var isApplicationActive: () -> Bool = { UIApplication.shared.applicationState == .active }
-    var activeWindow: () -> UIWindow? = { SceneWindowFinder.activeWindow() }
-    var requestAuthorization: ((IrohaConnectPromptViewController, @escaping AuthorizationCompletionBlock) -> Void)?
-    var showError: ((String, UIViewController?) -> Void)?
-    var notificationCenter: NotificationCenter = .default
-}
-
 final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     static let shared = IrohaConnectCoordinator()
 
@@ -84,11 +72,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     private let pasteboard: PasteboardStringAccessing
 
     private var session: IrohaConnectSessionService?
-    private var pendingApproval: PendingApproval? {
-        didSet { pendingApprovalID = UUID() }
-    }
-
-    private var pendingApprovalID = UUID()
+    private var pendingApproval: PendingApproval?
     private var coveringWindow: UIWindow?
     private weak var previousKeyWindow: UIWindow?
     private weak var promptViewController: IrohaConnectPromptViewController?
@@ -273,19 +257,14 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func authorizePendingApproval(from controller: IrohaConnectPromptViewController) {
-        guard let session, let pendingApproval, controller === promptViewController else {
-            return
-        }
-        let approvalID = pendingApprovalID
-        let completion: AuthorizationCompletionBlock = { [weak self, weak controller, weak session] approved in
-            guard let self, let controller, let session,
-                  self.session === session,
-                  self.promptViewController === controller,
-                  self.pendingApprovalID == approvalID else {
+        authorize(animated: true, cancellable: true, from: controller) { [weak self, weak controller] approved in
+            guard let self else { return }
+            guard approved else {
+                controller?.setActionsEnabled(true)
                 return
             }
-            guard approved else {
-                controller.setActionsEnabled(true)
+            guard let session else {
+                dismissPrompt()
                 return
             }
 
@@ -297,11 +276,6 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
             case .none:
                 dismissPrompt()
             }
-        }
-        if let requestAuthorization = environment.requestAuthorization {
-            requestAuthorization(controller, completion)
-        } else {
-            authorize(animated: true, cancellable: true, from: controller, with: completion)
         }
     }
 
@@ -323,11 +297,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
 
     private func showCoveringWindow(controller: UIViewController) {
         guard coveringWindow == nil,
-              let scene = environment.activeWindow()?.windowScene else {
+              let scene = SceneWindowFinder.activeWindow()?.windowScene else {
             return
         }
 
-        previousKeyWindow = environment.activeWindow()
+        previousKeyWindow = SceneWindowFinder.activeWindow()
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.backgroundColor = .black
@@ -363,10 +337,6 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func presentError(message: String, from viewController: UIViewController? = nil) {
-        if let showError = environment.showError {
-            showError(message, viewController)
-            return
-        }
         let presenter = viewController ?? UIApplication.topViewController()
         guard let presenter else {
             return

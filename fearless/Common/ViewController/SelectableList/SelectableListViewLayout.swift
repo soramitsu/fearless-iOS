@@ -65,7 +65,6 @@ final class SelectableListViewLayout: UIView {
     }
 
     func bind(viewModel: TextSearchViewModel?) {
-        searchViewModel = viewModel
         searchTextField.isHidden = viewModel == nil
         searchTextField.textField.placeholder = viewModel?.placeholder.value(for: locale)
         let viewModel = EmptyViewModel(

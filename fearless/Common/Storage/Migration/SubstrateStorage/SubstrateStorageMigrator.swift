@@ -4791,16 +4791,6 @@ final class SubstrateStorageMigrator {
             }
         }
 
-        try validateStagedProtectedData(
-            at: stagedStoreURL, targetModel: targetModel, expectedProtectedData: expectedProtectedData
-        )
-    }
-
-    private func validateStagedProtectedData(
-        at stagedStoreURL: URL,
-        targetModel: NSManagedObjectModel,
-        expectedProtectedData: ProtectedDataSnapshot
-    ) throws {
         let stagedProtectedData: ProtectedDataSnapshot
         do {
             stagedProtectedData = try inspectProtectedDataSnapshot(

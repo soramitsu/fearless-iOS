@@ -78,12 +78,10 @@ final class OklinkHistoryOperationFactory {
             }
         }
 
-        let operation = NetworkOperation(
+        return NetworkOperation(
             requestFactory: requestFactory,
             resultFactory: resultFactory
         )
-        operation.networkSession = Self.session
-        return operation
     }
 
     static func mapResponse(
@@ -177,7 +175,6 @@ struct OklinkHistoryResponse: Codable {
 }
 
 enum OklinkHistoryError: Error, Equatable {
-    case invalidEndpoint
     case invalidHTTPResponse
     case providerRejected
     case invalidPagination

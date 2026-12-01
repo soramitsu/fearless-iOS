@@ -5,13 +5,16 @@ final class AboutPresenter {
     private weak var view: AboutViewProtocol?
     private let wireframe: AboutWireframeProtocol
     private let aboutViewModelFactory: AboutViewModelFactoryProtocol
+    private let about: AboutData
 
     init(
+        about: AboutData,
         wireframe: AboutWireframeProtocol,
         aboutViewModelFactory: AboutViewModelFactoryProtocol,
         localizationManager: LocalizationManagerProtocol
     ) {
         self.wireframe = wireframe
+        self.about = about
         self.aboutViewModelFactory = aboutViewModelFactory
         self.localizationManager = localizationManager
     }

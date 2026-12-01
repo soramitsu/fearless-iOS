@@ -21,7 +21,6 @@ final class WalletMainContainerPresenter {
     // MARK: - State
 
     private var selectedChains: [ChainModel]?
-    private var availableChains: [ChainModel]?
     private var selectedNetworkManagmentFilter: NetworkManagmentFilter?
     private var pendingStoredRecordsNotices: [StoredWalletRecordsNotice] = []
     /// Universal accounts the selected wallet's password does not protect yet, until the
@@ -72,16 +71,14 @@ final class WalletMainContainerPresenter {
     // MARK: - Private methods
 
     private func provideViewModel() {
-        guard let owner = view else { return }
         let viewModel = viewModelFactory.buildViewModel(
             selectedFilter: selectedNetworkManagmentFilter ?? .all,
             selectedChains: selectedChains ?? [],
             selectedMetaAccount: wallet,
             locale: selectedLocale
         )
-        DispatchQueue.main.async { [weak self, weak owner] in
-            guard let self = self, let owner = owner, self.view === owner else { return }
-            owner.didReceiveViewModel(viewModel)
+        DispatchQueue.main.async {
+            self.view?.didReceiveViewModel(viewModel)
         }
     }
 
@@ -191,6 +188,8 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
     }
 
     func didReceiveSelected(tuple: (select: NetworkManagmentFilter, chains: [SSFModels.ChainModel])) {
+        selectedNetworkManagmentFilter = tuple.select
+
         let chains = tuple.chains
         var selectedChains: [ChainModel] = []
         var filters: [ChainAssetsFetching.Filter] = []
@@ -211,8 +210,6 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
             selectedChains = chains.filter { wallet.favouriteChainIds.contains($0.chainId) == true }
             filters.append(.chainIds(selectedChains.map { $0.chainId }))
         }
-        selectedNetworkManagmentFilter = tuple.select
-        availableChains = chains
         self.selectedChains = selectedChains
 
         provideViewModel()
@@ -231,32 +228,26 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
 
     func didReceiveAccount(_ account: MetaAccountModel) {
         wallet = account
-        if selectedNetworkManagmentFilter?.isFavouriteFilter == true, let chains = availableChains {
-            didReceiveSelected(tuple: (.favourite, chains))
-        } else {
-            provideViewModel()
-        }
+        provideViewModel()
 
         balanceInfoModuleInput?.replace(infoType: .networkManagement(wallet: account))
     }
 
     func didReceiveControllerAccountIssue(issue: ControllerAccountIssue, hasStashItem: Bool) {
-        guard let owner = view else { return }
         let action = SheetAlertPresentableAction(
             title: R.string.localizable.controllerAccountIssueAction(preferredLanguages: selectedLocale.rLanguages),
             style: .pinkBackgroundWhiteText
-        ) { [weak self, weak owner] in
-            guard let strongSelf = self, let owner = owner, strongSelf.view === owner else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak strongSelf, weak owner] in
-                guard let strongSelf = strongSelf, let owner = owner, strongSelf.view === owner else { return }
+        ) { [weak self] in
+            guard let strongSelf = self else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 if hasStashItem {
                     strongSelf.router.showControllerAccountFlow(
-                        from: owner,
+                        from: strongSelf.view,
                         chainAsset: issue.chainAsset,
                         wallet: issue.wallet
                     )
                 } else {
-                    strongSelf.router.showMainStaking(from: owner)
+                    strongSelf.router.showMainStaking(from: strongSelf.view)
                 }
             }
         }
@@ -268,21 +259,20 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
             ),
             title: R.string.localizable.commonImportant(preferredLanguages: selectedLocale.rLanguages),
             closeAction: nil,
-            from: owner,
+            from: view,
             actions: [action]
         )
     }
 
     func didReceiveStashAccountIssue(address: String) {
-        guard let owner = view else { return }
         let action = SheetAlertPresentableAction(
             title: R.string.localizable.stashAccountIssueAction(
                 preferredLanguages: selectedLocale.rLanguages
             ),
             style: .pinkBackgroundWhiteText
-        ) { [weak self, weak owner] in
-            guard let strongSelf = self, let owner = owner, strongSelf.view === owner else { return }
-            strongSelf.router.showImportWallet(defaultSource: .mnemonic, from: owner)
+        ) { [weak self] in
+            guard let strongSelf = self else { return }
+            strongSelf.router.showImportWallet(defaultSource: .mnemonic, from: strongSelf.view)
         }
 
         router.present(
@@ -292,7 +282,7 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
             ),
             title: R.string.localizable.commonImportant(preferredLanguages: selectedLocale.rLanguages),
             closeAction: nil,
-            from: owner,
+            from: view,
             actions: [action]
         )
     }

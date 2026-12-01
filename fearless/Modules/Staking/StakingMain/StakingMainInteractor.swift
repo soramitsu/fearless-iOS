@@ -33,32 +33,8 @@ final class StakingMainInteractor: RuntimeConstantFetching {
 
     let logger: LoggerProtocol?
 
-    var selectedAccount: ChainAccountResponse? {
-        didSet {
-            if oldValue != selectedAccount { networkRequestId = UUID() }
-        }
-    }
-
-    var selectedChainAsset: ChainAsset? {
-        didSet {
-            if oldValue?.chainAssetId != selectedChainAsset?.chainAssetId {
-                chainContextId = UUID()
-            }
-        }
-    }
-
-    var stashContextId = UUID()
-    var chainContextId = UUID()
-    var hasSetup = false
-    var stashSubscription: StakingMainStorageSubscription?
-    var balanceSubscription: StakingMainBalanceSubscription?
-    var stashAccountId: AccountId?
-    var controllerAccountId: AccountId?
-    var rewardRequestId = UUID()
-    var eraRequestId = UUID()
-    var networkRequestId = UUID()
-    var countdownRequestId = UUID()
-    var rewardAssetRequestId = UUID()
+    var selectedAccount: ChainAccountResponse?
+    var selectedChainAsset: ChainAsset?
     var rewardChainAsset: ChainAsset? {
         didSet {
             presenter?.didReceive(rewardChainAsset: rewardChainAsset)
@@ -68,7 +44,7 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     var isActive: Bool = false
 
     private var chainSubscriptionId: UUID?
-    var accountSubscriptionId: UUID?
+    private var accountSubscriptionId: UUID?
 
     var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
     var stashControllerProvider: StreamableProvider<StashItem>?
@@ -181,7 +157,7 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func setupChainRemoteSubscription() {
-        guard chainSubscriptionId == nil, let chainId = selectedChainAsset?.chain.chainId else {
+        guard let chainId = selectedChainAsset?.chain.chainId else {
             return
         }
 
@@ -194,8 +170,6 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func clearAccountRemoteSubscription() {
-        accountSubscriptionId = nil
-        balanceSubscription = nil
         stakingAccountUpdatingService.clearSubscription()
     }
 

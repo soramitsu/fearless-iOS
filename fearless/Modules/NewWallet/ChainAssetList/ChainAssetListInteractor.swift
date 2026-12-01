@@ -41,7 +41,9 @@ final class ChainAssetListInteractor {
     private var remoteFetchTimer: Timer?
     private var descriptorObserver: NSObjectProtocol?
 
-    private lazy var accountInfosDeliveryQueue = DispatchQueue(label: "co.jp.soramitsu.wallet.chainAssetList.deliveryQueue")
+    private lazy var accountInfosDeliveryQueue = {
+        DispatchQueue(label: "co.jp.soramitsu.wallet.chainAssetList.deliveryQueue")
+    }()
 
     weak var presenter: ChainAssetListInteractorOutput?
 
@@ -157,9 +159,7 @@ final class ChainAssetListInteractor {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: chainId)
             }) else { continue }
             if chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
-               currentWallet.legacyTonAccount != nil {
-                continue
-            }
+               currentWallet.legacyTonAccount != nil { continue }
             try mergeStoredSeedAccount(
                 chainId: chainId,
                 adoptedAccounts: adoptedWallet.chainAccounts,
@@ -373,11 +373,7 @@ final class ChainAssetListInteractor {
             }
         }
     }
-}
 
-// MARK: - Chain settings and balance subscriptions
-
-extension ChainAssetListInteractor {
     private func resetAccountInfoSubscription() {
         let accountInfoSubscriptionAdapter = dependencyContainer.buildDependencies(for: wallet).accountInfoSubscriptionAdapter
         accountInfoSubscriptionAdapter.reset()

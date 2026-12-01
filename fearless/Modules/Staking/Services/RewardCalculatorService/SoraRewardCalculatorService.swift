@@ -8,24 +8,9 @@ import SSFStorageQueryKit
 final class SoraRewardCalculatorService {
     static let queueLabelPrefix = "jp.co.fearless.rewcalculator"
 
-    private enum PipelineError: Error {
-        case missingRewardAsset
-        case missingSettings
-        case missingDex
-        case invalidQuote
-    }
-
     private struct PendingRequest {
         let resultClosure: (Result<RewardCalculatorEngineProtocol, Error>) -> Void
         let queue: DispatchQueue?
-    }
-
-    private struct Snapshot {
-        let totalStake: [EraIndex: BigUInt]
-        let rewardPoints: [EraIndex: EraRewardPoints]
-        let validatorRewards: [EraIndex: BigUInt]
-        let rewardAssetRate: Decimal
-        let rewardPrecision: Int16
     }
 
     private let syncQueue = DispatchQueue(
@@ -50,44 +35,51 @@ final class SoraRewardCalculatorService {
     private var rewardAssetRate: Decimal?
 
     private var pendingRequests: [PendingRequest] = []
-    private var fetchTask: Task<Void, Never>?
 
     private let chainAsset: ChainAsset
+    private let assetPrecision: Int16
     private let eraValidatorsService: EraValidatorServiceProtocol
     private let logger: LoggerProtocol?
     private let operationManager: OperationManagerProtocol
+    private let providerFactory: SubstrateDataProviderFactoryProtocol
+    private let storageFacade: StorageFacadeProtocol
     private let chainRegistry: ChainRegistryProtocol
     private let stakingDurationFactory: StakingDurationOperationFactoryProtocol
     private let polkaswapOperationFactory: PolkaswapOperationFactoryProtocol
     private let chainAssetFetching: ChainAssetFetchingProtocol
     private let settingsRepository: AnyDataProviderRepository<PolkaswapRemoteSettings>
+    private let storageRequestFactory: StorageRequestFactoryProtocol
     private let storageRequestPerformer: SSFStorageQueryKit.StorageRequestPerformer
 
     init(
         chainAsset: ChainAsset,
-        assetPrecision _: Int16,
+        assetPrecision: Int16,
         eraValidatorsService: EraValidatorServiceProtocol,
         operationManager: OperationManagerProtocol,
-        providerFactory _: SubstrateDataProviderFactoryProtocol,
+        providerFactory: SubstrateDataProviderFactoryProtocol,
         chainRegistry: ChainRegistryProtocol,
         stakingDurationFactory: StakingDurationOperationFactoryProtocol,
-        storageFacade _: StorageFacadeProtocol,
+        storageFacade: StorageFacadeProtocol,
         polkaswapOperationFactory: PolkaswapOperationFactoryProtocol,
         chainAssetFetching: ChainAssetFetchingProtocol,
         settingsRepository: AnyDataProviderRepository<PolkaswapRemoteSettings>,
         logger: LoggerProtocol? = nil,
-        storageRequestFactory _: StorageRequestFactoryProtocol,
+        storageRequestFactory: StorageRequestFactoryProtocol,
         storageRequestPerformer: SSFStorageQueryKit.StorageRequestPerformer
     ) {
         self.chainAsset = chainAsset
-        self.eraValidatorsService = eraValidatorsService
+        self.assetPrecision = assetPrecision
+        self.storageFacade = storageFacade
+        self.providerFactory = providerFactory
         self.operationManager = operationManager
-        self.chainRegistry = chainRegistry
+        self.eraValidatorsService = eraValidatorsService
         self.stakingDurationFactory = stakingDurationFactory
+        self.chainRegistry = chainRegistry
         self.polkaswapOperationFactory = polkaswapOperationFactory
         self.chainAssetFetching = chainAssetFetching
         self.settingsRepository = settingsRepository
         self.logger = logger
+        self.storageRequestFactory = storageRequestFactory
         self.storageRequestPerformer = storageRequestPerformer
     }
 
@@ -165,121 +157,37 @@ final class SoraRewardCalculatorService {
         group.notify(queue: syncQueue, work: workItem)
     }
 
-    private func accept(_ result: Result<Snapshot, Error>, requestId: UUID) {
-        guard isCurrent(requestId) else { return }
-        snapshot = result
-        fetchTask = nil
-        notifyPendingClosures(with: result)
-    }
-
-    private func notifyPendingClosures(with result: Result<Snapshot, Error>) {
-        let requests = pendingRequests
-        pendingRequests = []
-        requests.forEach { complete($0, with: result) }
-    }
-
-    private func fetchInfoFactory(
-        executing closure: @escaping (Result<RewardCalculatorEngineProtocol, Error>)
-            -> Void
-    ) {
-        let request = PendingRequest(resultClosure: closure, queue: nil)
-        if let snapshot { complete(request, with: snapshot) } else { pendingRequests.append(request) }
-    }
-
-    private func complete(_ request: PendingRequest, with result: Result<Snapshot, Error>) {
-        switch result {
-        case let .success(snapshot):
-            deliver(snapshot, to: request)
-        case let .failure(error):
-            logger?.error(error.localizedDescription)
-            dispatchInQueueWhenPossible(request.queue) { request.resultClosure(.failure(error)) }
-        }
-    }
-
-    private func deliver(_ snapshot: Snapshot, to request: PendingRequest) {
-        guard let runtime = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
-            dispatchInQueueWhenPossible(request.queue) {
-                request.resultClosure(.failure(ChainRegistryError.runtimeMetadaUnavailable))
-            }
-            return
-        }
-        let duration = stakingDurationFactory.createDurationOperation(from: runtime)
-        let era = eraValidatorsService.fetchInfoOperation()
-        let chainAsset = chainAsset
-        let map = ClosureOperation<RewardCalculatorEngineProtocol> {
-            let validators = try era.extractNoCancellableResultData().validators
-            let period = try duration.targetOperation.extractNoCancellableResultData()
-            return SoraRewardCalculatorEngine(
-                totalStakeByEra: snapshot.totalStake,
-                rewardPointsByEra: snapshot.rewardPoints,
-                validatorRewardsByEra: snapshot.validatorRewards,
-                validators: validators,
-                chainAsset: chainAsset,
-                eraDurationInSeconds: period.era,
-                rewardAssetRate: snapshot.rewardAssetRate,
-                rewardAssetPrecision: snapshot.rewardPrecision
-            )
-        }
-        map.addDependency(duration.targetOperation)
-        map.addDependency(era)
-        map.completionBlock = {
-            dispatchInQueueWhenPossible(request.queue) {
-                request.resultClosure(map.result ?? .failure(BaseOperationError.parentOperationCancelled))
-            }
-        }
-        operationManager.enqueue(operations: duration.allOperations + [era, map], in: .transient)
-    }
-}
-
-private extension SoraRewardCalculatorService {
-    func fetchRewardChainAsset(requestId: UUID) {
-        guard let name = chainAsset.chain.stakingSettings?.rewardAssetName else {
-            accept(.failure(PipelineError.missingRewardAsset), requestId: requestId)
-            return
-        }
-        chainAssetFetching.fetch(
-            shouldUseCache: true,
-            filters: [.assetName(name), .chainId(chainAsset.chain.chainId)],
-            sortDescriptors: []
-        ) { [weak self] result in
-            self?.syncQueue.async { [weak self] in
-                guard let self, self.isCurrent(requestId) else { return }
-                do {
-                    guard let assets = try result?.get(),
-                          let reward = assets
-                          .first(where: { $0.asset.symbol.lowercased() == name.lowercased() }) else {
-                        throw PipelineError.missingRewardAsset
-                    }
-                    self.fetchPolkaswapSettings(rewardAsset: reward, requestId: requestId)
-                } catch {
-                    self.accept(.failure(error), requestId: requestId)
-                }
-            }
-        }
-    }
-
-    func fetchPolkaswapSettings(rewardAsset: ChainAsset, requestId: UUID) {
+    private func fetchPolkaswapSettings() {
         let operation = settingsRepository.fetchAllOperation(with: RepositoryFetchOptions())
+
         operation.completionBlock = { [weak self] in
-            self?.syncQueue.async { [weak self] in
-                guard let self, self.isCurrent(requestId) else { return }
-                do {
-                    guard let settings = try operation.extractNoCancellableResultData().first else {
-                        throw PipelineError.missingSettings
-                    }
-                    self.fetchQuotes(settings: settings, rewardAsset: rewardAsset, requestId: requestId)
-                } catch {
-                    self.accept(.failure(error), requestId: requestId)
+            do {
+                guard let settings = try operation.extractNoCancellableResultData().first else {
+                    return
                 }
+
+                self?.polkaswapRemoteSettings = settings
+                self?.dexIds = settings.availableDexIds.map { $0.code }
+
+                self?.marketSource = SwapMarketSource(
+                    fromAssetId: self?.chainAsset.asset.currencyId,
+                    toAssetId: self?.rewardChainAsset?.asset.currencyId,
+                    remoteSettings: settings
+                )
+
+                self?.marketSource?.didLoad([.smart])
+
+                self?.fetchQuotes()
+            } catch {
+                self?.logger?.error(error.localizedDescription)
             }
         }
+
         operationManager.enqueue(operations: [operation], in: .transient)
     }
 
-    func fetchQuotes(settings: PolkaswapRemoteSettings, rewardAsset: ChainAsset, requestId: UUID) {
-        guard let from = chainAsset.asset.currencyId, let target = rewardAsset.asset.currencyId,
-              let rewardPrecision = Int16(exactly: rewardAsset.asset.precision) else {
-            accept(.failure(PipelineError.missingRewardAsset), requestId: requestId)
+    private func fetchRewardChainAsset() {
+        guard let assetName = chainAsset.chain.stakingSettings?.rewardAssetName else {
             return
         }
 
@@ -334,19 +242,30 @@ private extension SoraRewardCalculatorService {
             fail(request, with: ChainRegistryError.runtimeMetadaUnavailable)
             return
         }
-        guard let market = SwapMarketSource(fromAssetId: from, toAssetId: target, remoteSettings: settings) else {
-            accept(.failure(PipelineError.missingRewardAsset), requestId: requestId)
-            return
-        }
-        market.didLoad([.smart])
-        let amount = BigUInt(10).power(Int(chainAsset.asset.precision))
-        let params = PolkaswapQuoteParams(
-            fromAssetId: from, toAssetId: target, amount: String(amount), swapVariant: .desiredInput,
-            liquiditySources: market.getRemoteMarketSources(),
-            filterMode: LiquiditySourceType.smart.filterMode
+
+        let durationWrapper = stakingDurationFactory.createDurationOperation(
+            from: runtimeCodingService
         )
-        let quotes = settings.availableDexIds.map {
-            polkaswapOperationFactory.createPolkaswapQuoteOperation(dexId: $0.code, params: params)
+
+        let eraOperation = eraValidatorsService.fetchInfoOperation()
+
+        let mapOperation = ClosureOperation<RewardCalculatorEngineProtocol> { [weak self] in
+            guard let self else {
+                throw ConvenienceError(error: "Service corrupted")
+            }
+
+            let eraStakersInfo = try eraOperation.extractNoCancellableResultData()
+            let stakingDuration = try durationWrapper.targetOperation.extractNoCancellableResultData()
+
+            return SoraRewardCalculatorEngine(
+                totalStakeByEra: totalStake,
+                rewardPointsByEra: rewardPoints,
+                validatorRewardsByEra: validatorRewards,
+                validators: eraStakersInfo.validators,
+                chainAsset: self.chainAsset,
+                eraDurationInSeconds: stakingDuration.era,
+                rewardAssetRate: self.rewardAssetRate.or(1.0)
+            )
         }
 
         mapOperation.addDependency(durationWrapper.targetOperation)
@@ -366,7 +285,11 @@ private extension SoraRewardCalculatorService {
                 }
             }
         }
-        operationManager.enqueue(operations: quotes + [map], in: .transient)
+
+        operationManager.enqueue(
+            operations: durationWrapper.allOperations + [eraOperation, mapOperation],
+            in: .transient
+        )
     }
 
     private func fail(_ request: PendingRequest, with error: Error) {
@@ -441,14 +364,15 @@ private extension SoraRewardCalculatorService {
 
 extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
+        eraValidatorsService.setup()
+        fetchRewardChainAsset()
+
         syncQueue.async {
-            guard !self.isActive else { return }
+            guard !self.isActive else {
+                return
+            }
+
             self.isActive = true
-            if case .failure? = self.snapshot { self.snapshot = nil }
-            let requestId = UUID()
-            self.requestId = requestId
-            self.eraValidatorsService.setup()
-            self.fetchRewardChainAsset(requestId: requestId)
         }
     }
 
@@ -459,10 +383,6 @@ extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = false
-            self.requestId = nil
-            self.fetchTask?.cancel()
-            self.fetchTask = nil
-            self.notifyPendingClosures(with: .failure(BaseOperationError.parentOperationCancelled))
         }
     }
 

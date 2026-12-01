@@ -140,11 +140,13 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
             return
         }
 
-        do {
-            let account = try BackupCreateMaterialFactory.makeAccount(wallet: wallet, requestType: requestType)
-            saveBackupAccountToCloudStorage(account: account, password: password, wallet: wallet)
-        } catch {
-            output?.didReceive(error: error)
+        switch requestType {
+        case let .mnemonic(metaAccountImportMnemonicRequest):
+            backupMnemonic(wallet: wallet, request: metaAccountImportMnemonicRequest, password: password)
+        case let .jsons(jsons):
+            backupJsons(wallet: wallet, jsons: jsons, password: password)
+        case let .seeds(seeds):
+            backupSeeds(wallet: wallet, seeds: seeds, password: password)
         }
     }
 
@@ -242,7 +244,7 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
                 let downloaded = try await cloudStorage.saveBackupAndImport(
                     account: account, password: password
                 )
-                guard BackupCreateMaterialFactory.matchesReadback(downloaded, expected: account) else {
+                guard Self.matchesReadback(downloaded, expected: account) else {
                     throw BackupCreatePasswordError.cloudBackupReadbackMismatch
                 }
                 let accountsNotRestored = GoogleDriveBackupContent.appOwnedAccountsNotRestored(
@@ -263,6 +265,20 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
                 await MainActor.run { self.output?.didReceive(error: error) }
             }
         }
+    }
+
+    private static func matchesReadback(_ actual: OpenBackupAccount, expected: OpenBackupAccount) -> Bool {
+        actual.address == expected.address &&
+            actual.name == expected.name &&
+            actual.cryptoType == expected.cryptoType &&
+            actual.substrateDerivationPath == expected.substrateDerivationPath &&
+            actual.ethDerivationPath == expected.ethDerivationPath &&
+            actual.backupAccountType == expected.backupAccountType &&
+            actual.passphrase == expected.passphrase &&
+            actual.json?.substrateJson == expected.json?.substrateJson &&
+            actual.json?.ethJson == expected.json?.ethJson &&
+            actual.encryptedSeed?.substrateSeed == expected.encryptedSeed?.substrateSeed &&
+            actual.encryptedSeed?.ethSeed == expected.encryptedSeed?.ethSeed
     }
 
     private func didBackuped(wallet: MetaAccountModel, completion: @escaping (Result<Void, Error>) -> Void) {
@@ -499,44 +515,6 @@ extension BackupCreatePasswordInteractor: BackupCreatePasswordInteractorInput {
                 // not support chain account backup
                 output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
             }
-        }
-    }
-
-    private func backupWallet(
-        _ wallet: MetaAccountModel, selectedAccounts: [ChainAccountInfo],
-        options: [ExportOption], password: String
-    ) {
-        guard selectedAccounts.allSatisfy({ $0.matchesWallet(wallet) }) else {
-            output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
-            return
-        }
-        let ethereum = selectedAccounts.first(where: { $0.chain.isEthereumBased })
-        guard let substrate = selectedAccounts.first(where: { !$0.chain.isEthereumBased }) else {
-            output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
-            return
-        }
-        let accounts = [substrate, ethereum].compactMap { $0 }
-        guard accounts.count == selectedAccounts.count else {
-            output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
-            return
-        }
-
-        if options.contains(.mnemonic) {
-            guard let ethereum = ethereum else {
-                output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
-                return
-            }
-            saveMnemonic(
-                wallet: wallet,
-                substrate: substrate,
-                ethereum: ethereum
-            )
-        } else if options.contains(.seed) {
-            saveSeed(wallet: wallet, accounts: accounts)
-        } else if options.contains(.keystore) {
-            saveKeystore(wallet: wallet, accounts: accounts, password: password)
-        } else {
-            output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
         }
     }
 

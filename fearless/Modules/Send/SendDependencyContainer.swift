@@ -263,11 +263,13 @@ final class SendDepencyContainer {
 
         let accountInfoRepository = substrateRepositoryFactory.createAccountInfoStorageItemRepository()
 
-        return AccountInfoFetching(
+        let substrateAccountInfoFetching = AccountInfoFetching(
             accountInfoRepository: accountInfoRepository,
             chainRegistry: ChainRegistryFacade.sharedRegistry,
             operationQueue: OperationManagerFacade.sharedDefaultQueue
         )
+
+        return substrateAccountInfoFetching
     }
 
     private func createTransferService(for chainAsset: ChainAsset) throws -> TransferServiceProtocol {
@@ -313,9 +315,7 @@ final class SendDepencyContainer {
             if let tonRemote {
                 remote = tonRemote
             } else {
-                guard let chainRegistry = ChainRegistryFacade.sharedRegistry as? ChainRegistry else {
-                    throw ChainRegistryError.connectionUnavailable
-                }
+                let chainRegistry = ChainRegistryFacade.sharedRegistry as! ChainRegistry
                 let factory = try chainRegistry.getTonApiClientFactory(for: chainAsset.chain)
                 guard factory.serverURL == ChainRegistry.resolveTonNode(for: chainAsset.chain)?.url else {
                     throw UniversalWalletSendRoutingError.unsupported(chainId: chainAsset.chain.chainId)
@@ -348,7 +348,8 @@ final class SendDepencyContainer {
                 throw ChainRegistryError.runtimeMetadaUnavailable
             }
 
-            let connection = try ChainRegistryFacade.sharedRegistry.getSubstrateConnection(for: chainAsset.chain)
+            let chainRegistryConcrete = ChainRegistryFacade.sharedRegistry as! ChainRegistry
+            let connection = try chainRegistryConcrete.getSubstrateConnection(for: chainAsset.chain)
             let operationManager = OperationManagerFacade.sharedManager
 
             let extrinsicService = SSFExtrinsicKit.ExtrinsicService(
@@ -381,9 +382,9 @@ final class SendDepencyContainer {
                 throw ChainRegistryError.connectionUnavailable
             }
 
-            return try EthereumTransferService(
+            return EthereumTransferService(
                 ws: ws,
-                privateKey: EthereumPrivateKey(privateKey: Array(secretKey)),
+                privateKey: try EthereumPrivateKey(privateKey: Array(secretKey)),
                 senderAddress: address
             )
         }
@@ -457,7 +458,8 @@ final class SendDepencyContainer {
             : KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId, accountId: accountId)
 
         let keystore = Keychain()
-        return try keystore.fetchKey(for: tag)
+        let secretKey = try keystore.fetchKey(for: tag)
+        return secretKey
     }
 
     private func createPolkaswapService(
@@ -483,10 +485,11 @@ final class SendDepencyContainer {
             chainRegistry: chainRegistry,
             chainId: chainAsset.chain.chainId
         )
-        return PolkaswapServiceImpl(
+        let polkaswapService = PolkaswapServiceImpl(
             polkaswapOperationFactory: operationFactory,
             settingsRepository: AnyDataProviderRepository(settingsRepository),
             operationManager: operationManager
         )
+        return polkaswapService
     }
 }

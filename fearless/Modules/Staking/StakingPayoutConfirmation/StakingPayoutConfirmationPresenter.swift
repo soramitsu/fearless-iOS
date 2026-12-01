@@ -1,5 +1,6 @@
 import Foundation
 import BigInt
+
 import SSFModels
 
 final class StakingPayoutConfirmationPresenter {
@@ -15,17 +16,6 @@ final class StakingPayoutConfirmationPresenter {
     private let viewModelState: StakingPayoutConfirmationViewModelState
     private let wallet: MetaAccountModel
     private let submissionAuthorizer: SubmissionAuthorizing
-
-    private enum SubmissionState {
-        case idle
-        case submitting
-        case closed
-    }
-
-    private var submissionState: SubmissionState = .idle
-    private weak var submittingView: StakingPayoutConfirmationViewProtocol?
-    private var loadingStarted = false
-    private var validationAttempt = UUID()
 
     init(
         balanceViewModelFactory: BalanceViewModelFactoryProtocol,
@@ -49,27 +39,8 @@ final class StakingPayoutConfirmationPresenter {
 
     // MARK: - Private functions
 
-    private func finishSubmission(succeeded: Bool) -> StakingPayoutConfirmationViewProtocol? {
-        guard submissionState == .submitting else { return nil }
-        let originalView = submittingView
-        submittingView = nil
-        loadingStarted = false
-        guard let view = view, originalView === view else {
-            submissionState = .closed
-            return nil
-        }
-        let completedAttempt = validationAttempt
-        let completedState: SubmissionState = succeeded ? .closed : .idle
-        submissionState = completedState
-        view.didStopLoading()
-        guard self.view === view,
-              validationAttempt == completedAttempt,
-              submissionState == completedState else { return nil }
-        return view
-    }
-
-    private func handle(error: Error, from view: StakingPayoutConfirmationViewProtocol) {
-        let locale = view.localizationManager?.selectedLocale
+    private func handle(error: Error) {
+        let locale = view?.localizationManager?.selectedLocale
 
         if !wireframe.present(error: error, from: view, locale: locale) {
             _ = wireframe.present(error: CommonError.undefined, from: view, locale: locale)
@@ -91,13 +62,7 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationPresenter
     }
 
     func proceed() {
-        guard let view = view, submissionState == .idle else { return }
-        let attempt = UUID()
-        validationAttempt = attempt
-        let locale = view.localizationManager?.selectedLocale ?? Locale.current
-        if viewModelState.fee == nil {
-            interactor.estimateFee(builderClosure: viewModelState.builderClosure)
-        }
+        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
 
         DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self] in
             guard let self = self else { return }
@@ -125,10 +90,6 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationPresenter
     }
 
     func didTapBackButton() {
-        validationAttempt = UUID()
-        submissionState = .closed
-        submittingView = nil
-        loadingStarted = false
         wireframe.dismiss(view: view)
     }
 }
@@ -144,8 +105,7 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
     }
 
     func didCompletePayout(txHashes: [String]) {
-        guard let view = finishSubmission(succeeded: true) else { return }
-        for txHash in txHashes {
+        txHashes.forEach { txHash in
             logger?.info("Did send payouts: \(txHash)")
         }
 
@@ -159,11 +119,15 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
         FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
         switch result {
         case let .success(txHash):
-            guard let view = finishSubmission(succeeded: true) else { return }
             logger?.info("Did send payouts \(txHash)")
+
+            view?.didStopLoading()
+
             wireframe.complete(from: view)
         case let .failure(error):
-            didFailPayout(error: error)
+            view?.didStopLoading()
+
+            handle(error: error)
         }
     }
 
