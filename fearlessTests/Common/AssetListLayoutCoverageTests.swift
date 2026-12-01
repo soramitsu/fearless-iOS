@@ -81,7 +81,7 @@ final class AssetListLayoutCoverageTests: XCTestCase {
         ]
         for (state, title) in expected {
             view.setFooterButtonTitle(for: state)
-            XCTAssertEqual(view.footerButton.imageWithTitleView?.title, title)
+            XCTAssertEqual(view.footerButton.configuration?.title, title)
         }
     }
 
