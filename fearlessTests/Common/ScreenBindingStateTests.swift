@@ -79,59 +79,11 @@ final class ScreenBindingStateTests: XCTestCase {
         XCTAssertTrue(view.mainCloseButton.isHidden)
     }
 
-    func testMissingRatingClearsPreviousScoreWhileNewStatisticsLoad() {
-        let view = AccountStatisticsViewLayout()
-        view.bind(viewModel: statistics())
-        view.bind(viewModel: nil)
-        XCTAssertEqual(view.ratingView.rating, 0)
-        XCTAssertNil(view.scoreLabel.text)
-    }
-
     func testRemovingExplorerHidesBothExternalActions() {
         let view = AllDoneViewLayout()
         view.updateState(for: nil)
         XCTAssertTrue(view.subscanButton.isHidden)
         XCTAssertTrue(view.shareButton.isHidden)
-    }
-
-    func testAccountStatisticsCanRecoverFromEmptyState() {
-        let view = AccountStatisticsViewLayout()
-        view.setupEmptyState()
-        XCTAssertTrue(view.stackView.isHidden)
-        XCTAssertTrue(view.addressView.isHidden)
-        view.bind(viewModel: statistics())
-        XCTAssertFalse(view.stackView.isHidden)
-        XCTAssertFalse(view.addressView.isHidden)
-        XCTAssertEqual(view.ratingView.rating, 3)
-        XCTAssertEqual(view.scoreLabel.text, "60")
-    }
-
-    func testAccountStatisticsDisplaysValuesInTheirMatchingRows() {
-        let view = AccountStatisticsViewLayout()
-        view.bind(viewModel: statistics())
-        let rows = [view.updatedView, view.nativeBalanceUsdView, view.holdTokensUsdView, view.walletAgeView,
-                    view.totalTransactionsView, view.rejectedTransactionsView, view.avgTransactionTimeView,
-                    view.maxTransactionTimeView, view.minTransactionTimeView]
-        XCTAssertEqual(
-            rows.map { $0.valueLabel.text },
-            ["today", "$1", "$2", "3 days", "4", "5", "6", "7", "8"]
-        )
-        XCTAssertTrue(rows.allSatisfy { !$0.isHidden })
-    }
-
-    func testMissingStatisticsFieldsHideOnlyTheirOwnRows() {
-        let view = AccountStatisticsViewLayout()
-        view.bind(viewModel: statistics())
-        view.bind(viewModel: statistics(includeTimes: false))
-        XCTAssertFalse(view.updatedView.isHidden)
-        XCTAssertFalse(view.nativeBalanceUsdView.isHidden)
-        XCTAssertTrue(view.avgTransactionTimeView.isHidden)
-        XCTAssertTrue(view.maxTransactionTimeView.isHidden)
-        XCTAssertTrue(view.minTransactionTimeView.isHidden)
-        view.bind(viewModel: statistics())
-        XCTAssertFalse(view.avgTransactionTimeView.isHidden)
-        XCTAssertFalse(view.maxTransactionTimeView.isHidden)
-        XCTAssertFalse(view.minTransactionTimeView.isHidden)
     }
 
     func testWalletConnectionExpiryReusesFooterAndClearsMissingExpiry() throws {
@@ -145,44 +97,12 @@ final class ScreenBindingStateTests: XCTestCase {
         view.setExpiryDate(string: nil)
         XCTAssertNil(view.tableView.tableFooterView)
     }
-
-    func testAccountStatisticsControllerDismissesErrorStateWhenDataArrives() {
-        let view = AccountStatisticsViewController(
-            output: StatisticsOutputStub(),
-            localizationManager: nil,
-            address: "Alice"
-        )
-        view.loadViewIfNeeded()
-        view.didReceiveError()
-        XCTAssertTrue(view.shouldDisplayEmptyState)
-        view.didReceive(viewModel: statistics())
-        XCTAssertFalse(view.shouldDisplayEmptyState)
-        XCTAssertFalse(view.rootView.stackView.isHidden)
-    }
 }
 
 private extension ScreenBindingStateTests {
     func visibleLabels(in view: UIView) -> [UILabel] {
         guard !view.isHidden else { return [] }
         return (view as? UILabel).map { [$0] } ?? view.subviews.flatMap { visibleLabels(in: $0) }
-    }
-
-    func statistics(includeTimes: Bool = true) -> AccountStatisticsViewModel {
-        AccountStatisticsViewModel(
-            rating: 3,
-            scoreLabelText: "60",
-            rate: .medium,
-            addressViewText: "5Alice",
-            updatedLabelText: "today",
-            nativeBalanceUsdLabelText: "$1",
-            holdTokensUsdLabelText: "$2",
-            walletAgeLabelText: "3 days",
-            totalTransactionsLabelText: "4",
-            rejectedTransactionsLabelText: "5",
-            avgTransactionTimeLabelText: includeTimes ? "6" : nil,
-            maxTransactionTimeLabelText: includeTimes ? "7" : nil,
-            minTransactionTimeLabelText: includeTimes ? "8" : nil
-        )
     }
 }
 
@@ -216,10 +136,4 @@ enum ScreenSessionFixture {
             from: JSONSerialization.data(withJSONObject: json)
         )
     }
-}
-
-private final class StatisticsOutputStub: AccountStatisticsViewOutput {
-    func didLoad(view _: AccountStatisticsViewInput) {}
-    func didTapCloseButton() {}
-    func didTapCopyAddress() {}
 }

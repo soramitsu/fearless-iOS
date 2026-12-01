@@ -42,7 +42,6 @@ final class ProfileWorkflowWireframe: ProfileWireframeProtocol {
     var events: [String] = []
     var wallets: [MetaAccountModel] = []
     var tonCapabilities: [Bool] = []
-    var scoreAddresses: [String?] = []
     var sheets: [SheetAlertPresentableViewModel] = []
     var errors: [Error] = []
     var errorHandled = true
@@ -120,10 +119,6 @@ final class ProfileWorkflowWireframe: ProfileWireframeProtocol {
 
     func showGetPreinstalledWallet(from _: ControllerBackedProtocol?) {
         events.append("preinstalled")
-    }
-
-    func presentAccountScore(address: String?, from _: ControllerBackedProtocol?) {
-        events.append("score"); scoreAddresses.append(address)
     }
 
     func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {

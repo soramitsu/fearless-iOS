@@ -6,7 +6,7 @@ import XCTest
 @testable import fearless
 
 final class RebondConfirmationFixture {
-    enum Mode: CaseIterable { case relay, parachain }
+    enum Mode: CaseIterable { case relay }
     let data = UnbondStateFixture()
     let output = RebondConfirmationOutput()
     let calls = RebondConfirmationCalls()
@@ -34,41 +34,10 @@ final class RebondConfirmationFixture {
         return state
     }
 
-    func parachain(collator: Bool = false, revoke: Bool = false) throws -> StakingRebondConfirmationParachainViewModelState {
-        let owner = collator ? try data.accountId() : Data(repeating: 7, count: 32)
-        let candidate = ParachainStakingCandidateInfo(
-            address: "synthetic-collator", owner: owner, amount: AmountDecimal(value: 100),
-            metadata: nil, identity: nil, subqueryData: nil
-        )
-        let info = ParachainStakingDelegationInfo(
-            delegation: ParachainStakingDelegation(owner: owner, amount: 10000), collator: candidate
-        )
-        let request = try data.decode(ParachainStakingScheduledRequest.self, [
-            "delegator": data.accountId().base64EncodedString(), "whenExecutable": "20",
-            "action": [revoke ? "Revoke" : "Decrease", "1234"]
-        ])
-        let state = StakingRebondConfirmationParachainViewModelState(
-            delegation: info, request: request, wallet: data.wallet, chainAsset: data.asset,
-            dataValidatingFactory: data.validation.factory, logger: nil, callFactory: calls
-        )
-        state.setStateListener(output)
-        return state
-    }
-
     func handle(_ mode: Mode) throws -> RebondConfirmationHandle {
         switch mode {
         case .relay:
             let state = try relay()
-            return RebondConfirmationHandle(
-                state: state,
-                fee: { state.fee },
-                balance: { state.balance },
-                receiveFee: state.didReceiveFee(result:),
-                receiveAccount: state.didReceiveAccountInfo(result:),
-                submit: state.didSubmitRebonding(result:)
-            )
-        case .parachain:
-            let state = try parachain()
             return RebondConfirmationHandle(
                 state: state,
                 fee: { state.fee },
@@ -131,14 +100,5 @@ final class RebondConfirmationCalls: SubstrateCallFactoryDefault {
     override func rebond(amount: BigUInt) -> any RuntimeCallable {
         amounts.append(amount)
         return RuntimeCall(moduleName: "recorded", callName: "rebond")
-    }
-
-    override func cancelCandidateBondLess() -> any RuntimeCallable {
-        RuntimeCall(moduleName: "recorded", callName: "cancelCandidate")
-    }
-
-    override func cancelDelegationRequest(candidate: Data) -> any RuntimeCallable {
-        accounts.append(candidate)
-        return RuntimeCall(moduleName: "recorded", callName: "cancelDelegation")
     }
 }

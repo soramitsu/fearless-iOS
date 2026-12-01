@@ -88,20 +88,12 @@ final class ProfileWorkflowContractTests: XCTestCase {
         XCTAssertEqual(f.display.settings.biometryEnabled, false); XCTAssertTrue(f.wireframe.events.isEmpty)
     }
 
-    func testScoreToggleTracksBothValues() throws {
-        let f = try ProfileWorkflowFixture()
-        f.presenter.switcherValueChanged(isOn: false, index: Int(ProfileOption.accountScore.rawValue))
-        XCTAssertEqual(f.display.settings.accountScoreEnabled, false)
-        f.presenter.switcherValueChanged(isOn: true, index: Int(ProfileOption.accountScore.rawValue))
-        XCTAssertEqual(f.display.settings.accountScoreEnabled, true)
-    }
-
     func testUnrelatedAndUnknownSwitchTagsCannotChangePreferences() throws {
-        let f = try ProfileWorkflowFixture(); f.display.settings.biometryEnabled = false; f.display.settings.accountScoreEnabled = false
+        let f = try ProfileWorkflowFixture(); f.display.settings.biometryEnabled = false
         for tag in [Int(ProfileOption.currency.rawValue), Int.max] {
             f.presenter.switcherValueChanged(isOn: true, index: tag)
         }
-        XCTAssertEqual(f.display.settings.biometryEnabled, false); XCTAssertEqual(f.display.settings.accountScoreEnabled, false)
+        XCTAssertEqual(f.display.settings.biometryEnabled, false)
     }
 
     func testLogoutFirstPresentsAChoiceWithoutDeletingTheWallet() throws {
@@ -130,11 +122,6 @@ final class ProfileWorkflowContractTests: XCTestCase {
     func testClosingPincodeDoesNotLogOut() throws {
         let f = try ProfileWorkflowFixture(); f.presenter.close(view: f.view)
         XCTAssertEqual(f.wireframe.events, ["close"]); XCTAssertTrue(f.interactor.logoutCompletions.isEmpty)
-    }
-
-    func testAccountScoreForwardsExactAndMissingAddresses() throws {
-        let f = try ProfileWorkflowFixture(); f.presenter.didTapAccountScore(address: "account-1"); f.presenter.didTapAccountScore(address: nil)
-        XCTAssertEqual(f.wireframe.scoreAddresses, ["account-1", nil])
     }
 
     func testWalletManagementActionsRemainDistinct() throws {

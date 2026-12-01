@@ -40,21 +40,6 @@ final class UnbondCallProbe: SubstrateCallFactoryDefault {
         accounts.append(accountId); amounts.append(amount)
         return RuntimeCall(moduleName: "recorded", callName: "poolUnbond")
     }
-
-    override func scheduleRevokeDelegation(candidate: Data) -> any RuntimeCallable {
-        accounts.append(candidate)
-        return RuntimeCall(moduleName: "recorded", callName: "revoke")
-    }
-
-    override func scheduleDelegatorBondLess(candidate: Data, amount: BigUInt) -> any RuntimeCallable {
-        accounts.append(candidate); amounts.append(amount)
-        return RuntimeCall(moduleName: "recorded", callName: "delegatorLess")
-    }
-
-    override func scheduleCandidateBondLess(amount: BigUInt) -> any RuntimeCallable {
-        amounts.append(amount)
-        return RuntimeCall(moduleName: "recorded", callName: "candidateLess")
-    }
 }
 
 struct UnbondStateHandle {

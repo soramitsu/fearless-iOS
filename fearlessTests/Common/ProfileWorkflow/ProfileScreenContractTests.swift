@@ -91,13 +91,13 @@ final class ProfileScreenContractTests: XCTestCase {
         XCTAssertEqual(f.presenter.switches.first?.enabled, true)
     }
 
-    func testScoreControlForwardsItsOwnOffValue() throws {
+    func testSoundEffectsControlForwardsItsOwnOffValue() throws {
         let f = try ProfileScreenFixture(); f.bind(); let cell = try f.option(5, 3)
-        XCTAssertEqual(cell.viewModel?.option, .accountScore)
+        XCTAssertEqual(cell.viewModel?.option, .soundEffects)
         XCTAssertFalse(cell.switcher.isHidden)
         cell.switcher.isOn = false; cell.switcher.sendActions(for: .valueChanged)
         XCTAssertEqual(f.presenter.switches.count, 1)
-        XCTAssertEqual(f.presenter.switches.first?.tag, Int(ProfileOption.accountScore.rawValue))
+        XCTAssertEqual(f.presenter.switches.first?.tag, Int(ProfileOption.soundEffects.rawValue))
         XCTAssertEqual(f.presenter.switches.first?.enabled, false)
     }
 
@@ -152,11 +152,6 @@ final class ProfileScreenContractTests: XCTestCase {
         XCTAssertEqual(f.presenter.events, ["load", "details"])
     }
 
-    func testWalletScoreDelegatePreservesAddressAndMissingAddress() throws {
-        let f = try ProfileScreenFixture(); f.controller.didTapAccountScore(address: "wallet-address"); f.controller.didTapAccountScore(address: nil)
-        XCTAssertEqual(f.presenter.addresses, ["wallet-address", nil])
-    }
-
     func testRowHeightsPreserveLargerProfileSummaryAndCompactOptions() throws {
         let f = try ProfileScreenFixture()
         XCTAssertEqual(f.controller.tableView(f.table, heightForRowAt: IndexPath(row: 0, section: 0)), 56)
@@ -190,7 +185,7 @@ final class ProfileScreenFixture {
         controller.rootView.tableView
     }
 
-    let expectedOptions: [Int: [ProfileOption]] = [1: [.accountList], 2: [.networkAssets], 3: [.walletConnect, .tonConnect, .irohaConnect], 4: [.changePincode, .biometry], 5: [.currency, .language, .polkaswapDisclaimer, .accountScore], 6: [.about]]
+    let expectedOptions: [Int: [ProfileOption]] = [1: [.accountList], 2: [.networkAssets], 3: [.walletConnect, .tonConnect], 4: [.changePincode, .biometry], 5: [.currency, .language, .polkaswapDisclaimer, .soundEffects, .hapticFeedback], 6: [.previousData, .emergencyMaterial], 7: [.about]]
 
     init() throws {
         display.biometry.availableBiometryType = .faceId

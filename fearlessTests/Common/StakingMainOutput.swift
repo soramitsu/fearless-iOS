@@ -26,8 +26,6 @@ final class StakingMainOutput: StakingMainInteractorOutputProtocol {
     var limits: [UInt32?] = []
     var controllers: [Result<ChainAccountResponse?, Error>] = []
     var expansions: [Bool] = []
-    var delegations: [[ParachainStakingDelegationInfo]?] = []
-    var rounds: [ParachainStakingRoundInfo?] = []
     var blocks: [UInt32?] = []
     func didReceive(selectedWallet: MetaAccountModel) { wallets.append(selectedWallet) }
     func didReceive(selectedAddress: String) { addresses.append(selectedAddress) }
@@ -67,10 +65,5 @@ final class StakingMainOutput: StakingMainInteractorOutputProtocol {
 
     func didReceiveControllerAccount(result: Result<ChainAccountResponse?, Error>) { controllers.append(result) }
     func networkInfoViewExpansion(isExpanded: Bool) { expansions.append(isExpanded) }
-    func didReceive(delegationInfos: [ParachainStakingDelegationInfo]?) { delegations.append(delegationInfos) }
-    func didReceiveRound(round: ParachainStakingRoundInfo?) { rounds.append(round) }
     func didReceiveCurrentBlock(currentBlock: UInt32?) { blocks.append(currentBlock) }
-    func didReceiveScheduledRequests(requests _: [AccountAddress: [ParachainStakingScheduledRequest]]?) {}
-    func didReceiveTopDelegations(delegations _: [AccountAddress: ParachainStakingDelegations]?) {}
-    func didReceiveBottomDelegations(delegations _: [AccountAddress: ParachainStakingDelegations]?) {}
 }

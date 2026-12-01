@@ -296,20 +296,12 @@ private final class StakingPresenterSpy: StakingMainPresenterProtocol {
         actions.append("main")
     }
 
-    func performParachainMainAction(for _: ParachainStakingDelegationInfo) {
-        actions.append("parachainMain")
-    }
-
     func performAccountAction() {
         actions.append("account")
     }
 
     func performManageStakingAction() {
         actions.append("manage")
-    }
-
-    func performParachainManageStakingAction(for _: ParachainStakingDelegationInfo) {
-        actions.append("parachainManage")
     }
 
     func performNominationStatusAction() {

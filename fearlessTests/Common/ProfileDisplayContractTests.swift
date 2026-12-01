@@ -17,14 +17,14 @@ final class ProfileDisplayContractTests: XCTestCase {
         let fixture = ProfileDisplayFixture()
         XCTAssertEqual(fixture.model().profileOptionViewModel.compactMap(\.option), [
             .walletConnect, .accountList, .currency, .language, .polkaswapDisclaimer,
-            .changePincode, .about, .accountScore, .networkAssets, .tonConnect, .irohaConnect
+            .changePincode, .about, .networkAssets, .tonConnect, .previousData, .emergencyMaterial, .soundEffects, .hapticFeedback
         ])
     }
 
     func testTouchIdAvailabilityAddsItsSwitchInTheExpectedPosition() throws {
         let fixture = ProfileDisplayFixture(); fixture.biometry.availableBiometryType = .touchId
         let model = fixture.model()
-        XCTAssertEqual(model.profileOptionViewModel.compactMap(\.option), ProfileOption.allCases)
+        XCTAssertEqual(model.profileOptionViewModel.compactMap(\.option), ProfileOption.allCases.filter { $0 != .irohaConnect })
         let row = try fixture.row(.biometry, in: model)
         XCTAssertEqual(row.title, "Touch ID"); XCTAssertNotNil(row.icon)
         XCTAssertFalse(try fixture.switchValue(row))
@@ -52,21 +52,11 @@ final class ProfileDisplayContractTests: XCTestCase {
         XCTAssertEqual(fixture.biometry.authenticationCalls, 0)
     }
 
-    func testAccountScorePreferenceDefaultsOnThenTracksBothChanges() throws {
+    func testBuildingProfileDoesNotAuthenticate() {
         let fixture = ProfileDisplayFixture()
-        XCTAssertTrue(try fixture.switchValue(fixture.row(.accountScore)))
-        fixture.settings.accountScoreEnabled = false
-        XCTAssertFalse(try fixture.switchValue(fixture.row(.accountScore)))
-        fixture.settings.accountScoreEnabled = true
-        XCTAssertTrue(try fixture.switchValue(fixture.row(.accountScore)))
-    }
-
-    func testBuildingProfileDoesNotAuthenticateOrFetchStatistics() {
-        let fixture = ProfileDisplayFixture(); fixture.settings.accountScoreEnabled = true
         fixture.biometry.availableBiometryType = .faceId
         _ = fixture.model()
         XCTAssertEqual(fixture.biometry.authenticationCalls, 0)
-        XCTAssertTrue(fixture.statistics.requests.isEmpty)
     }
 
     func testCurrencySubtitleTracksSelectedCurrencyRatherThanWalletDefault() throws {

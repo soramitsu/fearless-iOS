@@ -11,7 +11,7 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
     func testExactSubstrateAccountSelectsRequestedWalletInsteadOfFirstWallet() async throws {
         let f = WCSessionDisplayFixture()
         let model = try await f.model(address: f.address(f.second), wallets: [f.first, f.second])
-        XCTAssertEqual(model.wallet.metaId, f.second.metaId)
+        XCTAssertEqual(model.signingRequest.wallet.metaId, f.second.metaId)
         XCTAssertEqual(model.walletViewModel.walletName, f.second.name)
         XCTAssertFalse(model.walletViewModel.isSelected)
     }
@@ -21,8 +21,8 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         let address = try f.address(f.first)
         let a = try await f.model(address: address, wallets: [f.first, f.second])
         let b = try await f.model(address: address, wallets: [f.second, f.first])
-        XCTAssertEqual(a.wallet.metaId, f.first.metaId)
-        XCTAssertEqual(b.wallet.metaId, f.first.metaId)
+        XCTAssertEqual(a.signingRequest.wallet.metaId, f.first.metaId)
+        XCTAssertEqual(b.signingRequest.wallet.metaId, f.first.metaId)
     }
 
     func testMissingPayloadAddressCannotSelectAWalletWithoutThatChainAccount() async throws {
@@ -30,25 +30,25 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         let absent = WCSessionDisplayFixture.wallet(id: "missing", byte: 0x33, substrate: false)
         XCTAssertNil(absent.fetch(for: f.chain.accountRequest()))
         do { _ = try await f.model(address: nil, wallets: [absent]); XCTFail("A missing requested account must never match a missing wallet account") }
-        catch { XCTAssertTrue(error is AutoNamespacesError) }
+        catch { XCTAssertEqual(error as? WalletConnectRequestError, .unsupported) }
     }
 
     func testMissingPayloadAddressCannotSelectAValidWalletEither() async throws {
         let f = WCSessionDisplayFixture()
         do { _ = try await f.model(address: nil); XCTFail("No account was requested") }
-        catch { XCTAssertTrue(error is AutoNamespacesError) }
+        catch { XCTAssertEqual(error as? WalletConnectRequestError, .unsupported) }
     }
 
     func testUnrelatedSubstrateAddressFailsWithoutSubstitutingSelectedWallet() async throws {
         let f = WCSessionDisplayFixture()
         do { _ = try await f.model(address: f.address(f.second), wallets: [f.first]); XCTFail("Unrelated account") }
-        catch { XCTAssertTrue(error is AutoNamespacesError) }
+        catch { XCTAssertEqual(error as? WalletConnectRequestError, .accountNotApproved) }
     }
 
     func testEmptyWalletInventoryCannotProduceAConfirmationModel() async throws {
         let f = WCSessionDisplayFixture()
         do { _ = try await f.model(address: f.address(f.first), wallets: []); XCTFail("No wallet") }
-        catch { XCTAssertTrue(error is AutoNamespacesError) }
+        catch { XCTAssertEqual(error as? WalletConnectRequestError, .accountNotApproved) }
     }
 
     func testSubstrateAccountMatchingDoesNotFoldCaseInBase58Address() async throws {
@@ -57,7 +57,7 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         let changed = exact.lowercased()
         XCTAssertNotEqual(exact, changed)
         do { _ = try await f.model(address: changed); XCTFail("SS58 account identifiers are case sensitive") }
-        catch { XCTAssertTrue(error is AutoNamespacesError) }
+        catch { XCTAssertEqual(error as? WalletConnectRequestError, .accountNotApproved) }
     }
 
     func testEthereumHexAddressMatchingStillAcceptsCaseDifferences() async throws {
@@ -66,7 +66,7 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         XCTAssertTrue(address.hasPrefix("0x"))
         let upperDigits = "0x" + address.dropFirst(2).uppercased()
         let model = try await f.model(address: upperDigits)
-        XCTAssertEqual(model.wallet.metaId, f.first.metaId)
+        XCTAssertEqual(model.signingRequest.wallet.metaId, f.first.metaId)
     }
 
     func testEvmSubstrateHexAccountMatchesCaseDifferencesWithinPolkadotNamespace() async throws {
@@ -79,56 +79,23 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         let upperDigits = "0x" + address.dropFirst(2).uppercased()
         XCTAssertNotEqual(address, upperDigits)
         let model = try await f.model(address: upperDigits, wallets: [f.first, f.second])
-        XCTAssertEqual(model.wallet.metaId, f.second.metaId)
-        XCTAssertEqual(model.payload.address, upperDigits)
-        XCTAssertEqual(f.payloadFactory.calls.count, 1)
-        let call = try XCTUnwrap(f.payloadFactory.calls.first)
-        XCTAssertEqual(call.method, .polkadotSignMessage)
-        XCTAssertEqual(call.chain, f.chain.chainId)
-        XCTAssertEqual(call.request.chainId.absoluteString, f.blockchain)
+        XCTAssertEqual(model.signingRequest.wallet.metaId, f.second.metaId)
+        XCTAssertEqual(model.signingRequest.method, .polkadotSignMessage)
+        XCTAssertEqual(model.signingRequest.chain.chainId, f.chain.chainId)
+        XCTAssertEqual(model.signingRequest.request.chainId.absoluteString, f.blockchain)
+        XCTAssertEqual(model.messagePreview, "hello 👋")
     }
 
-    func testUnknownMethodStopsBeforePayloadFactoryReceivesARequest() async throws {
+    func testUnknownMethodStopsBeforeReview() async throws {
         let f = WCSessionDisplayFixture()
         do { _ = try await f.model(address: f.address(f.first), method: "unsupported_method"); XCTFail("Unknown method") }
-        catch { XCTAssertTrue(error is AutoNamespacesError) }
-        XCTAssertTrue(f.payloadFactory.calls.isEmpty)
+        catch { XCTAssertEqual(error as? WalletConnectRequestError, .unsupported) }
     }
 
-    func testUnresolvedChainStopsBeforePayloadFactoryReceivesARequest() async throws {
+    func testUnresolvedChainStopsBeforeReview() async throws {
         let f = WCSessionDisplayFixture()
         do { _ = try await f.model(address: f.address(f.first), chains: []); XCTFail("Missing chain") }
-        catch { XCTAssertTrue(error is AutoNamespacesError) }
-        XCTAssertTrue(f.payloadFactory.calls.isEmpty)
-    }
-
-    func testPayloadFactoryFailureRemainsTheOriginalError() async throws {
-        let f = WCSessionDisplayFixture()
-        f.payloadFactory.failure = WCSessionDisplayFailure.unavailablePayload
-        do { _ = try await f.model(address: f.address(f.first)); XCTFail("Payload failure") }
-        catch { XCTAssertEqual(error as? WCSessionDisplayFailure, .unavailablePayload) }
-        XCTAssertEqual(f.payloadFactory.calls.count, 1)
-    }
-
-    func testActualMethodAndChainResolutionReachThePayloadFactoryOnce() async throws {
-        let f = WCSessionDisplayFixture()
-        _ = try await f.model(address: f.address(f.first))
-        let call = try XCTUnwrap(f.payloadFactory.calls.first)
-        XCTAssertEqual(f.payloadFactory.calls.count, 1)
-        XCTAssertEqual(call.method, .polkadotSignMessage)
-        XCTAssertEqual(call.chain, f.chain.chainId)
-        XCTAssertEqual(call.request.topic, "fixture-session")
-        XCTAssertEqual(try call.request.params.get(String.self), "public request bytes")
-    }
-
-    func testOpaquePayloadAndDisplayRepresentationArePreserved() async throws {
-        let f = WCSessionDisplayFixture()
-        let address = try f.address(f.first)
-        let model = try await f.model(address: address)
-        XCTAssertEqual(model.payload.address, address)
-        XCTAssertEqual(try model.payload.payload.get(String.self), "public opaque payload")
-        XCTAssertEqual(model.payload.stringRepresentation, "Message: hello 👋")
-        XCTAssertEqual(model.payload.txDetails.stringValue, "reviewed details")
+        catch { XCTAssertEqual(error as? WalletConnectRequestError, .networkMismatch) }
     }
 
     func testMissingSessionDoesNotInventADappHost() async throws {
@@ -206,19 +173,8 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         let bodyColor = try XCTUnwrap(warning.attribute(.foregroundColor, at: 9, effectiveRange: nil))
         XCTAssertTrue(CFEqual(bodyColor as CFTypeRef, try XCTUnwrap(R.color.colorStrokeGray()).cgColor))
     }
-
-    func testPreparingConfirmationDoesNotFetchScoreOrWriteSettings() async throws {
-        let f = WCSessionDisplayFixture()
-        let model = try await f.model(address: f.address(f.first))
-        let score = try XCTUnwrap(model.walletViewModel.accountScoreViewModel)
-        XCTAssertEqual(score.address, "0x" + String(repeating: "ab", count: 20))
-        XCTAssertTrue(score.scoringEnabled)
-        XCTAssertTrue(f.fetcher.requests.isEmpty)
-        XCTAssertEqual(f.settings.writes, 0)
-    }
 }
 
-private enum WCSessionDisplayFailure: Error, Equatable { case unavailablePayload }
 
 @MainActor
 private final class WCSessionDisplayFixture {
@@ -227,9 +183,6 @@ private final class WCSessionDisplayFixture {
     let chain: ChainModel
     let blockchain: String
     let method: String
-    let payloadFactory = WCSessionDisplayPayloadFactory()
-    let settings = WCSessionDisplaySettings()
-    let fetcher = WCSessionDisplayStatistics()
 
     init(ethereum: Bool = false, evmSubstrate: Bool = false) {
         chain = ChainModel(rank: nil, disabled: false, chainId: ethereum ? "1" : String(repeating: "a", count: 64),
@@ -254,8 +207,15 @@ private final class WCSessionDisplayFixture {
     }
 
     func session(url: String) throws -> Session {
-        let object: [String: Any] = ["topic": "fixture-session", "pairingTopic": "pair", "peer": ["name": "Fixture", "description": "Local test", "url": url, "icons": []], "requiredNamespaces": [:], "namespaces": [:], "expiryDate": 0]
-        return try JSONDecoder().decode(Session.self, from: JSONSerialization.data(withJSONObject: object))
+        let network = try XCTUnwrap(Blockchain(blockchain))
+        let accounts = try [first, second].map { wallet in
+            try XCTUnwrap(Account(blockchain: network, address: address(wallet)))
+        }
+        return Session(topic: "fixture-session", pairingTopic: "pair",
+                       peer: CovJWcFixture.metadata(name: "Fixture", url: url), requiredNamespaces: [:],
+                       optionalNamespaces: nil, namespaces: [network.namespace: SessionNamespace(
+                           accounts: accounts, methods: [method], events: []
+                       )], sessionProperties: nil, expiryDate: Date().addingTimeInterval(300))
     }
 
     func balance(total: Decimal = 12, change: Decimal = 0, delta: Decimal = 0, currency: Currency = .defaultCurrency()) -> WalletBalanceInfo {
@@ -266,55 +226,23 @@ private final class WCSessionDisplayFixture {
     func model(address: String?, wallets: [fearless.MetaAccountModel]? = nil, chains: [ChainModel]? = nil,
                method override: String? = nil, session: Session? = nil, balances: WalletBalanceInfos? = nil,
                locale: Locale = Locale(identifier: "en_US")) async throws -> WalletConnectSessionViewModel {
-        payloadFactory.value = WalletConnectPayload(address: address, payload: AnyCodable("public opaque payload"),
-            stringRepresentation: "Message: hello 👋", txDetails: .stringValue("reviewed details"))
-        let request = try Request(topic: "fixture-session", method: override ?? method, params: AnyCodable("public request bytes"),
-            chainId: XCTUnwrap(Blockchain(blockchain)), ttl: 300)
-        let factory = WalletConnectSessionViewModelFactoryImpl(request: request, session: session,
-            walletConnectModelFactory: WalletConnectModelFactoryImpl(), walletConnectPayloaFactory: payloadFactory,
-            assetBalanceFormatterFactory: AssetBalanceFormatterFactory(), accountScoreFetcher: fetcher, settings: settings)
-        return try await factory.buildViewModel(wallets: wallets ?? [first], chains: chains ?? [chain], balanceInfo: balances, locale: locale)
+        let message = "hello 👋"
+        let params: AnyCodable
+        if chain.chainBaseType == .ethereum {
+            params = AnyCodable([message] + (address.map { [$0] } ?? []))
+        } else {
+            var fields = ["message": message]
+            fields["address"] = address
+            params = AnyCodable(fields)
+        }
+        let request = try Request(topic: "fixture-session", method: override ?? method, params: params,
+                                  chainId: XCTUnwrap(Blockchain(blockchain)), ttl: 300)
+        let authorized = try self.session(url: "https://fixture.example.invalid")
+        let reviewed = try await WalletConnectRequestPreparer().prepare(
+            request: request, session: authorized, wallets: wallets ?? [first], chains: chains ?? [chain]
+        )
+        return WalletConnectSessionViewModelFactoryImpl(
+            session: session, verification: .verified, assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
+        ).buildViewModel(signingRequest: reviewed, balanceInfo: balances, locale: locale)
     }
-}
-
-private final class WCSessionDisplayPayloadFactory: WalletConnectPayloadFactory {
-    var value: WalletConnectPayload?
-    var failure: Error?
-    var calls: [(request: Request, method: WalletConnectMethod, chain: String)] = []
-    func createTransactionPayload(request: Request, method: WalletConnectMethod, chain: ChainModel) async throws -> WalletConnectPayload {
-        calls.append((request, method, chain.chainId))
-        if let failure { throw failure }
-        return try XCTUnwrap(value)
-    }
-}
-
-private final class WCSessionDisplayStatistics: AccountStatisticsFetching {
-    var requests: [String] = []
-    func subscribeForStatistics(address: String) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
-        requests.append(address)
-        return AsyncThrowingStream { $0.finish() }
-    }
-    func fetchStatistics(address: String) async throws -> AccountStatisticsResponse? {
-        requests.append(address)
-        return nil
-    }
-}
-
-private final class WCSessionDisplaySettings: SettingsManagerProtocol {
-    private var values: [String: Any] = [:]
-    var writes = 0
-    func set(value: Bool, for key: String) { set(anyValue: value, for: key) }
-    func set(value: Int, for key: String) { set(anyValue: value, for: key) }
-    func set(value: Double, for key: String) { set(anyValue: value, for: key) }
-    func set(value: String, for key: String) { set(anyValue: value, for: key) }
-    func set(value: Data, for key: String) { set(anyValue: value, for: key) }
-    func set(anyValue: Any, for key: String) { values[key] = anyValue; writes += 1 }
-    func bool(for key: String) -> Bool? { values[key] as? Bool }
-    func integer(for key: String) -> Int? { values[key] as? Int }
-    func double(for key: String) -> Double? { values[key] as? Double }
-    func string(for key: String) -> String? { values[key] as? String }
-    func data(for key: String) -> Data? { values[key] as? Data }
-    func anyValue(for key: String) -> Any? { values[key] }
-    func removeValue(for key: String) { values.removeValue(forKey: key); writes += 1 }
-    func removeAll() { values.removeAll(); writes += 1 }
 }

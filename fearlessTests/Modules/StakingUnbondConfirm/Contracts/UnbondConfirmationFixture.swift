@@ -6,7 +6,7 @@ import XCTest
 @testable import fearless
 
 final class UnbondConfirmationFixture {
-    enum Mode: CaseIterable { case relay, pool, parachain }
+    enum Mode: CaseIterable { case relay, pool }
     let data = UnbondStateFixture()
     let output = UnbondConfirmationOutput()
     let calls = UnbondConfirmationCalls()
@@ -37,21 +37,6 @@ final class UnbondConfirmationFixture {
         return state
     }
 
-    func parachain(amount: Decimal = 12, collator: Bool = false, revoke: Bool = false) throws -> StakingUnbondConfirmParachainViewModelState {
-        let owner = collator ? try data.accountId() : Data(repeating: 7, count: 32)
-        let candidate = try ParachainStakingCandidateInfo(
-            address: "synthetic-collator", owner: owner, amount: AmountDecimal(value: 100),
-            metadata: nil, identity: nil, subqueryData: nil
-        )
-        let state = StakingUnbondConfirmParachainViewModelState(
-            chainAsset: data.asset, wallet: data.wallet, dataValidatingFactory: data.validation.factory,
-            inputAmount: amount, candidate: candidate,
-            delegation: ParachainStakingDelegation(owner: owner, amount: 10000), revoke: revoke, callFactory: calls
-        )
-        state.setStateListener(output)
-        return state
-    }
-
     func handle(_ mode: Mode, amount: Decimal = 12) throws -> UnbondConfirmationHandle {
         switch mode {
         case .relay:
@@ -59,9 +44,6 @@ final class UnbondConfirmationFixture {
             return UnbondConfirmationHandle(state: state, account: state.didReceiveAccountInfo(result:), fee: state.didReceiveFee(result:), submit: state.didSubmitUnbonding(result:))
         case .pool:
             let state = try pool(amount: amount)
-            return UnbondConfirmationHandle(state: state, account: state.didReceiveAccountInfo(result:), fee: state.didReceiveFee(result:), submit: state.didSubmitUnbonding(result:))
-        case .parachain:
-            let state = try parachain(amount: amount)
             return UnbondConfirmationHandle(state: state, account: state.didReceiveAccountInfo(result:), fee: state.didReceiveFee(result:), submit: state.didSubmitUnbonding(result:))
         }
     }
@@ -149,17 +131,5 @@ final class UnbondConfirmationCalls: SubstrateCallFactoryDefault {
 
     override func poolUnbondOld(accountId: Data, amount: BigUInt) -> any RuntimeCallable {
         accounts.append(accountId); amounts.append(amount); return RuntimeCall(moduleName: "recorded", callName: "poolUnbondOld")
-    }
-
-    override func scheduleRevokeDelegation(candidate: Data) -> any RuntimeCallable {
-        accounts.append(candidate); return RuntimeCall(moduleName: "recorded", callName: "revoke")
-    }
-
-    override func scheduleDelegatorBondLess(candidate: Data, amount: BigUInt) -> any RuntimeCallable {
-        accounts.append(candidate); amounts.append(amount); return RuntimeCall(moduleName: "recorded", callName: "delegatorLess")
-    }
-
-    override func scheduleCandidateBondLess(amount: BigUInt) -> any RuntimeCallable {
-        amounts.append(amount); return RuntimeCall(moduleName: "recorded", callName: "candidateLess")
     }
 }

@@ -6,7 +6,7 @@ import XCTest
 @testable import fearless
 
 final class RedeemConfirmationFixture {
-    enum Mode: CaseIterable { case relay, pool, parachain }
+    enum Mode: CaseIterable { case relay, pool }
     let data = UnbondStateFixture()
     let output = RedeemConfirmationOutput()
     let calls = RedeemConfirmationCalls()
@@ -41,21 +41,6 @@ final class RedeemConfirmationFixture {
         return state
     }
 
-    func parachain() throws -> StakingRedeemConfirmationParachainViewModelState {
-        let owner = Data(repeating: 7, count: 32)
-        let candidate = ParachainStakingCandidateInfo(
-            address: "synthetic-collator", owner: owner, amount: AmountDecimal(value: 100),
-            metadata: nil, identity: nil, subqueryData: nil
-        )
-        let state = StakingRedeemConfirmationParachainViewModelState(
-            chainAsset: data.asset, wallet: data.wallet, dataValidatingFactory: data.validation.factory,
-            delegation: ParachainStakingDelegation(owner: owner, amount: 10000), collator: candidate,
-            readyForRevoke: 1234, callFactory: calls
-        )
-        state.setStateListener(output)
-        return state
-    }
-
     func handle(_ mode: Mode) throws -> RedeemConfirmationHandle {
         switch mode {
         case .relay:
@@ -63,9 +48,6 @@ final class RedeemConfirmationFixture {
             return RedeemConfirmationHandle(state: state, feeIndex: 1, fee: state.didReceiveFee(result:), account: state.didReceiveAccountInfo(result:), submit: state.didSubmitRedeeming(result:))
         case .pool:
             let state = try pool()
-            return RedeemConfirmationHandle(state: state, feeIndex: 0, fee: state.didReceiveFee(result:), account: state.didReceiveAccountInfo(result:), submit: state.didSubmitRedeeming(result:))
-        case .parachain:
-            let state = try parachain()
             return RedeemConfirmationHandle(state: state, feeIndex: 0, fee: state.didReceiveFee(result:), account: state.didReceiveAccountInfo(result:), submit: state.didSubmitRedeeming(result:))
         }
     }
@@ -135,10 +117,5 @@ final class RedeemConfirmationCalls: SubstrateCallFactoryDefault {
     override func poolWithdrawUnbonded(accountId: Data, numSlashingSpans: UInt32) -> any RuntimeCallable {
         spans.append(numSlashingSpans); accounts.append(accountId)
         return RuntimeCall(moduleName: "recorded", callName: "poolWithdraw")
-    }
-
-    override func executeDelegationRequest(delegator: Data, collator: Data) -> any RuntimeCallable {
-        accounts.append(delegator); accounts.append(collator)
-        return RuntimeCall(moduleName: "recorded", callName: "executeDelegation")
     }
 }

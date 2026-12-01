@@ -19,7 +19,6 @@ final class ValidatorConfirmationFixture {
         case .relayInitiated: return SelectValidatorsConfirmRelaychainInitiatedViewModelFactory(balanceViewModelFactory: balanceFactory, iconGenerator: icons, chainAsset: data.asset)
         case .poolExisting: return SelectValidatorsConfirmPoolExistingViewModelFactory(balanceViewModelFactory: balanceFactory, iconGenerator: icons, chainAsset: data.asset)
         case .poolInitiated: return SelectValidatorsConfirmPoolInitiatedViewModelFactory(balanceViewModelFactory: balanceFactory, iconGenerator: icons, chainAsset: data.asset)
-        case .parachain: return SelectValidatorsConfirmParachainViewModelFactory(balanceViewModelFactory: balanceFactory, iconGenerator: icons, chainAsset: data.asset)
         }
     }
 

@@ -7,7 +7,7 @@ import XCTest
 @testable import fearless
 
 final class BondMoreSetupFixture {
-    enum Mode: CaseIterable { case relay, pool, delegator, collator }
+    enum Mode: CaseIterable { case relay, pool }
     let data = UnbondStateFixture()
     let output = BondMoreSetupOutput()
     let calls = BondMoreSetupCalls()
@@ -27,16 +27,6 @@ final class BondMoreSetupFixture {
         return state
     }
 
-    func parachain(collator: Bool = false) throws -> StakingBondMoreParachainViewModelState {
-        let candidate = try ParachainStakingCandidateInfo(
-            address: "setup-collator", owner: collator ? data.accountId() : Data(repeating: 7, count: 32),
-            amount: AmountDecimal(value: 100), metadata: nil, identity: nil, subqueryData: nil
-        )
-        let state = StakingBondMoreParachainViewModelState(chainAsset: data.asset, wallet: data.wallet, dataValidatingFactory: data.validation.factory, candidate: candidate, callFactory: calls)
-        state.setStateListener(output)
-        return state
-    }
-
     func handle(_ mode: Mode) throws -> BondMoreSetupHandle {
         switch mode {
         case .relay:
@@ -44,9 +34,6 @@ final class BondMoreSetupFixture {
             return BondMoreSetupHandle(state: state, account: state.didReceiveAccountInfo(result:), fee: state.didReceiveFee(result:), deposit: state.didReceiveExistentialDeposit(result:), serviceUpdated: state.extrinsicServiceUpdated)
         case .pool:
             let state = pool()
-            return BondMoreSetupHandle(state: state, account: state.didReceiveAccountInfo(result:), fee: state.didReceiveFee(result:), deposit: state.didReceiveExistentialDeposit(result:), serviceUpdated: state.extrinsicServiceUpdated)
-        case .delegator, .collator:
-            let state = try parachain(collator: mode == .collator)
             return BondMoreSetupHandle(state: state, account: state.didReceiveAccountInfo(result:), fee: state.didReceiveFee(result:), deposit: state.didReceiveExistentialDeposit(result:), serviceUpdated: state.extrinsicServiceUpdated)
         }
     }
@@ -56,7 +43,6 @@ final class BondMoreSetupFixture {
         switch mode {
         case .relay: return StakingBondMoreRelaychainViewModelFactory(accountViewModelFactory: account)
         case .pool: return StakingBondMorePoolViewModelFactory(accountViewModelFactory: account)
-        case .delegator, .collator: return StakingBondMoreParachainViewModelFactory(accountViewModelFactory: account)
         }
     }
 }
@@ -125,13 +111,5 @@ final class BondMoreSetupCalls: SubstrateCallFactoryDefault {
 
     override func poolBondMore(amount: BigUInt) -> any RuntimeCallable {
         amounts.append(amount); return RuntimeCall(moduleName: "recorded", callName: "poolBondMore")
-    }
-
-    override func delegatorBondMore(candidate: Data, amount: BigUInt) -> any RuntimeCallable {
-        candidates.append(candidate); amounts.append(amount); return RuntimeCall(moduleName: "recorded", callName: "delegatorBondMore")
-    }
-
-    override func candidateBondMore(amount: BigUInt) -> any RuntimeCallable {
-        amounts.append(amount); return RuntimeCall(moduleName: "recorded", callName: "candidateBondMore")
     }
 }

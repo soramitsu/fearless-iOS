@@ -5,7 +5,7 @@ import XCTest
 @testable import fearless
 
 final class AnalyticsRewardsFlowFixture {
-    enum Flow: CaseIterable { case relaychain, parachain }
+    enum Flow: CaseIterable { case relaychain }
     let flow: Flow
     let wallet = AccountGenerator.generateMetaAccount()
     let chainAsset: ChainAsset
@@ -31,10 +31,6 @@ final class AnalyticsRewardsFlowFixture {
             state = AnalyticsRewardsRelaychainViewModelState()
             let concrete = AnalyticsRewardsRelaychainViewModelFactory(assetInfo: chainAsset.assetDisplayInfo, balanceViewModelFactory: balance, calendar: calendar)
             factory = concrete; flowFactory = concrete
-        case .parachain:
-            state = AnalyticsRewardsParachainViewModelState(chainAsset: chainAsset, wallet: wallet)
-            let concrete = AnalyticsRewardsParachainViewModelFactory(assetInfo: chainAsset.assetDisplayInfo, balanceViewModelFactory: balance, calendar: calendar)
-            factory = concrete; flowFactory = concrete
         }
     }
 
@@ -42,17 +38,11 @@ final class AnalyticsRewardsFlowFixture {
         if let relay = state as? AnalyticsRewardsRelaychainViewModelState {
             relay.didReceieveSubqueryData(items)
         }
-        if let para = state as? AnalyticsRewardsParachainViewModelState {
-            para.didReceieveSubqueryData(items)
-        }
     }
 
     func receive(error: Error) {
         if let relay = state as? AnalyticsRewardsRelaychainViewModelState {
             relay.didReceiveError(error)
-        }
-        if let para = state as? AnalyticsRewardsParachainViewModelState {
-            para.didReceiveError(error)
         }
     }
 

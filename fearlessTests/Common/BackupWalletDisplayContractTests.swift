@@ -77,7 +77,6 @@ final class BackupWalletDisplayContractTests: XCTestCase {
         let row = f.model(wallet: wallet).profileUserViewModel
         XCTAssertEqual(row.walletName, "保管 👩🏽‍💻 Savings")
         XCTAssertFalse(row.isSelected)
-        XCTAssertEqual(try XCTUnwrap(row.accountScoreViewModel).address, "0x" + String(repeating: "11", count: 20))
     }
 
     func testMissingBalanceRemainsUnknownWithoutFabricatedZeroOrDayChange() {
@@ -139,42 +138,19 @@ final class BackupWalletDisplayContractTests: XCTestCase {
         guard case .arrow = row.accessoryType else { return XCTFail("Logout must navigate to confirmation") }
     }
 
-    func testDisabledAccountScoringKeepsAddressButDoesNotStartARequest() throws {
-        let f = BackupDisplayFixture()
-        XCTAssertTrue(try XCTUnwrap(f.model().profileUserViewModel.accountScoreViewModel).scoringEnabled)
-        f.settings.accountScoreEnabled = false
-        let row = try XCTUnwrap(f.model().profileUserViewModel.accountScoreViewModel)
-        XCTAssertFalse(row.scoringEnabled)
-        XCTAssertEqual(row.address, "0x" + String(repeating: "11", count: 20))
-        XCTAssertEqual(f.fetcher.requests, [])
-    }
-
-    func testAbsentEthereumAddressDisablesScoringWithoutInventingAnAccount() throws {
-        let f = BackupDisplayFixture()
-        let wallet = f.wallet.replacingEthereumAddress(nil)
-        let row = try XCTUnwrap(f.model(wallet: wallet).profileUserViewModel.accountScoreViewModel)
-        XCTAssertNil(row.address)
-        XCTAssertFalse(row.scoringEnabled)
-        XCTAssertEqual(f.fetcher.requests, [])
-    }
-
-    func testRebuildingForUpdatedInventoryDoesNotMutateEarlierViewModelOrSettings() {
+    func testRebuildingForUpdatedInventoryDoesNotMutateEarlierViewModel() {
         let f = BackupDisplayFixture()
         let before = f.model(options: [], accounts: [])
         let after = f.model(options: [], accounts: [OpenBackupAccount(address: f.wallet.backupAddress)])
         XCTAssertEqual(before.profileOptionViewModel.map(\.title), ["Backup to Google"])
         XCTAssertEqual(after.profileOptionViewModel.map(\.title), ["Delete Google backup"])
-        XCTAssertEqual(f.settings.writes, 0)
-        XCTAssertEqual(f.fetcher.requests, [])
     }
 }
 
 @MainActor
 private final class BackupDisplayFixture {
     let wallet = BackupDisplayFixture.wallet()
-    let fetcher = BackupDisplayStatistics()
-    let settings = BackupDisplaySettings()
-    lazy var factory = BackupWalletViewModelFactory(accountScoreFetcher: fetcher, settings: settings)
+    let factory = BackupWalletViewModelFactory()
 
     static func wallet(byte: UInt8 = 0x11) -> fearless.MetaAccountModel {
         fearless.MetaAccountModel(metaId: "display-\(byte)", name: "Display wallet",
@@ -197,35 +173,4 @@ private final class BackupDisplayFixture {
         factory.createViewModel(from: supplied ?? wallet, locale: locale, balance: balance,
                                 exportOptions: options, backupAccounts: accounts)
     }
-}
-
-private final class BackupDisplayStatistics: AccountStatisticsFetching {
-    var requests: [String] = []
-    func subscribeForStatistics(address: String) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
-        requests.append(address)
-        return AsyncThrowingStream { $0.finish() }
-    }
-    func fetchStatistics(address: String) async throws -> AccountStatisticsResponse? {
-        requests.append(address)
-        return nil
-    }
-}
-
-private final class BackupDisplaySettings: SettingsManagerProtocol {
-    private var values: [String: Any] = [:]
-    var writes = 0
-    func set(value: Bool, for key: String) { set(anyValue: value, for: key) }
-    func set(value: Int, for key: String) { set(anyValue: value, for: key) }
-    func set(value: Double, for key: String) { set(anyValue: value, for: key) }
-    func set(value: String, for key: String) { set(anyValue: value, for: key) }
-    func set(value: Data, for key: String) { set(anyValue: value, for: key) }
-    func set(anyValue: Any, for key: String) { values[key] = anyValue; writes += 1 }
-    func bool(for key: String) -> Bool? { values[key] as? Bool }
-    func integer(for key: String) -> Int? { values[key] as? Int }
-    func double(for key: String) -> Double? { values[key] as? Double }
-    func string(for key: String) -> String? { values[key] as? String }
-    func data(for key: String) -> Data? { values[key] as? Data }
-    func anyValue(for key: String) -> Any? { values[key] }
-    func removeValue(for key: String) { values.removeValue(forKey: key); writes += 1 }
-    func removeAll() { values.removeAll(); writes += 1 }
 }

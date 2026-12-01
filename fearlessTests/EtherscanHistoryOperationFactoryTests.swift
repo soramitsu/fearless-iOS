@@ -768,10 +768,3 @@ private struct ReefRewardFixture: RewardOrSlashData {
     var address: String { "address" }
     var rewardInfo: RewardOrSlash? { nil }
 }
-
-private struct ReefRewardFixture: RewardOrSlashData {
-    let identifier: String
-    var timestamp: String { "0" }
-    var address: String { "address" }
-    var rewardInfo: RewardOrSlash? { nil }
-}

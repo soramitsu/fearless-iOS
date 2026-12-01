@@ -8,12 +8,11 @@ import XCTest
 
 final class ProfileDisplayFixture {
     let biometry = ProfileDisplayBiometry()
-    let statistics = ProfileDisplayStatistics()
     let settings = InMemorySettingsManager()
     var wallet = AccountGenerator.generateMetaAccount()
     lazy var factory = ProfileViewModelFactory(
         iconGenerator: UniversalIconGenerator(), biometry: biometry,
-        settings: settings, accountScoreFetcher: statistics
+        settings: settings
     )
 
     func model(
@@ -66,18 +65,5 @@ final class ProfileDisplayBiometry: BiometryAuthProtocol {
     ) {
         authenticationCalls += 1
         completionBlock(false)
-    }
-}
-
-final class ProfileDisplayStatistics: AccountStatisticsFetching {
-    var requests: [String] = []
-    func subscribeForStatistics(address: String) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
-        requests.append(address)
-        return AsyncThrowingStream { $0.finish() }
-    }
-
-    func fetchStatistics(address: String) async throws -> AccountStatisticsResponse? {
-        requests.append(address)
-        return nil
     }
 }

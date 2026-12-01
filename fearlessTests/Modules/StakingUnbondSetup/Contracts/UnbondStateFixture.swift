@@ -6,7 +6,7 @@ import XCTest
 @testable import fearless
 
 final class UnbondStateFixture {
-    enum Mode: CaseIterable { case relay, pool, parachain }
+    enum Mode: CaseIterable { case relay, pool }
     let validation = StakingValidatorFixture()
     let output = UnbondStateOutput()
     let calls = UnbondCallProbe()
@@ -93,27 +93,6 @@ final class UnbondStateFixture {
         return state
     }
 
-    func parachain(collator: Bool = false) throws -> StakingUnbondSetupParachainViewModelState {
-        let owner = collator ? try accountId() : Data(repeating: 7, count: 32)
-        let candidate = try ParachainStakingCandidateInfo(
-            address: "selected-collator", owner: owner, amount: AmountDecimal(value: 100),
-            metadata: nil, identity: nil, subqueryData: nil
-        )
-        let state = StakingUnbondSetupParachainViewModelState(
-            chainAsset: asset, wallet: wallet, dataValidatingFactory: validation.factory,
-            candidate: candidate, delegation: ParachainStakingDelegation(owner: owner, amount: 10000),
-            callFactory: calls
-        )
-        state.setStateListener(output)
-        return state
-    }
-
-    func top(_ amounts: [BigUInt]) -> ParachainStakingDelegations {
-        ParachainStakingDelegations(delegations: amounts.enumerated().map {
-            ParachainStakingDelegation(owner: Data(repeating: UInt8($0.offset + 20), count: 32), amount: $0.element)
-        })
-    }
-
     func handle(_ mode: Mode) throws -> UnbondStateHandle {
         switch mode {
         case .relay:
@@ -125,13 +104,6 @@ final class UnbondStateFixture {
             )
         case .pool:
             let state = try pool()
-            return UnbondStateHandle(
-                state: state,
-                fee: state.didReceiveFee(result:),
-                account: state.didReceiveAccountInfo(result:)
-            )
-        case .parachain:
-            let state = try parachain()
             return UnbondStateHandle(
                 state: state,
                 fee: state.didReceiveFee(result:),

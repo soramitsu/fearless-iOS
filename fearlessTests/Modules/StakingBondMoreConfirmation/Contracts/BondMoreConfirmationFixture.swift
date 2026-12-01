@@ -7,7 +7,7 @@ import XCTest
 @testable import fearless
 
 final class BondMoreConfirmationFixture {
-    enum Mode: CaseIterable { case relay, pool, delegator, collator }
+    enum Mode: CaseIterable { case relay, pool }
     let data = UnbondStateFixture()
     let output = BondMoreConfirmationOutput()
     let calls = BondMoreConfirmationCalls()
@@ -34,20 +34,6 @@ final class BondMoreConfirmationFixture {
         return state
     }
 
-    func parachain(collator: Bool = false) throws -> StakingBondMoreConfirmationParachainViewModelState {
-        let owner = collator ? try data.accountId() : Data(repeating: 7, count: 32)
-        let candidate = ParachainStakingCandidateInfo(
-            address: "reviewed-collator", owner: owner, amount: AmountDecimal(value: 100),
-            metadata: nil, identity: nil, subqueryData: nil
-        )
-        let state = StakingBondMoreConfirmationParachainViewModelState(
-            chainAsset: data.asset, wallet: data.wallet, amount: amount,
-            dataValidatingFactory: data.validation.factory, candidate: candidate, callFactory: calls
-        )
-        state.setStateListener(output)
-        return state
-    }
-
     func handle(_ mode: Mode) throws -> BondMoreConfirmationHandle {
         switch mode {
         case .relay:
@@ -55,9 +41,6 @@ final class BondMoreConfirmationFixture {
             return BondMoreConfirmationHandle(state: state, fee: state.didReceiveFee(result:), account: state.didReceiveAccountInfo(result:), submit: state.didSubmitBonding(result:))
         case .pool:
             let state = pool()
-            return BondMoreConfirmationHandle(state: state, fee: state.didReceiveFee(result:), account: state.didReceiveAccountInfo(result:), submit: state.didSubmitBonding(result:))
-        case .delegator, .collator:
-            let state = try parachain(collator: mode == .collator)
             return BondMoreConfirmationHandle(state: state, fee: state.didReceiveFee(result:), account: state.didReceiveAccountInfo(result:), submit: state.didSubmitBonding(result:))
         }
     }
@@ -68,8 +51,6 @@ final class BondMoreConfirmationFixture {
             return StakingBondMoreConfirmRelaychainViewModelFactory(chainAsset: data.asset, iconGenerator: icons, balanceViewModelFactory: balanceFactory)
         case .pool:
             return StakingBondMoreConfirmPoolViewModelFactory(chainAsset: data.asset, iconGenerator: icons, balanceViewModelFactory: balanceFactory)
-        case .delegator, .collator:
-            return StakingBondMoreConfirmParachainViewModelFactory(chainAsset: data.asset, iconGenerator: icons, balanceViewModelFactory: balanceFactory)
         }
     }
 }
@@ -125,15 +106,5 @@ final class BondMoreConfirmationCalls: SubstrateCallFactoryDefault {
     override func poolBondMore(amount: BigUInt) -> any RuntimeCallable {
         amounts.append(amount)
         return RuntimeCall(moduleName: "recorded", callName: "poolBondMore")
-    }
-
-    override func delegatorBondMore(candidate: Data, amount: BigUInt) -> any RuntimeCallable {
-        candidates.append(candidate); amounts.append(amount)
-        return RuntimeCall(moduleName: "recorded", callName: "delegatorBondMore")
-    }
-
-    override func candidateBondMore(amount: BigUInt) -> any RuntimeCallable {
-        amounts.append(amount)
-        return RuntimeCall(moduleName: "recorded", callName: "candidateBondMore")
     }
 }

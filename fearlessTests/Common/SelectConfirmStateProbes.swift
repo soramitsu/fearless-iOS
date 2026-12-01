@@ -102,16 +102,6 @@ final class SelectConfirmCallProbe: SubstrateCallFactoryDefault {
         poolNominations.append((poolId, targets.map(\.address)))
         return RuntimeCall(moduleName: "recorded", callName: "poolNominate")
     }
-
-    override func delegate(
-        candidate: Data, amount: BigUInt, candidateDelegationCount: UInt32, delegationCount: UInt32
-    ) -> any RuntimeCallable {
-        delegations.append(Delegation(
-            candidate: candidate, amount: amount, candidateCount: candidateDelegationCount,
-            delegatorCount: delegationCount
-        ))
-        return RuntimeCall(moduleName: "recorded", callName: "delegate")
-    }
 }
 
 final class SelectConfirmBuilder: ExtrinsicBuilderProtocol {
