@@ -6,25 +6,22 @@ import RobinHood
 
 protocol SubstrateDataProviderFactoryProtocol {
     func createStashItemProvider(for address: String) -> StreamableProvider<StashItem>
-    func createStorageProvider(for key: String) -> ChainStorageProviderProtocol
+    func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem>
 }
 
 final class SubstrateDataProviderFactory: SubstrateDataProviderFactoryProtocol {
     let facade: StorageFacadeProtocol
     let operationManager: OperationManagerProtocol
     let logger: LoggerProtocol?
-    let storageObservationQueue: DispatchQueue?
 
     init(
         facade: StorageFacadeProtocol,
         operationManager: OperationManagerProtocol,
-        logger: LoggerProtocol? = nil,
-        storageObservationQueue: DispatchQueue? = nil
+        logger: LoggerProtocol? = nil
     ) {
         self.facade = facade
         self.operationManager = operationManager
         self.logger = logger
-        self.storageObservationQueue = storageObservationQueue
     }
 
     func createStashItemProvider(for address: String) -> StreamableProvider<StashItem> {
@@ -61,15 +58,28 @@ final class SubstrateDataProviderFactory: SubstrateDataProviderFactoryProtocol {
         )
     }
 
-    func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
+    func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem> {
         let filter = NSPredicate.filterStorageItemsBy(identifier: key)
         let storage: CoreDataRepository<ChainStorageItem, SSFAssetManagmentStorage.CDChainStorageItem> =
             facade.createRepository(filter: filter)
-        return CoreDataChainStorageProvider(
-            key: key,
+        let source = EmptyStreamableSource<ChainStorageItem>()
+        let observable = CoreDataContextObservable(
             service: facade.databaseService,
             mapper: AnyCoreDataMapper(storage.dataMapper),
-            processingQueue: storageObservationQueue
+            predicate: { (object: SSFAssetManagmentStorage.CDChainStorageItem) in object.identifier == key }
+        )
+
+        observable.start { error in
+            if let error = error {
+                self.logger?.error("Can't start storage observing: \(error)")
+            }
+        }
+
+        return StreamableProvider(
+            source: AnyStreamableSource(source),
+            repository: AnyDataProviderRepository(storage),
+            observable: AnyDataProviderRepositoryObservable(observable),
+            operationManager: operationManager
         )
     }
 }

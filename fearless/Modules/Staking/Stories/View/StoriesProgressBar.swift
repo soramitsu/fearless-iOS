@@ -71,6 +71,7 @@ class StoriesProgressBar: UIView {
         super.layoutSubviews()
 
         stackView.frame = bounds
+        configureSegmentsLayout()
     }
 
     // MARK: - Private functions
@@ -144,7 +145,6 @@ class StoriesProgressBar: UIView {
             segments.append(progressView)
         }
 
-        configureSegmentsLayout()
         setNeedsLayout()
         layoutIfNeeded()
     }
@@ -155,8 +155,6 @@ class StoriesProgressBar: UIView {
 extension StoriesProgressBar: StoriesProgressAnimatorProtocol {
     func redrawSegments(startingPosition: Int) {
         stop()
-        let requestedDuration = dataSource?.segmentDuration() ?? 5
-        animationDuration = requestedDuration.isFinite && requestedDuration > 0 ? requestedDuration : 5
         configureSegments(startingPosition: startingPosition)
         setCurrentSegment(newIndex: startingPosition)
     }
@@ -177,35 +175,24 @@ extension StoriesProgressBar: StoriesProgressAnimatorProtocol {
     }
 
     func start() {
-        stop()
-        guard segments.indices.contains(currentIndex) else { return }
-        segments[currentIndex].setProgress(0, animated: false)
         timer?.start(with: animationDuration)
     }
 
     func pause() {
-        guard animationState == .animating else { return }
         animationState = .paused
         timer?.stop()
     }
 
     func resume() {
-        guard animationState == .paused else { return }
         timer?.start(with: remainingAnimationTime)
     }
 
     func stop() {
-        let wasPaused = animationState == .paused
+        guard animationState == .animating else { return }
+
         animationState = .interrupted
+        segments[currentIndex].stop()
         timer?.stop()
-        if segments.indices.contains(currentIndex) {
-            if wasPaused {
-                segments[currentIndex].resume()
-            }
-            segments[currentIndex].stop()
-        }
-        animationState = .stopped
-        remainingAnimationTime = 0
     }
 }
 

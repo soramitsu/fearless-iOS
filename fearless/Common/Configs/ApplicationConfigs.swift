@@ -4,7 +4,7 @@ import SSFXCM
 protocol ApplicationConfigProtocol {
     var termsURL: URL { get }
     var privacyPolicyURL: URL { get }
-    var supportURL: URL { get }
+    var supportEmail: String { get }
     var websiteURL: URL { get }
     var version: String { get }
     var opensourceURL: URL { get }
@@ -64,8 +64,8 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
         URL(string: "https://fearlesswallet.io/privacy")!
     }
 
-    var supportURL: URL {
-        websiteURL.appendingPathComponent("support", isDirectory: true)
+    var supportEmail: String {
+        "fearless@soramitsu.co.jp"
     }
 
     var websiteURL: URL {

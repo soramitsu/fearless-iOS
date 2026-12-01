@@ -210,7 +210,6 @@ extension StakingUnbondSetupRelaychainViewModelState: StakingUnbondSetupRelaycha
             }
 
             stateListener?.provideAssetViewModel()
-            stateListener?.updateFeeIfNeeded()
         case let .failure(error):
             stateListener?.didReceiveError(error: error)
         }
@@ -224,18 +223,6 @@ extension StakingUnbondSetupRelaychainViewModelState: StakingUnbondSetupRelaycha
             }
 
             stateListener?.provideFeeViewModel()
-        case let .failure(error):
-            fee = nil
-            stateListener?.provideFeeViewModel()
-            stateListener?.didReceiveError(error: error)
-        }
-    }
-
-    func didReceiveUnbondingTime(result: Result<TimeInterval, Error>) {
-        switch result {
-        case let .success(value):
-            unbondingTime = value
-            stateListener?.provideBondingDuration()
         case let .failure(error):
             stateListener?.didReceiveError(error: error)
         }
@@ -268,7 +255,6 @@ extension StakingUnbondSetupRelaychainViewModelState: StakingUnbondSetupRelaycha
                 minimalBalance,
                 precision: Int16(chainAsset.asset.precision)
             )
-            stateListener?.updateFeeIfNeeded()
         case let .failure(error):
             stateListener?.didReceiveError(error: error)
         }
@@ -277,7 +263,9 @@ extension StakingUnbondSetupRelaychainViewModelState: StakingUnbondSetupRelaycha
     func didReceiveController(result: Result<ChainAccountResponse?, Error>) {
         switch result {
         case let .success(accountItem):
-            controller = accountItem
+            if let accountItem = accountItem {
+                controller = accountItem
+            }
         case let .failure(error):
             stateListener?.didReceiveError(error: error)
         }

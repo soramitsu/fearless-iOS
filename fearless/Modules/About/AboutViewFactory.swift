@@ -8,6 +8,14 @@ final class AboutViewFactory: AboutViewFactoryProtocol {
         let config: ApplicationConfigProtocol = ApplicationConfig.shared
         let legal = LegalData(termsUrl: config.termsURL, privacyPolicyUrl: config.privacyPolicyURL)
 
+        let supportData = SupportData(
+            title: R.string.localizable
+                .helpSupportTitle(preferredLanguages: locale.rLanguages),
+            subject: "",
+            details: "",
+            email: ApplicationConfig.shared.supportEmail
+        )
+
         let about = AboutData(
             websiteUrl: config.websiteURL,
             opensourceUrl: config.opensourceURL,
@@ -21,7 +29,7 @@ final class AboutViewFactory: AboutViewFactoryProtocol {
                 fearlessAnnouncements: config.fearlessAnnouncements,
                 fearlessHappiness: config.fearlessHappiness
             ),
-            supportUrl: config.supportURL,
+            writeUs: supportData,
             version: config.version,
             legal: legal
         )
@@ -31,10 +39,13 @@ final class AboutViewFactory: AboutViewFactoryProtocol {
         let aboutViewModelFactory = AboutViewModelFactory(about: about)
 
         let presenter = AboutPresenter(
+            about: about,
             wireframe: wireframe,
             aboutViewModelFactory: aboutViewModelFactory,
             localizationManager: localizationManager
         )
-        return AboutViewController(locale: locale, presenter: presenter)
+        let view = AboutViewController(locale: locale, presenter: presenter)
+
+        return view
     }
 }
