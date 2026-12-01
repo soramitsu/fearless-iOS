@@ -234,8 +234,13 @@ public final class TonConnectTransport {
             items.append(["name": name, "error": ["code": 400, "message": "Unsupported connection item."]])
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        // Older dApps and the official Test Runner also match the literal feature name.
+        let features: [Any] = [
+            ["name": "SendTransaction", "maxMessages": 1, "extraCurrencySupported": false],
+            "SendTransaction"
+        ]
         return try JSONSerialization.data(withJSONObject: ["event": "connect", "id": 0, "payload": ["items": items,
-            "device": ["platform": "mac", "appName": "fearless-macos", "appVersion": version, "maxProtocolVersion": 2, "features": [["name": "SendTransaction", "maxMessages": 1, "extraCurrencySupported": false]]]]])
+            "device": ["platform": "mac", "appName": "fearless-macos", "appVersion": version, "maxProtocolVersion": 2, "features": features]]])
     }
 
     private func listen(_ id: String) {
