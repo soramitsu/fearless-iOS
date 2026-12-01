@@ -104,14 +104,12 @@ final class DiscoveryRefreshContractTests: XCTestCase {
         XCTAssertEqual(result.metaId, replacement.metaId)
     }
 
-    func testRankedNativeAssetGetsShownPreferenceAndExactEvent() async {
+    func testRankedNativeAssetScanLeavesUserPreferenceAutomatic() async {
         let asset = DiscoveryPipelineFixture.asset("ranked", rank: 1)
         let fixture = DiscoveryPipelineFixture(chains: [asset.chain])
         _ = await fixture.refresh([asset])
-        XCTAssertEqual(fixture.preference(asset), .shown)
-        XCTAssertEqual(fixture.events.notifications, [AssetVisibilityPreferenceChangedEvent(
-            walletId: fixture.wallet.metaId, assetKey: asset.assetKey, preference: .shown
-        )])
+        XCTAssertEqual(fixture.preference(asset), .auto)
+        XCTAssertTrue(fixture.events.notifications.isEmpty)
     }
 
     func testExplicitHideIsPreservedForRankedNativeAsset() async {
@@ -145,11 +143,12 @@ final class DiscoveryRefreshContractTests: XCTestCase {
         XCTAssertEqual(fixture.preference(asset), .auto)
     }
 
-    func testSoraNexusXorIsShownWithoutRegistryRank() async {
+    func testSoraNexusXorScanDoesNotWriteAVisibilityOverride() async {
         let asset = DiscoveryPipelineFixture.asset("nexus", name: "SORA Nexus", symbol: "xor")
         let fixture = DiscoveryPipelineFixture(chains: [asset.chain])
         _ = await fixture.refresh([asset])
-        XCTAssertEqual(fixture.preference(asset), .shown)
+        XCTAssertEqual(fixture.preference(asset), .auto)
+        XCTAssertTrue(fixture.events.notifications.isEmpty)
     }
 
     func testSoraNexusNonNativeXorCannotAcquireNativePreference() async {

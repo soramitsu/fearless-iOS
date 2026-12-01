@@ -181,41 +181,18 @@ final class AssetDiscoveryServiceAdapter: AssetDiscoveryService {
             .uniq(predicate: { $0.chainId })
 
         let responses = await withTaskGroup(
-            of: (ChainModel, Result<[ChainAssetId: AccountInfo?], Error>).self,
+            of: (ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)?.self,
             returning: [(ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)].self
         ) { group in
             chains.forEach { chain in
                 group.addTask {
-                    NetworkScanStateStore.markAttempt(
-                        for: chain,
-                        walletId: wallet.metaId,
-                        userDefaults: self.userDefaults
-                    )
-                    do {
-                        let values = try await self.accountInfoRemote.fetchAccountInfos(
-                            for: chain,
-                            wallet: wallet
-                        )
-                        NetworkScanStateStore.markSuccess(
-                            for: chain,
-                            walletId: wallet.metaId,
-                            userDefaults: self.userDefaults
-                        )
-                        return (chain, .success(values))
-                    } catch {
-                        NetworkScanStateStore.markFailure(
-                            for: chain,
-                            walletId: wallet.metaId,
-                            userDefaults: self.userDefaults
-                        )
-                        return (chain, .failure(error))
-                    }
+                    await self.scanChain(chain, wallet: wallet)
                 }
             }
 
             var values: [(ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)] = []
             for await value in group {
-                values.append(value)
+                if let value { values.append(value) }
             }
             return values
         }
@@ -247,6 +224,39 @@ final class AssetDiscoveryServiceAdapter: AssetDiscoveryService {
             accountInfosByChain: accountInfosByChain,
             failedChainIds: failedChainIds
         )
+    }
+
+    private func scanChain(
+        _ chain: ChainModel,
+        wallet: MetaAccountModel
+    ) async -> (ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)? {
+        guard !Task.isCancelled else { return nil }
+        NetworkScanStateStore.markAttempt(
+            for: chain,
+            walletId: wallet.metaId,
+            userDefaults: userDefaults
+        )
+        do {
+            let values = try await accountInfoRemote.fetchAccountInfos(
+                for: chain,
+                wallet: wallet
+            )
+            try Task.checkCancellation()
+            NetworkScanStateStore.markSuccess(
+                for: chain,
+                walletId: wallet.metaId,
+                userDefaults: userDefaults
+            )
+            return (chain, .success(values))
+        } catch {
+            guard !(error is CancellationError), !Task.isCancelled else { return nil }
+            NetworkScanStateStore.markFailure(
+                for: chain,
+                walletId: wallet.metaId,
+                userDefaults: userDefaults
+            )
+            return (chain, .failure(error))
+        }
     }
 }
 
@@ -325,6 +335,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
             self.wallet = wallet
         }
         let targetWallet = self.wallet
+        guard !Task.isCancelled else { return targetWallet }
         let requestedChains = chainAssets
             .map { $0.chain }
             .uniq(predicate: { $0.chainId })
@@ -339,6 +350,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
                 optedInTestnetIds: optedInTestnetIds
             )
         } catch {
+            guard !(error is CancellationError), !Task.isCancelled else { return targetWallet }
             logger.error("Asset discovery catalog fetch failed: \(error.localizedDescription)")
             // Preserve manual refresh for the requested rows when the complete
             // repository snapshot is temporarily unavailable. The incomplete
@@ -482,6 +494,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         includeTestnets: Bool = false,
         trigger: AssetDiscoveryTrigger
     ) async -> MetaAccountModel {
+        guard !Task.isCancelled else { return scannedWallet }
         // Scans update balances, not presentation intent: zero rows follow
         // PortfolioVisibilityPolicy, and a positive unverified holding stays
         // `.auto` in Detected assets until the user chooses Show or Hide.

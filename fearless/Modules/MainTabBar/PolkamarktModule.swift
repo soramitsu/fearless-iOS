@@ -485,7 +485,7 @@ enum PolkamarktCatalog {
         states: [String: PolkamarktMarketState] = [:],
         currentBlock: String
     ) -> [PolkamarktMarket] {
-        var indexedById = Dictionary(uniqueKeysWithValues: indexed.map { ($0.marketId, $0) })
+        var indexedById = Dictionary(indexed.map { ($0.marketId, $0) }, uniquingKeysWith: { first, _ in first })
 
         runtime.forEach { entry in
             if var market = indexedById[entry.marketId] {
@@ -817,6 +817,10 @@ final class PolkamarktIndexerClient {
         do {
             return try await requestMarkets(query: Self.latestMarketsQuery, limit: limit)
         } catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw error
+            }
+            try Task.checkCancellation()
             // The deployed indexer schema can lag the UI branch. The legacy
             // retry intentionally omits orderBy as well as new fields, then the
             // shared catalog sorter establishes deterministic client order.
@@ -1978,27 +1982,53 @@ final class PolkamarktLiveService {
     }
 
     func snapshot() async throws -> PolkamarktSnapshot {
-        let currentBlock: String
-        if let rpcClient {
-            currentBlock = (try? await rpcClient.currentBlock()) ?? "0"
-        } else {
-            currentBlock = "0"
+        let headerResult = try await readSnapshotValue { try await rpcClient?.currentBlock() ?? "0" }
+        let currentBlock = (try? headerResult.get()) ?? "0"
+        let capabilities = await PolkamarktCapabilityNegotiator.negotiate(chain: chain, rpcClient: rpcClient)
+        try Task.checkCancellation()
+
+        let indexedResult = try await readSnapshotValue { try await indexerClient?.markets() ?? [] }
+        let runtimeResult = try await readSnapshotValue { try await runtimeCatalog.markets() }
+        let indexed = (try? indexedResult.get()) ?? []
+        let runtime = (try? runtimeResult.get()) ?? []
+
+        let states = await snapshotStates(indexed: indexed, runtime: runtime, capabilities: capabilities)
+        try Task.checkCancellation()
+        if indexed.isEmpty, runtime.isEmpty {
+            if case let .failure(error) = indexedResult { throw error }
+            if case let .failure(error) = runtimeResult { throw error }
         }
-        let capabilities = await PolkamarktCapabilityNegotiator.negotiate(
-            chain: chain,
-            rpcClient: rpcClient
+
+        return PolkamarktSnapshot(
+            markets: PolkamarktCatalog.merge(
+                indexed: indexed,
+                runtime: runtime,
+                states: states,
+                currentBlock: currentBlock
+            ),
+            currentBlock: currentBlock,
+            capabilities: capabilities
         )
+    }
 
-        var indexerFailure: Error?
-        let indexed: [PolkamarktMarket]
+    private func readSnapshotValue<T>(_ read: () async throws -> T) async throws -> Result<T, Error> {
+        try Task.checkCancellation()
         do {
-            indexed = try await indexerClient?.markets() ?? []
+            let value = try await read()
+            try Task.checkCancellation()
+            return .success(value)
         } catch {
-            indexerFailure = error
-            indexed = []
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+            try Task.checkCancellation()
+            return .failure(error)
         }
-        let runtime = (try? await runtimeCatalog.markets()) ?? []
+    }
 
+    private func snapshotStates(
+        indexed: [PolkamarktMarket],
+        runtime: [PolkamarktRuntimeMarketEntry],
+        capabilities: PolkamarktRuntimeCapabilities
+    ) async -> [String: PolkamarktMarketState] {
         var states = [String: PolkamarktMarketState]()
         if capabilities.hasRPC("marketState"), let rpcClient {
             let ids = Set(indexed.map(\.marketId) + runtime.map(\.marketId))
@@ -2014,21 +2044,7 @@ final class PolkamarktLiveService {
                 }
             }
         }
-
-        if indexed.isEmpty, runtime.isEmpty, let indexerFailure {
-            throw indexerFailure
-        }
-
-        return PolkamarktSnapshot(
-            markets: PolkamarktCatalog.merge(
-                indexed: indexed,
-                runtime: runtime,
-                states: states,
-                currentBlock: currentBlock
-            ),
-            currentBlock: currentBlock,
-            capabilities: capabilities
-        )
+        return states
     }
 
     func history(marketId: String) async -> [PolkamarktHistoryPoint] {
@@ -2659,7 +2675,7 @@ extension PolkamarktMarketDetailViewController: UITableViewDataSource, UITableVi
                 ("Status", market.displayStatus(currentBlock: currentBlock).rawValue.capitalized),
                 ("Category", market.category),
                 ("YES probability", PolkamarktDisplayFormatting.probability(market.yesProbability) ?? "Unavailable"),
-                ("Liquidity", "\(market.liquidityUSD) KUSD")
+                ("Liquidity", "\(market.liquidityUSD) USD")
             ]
             config.text = rows[indexPath.row].0
             config.secondaryText = rows[indexPath.row].1
