@@ -1382,8 +1382,18 @@ final class LargePhoneTabBarTests: XCTestCase {
                 !($0 is TabBarBackgroundView || $0 is FWTabWellView || $0 is TabBarMiddleButton) && !$0.isHidden
             }
             for view in systemViews where view.frame.width < bar.bounds.width {
-                XCTAssertGreaterThanOrEqual(view.frame.minX, capsule.minX, "\(size) \(type(of: view))")
-                XCTAssertLessThanOrEqual(view.frame.maxX, capsule.maxX, "\(size) \(type(of: view))")
+                // Older UIKit gives the first and last buttons full-width hit regions.
+                // Their visible titles and icons still belong inside the drawn capsule.
+                let artwork = view is UIControl ? view.subviews.filter {
+                    !$0.isHidden && ($0 is UILabel || $0 is UIImageView)
+                } : [view]
+                XCTAssertGreaterThanOrEqual(view.frame.midX, capsule.minX)
+                XCTAssertLessThanOrEqual(view.frame.midX, capsule.maxX)
+                for element in artwork {
+                    let frame = element.convert(element.bounds, to: bar)
+                    XCTAssertGreaterThanOrEqual(frame.minX, capsule.minX, "\(size) \(type(of: element))")
+                    XCTAssertLessThanOrEqual(frame.maxX, capsule.maxX, "\(size) \(type(of: element))")
+                }
             }
             // The drawn bar on this runtime, for the lane notes.
             let drawn = describe(bar, in: bar)
