@@ -98,8 +98,10 @@ final class AdaptiveLayoutTests: XCTestCase {
         window.updateTraitsIfNeeded()
         controller.view.frame = window.bounds
         controller.applyAdaptiveContentColumnOutsideNavigation()
-        XCTAssertEqual(controller.additionalSafeAreaInsets.left, 237)
-        XCTAssertEqual(controller.additionalSafeAreaInsets.right, 237)
+        let usableWidth = window.bounds.inset(by: window.safeAreaInsets).width
+        let expectedInset = floor((usableWidth - 720) / 2)
+        XCTAssertEqual(controller.additionalSafeAreaInsets.left, expectedInset)
+        XCTAssertEqual(controller.additionalSafeAreaInsets.right, expectedInset)
 
         let stacked = UIViewController()
         let navigation = UINavigationController(rootViewController: stacked)
@@ -511,26 +513,28 @@ final class IPadWorkspaceLayoutTests: XCTestCase {
         controller.view.layoutIfNeeded()
         let layout = controller.rootView
         let originalBounds = layout.bounds
-        XCTAssertEqual(layout.tableView.frame.minX, 24)
-        XCTAssertEqual(layout.tableView.frame.width, 561)
+        let originalSafeInsets = layout.safeAreaInsets
+        let columnWidth = (originalBounds.inset(by: originalSafeInsets).width - 72) / 2
+        XCTAssertEqual(layout.tableView.frame.minX, originalSafeInsets.left + 24)
+        XCTAssertEqual(layout.tableView.frame.width, columnWidth)
 
         controller.additionalSafeAreaInsets.left = 280
         layout.safeAreaInsetsDidChange()
         layout.layoutIfNeeded()
         XCTAssertEqual(layout.bounds, originalBounds)
-        XCTAssertEqual(layout.safeAreaInsets.left, 280)
-        XCTAssertEqual(layout.tableView.frame.minX, 304)
-        XCTAssertEqual(layout.tableView.frame.width, 421)
-        XCTAssertEqual(layout.secondaryTableView.frame.minX, 749)
-        XCTAssertEqual(layout.secondaryTableView.frame.width, 421)
+        XCTAssertEqual(layout.safeAreaInsets.left, originalSafeInsets.left + 280)
+        XCTAssertEqual(layout.tableView.frame.minX, originalSafeInsets.left + 304)
+        XCTAssertEqual(layout.tableView.frame.width, columnWidth - 140)
+        XCTAssertEqual(layout.secondaryTableView.frame.minX, originalSafeInsets.left + 280 + 48 + columnWidth - 140)
+        XCTAssertEqual(layout.secondaryTableView.frame.width, columnWidth - 140)
 
         controller.additionalSafeAreaInsets.left = 0
         layout.safeAreaInsetsDidChange()
         layout.layoutIfNeeded()
         XCTAssertEqual(layout.bounds, originalBounds)
-        XCTAssertEqual(layout.safeAreaInsets.left, 0)
-        XCTAssertEqual(layout.tableView.frame.minX, 24)
-        XCTAssertEqual(layout.tableView.frame.width, 561)
+        XCTAssertEqual(layout.safeAreaInsets.left, originalSafeInsets.left)
+        XCTAssertEqual(layout.tableView.frame.minX, originalSafeInsets.left + 24)
+        XCTAssertEqual(layout.tableView.frame.width, columnWidth)
     }
 
     func testWalletSplitsByTheWidthLeftBesideTheSidebar() {
@@ -550,7 +554,7 @@ final class IPadWorkspaceLayoutTests: XCTestCase {
             window.rootViewController = nil
         }
         func layOut(width: CGFloat, sidebar: CGFloat) {
-            window.frame.size.width = width
+            window.frame.size.width = width + window.safeAreaInsets.left + window.safeAreaInsets.right
             parent.view.frame = window.bounds
             controller.view.frame = parent.view.bounds
             controller.additionalSafeAreaInsets.left = sidebar
@@ -1331,6 +1335,17 @@ final class LargePhoneSheetTests: XCTestCase {
     }
 }
 
+private extension FearlessWindow {
+    /// Keep the physical simulator hinge from racing the posture and division regions supplied by a test.
+    func useSimulatedHinge() {
+        setNeedsLayout()
+        layoutIfNeeded()
+        if #available(iOS 27.1, *) {
+            interactions.filter { $0 is UIHingeInteraction }.forEach(removeInteraction)
+        }
+    }
+}
+
 final class LargePhoneTabBarTests: XCTestCase {
     /// iOS 27 lays a phone's tab items out itself across the whole bar, whatever `itemPositioning` says, so in a large
     /// phone window the capsule keeps its iPhone geometry and stays around the system's items.
@@ -1392,6 +1407,7 @@ final class LargePhoneTabBarTests: XCTestCase {
         }
         window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
         let crease = CGRect(x: 455.5, y: 0, width: 40, height: 669)
+        window.useSimulatedHinge()
         window.divisionRegions = { [weak window] view in
             [AdaptiveFoldRegion(frame: view.convert(crease, from: window), isActive: true)]
         }
@@ -1580,6 +1596,7 @@ final class HalfOpenFoldLayoutTests: XCTestCase {
             window.rootViewController = nil
         }
         let fold = bookFold
+        window.useSimulatedHinge()
         window.divisionRegions = { view in
             [AdaptiveFoldRegion(frame: window.convert(fold, to: view), isActive: true)]
         }
@@ -1638,6 +1655,7 @@ final class HalfOpenFoldLayoutTests: XCTestCase {
     private func withHalfOpenWindow(root: UIViewController, fold: CGRect, check: () throws -> Void) throws {
         let window = try FearlessWindow(windowScene: liveWindowScene())
         window.rootViewController = root
+        window.useSimulatedHinge()
         window.divisionRegions = { view in
             [AdaptiveFoldRegion(frame: window.convert(fold, to: view), isActive: true)]
         }
