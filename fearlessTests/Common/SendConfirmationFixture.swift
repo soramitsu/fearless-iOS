@@ -49,7 +49,8 @@ struct SendConfirmationFixture {
                 appId: nil
             )),
             scamInfo: nil, feeViewModel: feeViewModel,
-            localizationManager: try XCTUnwrap(LocalizationManager(localization: "en"))
+            localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")),
+            submissionAuthorizer: CovDSubmissionAuthorizerStub()
         )
         presenter.view = view
         if startsImmediately {

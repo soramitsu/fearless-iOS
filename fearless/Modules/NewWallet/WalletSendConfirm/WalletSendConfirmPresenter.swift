@@ -107,6 +107,9 @@ final class WalletSendConfirmPresenter {
     private var solanaSuccessDelivered = false
     private var solanaReviewGeneration = UUID()
     private var solanaRecoveryReceipt: UUID?
+    private var isSubmitting = false
+    private var hasSubmitted = false
+    private var pendingAuthorization: UUID?
 
     private var loadingCollector = SendLoadingCollector()
     private var priceData: PriceData? {
@@ -146,10 +149,9 @@ final class WalletSendConfirmPresenter {
         // Every stored property first: assigning `localizationManager` already uses `self`.
         self.submissionAuthorizer = submissionAuthorizer
         self.localizationManager = localizationManager
-        if let feeViewModel, !chainAsset.chain.isTonCompatibilityChain {
-            fee = Decimal(string: feeViewModel.amount)
+        if case .xorlessTransfer = call, !chainAsset.chain.isTonCompatibilityChain {
+            loadingCollector.feeReady = feeViewModel != nil
         }
-        loadingCollector.feeReady = !chainAsset.chain.isTonCompatibilityChain && feeViewModel != nil
     }
 
     private func provideViewModel() {
@@ -158,13 +160,13 @@ final class WalletSendConfirmPresenter {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let amount = Decimal.fromSubstrateAmount(call.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
-            let parameters = WalletSendConfirmViewModelFactoryParameters(
+            let parameters = try WalletSendConfirmViewModelFactoryParameters(
                 amount: amount,
                 senderAccountViewModel: provideSenderAccountViewModel(),
                 receiverAccountViewModel: provideReceiverAccountViewModel(),
-                assetBalanceViewModel: try await provideAssetVewModel(),
+                assetBalanceViewModel: await provideAssetVewModel(),
                 tipRequired: chainAsset.chain.isTipRequired,
-                tipViewModel: try await provideTipViewModel(),
+                tipViewModel: await provideTipViewModel(),
                 feeViewModel: feeViewModel,
                 wallet: wallet,
                 locale: selectedLocale,
@@ -275,9 +277,12 @@ final class WalletSendConfirmPresenter {
             let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
         else { return nil }
 
-        let tip = Decimal.fromSubstrateAmount(call.tip ?? .zero, precision: Int16(chainAsset.asset.precision))
+        let tip = Decimal.fromSubstrateAmount(call.tip ?? .zero, precision: Int16(utilityAsset.asset.precision))
+        let utilityPriceData = utilityAsset.asset.getPrice(for: wallet.selectedCurrency)
         return tip
-            .map { balanceViewModelFactory.balanceFromPrice($0, priceData: priceData, usageCase: .detailsCrypto) }?
+            .map {
+                balanceViewModelFactory.balanceFromPrice($0, priceData: utilityPriceData, usageCase: .detailsCrypto)
+            }?
             .value(for: selectedLocale)
     }
 
@@ -351,11 +356,10 @@ final class WalletSendConfirmPresenter {
         }
         let assetInfo = chainAsset.asset
             .displayInfo(with: chainAsset.chain.icon)
-        let balanceViewModelFactory = BalanceViewModelFactory(
+        return BalanceViewModelFactory(
             targetAssetInfo: assetInfo,
             selectedMetaAccount: wallet
         )
-        return balanceViewModelFactory
     }
 
     private func validateAndSubmitTransfer() {
@@ -378,13 +382,14 @@ final class WalletSendConfirmPresenter {
         ]).runValidation { [weak self] in
             guard let self = self else { return }
             // The PIN, or a trusted biometric, is asked right before anything is signed or sent.
-            self.submissionAuthorizer.performAuthorized(from: self.view) { [weak self] in
+            self.authorizeReviewedTransfer { [weak self] in
                 guard let strongSelf = self else { return }
                 if strongSelf.isSolanaTransfer {
                     guard strongSelf.solanaReviewGeneration == generation,
                           strongSelf.beginSolanaAttempt() else { return }
                 }
                 let admittedGeneration = strongSelf.solanaReviewGeneration
+                if !strongSelf.isSolanaTransfer { strongSelf.isSubmitting = true }
                 strongSelf.view?.didStartLoading()
                 (strongSelf.view as? FWTransferSealShowing)?.didReachTransferStage(.ready)
                 guard !strongSelf.isSolanaTransfer ||
@@ -395,11 +400,26 @@ final class WalletSendConfirmPresenter {
         }
     }
 
+    private func authorizeReviewedTransfer(_ submit: @escaping () -> Void) {
+        guard pendingAuthorization == nil, !isSubmitting, !hasSubmitted else { return }
+        let requestId = UUID()
+        let reviewedFee = fee
+        pendingAuthorization = requestId
+        submissionAuthorizer.authorizeSubmission(from: view) { [weak self] accepted in
+            guard let self, pendingAuthorization == requestId else { return }
+            pendingAuthorization = nil
+            guard accepted, !isSubmitting, !hasSubmitted, fee == reviewedFee else { return }
+            if case .transfer = call, !loadingCollector.isReady { return }
+            submit()
+        }
+    }
+
     private func submitXorlessTransfer() {
-        submissionAuthorizer.performAuthorized(from: view) { [weak self] in
+        authorizeReviewedTransfer { [weak self] in
             guard let self = self else { return }
             guard !self.isSolanaTransfer || self.beginSolanaAttempt() else { return }
             let generation = self.solanaReviewGeneration
+            if !self.isSolanaTransfer { self.isSubmitting = true }
             self.view?.didStartLoading()
             (self.view as? FWTransferSealShowing)?.didReachTransferStage(.ready)
             guard !self.isSolanaTransfer ||
@@ -419,7 +439,11 @@ final class WalletSendConfirmPresenter {
             DispatchQueue.main.async(execute: update)
         }
     }
+}
 
+// MARK: - TON outcome recovery
+
+extension WalletSendConfirmPresenter {
     private func presentTonUnknownOutcome(messageHashHex: String) -> Bool {
         guard let recovery = TonUnknownOutcomeRecoveryModel(
             messageHashHex: messageHashHex
@@ -1095,12 +1119,12 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
     }
 
     func setup() {
+        loadingCollector.utilityBalanceReady = chainAsset.isUtility
         if chainAsset.chain.isTonCompatibilityChain {
             view?.didReceive(isLoading: true)
         }
         interactor.setup()
         provideViewModel()
-        loadingCollector.utilityBalanceReady = chainAsset.isUtility
     }
 
     func didTapBackButton() {
@@ -1112,13 +1136,15 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
     }
 
     func didTapConfirmButton() {
-        guard !isSolanaTransfer ||
-            (solanaReviewActive && !solanaAttemptInProgress && !solanaSuccessDelivered),
-            !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else {
+        guard !isSubmitting, !hasSubmitted, pendingAuthorization == nil, call.amount > 0,
+              !isSolanaTransfer ||
+              (solanaReviewActive && !solanaAttemptInProgress && !solanaSuccessDelivered),
+              !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else {
             return
         }
         switch call {
         case .transfer:
+            guard loadingCollector.isReady, fee != nil else { return }
             validateAndSubmitTransfer()
         case .xorlessTransfer:
             submitXorlessTransfer()
@@ -1143,6 +1169,10 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
     func didTransfer(result: Result<String, Error>) {
         let generation = solanaReviewGeneration
         guard acceptSolanaOutcome(result) else { return }
+        if !isSolanaTransfer {
+            isSubmitting = false
+            if case .success = result { hasSubmitted = true }
+        }
         view?.didStopLoading()
         guard !isSolanaTransfer || (solanaReviewActive && solanaReviewGeneration == generation) else { return }
 
@@ -1246,7 +1276,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 } ?? 0.0
 
                 provideViewModel()
-            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
+            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: self.chainAsset),
                       utilityAsset == chainAsset {
                 loadingCollector.utilityBalanceReady = true
                 checkLoadingState()
@@ -1302,18 +1332,19 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
             let fullAmount = amount + fee.or(.zero) + tip
             interactor.fetchEquilibriumTotalBalance(chainAsset: chainAsset, amount: fullAmount)
             if !chainAsset.chain.isTonCompatibilityChain {
-                loadingCollector.feeReady = true
+                loadingCollector.feeReady = fee != nil
                 checkLoadingState()
             }
             finishBitcoinRequote()
         case let .failure(error):
             finishBitcoinRequote()
-            if chainAsset.chain.isTonCompatibilityChain {
-                pendingTonFeePresentation = nil
-                confirmingTonFeePresentation = nil
-                loadingCollector.feeReady = false
-                view?.didReceive(isLoading: true)
-            }
+            fee = nil
+            feeViewModel = nil
+            pendingTonFeePresentation = nil
+            confirmingTonFeePresentation = nil
+            loadingCollector.feeReady = false
+            provideViewModel()
+            checkLoadingState()
             logger?.error("Did receive fee error: \(error.logSafeDescription)")
             if let reason = SendUnavailableReason(transferError: error) {
                 presentSendUnavailable(reason)
@@ -1329,7 +1360,13 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
 }
 
 extension WalletSendConfirmPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard view != nil else { return }
+        if fee != nil {
+            updateFeeViewModel()
+        }
+        provideViewModel()
+    }
 }
 
 extension WalletSendConfirmPresenter: WalletSendConfirmScopeManaging {
