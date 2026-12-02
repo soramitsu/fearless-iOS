@@ -173,8 +173,9 @@ final class CovCUBRedeemStateTests: XCTestCase {
             state.didReceiveExistentialDeposit(result: .success(CovCUBFixture.planks(1)))
             XCTAssertEqual(state.minimalBalance, CovCUBFixture.planks(1))
             state.didReceiveController(result: .success(account))
-            state.didReceiveController(result: .success(nil))
             XCTAssertEqual(state.controller, account)
+            state.didReceiveController(result: .success(nil))
+            XCTAssertNil(state.controller)
             state.didReceiveActiveEra(result: .success(CovCUBFixture.activeEra(5)))
             XCTAssertEqual(state.activeEra, 5)
             state.didSubmitRedeeming(result: .success("0xredeem"))
@@ -203,7 +204,8 @@ final class CovCUBRedeemStateTests: XCTestCase {
             state.didReceiveStashItem(result: .failure(CovCUBTestError.failed))
             state.didReceiveActiveEra(result: .failure(CovCUBTestError.failed))
             state.didReceiveSlashingSpans(result: .failure(CovCUBTestError.failed))
-            XCTAssertEqual(listener.calls, Array(repeating: "error", count: 8))
+            XCTAssertNil(state.fee)
+            XCTAssertEqual(listener.calls, ["error", "error", "fee"] + Array(repeating: "error", count: 6))
         }
     }
 
@@ -284,7 +286,8 @@ final class CovCUBRedeemStateTests: XCTestCase {
             state.didReceiveSlashingSpans(result: .failure(CovCUBTestError.failed))
             state.didReceiveStakeInfo(result: .failure(CovCUBTestError.failed))
             state.didReceiveActiveEra(result: .failure(CovCUBTestError.failed))
-            XCTAssertEqual(listener.calls, Array(repeating: "error", count: 6))
+            XCTAssertNil(state.fee)
+            XCTAssertEqual(listener.calls, ["error", "fee"] + Array(repeating: "error", count: 5))
         }
     }
 

@@ -109,7 +109,8 @@ final class CovCUBPoolStrategiesTests: XCTestCase {
         XCTAssertTrue(kit.feeProxy.reuseIdentifiers.isEmpty)
 
         strategy.didReceiveFee(result: .failure(CovCUBTestError.failed), for: "id")
-        XCTAssertEqual(listener.calls, ["fee", "error"])
+        XCTAssertNil(state.fee)
+        XCTAssertEqual(listener.calls, ["fee", "fee", "error"])
         XCTAssertEqual(kit.feeProxy.reuseIdentifiers, ["pool_unbond_old"])
 
         strategy.handleAccountInfo(result: .success(CovCUBFixture.accountInfo(free: 8)), accountId: try accountId, chainAsset: chainAsset)
@@ -130,7 +131,7 @@ final class CovCUBPoolStrategiesTests: XCTestCase {
         XCTAssertEqual(kit.pools.requestedPoolIds, ["7"])
 
         strategy.handlePoolMember(result: .failure(CovCUBTestError.failed), accountId: accountId, chainId: "c")
-        XCTAssertEqual(listener.calls, ["asset", "error"])
+        XCTAssertEqual(listener.calls, ["asset", "asset", "error"])
     }
 
     // MARK: - Unbond confirm
@@ -171,7 +172,7 @@ final class CovCUBPoolStrategiesTests: XCTestCase {
 
         strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "id")
         strategy.submit(builderClosure: state.builderClosure)
-        XCTAssertEqual(listener.calls, ["error", "feeError", "submit"])
+        XCTAssertEqual(listener.calls, ["fee", "error", "feeError", "submit"])
         XCTAssertEqual(kit.extrinsicService.submissions, 0)
 
         listener.reset()
@@ -285,7 +286,7 @@ final class CovCUBPoolStrategiesTests: XCTestCase {
         for (strategy, state, listener) in triples {
             strategy.estimateFee(builderClosure: nil, reuseIdentifier: "id")
             strategy.submit(builderClosure: nil)
-            XCTAssertEqual(listener.calls, ["error", "submit"])
+            XCTAssertEqual(listener.calls, ["fee", "error", "submit"])
 
             state.didReceiveSlashingSpans(result: .success(nil))
             strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: state.reuseIdentifier)

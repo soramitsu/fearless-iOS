@@ -430,10 +430,12 @@ final class CovCPMPoolManagementInteractorTests: XCTestCase {
         )
         poolFactory.bondedPoolResult = .success(pool)
         poolFactory.rewardsResult = .failure(CovCPMMgmtIntError())
-        let interactor = makeInteractor()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let account = try XCTUnwrap(wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId)
+        let interactor = makeInteractor(wallet: wallet)
         interactor.setup(with: output)
 
-        interactor.handlePoolMember(result: .success(try member(poolId: 21)), accountId: Data(), chainId: chainAsset.chain.chainId)
+        interactor.handlePoolMember(result: .success(try member(poolId: 21)), accountId: account, chainId: chainAsset.chain.chainId)
         spin { !output.stakeInfos.isEmpty && !output.pools.isEmpty && !output.poolRewardsErrors.isEmpty }
 
         XCTAssertEqual(poolFactory.requestedPoolIds, ["21"])
@@ -443,13 +445,16 @@ final class CovCPMPoolManagementInteractorTests: XCTestCase {
         XCTAssertEqual(output.poolRewardsErrors.count, 1)
     }
 
-    func testPoolMemberHandlerWithoutMemberAndFailure() {
+    func testPoolMemberHandlerWithoutMemberAndFailure() throws {
         poolFactory.rewardsResult = .success(nil)
-        let interactor = makeInteractor()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let account = try XCTUnwrap(wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId)
+        let interactor = makeInteractor(wallet: wallet)
         interactor.setup(with: output)
 
-        interactor.handlePoolMember(result: .success(nil), accountId: Data(), chainId: chainAsset.chain.chainId)
-        interactor.handlePoolMember(result: .failure(CovCPMMgmtIntError()), accountId: Data(), chainId: chainAsset.chain.chainId)
+        interactor.handlePoolMember(result: .success(nil), accountId: account, chainId: chainAsset.chain.chainId)
+        spin { !output.stakeInfos.isEmpty }
+        interactor.handlePoolMember(result: .failure(CovCPMMgmtIntError()), accountId: account, chainId: chainAsset.chain.chainId)
         spin { !output.stakeInfos.isEmpty && !output.stakeInfoErrors.isEmpty }
 
         XCTAssertNil(output.stakeInfos.first ?? nil)
@@ -457,11 +462,13 @@ final class CovCPMPoolManagementInteractorTests: XCTestCase {
         XCTAssertTrue(poolFactory.requestedPoolIds.isEmpty)
     }
 
-    func testAccountInfoHandlerForwardsResult() {
-        let interactor = makeInteractor()
+    func testAccountInfoHandlerForwardsResult() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let account = try XCTUnwrap(wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId)
+        let interactor = makeInteractor(wallet: wallet)
         interactor.setup(with: output)
 
-        interactor.handleAccountInfo(result: .success(nil), accountId: Data(), chainAsset: chainAsset)
+        interactor.handleAccountInfo(result: .success(nil), accountId: account, chainAsset: chainAsset)
 
         XCTAssertEqual(output.accountInfoResults.count, 1)
     }

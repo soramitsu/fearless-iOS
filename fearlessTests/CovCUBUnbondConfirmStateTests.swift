@@ -89,7 +89,7 @@ final class CovCUBUnbondConfirmStateTests: XCTestCase {
         XCTAssertNil(state.builderClosureOld)
         XCTAssertNil(state.accountAddress)
         XCTAssertFalse(state.shouldResetRewardDestination)
-        XCTAssertEqual(state.reuseIdentifier, "4false")
+        XCTAssertEqual(state.reuseIdentifier, "4falsefalse")
         XCTAssertEqual(try CovCUBBuilderSpy.callNames(of: state.builderClosure), ["unbond"])
 
         state.didReceiveStashItem(result: .success(CovCUBFixture.stashItem(controller: "ctrl")))
@@ -114,7 +114,7 @@ final class CovCUBUnbondConfirmStateTests: XCTestCase {
         XCTAssertEqual(state.minimalBalance, 1)
         XCTAssertEqual(state.minNominatorBonded, 3)
         XCTAssertTrue(state.shouldResetRewardDestination)
-        XCTAssertEqual(state.reuseIdentifier, "10true")
+        XCTAssertEqual(state.reuseIdentifier, "10truetrue")
         XCTAssertEqual(try CovCUBBuilderSpy.callNames(of: state.builderClosure), ["chill", "unbond", "set_payee"])
 
         state.didReceivePayee(result: .success(.stash))
@@ -150,8 +150,9 @@ final class CovCUBUnbondConfirmStateTests: XCTestCase {
         state.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.2)))
         XCTAssertEqual(state.fee, 0.2)
         state.didReceiveController(result: .success(account))
-        state.didReceiveController(result: .success(nil))
         XCTAssertEqual(state.controller, account)
+        state.didReceiveController(result: .success(nil))
+        XCTAssertNil(state.controller)
         state.didSubmitUnbonding(result: .success("0xhash"))
         XCTAssertEqual(listener.calls, ["fee", "confirmation", "refresh", "confirmation", "refresh", "submit"])
         XCTAssertEqual(try listener.submissions.first?.get(), "0xhash")
@@ -166,7 +167,8 @@ final class CovCUBUnbondConfirmStateTests: XCTestCase {
         state.didReceivePayee(result: .failure(CovCUBTestError.failed))
         state.didReceiveMinBonded(result: .failure(CovCUBTestError.failed))
         state.didReceiveNomination(result: .failure(CovCUBTestError.failed))
-        XCTAssertEqual(listener.calls, Array(repeating: "error", count: 9))
+        XCTAssertNil(state.fee)
+        XCTAssertEqual(listener.calls, ["error", "error", "fee"] + Array(repeating: "error", count: 7))
     }
 
     func testRelaychainValidators() throws {
@@ -222,7 +224,7 @@ final class CovCUBUnbondConfirmStateTests: XCTestCase {
         XCTAssertNil(state.minNominatorBonded)
         state.didSubmitUnbonding(result: .failure(CovCUBTestError.failed))
 
-        XCTAssertEqual(listener.calls, ["asset", "error", "fee", "asset", "refresh", "refresh", "refresh", "submit"])
+        XCTAssertEqual(listener.calls, ["asset", "asset", "error", "fee", "asset", "refresh", "refresh", "refresh", "submit"])
         XCTAssertThrowsError(try listener.submissions.first?.get())
 
         listener.reset()
@@ -230,7 +232,7 @@ final class CovCUBUnbondConfirmStateTests: XCTestCase {
         state.didReceiveAccountInfo(result: .failure(CovCUBTestError.failed))
         state.didReceiveExistentialDeposit(result: .failure(CovCUBTestError.failed))
         state.didReceiveMinBonded(result: .failure(CovCUBTestError.failed))
-        XCTAssertEqual(listener.calls, ["error", "feeError", "error", "error", "error"])
+        XCTAssertEqual(listener.calls, ["fee", "error", "feeError", "error", "error", "error"])
     }
 
     func testPoolValidators() throws {
