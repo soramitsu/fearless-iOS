@@ -281,7 +281,6 @@ private extension SoraRewardCalculatorService {
             }
         }
     }
-
 }
 
 extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
