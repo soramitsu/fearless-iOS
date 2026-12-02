@@ -14,7 +14,7 @@ final class ReleaseLintWireCompatibilityTests: XCTestCase {
         XCTAssertEqual(metadata.description, "Defi wallet")
         XCTAssertEqual(metadata.url, "https://fearlesswallet.io")
         XCTAssertEqual(metadata.icons, [
-            "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/icons/FW%20icon%20128.png"
+            "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/FW%20icon%20128.png"
         ])
         XCTAssertEqual(AppMetadata.createFearlessMetadata(), metadata)
     }
