@@ -479,7 +479,7 @@ final class CovCPMPoolMainInteractorTests: XCTestCase {
     }
 
     func testAccountInfoHandlerFiltersByChainAssetAndAccount() throws {
-        let interactor = makeInteractor(selectedWallet: nil)
+        let interactor = makeInteractor(selectedWallet: wallet)
         interactor.setup(with: output)
         let accountId = try XCTUnwrap(wallet.substrateAccountId)
         let other = ChainAsset(
@@ -502,14 +502,15 @@ final class CovCPMPoolMainInteractorTests: XCTestCase {
 
     func testPoolMemberHandler() throws {
         poolFactory.rewardsResult = .failure(CovCPMMainIntError())
-        let interactor = makeInteractor(selectedWallet: nil)
+        let interactor = makeInteractor(selectedWallet: wallet)
         interactor.setup(with: output)
-        spin { output.stakeInfos.count >= 3 }
+        spin { !output.stakeInfos.isEmpty }
         let accountId = try XCTUnwrap(wallet.substrateAccountId)
         let baseline = output.stakeInfos.count
 
         interactor.handlePoolMember(result: .success(try member(poolId: 8)), accountId: Data(repeating: 1, count: 32), chainId: chainAsset.chain.chainId)
         interactor.handlePoolMember(result: .success(try member(poolId: 8)), accountId: accountId, chainId: chainAsset.chain.chainId)
+        spin { output.stakeInfos.last??.poolId.value == 8 && output.errors.contains { if case .poolRewardsError = $0 { return true } else { return false } } }
         interactor.handlePoolMember(result: .failure(CovCPMMainIntError()), accountId: accountId, chainId: chainAsset.chain.chainId)
         spin {
             output.stakeInfos.count > baseline && output.errors.contains { if case .poolRewardsError = $0 { return true } else { return false } }
@@ -526,8 +527,10 @@ final class CovCPMPoolMainInteractorTests: XCTestCase {
         let interactor = makeInteractor(selectedWallet: nil)
         interactor.setup(with: output)
 
-        interactor.handleNomination(result: .success(nil), accountId: Data(), chainId: chainAsset.chain.chainId)
-        interactor.handleNomination(result: .failure(CovCPMMainIntError()), accountId: Data(), chainId: chainAsset.chain.chainId)
+        let poolStash = Data(repeating: 6, count: 32)
+        interactor.fetchPoolNomination(poolStashAccountId: poolStash)
+        interactor.handleNomination(result: .success(nil), accountId: poolStash, chainId: chainAsset.chain.chainId)
+        interactor.handleNomination(result: .failure(CovCPMMainIntError()), accountId: poolStash, chainId: chainAsset.chain.chainId)
         interactor.handleActiveEra(result: .success(ActiveEraInfo(index: 77)), chainId: chainAsset.chain.chainId)
         interactor.handleActiveEra(result: .failure(CovCPMMainIntError()), chainId: chainAsset.chain.chainId)
 

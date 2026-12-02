@@ -176,11 +176,16 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
 
         updateDependencies(for: newSelectedChainAsset)
         updateWithChainAsset(newSelectedChainAsset)
-        output?.didReceive(wallet: wallet)
+        if let selectedWallet = selectedWalletSettings.value {
+            output?.didReceive(wallet: selectedWallet)
+        }
     }
 
     private func updateAfterSelectedAccountChange() {
-        guard let newSelectedWallet = selectedWalletSettings.value else { return }
+        guard let newSelectedWallet = selectedWalletSettings.value else {
+            updateWithChainAsset(chainAsset)
+            return
+        }
         wallet = newSelectedWallet
         output?.didReceive(wallet: newSelectedWallet)
         updateWithChainAsset(chainAsset)
@@ -203,7 +208,7 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     private func fetchStakeInfo() {
         let requestContext = contextId
         let requestMembership = membershipId
-        guard let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
+        guard let accountId = selectedWalletSettings.value?.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
             return
         }
 
@@ -379,7 +384,7 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     private func fetchPendingRewards() {
         let requestContext = contextId
         let requestMembership = membershipId
-        guard let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
+        guard let accountId = selectedWalletSettings.value?.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
             return
         }
 
@@ -495,7 +500,7 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
         wallet = selectedWalletSettings.value ?? wallet
         storageSubscriptions = makeStorageSubscription()
 
-        if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId {
+        if let accountId = selectedWalletSettings.value?.fetch(for: chainAsset.chain.accountRequest())?.accountId {
             subscribeAccountInfo(accountId: accountId)
             storageSubscriptions?.subscribeAccount(accountId: accountId, chainAsset: chainAsset)
             try? poolStakingAccountUpdatingService.setupSubscription(
@@ -581,7 +586,7 @@ extension StakingPoolMainInteractor: AccountInfoSubscriptionAdapterHandler {
             return
         }
 
-        guard wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else {
+        guard selectedWalletSettings.value?.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else {
             return
         }
 
@@ -607,7 +612,7 @@ extension StakingPoolMainInteractor: RelaychainStakingLocalSubscriptionHandler {
         chainId: ChainModel.Id
     ) {
         guard chainAsset.chain.chainId == chainId,
-              wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else {
+              selectedWalletSettings.value?.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else {
             return
         }
 
