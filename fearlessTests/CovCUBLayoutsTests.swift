@@ -90,10 +90,10 @@ final class CovCUBLayoutsTests: XCTestCase {
         )
         view.bind(confirmationViewModel: replacement)
 
-        XCTAssertEqual(view.accountView.valueTop.text, "Alice")
+        XCTAssertNil(view.accountView.valueTop.text)
         XCTAssertEqual(view.accountView.valueBottom.text, "other")
         XCTAssertEqual(view.amountView.valueTop.text, "1 DOT")
-        XCTAssertEqual(view.stakeAmountView.amountLabel.attributedText?.string, "Unstake 10 DOT")
+        XCTAssertTrue(view.stakeAmountView.isHidden)
         XCTAssertEqual(hintTexts(view.hintViews), ["only"])
     }
 
@@ -154,7 +154,7 @@ final class CovCUBLayoutsTests: XCTestCase {
             title: LocalizableResource { _ in "Redeem" }
         )
         view.bind(confirmationViewModel: noName)
-        XCTAssertEqual(view.accountView.valueTop.text, "Bob")
+        XCTAssertNil(view.accountView.valueTop.text)
         XCTAssertEqual(view.accountView.valueBottom.text, "second")
         XCTAssertEqual(view.amountView.valueTop.text, "3 DOT")
 

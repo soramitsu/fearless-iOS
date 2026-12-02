@@ -117,7 +117,7 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         XCTAssertEqual(state.bonded, 9)
         XCTAssertEqual(state.balance, 6)
         XCTAssertEqual(state.fee, 0.3)
-        XCTAssertEqual(listener.calls, ["updateFee", "updateFee", "updateFee", "asset", "fee"])
+        XCTAssertEqual(listener.calls, ["updateFee", "updateFee", "updateFee", "asset", "updateFee", "fee"])
     }
 
     func testUnbondSetupStrategyEstimatesOnlyWithBuilder() throws {
@@ -145,7 +145,7 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         XCTAssertNil(state.stashItem)
         XCTAssertNil(state.bonded)
         XCTAssertNil(state.balance)
-        XCTAssertEqual(listener.calls, ["asset"])
+        XCTAssertEqual(listener.calls, ["asset", "updateFee"])
 
         let stash = try controllerStash()
         strategy.handleStashItem(result: .success(stash), for: stash.stash)
@@ -159,14 +159,15 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
     // MARK: - Unbond confirm
 
     private func makeUnbondConfirm(
-        output: StakingUnbondConfirmRelaychainStrategyOutput
+        output: StakingUnbondConfirmRelaychainStrategyOutput,
+        operations: OperationManagerProtocol? = nil
     ) -> StakingUnbondConfirmRelaychainStrategy {
         StakingUnbondConfirmRelaychainStrategy(
             output: output,
             accountInfoSubscriptionAdapter: kit.accountInfo,
             stakingLocalSubscriptionFactory: kit.subscriptions,
             runtimeService: kit.runtime,
-            operationManager: kit.operations,
+            operationManager: operations ?? kit.operations,
             feeProxy: kit.feeProxy,
             chainAsset: chainAsset,
             wallet: wallet,
@@ -197,15 +198,16 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "id")
         strategy.submit(builderClosure: state.builderClosure)
 
-        XCTAssertEqual(listener.calls, ["error", "submit"])
+        XCTAssertEqual(listener.calls, ["fee", "error", "submit"])
         XCTAssertThrowsError(try listener.submissions.first?.get())
         XCTAssertTrue(kit.feeProxy.reuseIdentifiers.isEmpty)
+        listener.reset()
 
         strategy.setup()
         XCTAssertEqual(kit.subscriptions.stashRequests.count, 1)
         XCTAssertTrue(kit.feeProxy.delegate === strategy)
-        CovCUBOperations.wait { listener.calls.count >= 3 }
-        XCTAssertEqual(listener.calls.last, "error")
+        CovCUBOperations.wait { listener.calls.contains("error") }
+        XCTAssertEqual(listener.calls, ["error"])
     }
 
     func testUnbondConfirmStrategyForwardsSubscriptions() throws {
@@ -213,13 +215,18 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         let state = unbondConfirmState(listener: listener)
         let strategy = makeUnbondConfirm(output: state)
         let accountId = try self.accountId
+        let stash = try controllerStash()
+        strategy.handleStashItem(result: .success(stash), for: stash.stash)
+        CovCUBOperations.wait { state.controller != nil }
+        strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "id")
+        let requestedFee = try XCTUnwrap(kit.feeProxy.reuseIdentifiers.last)
 
         strategy.handleLedgerInfo(result: .success(try CovCUBFixture.ledger(active: 3)), accountId: accountId, chainId: "c")
         strategy.handlePayee(result: .success(.stash), accountId: accountId, chainId: "c")
         strategy.handleMinNominatorBond(result: .success(nil), chainId: "c")
         strategy.handleNomination(result: .success(nil), accountId: accountId, chainId: "c")
         strategy.handleAccountInfo(result: .success(CovCUBFixture.accountInfo(free: 2)), accountId: accountId, chainAsset: chainAsset)
-        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.1)), for: "id")
+        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.1)), for: requestedFee)
 
         XCTAssertEqual(state.bonded, 3)
         XCTAssertEqual(state.payee, .stash)
@@ -249,7 +256,46 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         XCTAssertEqual(state.accountAddress, stash.controller)
 
         strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "after-controller")
-        XCTAssertEqual(kit.feeProxy.reuseIdentifiers, ["after-controller"])
+        let requestedFee = try XCTUnwrap(kit.feeProxy.reuseIdentifiers.last)
+        XCTAssertTrue(requestedFee.hasSuffix(":after-controller"))
+        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.1)), for: requestedFee)
+        XCTAssertEqual(state.fee, 0.1)
+        let reviewed = state.reuseIdentifier
+
+        strategy.handleStashItem(result: .success(nil), for: stash.stash)
+        XCTAssertNil(state.controller)
+        XCTAssertNil(state.fee)
+        XCTAssertNotEqual(state.reuseIdentifier, reviewed)
+        strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "without-controller")
+        XCTAssertEqual(kit.feeProxy.reuseIdentifiers, [requestedFee])
+        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.2)), for: requestedFee)
+        XCTAssertNil(state.fee)
+        strategy.submit(builderClosure: state.builderClosure)
+        XCTAssertThrowsError(try XCTUnwrap(listener.submissions.last).get())
+    }
+
+    func testRemovedStashRejectsAnAlreadyQueuedControllerLookup() throws {
+        let listener = CovCUBUnbondConfirmListenerSpy()
+        let state = unbondConfirmState(listener: listener)
+        let operations = CovCUBOperationRecorder()
+        let strategy = makeUnbondConfirm(output: state, operations: operations)
+        let stash = try controllerStash()
+        strategy.handleStashItem(result: .success(stash), for: stash.stash)
+        let lookup = try XCTUnwrap(operations.enqueued.compactMap { $0 as? BaseOperation<[fearless.MetaAccountModel]> }.first)
+        let completion = try XCTUnwrap(lookup.completionBlock)
+        lookup.completionBlock = nil
+
+        strategy.handleStashItem(result: .success(nil), for: stash.stash)
+        lookup.start()
+        completion()
+        let drained = expectation(description: "Queued controller lookup delivered on main")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+
+        XCTAssertNil(state.controller)
+        strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "retired-controller")
+        XCTAssertTrue(kit.feeProxy.reuseIdentifiers.isEmpty)
+        XCTAssertNil(state.fee)
     }
 
     // MARK: - Redeem (both modules)
@@ -310,7 +356,7 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         for (strategy, state, listener) in pairs {
             strategy.estimateFee(builderClosure: nil, reuseIdentifier: "id")
             strategy.submit(builderClosure: nil)
-            XCTAssertEqual(listener.calls, ["error", "submit"])
+            XCTAssertEqual(listener.calls, ["fee", "error", "submit"])
 
             state.didReceiveSlashingSpans(result: .success(nil))
             strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: state.reuseIdentifier)

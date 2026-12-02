@@ -16,7 +16,18 @@ final class StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmVi
     private(set) var minNominatorBonded: Decimal?
     private(set) var nomination: Nomination?
     private(set) var fee: Decimal?
-    private(set) var controller: ChainAccountResponse?
+    private var controllerRevision: UUID?
+    private(set) var controller: ChainAccountResponse? {
+        didSet {
+            guard controller != oldValue else { return }
+            controllerRevision = UUID()
+            if oldValue != nil, fee != nil {
+                fee = nil
+                stateListener?.provideFeeViewModel()
+            }
+        }
+    }
+
     private(set) var stashItem: StashItem?
     private(set) var payee: RewardDestinationArg?
 
@@ -40,7 +51,8 @@ final class StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmVi
     }
 
     var reuseIdentifier: String? {
-        inputAmount.description + shouldResetRewardDestination.description + shouldChill.description
+        let call = inputAmount.description + shouldResetRewardDestination.description + shouldChill.description
+        return controllerRevision.map { call + ":" + $0.uuidString } ?? call
     }
 
     var accountAddress: AccountAddress? {
@@ -204,6 +216,7 @@ extension StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmRela
             stateListener?.provideConfirmationViewModel()
             stateListener?.refreshFeeIfNeeded()
         case let .failure(error):
+            controller = nil
             stateListener?.didReceiveError(error: error)
         }
     }
@@ -213,6 +226,7 @@ extension StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmRela
         case let .success(stashItem):
             self.stashItem = stashItem
         case let .failure(error):
+            stashItem = nil
             stateListener?.didReceiveError(error: error)
         }
     }

@@ -40,6 +40,8 @@ final class StakingUnbondConfirmRelaychainStrategy: AccountFetching, RuntimeCons
     private var priceProvider: AnySingleValueProvider<[PriceData]>?
     private var extrinsicService: ExtrinsicServiceProtocol?
     private var signingWrapper: SigningWrapperProtocol?
+    private var controllerLookup = UUID()
+    private var activeFeeIdentifier: ExtrinsicFeeId?
     private let callFactory: SubstrateCallFactoryProtocol
 
     init(
@@ -112,13 +114,16 @@ extension StakingUnbondConfirmRelaychainStrategy: StakingUnbondConfirmStrategy {
         guard let extrinsicService = extrinsicService,
               let builderClosure = builderClosure,
               let reuseIdentifier = reuseIdentifier else {
+            activeFeeIdentifier = nil
             output?.didReceiveFee(result: .failure(CommonError.undefined))
             return
         }
 
+        let identifier = "\(controllerLookup.uuidString):\(reuseIdentifier)"
+        activeFeeIdentifier = identifier
         feeProxy.estimateFee(
             using: extrinsicService,
-            reuseIdentifier: reuseIdentifier,
+            reuseIdentifier: identifier,
             setupBy: builderClosure
         )
     }
@@ -166,6 +171,13 @@ extension StakingUnbondConfirmRelaychainStrategy: RelaychainStakingLocalStorageS
     }
 
     func handleStashItem(result: Result<StashItem?, Error>, for _: AccountAddress) {
+        let lookup = UUID()
+        controllerLookup = lookup
+        activeFeeIdentifier = nil
+        let hadController = signingWrapper != nil
+        extrinsicService = nil
+        signingWrapper = nil
+        if hadController { output?.didReceiveController(result: .success(nil)) }
         do {
             let maybeStashItem = try result.get()
 
@@ -190,9 +202,7 @@ extension StakingUnbondConfirmRelaychainStrategy: RelaychainStakingLocalStorageS
                 nominationProvider = subscribeNomination(for: accountId, chainAsset: chainAsset)
 
                 fetchChainAccount(chain: chainAsset.chain, address: stashItem.controller, from: accountRepository, operationManager: operationManager) { [weak self] result in
-                    guard let self = self else {
-                        return
-                    }
+                    guard let self, controllerLookup == lookup else { return }
                     if case let .success(account) = result, let account = account {
                         self.handleController(accountItem: account)
                     }
@@ -220,7 +230,8 @@ extension StakingUnbondConfirmRelaychainStrategy: RelaychainStakingLocalStorageS
 extension StakingUnbondConfirmRelaychainStrategy: AnyProviderAutoCleaning {}
 
 extension StakingUnbondConfirmRelaychainStrategy: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
+        guard identifier == activeFeeIdentifier else { return }
         output?.didReceiveFee(result: result)
     }
 }

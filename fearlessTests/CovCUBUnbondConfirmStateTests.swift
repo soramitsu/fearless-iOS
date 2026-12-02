@@ -153,8 +153,9 @@ final class CovCUBUnbondConfirmStateTests: XCTestCase {
         XCTAssertEqual(state.controller, account)
         state.didReceiveController(result: .success(nil))
         XCTAssertNil(state.controller)
+        XCTAssertNil(state.fee)
         state.didSubmitUnbonding(result: .success("0xhash"))
-        XCTAssertEqual(listener.calls, ["fee", "confirmation", "refresh", "confirmation", "refresh", "submit"])
+        XCTAssertEqual(listener.calls, ["fee", "confirmation", "refresh", "fee", "confirmation", "refresh", "submit"])
         XCTAssertEqual(try listener.submissions.first?.get(), "0xhash")
 
         listener.reset()
