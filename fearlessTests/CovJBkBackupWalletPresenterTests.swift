@@ -261,7 +261,7 @@ final class CovJBkBackupWalletPresenterTests: XCTestCase {
         XCTAssertEqual(screen.view.stops, 3)
     }
 
-    func testDriveFailureOffersARetryUntilTheSheetCloses() throws {
+    func testDriveFailureOffersRetryAndDismissalLeavesCloudAccessUnconfirmed() throws {
         let screen = try makeScreen(wallet: CovJBkFixture.wallet())
 
         screen.presenter.didReceiveBackupAccounts(result: .failure(CovJError("offline")))
@@ -280,7 +280,10 @@ final class CovJBkBackupWalletPresenterTests: XCTestCase {
 
         sheet.dismissCompletion?()
         screen.presenter.viewDidAppear()
-        XCTAssertEqual(screen.interactor.appearances, 2, "Closing the sheet stops asking Google again")
+        XCTAssertEqual(screen.interactor.appearances, 3, "A later appearance refreshes until cloud access is confirmed")
+        screen.presenter.didReceiveBackupAccounts(result: .success([]))
+        screen.presenter.viewDidAppear()
+        XCTAssertEqual(screen.interactor.appearances, 3)
     }
 
     func testCompletedBackupIsAnnouncedOnceWhenTheScreenReturns() throws {
@@ -352,6 +355,7 @@ final class CovJBkBackupWalletPresenterTests: XCTestCase {
     func testWalletWithoutSubstrateKeyExplainsGoogleAndOffersTheOtherExports() throws {
         let screen = try makeScreen(wallet: CovJBkFixture.wallet(substrate: false))
         screen.presenter.didReceive(options: [.seed, .keystore])
+        screen.presenter.didReceiveBackupAccounts(result: .success([]))
 
         screen.presenter.didSelectRowAt(IndexPath(row: 2, section: 1))
 

@@ -92,7 +92,7 @@ final class CovJBkBackupSelectWalletPresenterTests: XCTestCase {
         return Screen(presenter: presenter, view: view, interactor: interactor, router: router)
     }
 
-    func testKnownBackupsAreListedByNameWithoutAskingDrive() throws {
+    func testKnownBackupsShowNamesOrFallbackAddressesWithoutAskingDrive() throws {
         let screen = try makeScreen(accounts: [
             OpenBackupAccount(name: "First", address: "5First"),
             OpenBackupAccount(address: "5Unnamed"),
@@ -103,25 +103,25 @@ final class CovJBkBackupSelectWalletPresenterTests: XCTestCase {
         screen.presenter.applyLocalization()
 
         XCTAssertTrue(screen.interactor.output === screen.presenter)
-        XCTAssertEqual(screen.view.lists, [["First", "Third"]])
+        XCTAssertEqual(screen.view.lists, [["First", "5Unnamed", "Third"]])
         XCTAssertEqual(screen.interactor.fetches, 0)
         XCTAssertEqual(screen.view.starts, 0)
     }
 
-    func testUnknownBackupsAreFetchedOnLoadAndOnAppearance() throws {
+    func testUnknownBackupsShareThePendingFetchAcrossAppearances() throws {
         let screen = try makeScreen(accounts: nil)
         XCTAssertEqual(screen.interactor.fetches, 1)
 
         screen.presenter.viewDidAppear()
         XCTAssertEqual(screen.view.starts, 1)
-        XCTAssertEqual(screen.interactor.fetches, 2)
+        XCTAssertEqual(screen.interactor.fetches, 1)
 
         screen.presenter.didReceiveBackupAccounts(result: .success([OpenBackupAccount(name: "Found", address: "5Found")]))
         XCTAssertEqual(screen.view.stops, 1)
         XCTAssertEqual(screen.view.lists, [["Found"]])
 
         screen.presenter.viewDidAppear()
-        XCTAssertEqual(screen.interactor.fetches, 2, "Fetched backups are not fetched again")
+        XCTAssertEqual(screen.interactor.fetches, 1, "Fetched backups are not fetched again")
     }
 
     func testDriveFailureOffersARetry() throws {

@@ -128,7 +128,7 @@ final class CovJWalletConnectPresenterTests: XCTestCase {
         router.completion?()
         XCTAssertEqual(router.dismissals, 1)
         presenter.backButtonDidTapped()
-        XCTAssertEqual(router.dismissals, 2)
+        XCTAssertEqual(router.dismissals, 1, "An approved proposal dismisses once")
     }
 
     @MainActor func testUnsupportedChainReportsErrorAndCloseDismisses() async {
@@ -156,7 +156,7 @@ final class CovJWalletConnectPresenterTests: XCTestCase {
         XCTAssertEqual(router.dismissals, 1)
     }
 
-    @MainActor func testRejectAndDisappearSubmitRejections() async {
+    @MainActor func testRejectedProposalCannotSubmitAgainOnDisappearance() async {
         let proposal = CovJWalletConnectFixture.proposal()
         let interactor = CovJProposalInteractor()
         let router = CovJProposalRouter()
@@ -170,11 +170,12 @@ final class CovJWalletConnectPresenterTests: XCTestCase {
         XCTAssertEqual(interactor.decisions.count, 1)
         guard case .reject = interactor.decisions[0] else { return XCTFail("Expected reject") }
         XCTAssertEqual(router.completions, [R.string.localizable.commonRejected(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)])
-        let disappeared = expectation(description: "Dismissal rejection")
+        let disappeared = expectation(description: "A second rejection")
+        disappeared.isInverted = true
         interactor.onSubmit = { disappeared.fulfill() }
         presenter.viewDidDisappear()
-        await fulfillment(of: [disappeared], timeout: 5)
-        XCTAssertEqual(interactor.decisions.count, 2)
+        await fulfillment(of: [disappeared], timeout: 0.2)
+        XCTAssertEqual(interactor.decisions.count, 1)
     }
 
     @MainActor func testActiveSessionLoadsThenDisconnects() async {
