@@ -131,15 +131,15 @@ final class CovCUBRedeemRebondSetupPresentersTests: XCTestCase {
         XCTAssertEqual(try CovCUBBuilderSpy.callNames(of: interactor.submittedClosures.last ?? nil), ["withdraw_unbonded"])
     }
 
-    func testRedeemPresenterSubmissionResultsAndNavigation() {
+    func testRedeemIgnoresUnsolicitedResultsAndRetainsAccountNavigation() {
         let (state, factory) = relayRedeem()
         let presenter = makeRedeemPresenter(state: state, factory: factory)
         window = CovCUBPresenterHost.show(view)
 
         presenter.didSubmitRedeeming(result: .success("0xr"))
         presenter.didSubmitRedeeming(result: .failure(CovCUBTestError.failed))
-        XCTAssertEqual(view.calls, ["stopLoading", "stopLoading"])
-        XCTAssertEqual(wireframe.calls, ["complete", "extrinsicFailed"])
+        XCTAssertTrue(view.calls.isEmpty)
+        XCTAssertTrue(wireframe.calls.isEmpty)
 
         presenter.selectAccount()
         XCTAssertNil(view.controller.presentedViewController)
@@ -155,7 +155,7 @@ final class CovCUBRedeemRebondSetupPresentersTests: XCTestCase {
 
         presenter.view = nil
         presenter.didSubmitRedeeming(result: .success("0xs"))
-        XCTAssertEqual(wireframe.calls, ["complete", "extrinsicFailed", "dismiss"])
+        XCTAssertEqual(wireframe.calls, ["dismiss"])
     }
 
     func testRedeemPresenterForPoolState() throws {

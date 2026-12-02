@@ -262,8 +262,8 @@ final class CovCUBRebondConfirmationTests: XCTestCase {
 
         presenter.didSubmitRebonding(result: .success("0x2"))
         presenter.didSubmitRebonding(result: .failure(CovCUBTestError.failed))
-        XCTAssertEqual(view.calls, ["stopLoading", "stopLoading"])
-        XCTAssertEqual(wireframe.calls, ["complete", "extrinsicFailed"])
+        XCTAssertTrue(view.calls.isEmpty)
+        XCTAssertTrue(wireframe.calls.isEmpty)
 
         presenter.selectAccount()
         XCTAssertNil(view.controller.presentedViewController)
@@ -277,7 +277,7 @@ final class CovCUBRebondConfirmationTests: XCTestCase {
 
         presenter.view = nil
         presenter.didSubmitRebonding(result: .success("0x3"))
-        XCTAssertEqual(wireframe.calls, ["complete", "extrinsicFailed"])
+        XCTAssertTrue(wireframe.calls.isEmpty)
     }
 
     // MARK: - Interactors
