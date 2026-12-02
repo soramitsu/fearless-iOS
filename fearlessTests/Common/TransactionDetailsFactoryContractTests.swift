@@ -103,18 +103,18 @@ final class TransactionDetailsFactoryContractTests: XCTestCase {
         XCTAssertFalse(model.dateString?.isEmpty ?? true)
     }
 
-    func testReefHashSuffixUsesFiveBlockDigitsWithoutHexPrefix() throws {
+    func testLegacyBlockContextPreservesTheRecordedTransactionId() throws {
         let fixture = TransactionDetailsFactoryFixture()
         for block in ["0xabcdef012345", "abcdef012345"] {
             let model = try XCTUnwrap(fixture.model(fixture.transaction(context: ["reefBlockHash": block])))
-            XCTAssertEqual(model.extrinsicHash, "tx-17-abcde")
+            XCTAssertEqual(model.extrinsicHash, "tx-17")
         }
     }
 
-    func testReefShortHashIsNotPaddedOrDropped() throws {
+    func testShortLegacyBlockHashDoesNotAlterTheCopiedTransactionId() throws {
         let fixture = TransactionDetailsFactoryFixture()
         let model = try XCTUnwrap(fixture.model(fixture.transaction(context: ["reefBlockHash": "0x12"])))
-        XCTAssertEqual(model.extrinsicHash, "tx-17-12")
+        XCTAssertEqual(model.extrinsicHash, "tx-17")
     }
 
     func testRewardExposesEraValidatorAndPositiveTokenValue() throws {
