@@ -159,14 +159,15 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
     // MARK: - Unbond confirm
 
     private func makeUnbondConfirm(
-        output: StakingUnbondConfirmRelaychainStrategyOutput
+        output: StakingUnbondConfirmRelaychainStrategyOutput,
+        operations: OperationManagerProtocol? = nil
     ) -> StakingUnbondConfirmRelaychainStrategy {
         StakingUnbondConfirmRelaychainStrategy(
             output: output,
             accountInfoSubscriptionAdapter: kit.accountInfo,
             stakingLocalSubscriptionFactory: kit.subscriptions,
             runtimeService: kit.runtime,
-            operationManager: kit.operations,
+            operationManager: operations ?? kit.operations,
             feeProxy: kit.feeProxy,
             chainAsset: chainAsset,
             wallet: wallet,
@@ -271,6 +272,30 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         XCTAssertNil(state.fee)
         strategy.submit(builderClosure: state.builderClosure)
         XCTAssertThrowsError(try XCTUnwrap(listener.submissions.last).get())
+    }
+
+    func testRemovedStashRejectsAnAlreadyQueuedControllerLookup() throws {
+        let listener = CovCUBUnbondConfirmListenerSpy()
+        let state = unbondConfirmState(listener: listener)
+        let operations = CovCUBOperationRecorder()
+        let strategy = makeUnbondConfirm(output: state, operations: operations)
+        let stash = try controllerStash()
+        strategy.handleStashItem(result: .success(stash), for: stash.stash)
+        let lookup = try XCTUnwrap(operations.enqueued.compactMap { $0 as? BaseOperation<[fearless.MetaAccountModel]> }.first)
+        let completion = try XCTUnwrap(lookup.completionBlock)
+        lookup.completionBlock = nil
+
+        strategy.handleStashItem(result: .success(nil), for: stash.stash)
+        lookup.start()
+        completion()
+        let drained = expectation(description: "Queued controller lookup delivered on main")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+
+        XCTAssertNil(state.controller)
+        strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "retired-controller")
+        XCTAssertTrue(kit.feeProxy.reuseIdentifiers.isEmpty)
+        XCTAssertNil(state.fee)
     }
 
     // MARK: - Redeem (both modules)
