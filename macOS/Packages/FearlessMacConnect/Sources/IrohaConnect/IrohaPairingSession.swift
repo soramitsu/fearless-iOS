@@ -58,6 +58,7 @@ public enum IrohaPairingInput {
 final class IrohaPairingSession {
     enum Event {
         case review(site: String)
+        case transaction(IrohaReviewedTransaction)
         case reply(Data)
         case ignored
         case closed
@@ -66,6 +67,10 @@ final class IrohaPairingSession {
     let handoff: IrohaConnectWalletURI
     let network: IrohaConnectNetwork
     private let crypto: IrohaConnectCryptoContext
+    private(set) var transactionPermissionRequested = false
+    private var permissions = IrohaConnectWireCodec.accountOnly
+    private var approvedAccount: IrohaConnectionProof?
+    private var pendingTransaction: IrohaReviewedTransaction?
     private enum State { case awaitingOpen, review, approved }
     private var state = State.awaitingOpen
     private var appSequence: UInt64 = 1
@@ -97,6 +102,7 @@ final class IrohaPairingSession {
                 throw IrohaConnectError.sessionIDMismatch
             }
             state = .review
+            transactionPermissionRequested = network == .taira && open.permissions?.methods.contains("sign_transaction") == true
             guard let url = open.appMetadata?.url, let host = url.host(percentEncoded: true) else {
                 return .review(site: "Unknown website")
             }
@@ -110,31 +116,75 @@ final class IrohaPairingSession {
         case let .ciphertext(ciphertext):
             guard state == .approved else { throw IrohaConnectError.invalidState }
             let plaintext = try crypto.decryptAppCiphertext(ciphertext, sequence: sequence)
-            if try IrohaConnectWireCodec.receivedClose(plaintext, sequence: sequence) { return .closed }
-            return try .reply(encrypted(IrohaConnectWireCodec.signDenied))
+            let request = try IrohaConnectWireCodec.appRequest(plaintext, sequence: sequence)
+            if case .close = request { return .closed }
+            // Responses have no request ID. Parallel requests would make the approval ambiguous.
+            guard pendingTransaction == nil else { throw IrohaConnectError.invalidState }
+            guard permissions == IrohaConnectWireCodec.reviewedTransactions, let proof = approvedAccount else {
+                return try .reply(encrypted(IrohaConnectWireCodec.signDenied))
+            }
+            guard case let .transaction(bytes) = request else {
+                return try .reply(denial(code: "UNSUPPORTED", message: "Raw signing is unavailable."))
+            }
+            do {
+                let tx = try IrohaReviewedTransaction(payload: bytes, network: network, networkID: handoff.networkID.bytes,
+                                                      publicKey: proof.publicKey, account: proof.accountID, irohaHash: Self.hash)
+                pendingTransaction = tx
+                return .transaction(tx)
+            } catch {
+                return try .reply(denial(code: "INVALID_TRANSACTION", message: error.localizedDescription))
+            }
         case .serverEvent:
             return .ignored
         }
     }
 
-    func challenge() throws -> IrohaConnectionChallenge {
-        guard state == .review else { throw IrohaConnectError.invalidState }
+    func challenge(allowTransactions: Bool = false) throws -> IrohaConnectionChallenge {
+        guard state == .review, !allowTransactions || transactionPermissionRequested else { throw IrohaConnectError.invalidState }
+        permissions = allowTransactions ? IrohaConnectWireCodec.reviewedTransactions : IrohaConnectWireCodec.accountOnly
         let networkBytes = handoff.networkID.bytes
         let relay = Data("iroha-connect|relay-auth|v1".utf8) + handoff.sessionID + Data(handoff.relayToken.utf8)
         return try IrohaConnectionChallenge(network: network, networkID: networkBytes,
             constraintsHash: (IrohaConnectWireCodec.encodeConstraints(networkID: networkBytes) as NSData).blake2b(32),
             sessionID: handoff.sessionID, appPublicKey: handoff.appPublicKey, walletPublicKey: crypto.walletPublicKey,
-            permissionsHash: (IrohaConnectWireCodec.encodePermissionsValue(IrohaConnectWireCodec.accountOnly) as NSData).blake2b(32),
+            permissionsHash: (IrohaConnectWireCodec.encodePermissionsValue(permissions) as NSData).blake2b(32),
             relayHash: Data(SHA256.hash(data: relay)))
     }
 
     func approve(_ proof: IrohaConnectionProof) throws -> Data {
-        let preimage = try challenge().preimage(accountID: proof.accountID)
+        let preimage = try challenge(allowTransactions: permissions == IrohaConnectWireCodec.reviewedTransactions).preimage(accountID: proof.accountID)
         let key = try Curve25519.Signing.PublicKey(rawRepresentation: proof.publicKey)
         guard key.isValidSignature(proof.signature, for: preimage) else { throw IrohaConnectError.invalidSignature }
         state = .approved
+        approvedAccount = proof
         return IrohaConnectWireCodec.relayApproval(sessionID: handoff.sessionID, sequence: takeSequence(),
-            walletKey: crypto.walletPublicKey, account: proof.accountID, signature: proof.signature)
+            walletKey: crypto.walletPublicKey, account: proof.accountID, signature: proof.signature, permissions: permissions)
+    }
+
+    func completeTransaction(_ transaction: IrohaReviewedTransaction, signature: Data) throws -> Data {
+        guard pendingTransaction == transaction, let proof = approvedAccount else { throw IrohaConnectError.invalidState }
+        try transaction.checkTime()
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: proof.publicKey)
+        guard try key.isValidSignature(signature, for: Self.hash(transaction.payload)) else { throw IrohaConnectError.invalidSignature }
+        let result = try encrypted { try IrohaConnectWireCodec.encodeSignResultEnvelope(sequence: $0, signature: signature) }
+        pendingTransaction = nil
+        return result
+    }
+
+    func declineTransaction() throws -> Data {
+        guard pendingTransaction != nil else { throw IrohaConnectError.invalidState }
+        pendingTransaction = nil
+        return try denial(code: "USER_DENIED", message: "Transaction declined.")
+    }
+
+    private func denial(code: String, message: String) throws -> Data {
+        try encrypted { IrohaConnectWireCodec.signingError($0, code: code, message: message) }
+    }
+
+    static func hash(_ bytes: Data) throws -> Data {
+        var digest = try (bytes as NSData).blake2b(32)
+        digest[31] |= 1
+        return digest
     }
 
     func goodbye() throws -> Data? {
@@ -145,7 +195,7 @@ final class IrohaPairingSession {
         }
     }
 
-    private func encrypted(_ envelope: (UInt64) -> Data) throws -> Data {
+    private func encrypted(_ envelope: (UInt64) throws -> Data) throws -> Data {
         let sequence = takeSequence()
         let ciphertext = try crypto.encryptWalletPlaintext(envelope(sequence), sequence: sequence)
         return IrohaConnectWireCodec.relayCiphertext(sessionID: handoff.sessionID, sequence: sequence, ciphertext: ciphertext)

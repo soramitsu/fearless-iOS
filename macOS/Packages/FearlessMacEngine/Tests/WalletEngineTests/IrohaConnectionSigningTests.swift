@@ -1,4 +1,5 @@
 import CryptoKit
+import IrohaCrypto
 import WalletCore
 import XCTest
 @testable import WalletEngine
@@ -57,6 +58,56 @@ final class IrohaConnectionSigningTests: XCTestCase {
         do {
             _ = try await signer.approveConnection(walletID: wallet.id, approval: .password(password), challenge: taira)
             XCTFail("A locked vault approved the account")
+        } catch { XCTAssertEqual(error as? WalletError, .vaultLocked) }
+    }
+
+    func testSwapRequiresFreshVaultApprovalAndTheReviewedWallet() async throws {
+        struct Vector: Decodable { let payload, publicKey: Data; let accountID: String; let created: UInt64 }
+        let packages = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let url = packages.appendingPathComponent("FearlessMacConnect/Tests/IrohaConnectTests/Fixtures/route-swap.json")
+        let vector = try JSONDecoder().decode(Vector.self, from: Data(contentsOf: url))
+        let hash: (Data) throws -> Data = { bytes in
+            var digest = try (bytes as NSData).blake2b(32)
+            digest[31] |= 1
+            return digest
+        }
+
+        // Renew only the public fixture's creation time so that the production vault checks real expiry.
+        var payload = vector.payload
+        let original = withUnsafeBytes(of: vector.created.littleEndian) { Data($0) }
+        let range = try XCTUnwrap(payload.range(of: original))
+        let millis = UInt64(Date().timeIntervalSince1970 * 1000)
+        payload.replaceSubrange(range, with: withUnsafeBytes(of: millis.littleEndian) { Data($0) })
+        let transaction = try IrohaReviewedTransaction(payload: payload, network: .taira,
+                                                     networkID: vector.payload.subdata(in: 6..<38), publicKey: vector.publicKey,
+                                                     account: vector.accountID, irohaHash: hash)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let config = WalletEngineConfiguration(storageDirectory: folder, keychainService: folder.lastPathComponent, urlSession: .shared)
+        let services = WalletEngineFactory.makeLiveServices(configuration: config)
+        let signer = try XCTUnwrap(services.irohaConnect)
+        let password = "Example-Connect-Password"
+        try await services.vault.initialize(password: password)
+        let wallet = try await services.wallets.addWallet(name: "Fixture", source: .mnemonic(words: words, options: .standard))
+        let second = try await services.wallets.addWallet(name: "Other fixture",
+            source: .mnemonic(words: words, options: DerivationOptions(substrateDerivationPath: "///another-fixture")))
+        do {
+            _ = try await signer.signTransaction(walletID: wallet.id, approval: .password("incorrect"), transaction: transaction)
+            XCTFail("Incorrect approval signed a transaction")
+        } catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
+        do {
+            _ = try await signer.signTransaction(walletID: second.id, approval: .password(password), transaction: transaction)
+            XCTFail("A different wallet signed the reviewed authority")
+        } catch { XCTAssertEqual(error as? IrohaTransactionReviewError, .accountMismatch) }
+        let signature = try await signer.signTransaction(walletID: wallet.id, approval: .password(password), transaction: transaction)
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: vector.publicKey)
+        XCTAssertTrue(try key.isValidSignature(signature, for: hash(payload)))
+        XCTAssertFalse(key.isValidSignature(signature, for: payload))
+        await services.vault.lock()
+        do {
+            _ = try await signer.signTransaction(walletID: wallet.id, approval: .password(password), transaction: transaction)
+            XCTFail("A locked wallet signed a transaction")
         } catch { XCTAssertEqual(error as? WalletError, .vaultLocked) }
     }
 

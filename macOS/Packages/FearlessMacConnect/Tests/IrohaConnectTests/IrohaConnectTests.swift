@@ -47,6 +47,28 @@ final class IrohaRelayTests: XCTestCase {
         }
     }
 
+    func testRequestedTransactionGrantChangesSignedProofAndIsTairaOnly() throws {
+        let test = try BrowserFixture.load()
+        let session = try test.startSession()
+        _ = try session.receive(test.open)
+        XCTAssertTrue(session.transactionPermissionRequested)
+        let preimage = try session.challenge(allowTransactions: true).preimage(accountID: test.accountID)
+        XCTAssertNotEqual(preimage, test.preimage)
+        XCTAssertThrowsError(try session.approve(test.proof))
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 0x77, count: 32))
+        let grant = try IrohaConnectionProof(accountID: test.accountID, publicKey: test.publicKey, signature: key.signature(for: preimage))
+        XCTAssertNotEqual(try session.approve(grant), test.approved)
+        guard case let .reply(response) = try session.receive(test.sign) else { return XCTFail("Opaque transaction reached review") }
+        XCTAssertNotEqual(response, test.denied)
+        XCTAssertThrowsError(try session.declineTransaction())
+
+        let main = try BrowserFixture.load("minamoto")
+        let mainSession = try main.startSession()
+        _ = try mainSession.receive(main.open)
+        XCTAssertFalse(mainSession.transactionPermissionRequested)
+        XCTAssertThrowsError(try mainSession.challenge(allowTransactions: true))
+    }
+
     func testSessionRequiresBoundOpenAndOneApproval() throws {
         let fixture = try BrowserFixture.load()
         let session = try fixture.startSession()
@@ -158,6 +180,10 @@ private actor SuspendedSigner: IrohaConnectSigning {
         let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 0x77, count: 32))
         let signature = try key.signature(for: challenge.preimage(accountID: fixture.accountID))
         return IrohaConnectionProof(accountID: fixture.accountID, publicKey: fixture.publicKey, signature: signature)
+    }
+
+    func signTransaction(walletID: WalletID, approval: UserApproval, transaction: IrohaReviewedTransaction) async throws -> Data {
+        throw IrohaTransactionReviewError.unsupported
     }
 
     func resume() {

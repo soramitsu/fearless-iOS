@@ -239,4 +239,9 @@ extension EngineStore: IrohaConnectSigning {
         }
         return try await approvedSecret(walletID, approval).proveIrohaConnection(challenge)
     }
+
+    func signTransaction(walletID: WalletID, approval: UserApproval, transaction: IrohaReviewedTransaction) async throws -> Data {
+        let secret = try await approvedSecret(walletID, approval)
+        return try secret.signIrohaTransaction(transaction)
+    }
 }

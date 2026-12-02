@@ -9,6 +9,7 @@ struct IrohaWebsitesView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var password = ""
     @State private var biometric = false
+    @State private var allowTransactions = false
 
     var body: some View {
         ScrollView {
@@ -22,11 +23,15 @@ struct IrohaWebsitesView: View {
                     case let .review(site, network):
                         approval(site: site, network: network)
                     case let .connected(site, account, network):
-                        Text("Connected website").font(.title2.bold())
-                        Text(verbatim: site).font(.headline)
-                        Text("\(network.displayName) account").foregroundStyle(.secondary)
-                        Text(verbatim: account).font(.body.monospaced()).textSelection(.enabled)
-                        Button("Disconnect") { model.disconnect() }
+                        if let transaction = model.transaction {
+                            transactionReview(transaction, site: site)
+                        } else {
+                            Text("Connected website").font(.title2.bold())
+                            Text(verbatim: site).font(.headline)
+                            Text("\(network.displayName) account").foregroundStyle(.secondary)
+                            Text(verbatim: account).font(.body.monospaced()).textSelection(.enabled)
+                            Button("Disconnect") { model.disconnect() }
+                        }
                     }
                 } else {
                     if model.hasPendingLink {
@@ -42,7 +47,11 @@ struct IrohaWebsitesView: View {
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minWidth: 460, minHeight: 320)
-        .onChange(of: model.phase) { password = "" }
+        .onChange(of: model.phase) {
+            password = ""
+            allowTransactions = false
+        }
+        .onChange(of: model.transaction) { password = "" }
         .onChange(of: app.selectedWalletID) { password = "" }
         .onChange(of: app.isUnlocked) { password = "" }
         .onDisappear { password = "" }
@@ -68,6 +77,10 @@ struct IrohaWebsitesView: View {
             Text("Website reported by the connection").foregroundStyle(.secondary)
             Text(verbatim: site).font(.headline).textSelection(.enabled)
             Text("The website can read your public address and verify that this wallet controls it.")
+            if model.transactionPermissionRequested {
+                Toggle("Allow this website to request Taira swaps", isOn: $allowTransactions).disabled(model.busy)
+                Text("You review and authorize each transaction in Fearless.").foregroundStyle(.secondary)
+            }
             Picker("Wallet", selection: Binding(get: { app.selectedWalletID }, set: { id in
                 if let id { Task { await app.selectWallet(id) } }
             })) {
@@ -87,9 +100,41 @@ struct IrohaWebsitesView: View {
         }
     }
 
+    private func transactionReview(_ tx: IrohaReviewedTransaction, site: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Review Taira Testnet swap").font(.title2.bold())
+            LabeledContent("Website (self-reported)", value: site)
+            LabeledContent("Account", value: tx.account)
+            LabeledContent("Send", value: tx.amountIn + (tx.inputIsBase ? " base units" : " quote units"))
+            LabeledContent("Receive at least", value: tx.minimumOut + (tx.inputIsBase ? " quote units" : " base units"))
+            LabeledContent("Contract", value: tx.contract)
+            LabeledContent("Router code hash", value: tx.codeHash.map { String(format: "%02x", $0) }.joined())
+            LabeledContent("Call", value: "route_swap")
+            LabeledContent("Gas limit", value: String(tx.gasLimit))
+            if tx.feeLimits.isEmpty { Text("The transaction sets no maximum fee amounts.").foregroundStyle(.secondary) }
+            ForEach(tx.feeLimits, id: \.component) { limit in
+                LabeledContent("\(limit.component) maximum fee", value: "\(limit.amount) · asset UUID \(limit.assetID)")
+            }
+            LabeledContent("Expires", value: tx.expiry.formatted(date: .abbreviated, time: .standard))
+            ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
+                          actionTitle: "Sign Swap", canSubmit: !model.busy,
+                          submitPassword: { sign(.password(password)) },
+                          submitBiometrics: { sign(.biometrics(reason: "Sign the reviewed Taira Testnet swap")) })
+            Button("Sign Swap") { sign(.password(password)) }
+                .buttonStyle(.borderedProminent).disabled(password.isEmpty || model.busy)
+            Button("Decline", role: .cancel) { Task { await model.declineTransaction() } }.disabled(model.busy)
+        }.textSelection(.enabled)
+    }
+
+    private func sign(_ approval: UserApproval) {
+        password = ""
+        Task { await model.signTransaction(approval: approval) }
+    }
+
     private func approve(_ approval: UserApproval) {
         guard let wallet = app.selectedWallet, wallet.hasRecoveryPhrase, !model.busy else { return }
         password = ""
-        Task { await model.approve(walletID: wallet.id, approval: approval) }
+        let grant = allowTransactions
+        Task { await model.approve(walletID: wallet.id, approval: approval, allowTransactions: grant) }
     }
 }

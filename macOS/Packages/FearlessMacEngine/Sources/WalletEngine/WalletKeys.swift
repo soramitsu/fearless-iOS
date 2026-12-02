@@ -133,6 +133,25 @@ struct WalletSecret: Codable {
         return IrohaConnectionProof(accountID: accountID, publicKey: publicKey, signature: signature)
     }
 
+    func signIrohaTransaction(_ transaction: IrohaReviewedTransaction) throws -> Data {
+        let key = try universalWalletKey(children: [44, 617, 0, 0])
+        let publicKey = key.publicKey.rawRepresentation
+        let account = try IrohaAddressCodec.encode(publicKeyHex: publicKey.map { String(format: "%02x", $0) }.joined(),
+                                                   chainDiscriminant: IrohaConnectNetwork.taira.addressPrefix)
+        guard transaction.account == account, transaction.publicKey == publicKey else {
+            throw IrohaTransactionReviewError.accountMismatch
+        }
+        // Recheck the exact bytes, trusted digests and expiry after vault authorization completes.
+        let hash: (Data) throws -> Data = { data in
+            var digest = try (data as NSData).blake2b(32)
+            digest[31] |= 1
+            return digest
+        }
+        _ = try IrohaReviewedTransaction(payload: transaction.payload, network: .taira, networkID: transaction.networkID,
+                                         publicKey: publicKey, account: account, irohaHash: hash)
+        return try key.signature(for: hash(transaction.payload))
+    }
+
     func mnemonicBackup() throws -> MnemonicBackup {
         guard let entropy,
               let substrate = keys.first(where: { $0.ecosystem == .substrate }),
