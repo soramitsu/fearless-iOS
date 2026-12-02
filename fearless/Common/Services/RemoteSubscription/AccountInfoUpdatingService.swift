@@ -148,9 +148,17 @@ final class AccountInfoUpdatingService {
     private func removeSubscription(for key: ChainAssetKey) {
         guard let subscription = subscribedChains.removeValue(forKey: key),
               let identifier = subscription.subscriptionId else { return }
+        let chainId = subscription.chainAsset.chain.chainId
         substrateRemoteSubscriptionService.detachFromAccountInfo(
-            for: identifier, chainAssetKey: key, queue: nil, closure: nil
-        )
+            for: identifier, chainAssetKey: key, queue: nil
+        ) { [logger] result in
+            switch result {
+            case .success:
+                logger?.info("Detached account subscription for chain \(chainId)")
+            case let .failure(error):
+                logger?.error("Could not detach account subscription for chain \(chainId): \(error)")
+            }
+        }
     }
 
     private func removeAllSubscriptions() {
@@ -169,11 +177,17 @@ final class AccountInfoUpdatingService {
             subscribedChains[key] = replacement
             substrateRemoteSubscriptionService.detachFromAccountInfo(
                 for: identifier, chainAssetKey: key, queue: nil
-            ) { [weak self] _ in
+            ) { [weak self] result in
                 self?.withStateLock {
                     guard let self, self.isActive,
                           self.subscribedChains[key]?.token == replacement.token else { return }
-                    self.launchAttachment(replacement, publishUpdate: true)
+                    switch result {
+                    case .success:
+                        self.launchAttachment(replacement, publishUpdate: true)
+                    case let .failure(error):
+                        self.subscribedChains[key] = previous
+                        self.logger?.error("Could not refresh account subscription for chain \(chain.chainId): \(error)")
+                    }
                 }
             }
         }

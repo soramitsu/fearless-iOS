@@ -145,7 +145,7 @@ final class CovFBalAccountInfoUpdatingTests: XCTestCase {
         XCTAssertTrue(harness.logger.errors.isEmpty)
     }
 
-    func testChainsWithoutVisibleAccountOrAvailabilityAreStoredUntilTheWalletChanges() throws {
+    func testSwitchingWalletAttachesOnlyAvailableChainsWithAVisibleAccount() throws {
         let harness = CovFBalAccountInfoHarness()
         let hidden = CovFBalChains.chainAsset()
         let unavailable = CovFBalChains.chainAsset()
@@ -160,8 +160,7 @@ final class CovFBalAccountInfoUpdatingTests: XCTestCase {
 
         let wallet = AccountGenerator.generateMetaAccount()
         let accountId = try XCTUnwrap(wallet.substrateAccountId)
-        let attached = expectation(description: "stored chains attach for the new wallet")
-        attached.expectedFulfillmentCount = 2
+        let attached = expectation(description: "available chain attaches for the new wallet")
         harness.substrate.onAttach = { attached.fulfill() }
 
         service.update(selectedMetaAccount: wallet)
@@ -170,17 +169,18 @@ final class CovFBalAccountInfoUpdatingTests: XCTestCase {
         XCTAssertEqual(service.selectedMetaAccount, wallet)
         XCTAssertEqual(
             Set(harness.substrate.attachedChainAssets.map { $0.chain.chainId }),
-            [hidden.chain.chainId, unavailable.chain.chainId]
+            [hidden.chain.chainId]
         )
         XCTAssertEqual(Set(harness.substrate.attachedAccountIds), [accountId])
         XCTAssertTrue(harness.substrate.detachedIds.isEmpty)
     }
 
-    func testUpdatedChainAttachesAndDeletionOfUnknownKeyIsReported() {
+    func testAvailableUpdatedChainAttachesAndDeletionOfUnknownKeyKeepsThatSubscription() {
         let harness = CovFBalAccountInfoHarness()
         let chainAsset = CovFBalChains.chainAsset()
         let service = harness.makeService(wallet: AccountGenerator.generateMetaAccount())
         service.setup()
+        harness.registry.availableIds = [chainAsset.chain.chainId]
         let attached = expectation(description: "updated chain attaches")
         harness.substrate.onAttach = { attached.fulfill() }
 
@@ -191,31 +191,25 @@ final class CovFBalAccountInfoUpdatingTests: XCTestCase {
 
         harness.registry.deliver([.delete(deletedIdentifier: "cov-f-bal-missing")])
 
-        XCTAssertTrue(harness.logger.errors.contains { $0.contains("cov-f-bal-missing") })
+        XCTAssertEqual(harness.substrate.attachedChainAssets, [chainAsset])
         XCTAssertTrue(harness.substrate.detachedIds.isEmpty)
     }
 
-    func testChainWithoutWalletAccountIsReportedAndEthereumChainsAreNotAttached() {
+    func testEthereumChainDoesNotAttachASubstrateSubscriptionForEitherWallet() {
         let ethereumAsset = CovFBalChains.chainAsset(
             CovFBalChains.asset(type: nil, ethereumType: .normal), options: [.ethereum]
         )
         let harness = CovFBalAccountInfoHarness()
         let accountless = harness.makeService(wallet: CovFBalAccountInfoHarness.walletWithoutEthereum())
         accountless.setup()
-        let reported = expectation(description: "missing account reported")
-        reported.assertForOverFulfill = false
-        harness.logger.onError = { message in
-            if message.contains(ethereumAsset.chain.chainId) {
-                reported.fulfill()
-            }
-        }
-
+        harness.registry.availableIds = [ethereumAsset.chain.chainId]
         harness.registry.deliver([.update(newItem: ethereumAsset.chain)])
-        wait(for: [reported], timeout: 5)
+        covFBalSettle()
 
         let ethereumHarness = CovFBalAccountInfoHarness()
         let ethereumService = ethereumHarness.makeService(wallet: AccountGenerator.generateMetaAccount())
         ethereumService.setup()
+        ethereumHarness.registry.availableIds = [ethereumAsset.chain.chainId]
         ethereumHarness.registry.deliver([.update(newItem: ethereumAsset.chain)])
         covFBalSettle()
 
@@ -243,7 +237,7 @@ final class CovFBalAccountInfoUpdatingTests: XCTestCase {
         let secondAccountId = try XCTUnwrap(second.substrateAccountId)
         XCTAssertEqual(harness.substrate.detachedIds, ["sub-1"])
         XCTAssertEqual(harness.substrate.detachedKeys, [firstKey])
-        XCTAssertTrue(harness.logger.infos.contains { $0.contains(firstKey) })
+        XCTAssertTrue(harness.logger.infos.contains { $0.contains(chainAsset.chain.chainId) })
         XCTAssertEqual(harness.substrate.attachedAccountIds.last, secondAccountId)
     }
 
@@ -259,7 +253,7 @@ final class CovFBalAccountInfoUpdatingTests: XCTestCase {
         harness.registry.deliver([.delete(deletedIdentifier: chainAsset.chain.chainId)])
 
         XCTAssertEqual(harness.substrate.detachedKeys, [key])
-        XCTAssertTrue(harness.logger.errors.contains { $0.contains("Faced with error") })
+        XCTAssertTrue(harness.logger.errors.contains { $0.contains("Could not detach account subscription") })
         XCTAssertTrue(harness.logger.infos.isEmpty)
     }
 }
@@ -292,7 +286,7 @@ final class CovFBalAccountInfoResubscriptionTests: XCTestCase {
         let logged = expectation(description: "failure logged")
         logged.assertForOverFulfill = false
         harness.logger.onError = { message in
-            if message.contains("Can't add subscription") {
+            if message.contains("Can't update account subscription") {
                 logged.fulfill()
             }
         }
@@ -305,7 +299,7 @@ final class CovFBalAccountInfoResubscriptionTests: XCTestCase {
         XCTAssertEqual(harness.substrate.attachedChainAssets.count, 2)
     }
 
-    func testUpdateWithoutStoredSubscriptionIsReportedAndAccountlessChainIsSkipped() {
+    func testChainNotificationsBeforeSetupCannotAttachOrDetach() {
         let harness = CovFBalAccountInfoHarness()
         let substrateAsset = CovFBalChains.chainAsset()
         let ethereumAsset = CovFBalChains.chainAsset(CovFBalChains.asset(type: nil, ethereumType: .normal), options: [.ethereum])
@@ -313,8 +307,8 @@ final class CovFBalAccountInfoResubscriptionTests: XCTestCase {
 
         service.processChainsUpdated(event: ChainsUpdatedEvent(updatedChains: [substrateAsset.chain, ethereumAsset.chain]))
 
-        XCTAssertEqual(harness.logger.errors.count, 1)
-        XCTAssertTrue(harness.logger.errors.first?.contains("Expected to update subscription") == true)
+        XCTAssertTrue(harness.substrate.attachedChainAssets.isEmpty)
+        XCTAssertTrue(harness.ethereum.attachedChainAssets.isEmpty)
         XCTAssertTrue(harness.substrate.detachedIds.isEmpty)
         XCTAssertTrue(harness.ethereum.detachedIds.isEmpty)
     }

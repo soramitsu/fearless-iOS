@@ -107,6 +107,25 @@ final class AccountInfoSubscriptionChangeTests: AccountInfoSubscriptionCase {
         XCTAssertEqual(f.events.events.count, 1)
     }
 
+    func testFailedDetachPreservesTheSubscriptionForTheNextRefresh() async throws {
+        let f = fixture()
+        let chain = AccountInfoSubscriptionFixture.chain()
+        try await f.start([chain])
+        let service = try XCTUnwrap(f.service)
+        let ready = RuntimeSnapshotReady(chainModel: chain)
+        f.substrate.detachError = NSError(domain: "subscription-fixture", code: 1)
+        service.processRuntimeSnapshorReady(event: ready)
+        await f.tasks.drain()
+        XCTAssertEqual(f.substrate.attachments.count, 1)
+        XCTAssertTrue(f.events.events.isEmpty)
+
+        f.substrate.detachError = nil
+        service.processRuntimeSnapshorReady(event: ready)
+        await f.tasks.drain()
+        XCTAssertEqual(f.substrate.detachments.map(\.id), ["subscription-1", "subscription-1"])
+        XCTAssertEqual(f.substrate.attachments.count, 2)
+    }
+
     func testFailedReplacementSubscriptionDoesNotPublishSuccessEvent() async throws {
         let f = fixture()
         let chain = AccountInfoSubscriptionFixture.chain()
