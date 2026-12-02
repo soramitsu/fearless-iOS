@@ -83,7 +83,11 @@ final class CovFStkAccountResolverTests: XCTestCase {
     }
 
     private func stash(_ stash: Data, _ controller: Data) throws -> StashItem {
-        try StashItem(stash: CovFStkFixtures.address(stash), controller: CovFStkFixtures.address(controller))
+        try StashItem(
+            stash: CovFStkFixtures.address(stash),
+            controller: CovFStkFixtures.address(controller),
+            chainId: CovFStkFixtures.chainAsset.chain.chainId
+        )
     }
 
     // MARK: Subscription lifecycle
@@ -217,7 +221,7 @@ final class CovFStkAccountResolverTests: XCTestCase {
         let expected = try stash(CovFStkFixtures.otherId, CovFStkFixtures.accountId)
         XCTAssertEqual(harness.repository.items, [expected])
         XCTAssertEqual(harness.repository.savedUpdates, [[expected]])
-        XCTAssertEqual(harness.repository.savedDeletes, [[stored.stash]])
+        XCTAssertEqual(harness.repository.savedDeletes, [[stored.identifier]])
     }
 
     func testMissingControllerAndLedgerDeletesStoredStash() throws {
@@ -232,7 +236,7 @@ final class CovFStkAccountResolverTests: XCTestCase {
 
         XCTAssertTrue(harness.repository.items.isEmpty)
         XCTAssertEqual(harness.repository.savedUpdates, [[]])
-        XCTAssertEqual(harness.repository.savedDeletes, [[stored.stash]])
+        XCTAssertEqual(harness.repository.savedDeletes, [[stored.identifier]])
     }
 
     func testMissingControllerAndLedgerWithEmptyStoreSavesNothing() throws {
@@ -434,7 +438,8 @@ final class CovFStkResolverV14Tests: XCTestCase {
 
         let expected = try StashItem(
             stash: CovFStkFixtures.address(CovFStkFixtures.accountId),
-            controller: CovFStkFixtures.address(CovFStkFixtures.otherId)
+            controller: CovFStkFixtures.address(CovFStkFixtures.otherId),
+            chainId: CovFStkFixtures.chainAsset.chain.chainId
         )
         XCTAssertEqual(harness.repository.items, [expected])
         withExtendedLifetime(resolver) {}
@@ -456,7 +461,8 @@ final class CovFStkResolverV14Tests: XCTestCase {
 
         let expected = try StashItem(
             stash: CovFStkFixtures.address(CovFStkFixtures.thirdId),
-            controller: CovFStkFixtures.address(CovFStkFixtures.accountId)
+            controller: CovFStkFixtures.address(CovFStkFixtures.accountId),
+            chainId: CovFStkFixtures.chainAsset.chain.chainId
         )
         XCTAssertEqual(harness.repository.items, [expected])
         withExtendedLifetime(resolver) {}
