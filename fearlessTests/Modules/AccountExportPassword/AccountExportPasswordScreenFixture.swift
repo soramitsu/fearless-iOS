@@ -79,13 +79,22 @@ final class AccountExportPasswordScreenFixture {
         return accepted
     }
 
-    func errors() -> [ImageWithTitleView] {
+    func errors() -> [UIView] {
         let message = AccountExportPasswordError.passwordMismatch.toErrorContent(for: locale.selectedLocale).message
+        if FWAppearance.accountExportPasswordRestyled {
+            return descendants(UILabel.self).filter { $0.text == message && $0.superview?.isHidden == false }
+        }
         return descendants(ImageWithTitleView.self).filter { $0.title == message }
     }
 
-    func contentBottom() throws -> NSLayoutConstraint {
+    func spacingBelowConfirmation() throws -> CGFloat {
         let field = try confirmation()
+        if FWAppearance.accountExportPasswordRestyled {
+            screen.view.layoutIfNeeded()
+            let row = try XCTUnwrap(field.superview)
+            let action = try next()
+            return action.convert(action.bounds, to: screen.view).minY - row.convert(row.bounds, to: screen.view).maxY
+        }
         let constraints = descendants(UIView.self).flatMap(\.constraints).filter { constraint in
             guard constraint.firstAttribute == .bottom, constraint.secondAttribute == .bottom,
                   let content = constraint.firstItem as? UIView,
@@ -93,7 +102,7 @@ final class AccountExportPasswordScreenFixture {
             return row !== field && row.superview === content && field.isDescendant(of: row)
         }
         XCTAssertEqual(constraints.count, 1)
-        return try XCTUnwrap(constraints.first)
+        return try XCTUnwrap(constraints.first).constant
     }
 
     func show() {

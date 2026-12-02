@@ -144,22 +144,20 @@ final class AccountExportPasswordScreenContractTests: XCTestCase {
 
     func testClearingPasswordErrorRestoresTheOriginalBottomSpacing() throws {
         let f = try AccountExportPasswordScreenFixture()
-        let constraint = try f.contentBottom()
-        let original = constraint.constant
+        let original = try f.spacingBelowConfirmation()
         f.screen.set(error: .passwordMismatch)
-        XCTAssertGreaterThan(constraint.constant, original)
+        XCTAssertGreaterThan(try f.spacingBelowConfirmation(), original)
         try f.replace(f.password(), with: "changed-synthetic")
-        XCTAssertEqual(constraint.constant, original)
+        XCTAssertEqual(try f.spacingBelowConfirmation(), original, accuracy: 0.5)
     }
 
     func testClearingConfirmationErrorRestoresTheOriginalBottomSpacing() throws {
         let f = try AccountExportPasswordScreenFixture()
-        let constraint = try f.contentBottom()
-        let original = constraint.constant
+        let original = try f.spacingBelowConfirmation()
         f.screen.set(error: .passwordMismatch)
-        XCTAssertGreaterThan(constraint.constant, original)
+        XCTAssertGreaterThan(try f.spacingBelowConfirmation(), original)
         try f.replace(f.confirmation(), with: "changed-synthetic")
-        XCTAssertEqual(constraint.constant, original)
+        XCTAssertEqual(try f.spacingBelowConfirmation(), original, accuracy: 0.5)
     }
 
     func testPasswordEyeTogglesOnlyPasswordVisibilityAndPreservesText() throws {
