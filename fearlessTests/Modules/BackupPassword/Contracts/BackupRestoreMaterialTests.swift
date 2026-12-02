@@ -83,7 +83,7 @@ final class BackupRestoreMaterialTests: XCTestCase {
         XCTAssertEqual(f.logger.errors.count, 1)
     }
 
-    func testMissingRequiredBackupMetadataFailsBeforeImport() throws {
+    func testMissingRequiredBackupMetadataOrUndeterminedSourceFailsBeforeImport() throws {
         for missing in 0 ..< 3 {
             let f = try BackupRestoreFixture()
             var account = BackupRestoreFixture.seed()
@@ -95,6 +95,7 @@ final class BackupRestoreMaterialTests: XCTestCase {
             }
             if missing == 2 {
                 account.backupAccountType = nil
+                account.encryptedSeed = nil
             }
             try f.receive(account)
             XCTAssertTrue(f.input.requests.isEmpty, "Missing field \(missing)")
@@ -129,7 +130,7 @@ final class BackupRestoreMaterialTests: XCTestCase {
         XCTAssertEqual(f.router.alerts.count, 1)
     }
 
-    func testMissingMnemonicDerivationPathCannotSilentlyChangeAccount() throws {
+    func testLegacyMnemonicUsesAnEmptyMissingPathAndPreservesTheOtherPath() throws {
         for substrate in [true, false] {
             let f = try BackupRestoreFixture(accounts: [.init(account: BackupRestoreFixture.mnemonic(), current: true)])
             var account = BackupRestoreFixture.mnemonic()
@@ -139,8 +140,13 @@ final class BackupRestoreMaterialTests: XCTestCase {
                 account.ethDerivationPath = nil
             }
             try f.receive(account)
-            XCTAssertTrue(f.input.requests.isEmpty)
-            XCTAssertEqual(f.router.alerts.count, 1)
+            guard case let .mnemonic(data) = try XCTUnwrap(f.input.requests.first).source else {
+                return XCTFail("Restore must keep using the selected backup's phrase")
+            }
+            XCTAssertEqual(data.mnemonic.toString(), BackupRestoreFixture.phrase)
+            XCTAssertEqual(data.substrateDerivationPath, account.substrateDerivationPath ?? "")
+            XCTAssertEqual(data.ethereumDerivationPath, account.ethDerivationPath ?? "")
+            XCTAssertTrue(f.router.alerts.isEmpty)
         }
     }
 

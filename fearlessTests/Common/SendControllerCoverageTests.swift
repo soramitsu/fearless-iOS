@@ -125,6 +125,8 @@ final class SendControllerCoverageTests: XCTestCase {
 
     func testAmountEditingUsesItsCurrentModelAndDebouncesToLatestValue() throws {
         let fixture = try SendControllerFixture()
+        let window = try fixture.present()
+        defer { window.isHidden = true }
         let model = fixture.input(1)
         fixture.view.didReceive(amountInputViewModel: model)
         model.didUpdateAmount(to: 2)
@@ -136,6 +138,8 @@ final class SendControllerCoverageTests: XCTestCase {
 
     func testReplacingInputDetachesThePreviousObservable() throws {
         let fixture = try SendControllerFixture()
+        let window = try fixture.present()
+        defer { window.isHidden = true }
         let previous = fixture.input(1)
         fixture.view.didReceive(amountInputViewModel: previous)
         fixture.view.didReceive(amountInputViewModel: fixture.input(2))
@@ -147,6 +151,8 @@ final class SendControllerCoverageTests: XCTestCase {
 
     func testClearingInputRemovesItsDisplayedAmountAndObserver() throws {
         let fixture = try SendControllerFixture()
+        let window = try fixture.present()
+        defer { window.isHidden = true }
         let model = fixture.input(1)
         fixture.view.didReceive(amountInputViewModel: model)
         fixture.view.didReceive(amountInputViewModel: nil)
@@ -199,6 +205,8 @@ final class SendControllerCoverageTests: XCTestCase {
 
     func testReceivingTheSameInputTwiceDoesNotDuplicateChanges() throws {
         let fixture = try SendControllerFixture()
+        let window = try fixture.present()
+        defer { window.isHidden = true }
         let model = fixture.input(1)
         fixture.view.didReceive(amountInputViewModel: model)
         fixture.view.didReceive(amountInputViewModel: model)

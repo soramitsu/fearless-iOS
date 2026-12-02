@@ -166,7 +166,7 @@ final class SendViewLayout: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func bind(assetViewModel: AssetBalanceViewModelProtocol) {
+    func bind(assetViewModel: AssetBalanceViewModelProtocol?) {
         amountView.bind(viewModel: assetViewModel)
     }
 

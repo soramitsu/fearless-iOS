@@ -117,7 +117,7 @@ final class BackupWalletDisplayContractTests: XCTestCase {
         let f = BackupDisplayFixture()
         let change = try XCTUnwrap(f.model(balance: f.balance(change: Decimal(2) / 100, delta: Decimal(35) / 10)).profileUserViewModel.dayChange)
         XCTAssertEqual(change.string, "+2% ($3.5)")
-        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), try XCTUnwrap(R.color.colorGreen()))
+        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), FWSunlit.Palette.priceUp)
         XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? UIColor), try XCTUnwrap(R.color.colorStrokeGray()))
     }
 
@@ -125,7 +125,7 @@ final class BackupWalletDisplayContractTests: XCTestCase {
         let f = BackupDisplayFixture()
         let change = try XCTUnwrap(f.model(balance: f.balance(change: -Decimal(2) / 100, delta: -Decimal(35) / 10)).profileUserViewModel.dayChange)
         XCTAssertEqual(change.string, "-2% ($3.5)")
-        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), try XCTUnwrap(R.color.colorRed()))
+        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), FWSunlit.Palette.priceDown)
         XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? UIColor), try XCTUnwrap(R.color.colorStrokeGray()))
     }
 

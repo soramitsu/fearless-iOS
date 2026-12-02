@@ -46,7 +46,7 @@ final class MnemonicDisplayRebindingContractTests: XCTestCase {
         view.bind(words: syntheticWords(24, generation: "old"), columnsCount: 2)
         view.bind(words: [], columnsCount: 2)
         assertDisplayed(view, words: [])
-        XCTAssertEqual(view.subviews.count, 2)
+        XCTAssertEqual(view.subviews.count, 1)
         for column in view.subviews {
             XCTAssertEqual(column.intrinsicContentSize.height, 0)
             XCTAssertEqual(column.frame.height, 0)

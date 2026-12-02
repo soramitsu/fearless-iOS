@@ -22,6 +22,15 @@ struct SendControllerFixture {
         view.loadViewIfNeeded()
     }
 
+    func present() throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive })
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = view
+        window.isHidden = false
+        return window
+    }
+
     func input(_ amount: Decimal?) -> AmountInputViewModel {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "en")

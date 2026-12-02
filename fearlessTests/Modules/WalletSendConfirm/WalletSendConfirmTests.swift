@@ -83,7 +83,10 @@ final class WalletSendConfirmLayoutTests: XCTestCase {
         for visible in [true, false, true] {
             view.bind(confirmViewModel: model(tip: visible, warning: visible))
             view.layoutIfNeeded()
-            XCTAssertEqual(view.amountLabel.attributedText?.string, "12 DOT")
+            let expectedTitle = FWAppearance.sendPresentationRestyled
+                ? R.string.localizable.sendConfirmAmountTitle("12 DOT", preferredLanguages: view.locale.rLanguages)
+                : "12 DOT"
+            XCTAssertEqual(view.amountLabel.attributedText?.string, expectedTitle)
             XCTAssertEqual(view.senderView.valueTop.text, "Wallet")
             XCTAssertEqual(view.senderView.valueBottom.text, "sender")
             XCTAssertEqual(view.receiverView.valueTop.text, "receiver")
