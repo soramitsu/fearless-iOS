@@ -47,7 +47,7 @@ final class IrohaRelayTests: XCTestCase {
         }
     }
 
-    func testRequestedTransactionGrantChangesSignedProofAndIsTairaOnly() throws {
+    func testRequestedTransactionGrantChangesSignedProofOnBothNetworks() throws {
         let test = try BrowserFixture.load()
         let session = try test.startSession()
         _ = try session.receive(test.open)
@@ -65,8 +65,9 @@ final class IrohaRelayTests: XCTestCase {
         let main = try BrowserFixture.load("minamoto")
         let mainSession = try main.startSession()
         _ = try mainSession.receive(main.open)
-        XCTAssertFalse(mainSession.transactionPermissionRequested)
-        XCTAssertThrowsError(try mainSession.challenge(allowTransactions: true))
+        XCTAssertTrue(mainSession.transactionPermissionRequested)
+        _ = try mainSession.challenge(allowTransactions: true)
+        XCTAssertThrowsError(try mainSession.approve(main.proof))
     }
 
     func testSessionRequiresBoundOpenAndOneApproval() throws {

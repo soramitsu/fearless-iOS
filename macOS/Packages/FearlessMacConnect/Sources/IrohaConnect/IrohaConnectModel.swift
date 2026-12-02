@@ -193,7 +193,7 @@ public final class IrohaConnectModel {
                         transactionTimeout = Task { [weak self] in
                             do { try await Task.sleep(for: .seconds(max(0, request.expiry.timeIntervalSinceNow))) }
                             catch { return }
-                            self?.finish(failure: "The Taira transaction expired. Request a fresh quote.")
+                            self?.finish(failure: "This transaction expired. Request a new transaction from the website.")
                         }
                         failure = nil
                         presentation += 1

@@ -125,10 +125,7 @@ struct WalletSecret: Codable {
     func proveIrohaConnection(_ challenge: IrohaConnectionChallenge) throws -> IrohaConnectionProof {
         let key = try universalWalletKey(children: [44, 617, 0, 0])
         let publicKey = key.publicKey.rawRepresentation
-        let accountID = try IrohaAddressCodec.encode(
-            publicKeyHex: publicKey.map { String(format: "%02x", $0) }.joined(),
-            chainDiscriminant: challenge.network.addressPrefix
-        )
+        let accountID = try challenge.network.accountAddress(publicKey: publicKey)
         let signature = try key.signature(for: challenge.preimage(accountID: accountID))
         return IrohaConnectionProof(accountID: accountID, publicKey: publicKey, signature: signature)
     }
@@ -136,8 +133,7 @@ struct WalletSecret: Codable {
     func signIrohaTransaction(_ transaction: IrohaReviewedTransaction) throws -> Data {
         let key = try universalWalletKey(children: [44, 617, 0, 0])
         let publicKey = key.publicKey.rawRepresentation
-        let account = try IrohaAddressCodec.encode(publicKeyHex: publicKey.map { String(format: "%02x", $0) }.joined(),
-                                                   chainDiscriminant: IrohaConnectNetwork.taira.addressPrefix)
+        let account = try transaction.network.accountAddress(publicKey: publicKey)
         guard transaction.account == account, transaction.publicKey == publicKey else {
             throw IrohaTransactionReviewError.accountMismatch
         }
@@ -147,7 +143,7 @@ struct WalletSecret: Codable {
             digest[31] |= 1
             return digest
         }
-        _ = try IrohaReviewedTransaction(payload: transaction.payload, network: .taira, networkID: transaction.networkID,
+        _ = try IrohaReviewedTransaction(payload: transaction.payload, network: transaction.network, networkID: transaction.networkID,
                                          publicKey: publicKey, account: account, irohaHash: hash)
         return try key.signature(for: hash(transaction.payload))
     }

@@ -102,7 +102,7 @@ final class IrohaPairingSession {
                 throw IrohaConnectError.sessionIDMismatch
             }
             state = .review
-            transactionPermissionRequested = network == .taira && open.permissions?.methods.contains("sign_transaction") == true
+            transactionPermissionRequested = open.permissions?.methods.contains("sign_transaction") == true
             guard let url = open.appMetadata?.url, let host = url.host(percentEncoded: true) else {
                 return .review(site: "Unknown website")
             }

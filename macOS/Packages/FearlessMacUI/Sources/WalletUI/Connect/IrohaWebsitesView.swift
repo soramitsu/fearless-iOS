@@ -78,7 +78,7 @@ struct IrohaWebsitesView: View {
             Text(verbatim: site).font(.headline).textSelection(.enabled)
             Text("The website can read your public address and verify that this wallet controls it.")
             if model.transactionPermissionRequested {
-                Toggle("Allow this website to request Taira swaps", isOn: $allowTransactions).disabled(model.busy)
+                Toggle("Allow this website to request \(network.displayName) transactions", isOn: $allowTransactions).disabled(model.busy)
                 Text("You review and authorize each transaction in Fearless.").foregroundStyle(.secondary)
             }
             Picker("Wallet", selection: Binding(get: { app.selectedWalletID }, set: { id in
@@ -102,25 +102,36 @@ struct IrohaWebsitesView: View {
 
     private func transactionReview(_ tx: IrohaReviewedTransaction, site: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Review Taira Testnet swap").font(.title2.bold())
+            Text("Review \(tx.network.displayName) transaction").font(.title2.bold())
             LabeledContent("Website (self-reported)", value: site)
             LabeledContent("Account", value: tx.account)
-            LabeledContent("Send", value: tx.amountIn + (tx.inputIsBase ? " base units" : " quote units"))
-            LabeledContent("Receive at least", value: tx.minimumOut + (tx.inputIsBase ? " quote units" : " base units"))
-            LabeledContent("Contract", value: tx.contract)
-            LabeledContent("Router code hash", value: tx.codeHash.map { String(format: "%02x", $0) }.joined())
-            LabeledContent("Call", value: "route_swap")
-            LabeledContent("Gas limit", value: String(tx.gasLimit))
+            switch tx.operation {
+            case let .swap(swap):
+                LabeledContent("Send", value: swap.amountIn + (swap.inputIsBase ? " (pool base asset)" : " (pool quote asset)"))
+                LabeledContent("Receive at least", value: swap.minimumOut + (swap.inputIsBase ? " (pool quote asset)" : " (pool base asset)"))
+                LabeledContent("Contract", value: swap.contract)
+                LabeledContent("Router code hash", value: swap.codeHash.map { String(format: "%02x", $0) }.joined())
+                LabeledContent("Call", value: "route_swap")
+            case let .transfer(transfer):
+                LabeledContent("Send", value: transfer.amount)
+                LabeledContent("Asset", value: transfer.assetID)
+                LabeledContent("Recipient", value: transfer.recipient)
+                if let dataspace = transfer.dataspaceID {
+                    LabeledContent("Source dataspace", value: String(dataspace))
+                }
+            }
+            LabeledContent("Fee payer", value: "Signing account")
+            if let gas = tx.gasLimit { LabeledContent("Gas limit", value: String(gas)) }
             if tx.feeLimits.isEmpty { Text("The transaction sets no maximum fee amounts.").foregroundStyle(.secondary) }
             ForEach(tx.feeLimits, id: \.component) { limit in
-                LabeledContent("\(limit.component) maximum fee", value: "\(limit.amount) · asset UUID \(limit.assetID)")
+                LabeledContent("\(limit.component) maximum fee", value: "\(limit.amount) · asset \(limit.assetID)")
             }
             LabeledContent("Expires", value: tx.expiry.formatted(date: .abbreviated, time: .standard))
             ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
-                          actionTitle: "Sign Swap", canSubmit: !model.busy,
+                          actionTitle: "Sign Transaction", canSubmit: !model.busy,
                           submitPassword: { sign(.password(password)) },
-                          submitBiometrics: { sign(.biometrics(reason: "Sign the reviewed Taira Testnet swap")) })
-            Button("Sign Swap") { sign(.password(password)) }
+                          submitBiometrics: { sign(.biometrics(reason: "Sign the reviewed \(tx.network.displayName) transaction")) })
+            Button("Sign Transaction") { sign(.password(password)) }
                 .buttonStyle(.borderedProminent).disabled(password.isEmpty || model.busy)
             Button("Decline", role: .cancel) { Task { await model.declineTransaction() } }.disabled(model.busy)
         }.textSelection(.enabled)
