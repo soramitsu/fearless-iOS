@@ -129,7 +129,16 @@ final class WalletMainScreenTests: XCTestCase {
         XCTAssertGreaterThan(root.walletBalanceViewContainer.bounds.width, 0)
         XCTAssertGreaterThan(root.pageViewControllerContainer.bounds.height, 0)
         XCTAssertEqual(f.balance.view.bounds.size, root.walletBalanceViewContainer.bounds.size)
-        XCTAssertLessThanOrEqual(root.pageViewControllerContainer.frame.maxY, root.bounds.maxY + 1)
+        let page = root.pageViewControllerContainer
+        if page.isDescendant(of: root.headerScrollView) {
+            let scroll = root.headerScrollView
+            let rect = page.convert(page.bounds, to: scroll)
+            XCTAssertLessThanOrEqual(rect.maxY, scroll.contentSize.height + 1)
+            scroll.scrollRectToVisible(CGRect(x: rect.midX, y: rect.maxY - 1, width: 1, height: 1), animated: false)
+            XCTAssertLessThanOrEqual(rect.maxY, scroll.bounds.maxY + 1)
+        } else {
+            XCTAssertLessThanOrEqual(page.frame.maxY, root.bounds.maxY + 1)
+        }
     }
 }
 

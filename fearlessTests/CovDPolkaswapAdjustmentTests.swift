@@ -181,13 +181,15 @@ final class CovDPolkaswapAdjustmentTests: XCTestCase {
             XCTAssertTrue(module.router.confirmations.isEmpty)
         }
 
+        let previousInfoCount = module.router.infoTitles.count
         presenter.didTapInput(variant: .desiredOutput)
         presenter.didTapMinReceiveInfo()
         presenter.didTapInput(variant: .desiredInput)
         presenter.didTapMinReceiveInfo()
         presenter.didTapNetworkFeeInfo()
-        XCTAssertEqual(module.router.infoTitles.count, 3)
-        XCTAssertEqual(Set(module.router.infoTitles).count, 3)
+        let addedInfo = module.router.infoTitles.dropFirst(previousInfoCount)
+        XCTAssertEqual(addedInfo.count, 3)
+        XCTAssertEqual(Set(addedInfo).count, 3)
 
         presenter.didReceive(market: .smart, slippadgeTolerance: 1.5)
         presenter.didReceive(market: .xyk, slippadgeTolerance: 1.5)

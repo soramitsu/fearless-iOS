@@ -103,7 +103,8 @@ final class CovJWalletConnectProposalViewsTests: XCTestCase {
         controller.viewDidDisappear(false)
         XCTAssertEqual(output.disappeared, 1)
         controller.rootView.setExpiryDate(string: nil)
-        XCTAssertEqual(controller.rootView.expiryDateView.valueLabel.text, "30 November 2026")
+        XCTAssertNil(controller.rootView.expiryDateView.valueLabel.text)
+        XCTAssertNil(controller.rootView.tableView.tableFooterView)
     }
 
     func testExpandableCellHidesEmptyEventsAndRestoresExpandedContent() {

@@ -32,6 +32,7 @@ final class ScreenAuthorizationPresenter {
 
 extension ScreenAuthorizationPresenter: PinSetupPresenterProtocol {
     func didLoad(view: PinSetupViewProtocol) {
+        guard !finished, !departurePending else { return }
         self.view = view
 
         self.view?.didChangeAccessoryState(
