@@ -10,15 +10,15 @@ final class ProfileScreenContractTests: XCTestCase {
         let f = try ProfileScreenFixture(); f.controller.loadViewIfNeeded()
         XCTAssertEqual(f.presenter.events, ["load"])
         XCTAssertTrue(f.presenter.view === f.controller)
-        XCTAssertEqual(f.controller.numberOfSections(in: f.table), 8)
-        for section in 0 ..< 8 {
+        XCTAssertEqual(f.controller.numberOfSections(in: f.table), 9)
+        for section in 0 ..< 9 {
             XCTAssertEqual(f.controller.tableView(f.table, numberOfRowsInSection: section), 0)
         }
     }
 
     func testLoadedProfileGroupsAllOptionsIntoTheCorrectSections() throws {
         let f = try ProfileScreenFixture(); f.bind()
-        XCTAssertEqual((0 ..< 8).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, [2, 1, 1, 3, 2, 4, 1, 1])
+        XCTAssertEqual((0 ..< 9).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, [2, 1, 1, 2, 2, 5, 2, 1, 1])
         for (section, expected) in f.expectedOptions {
             let actual = try expected.indices.map { try f.option(section, $0).viewModel?.option }
             XCTAssertEqual(actual.compactMap { $0 }, expected)
@@ -31,15 +31,15 @@ final class ProfileScreenContractTests: XCTestCase {
         let details = try XCTUnwrap(f.controller.tableView(f.table, cellForRowAt: IndexPath(row: 1, section: 0)) as? WalletsManagmentTableCell)
         XCTAssertTrue(details.delegate === f.controller)
         XCTAssertTrue(f.labels(details).contains(f.display.wallet.name))
-        XCTAssertNil(try f.option(7, 0).viewModel?.option)
+        XCTAssertNil(try f.option(8, 0).viewModel?.option)
     }
 
     func testEverySectionHasItsOwnHeadingExceptProfileAndLogout() throws {
         let f = try ProfileScreenFixture()
-        let headings = (0 ..< 8).map { f.controller.tableView(f.table, titleForHeaderInSection: $0) }
-        XCTAssertNil(headings[0]); XCTAssertNil(headings[7])
-        XCTAssertEqual(Set(headings.compactMap { $0 }).count, 6)
-        XCTAssertTrue(headings[1 ..< 7].allSatisfy { $0?.isEmpty == false })
+        let headings = (0 ..< 9).map { f.controller.tableView(f.table, titleForHeaderInSection: $0) }
+        XCTAssertNil(headings[0]); XCTAssertNil(headings[8])
+        XCTAssertEqual(Set(headings.compactMap { $0 }).count, 7)
+        XCTAssertTrue(headings[1 ..< 8].allSatisfy { $0?.isEmpty == false })
     }
 
     func testEveryDestinationTapForwardsItsSemanticOption() throws {
@@ -55,7 +55,7 @@ final class ProfileScreenContractTests: XCTestCase {
     func testReorderedInputOptionsKeepTapIdentityAlignedWithVisibleCell() throws {
         let f = try ProfileScreenFixture(); let original = f.display.model()
         f.bind(options: Array(original.profileOptionViewModel.reversed()))
-        for section in 1 ..< 7 {
+        for section in 1 ..< 8 {
             for row in 0 ..< f.controller.tableView(f.table, numberOfRowsInSection: section) {
                 let option = try XCTUnwrap(f.option(section, row).viewModel?.option)
                 f.controller.tableView(f.table, didSelectRowAt: IndexPath(row: row, section: section))
@@ -69,7 +69,7 @@ final class ProfileScreenContractTests: XCTestCase {
         f.controller.tableView(f.table, didSelectRowAt: IndexPath(row: 0, section: 0))
         XCTAssertEqual(f.presenter.events, ["load"])
         f.controller.tableView(f.table, didSelectRowAt: IndexPath(row: 1, section: 0))
-        f.controller.tableView(f.table, didSelectRowAt: IndexPath(row: 0, section: 7))
+        f.controller.tableView(f.table, didSelectRowAt: IndexPath(row: 0, section: 8))
         XCTAssertEqual(f.presenter.events, ["load", "details", "logout"])
         XCTAssertTrue(f.presenter.options.isEmpty)
     }
@@ -78,7 +78,7 @@ final class ProfileScreenContractTests: XCTestCase {
         let f = try ProfileScreenFixture(); f.bind(); f.display.biometry.availableBiometryType = .none; f.bind()
         XCTAssertEqual(f.controller.tableView(f.table, numberOfRowsInSection: 4), 1)
         XCTAssertEqual(try f.option(4, 0).viewModel?.option, .changePincode)
-        XCTAssertEqual(f.controller.tableView(f.table, numberOfRowsInSection: 3), 3)
+        XCTAssertEqual(f.controller.tableView(f.table, numberOfRowsInSection: 3), 2)
     }
 
     func testBiometryControlUsesOptionIdentityInsteadOfItsSectionRow() throws {
@@ -114,15 +114,15 @@ final class ProfileScreenContractTests: XCTestCase {
 
     func testMissingOptionsDoNotLeaveOldRowsOrActions() throws {
         let f = try ProfileScreenFixture(); f.bind(); f.bind(options: [])
-        XCTAssertEqual((1 ..< 7).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, Array(repeating: 0, count: 6))
+        XCTAssertEqual((1 ..< 8).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, Array(repeating: 0, count: 7))
         f.controller.tableView(f.table, didSelectRowAt: IndexPath(row: 0, section: 3))
         XCTAssertTrue(f.presenter.options.isEmpty)
     }
 
     func testOptionWithoutDestinationIsNotInsertedIntoASettingsSection() throws {
         let f = try ProfileScreenFixture(); f.bind(options: [f.display.model().logoutViewModel])
-        XCTAssertEqual((1 ..< 7).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, Array(repeating: 0, count: 6))
-        XCTAssertEqual(f.controller.tableView(f.table, numberOfRowsInSection: 7), 1)
+        XCTAssertEqual((1 ..< 8).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, Array(repeating: 0, count: 7))
+        XCTAssertEqual(f.controller.tableView(f.table, numberOfRowsInSection: 8), 1)
     }
 
     func testInvalidSectionAndRowsDoNotNavigateOrProduceOptionCells() throws {
@@ -163,15 +163,15 @@ final class ProfileScreenContractTests: XCTestCase {
     func testFooterUsesCurrentTableWidthAndConsistentSpacing() throws {
         let f = try ProfileScreenFixture(); f.table.frame.size.width = 320
         let footer = try XCTUnwrap(f.controller.tableView(f.table, viewForFooterInSection: 3))
-        XCTAssertEqual(footer.frame.width, 320); XCTAssertEqual(footer.frame.height, 40)
-        XCTAssertEqual(f.controller.tableView(f.table, heightForFooterInSection: 3), 40)
+        XCTAssertEqual(footer.frame.width, 320); XCTAssertEqual(footer.frame.height, 20)
+        XCTAssertEqual(f.controller.tableView(f.table, heightForFooterInSection: 3), 20)
     }
 
     func testLocaleRefreshKeepsTheCurrentDestinationInventory() throws {
         let f = try ProfileScreenFixture(); f.bind()
-        let counts = (0 ..< 8).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }
+        let counts = (0 ..< 9).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }
         f.controller.applyLocalization()
-        XCTAssertEqual((0 ..< 8).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, counts)
+        XCTAssertEqual((0 ..< 9).map { f.controller.tableView(f.table, numberOfRowsInSection: $0) }, counts)
         XCTAssertEqual(f.presenter.events, ["load"])
     }
 }

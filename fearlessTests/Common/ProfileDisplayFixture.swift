@@ -10,9 +10,15 @@ final class ProfileDisplayFixture {
     let biometry = ProfileDisplayBiometry()
     let settings = InMemorySettingsManager()
     var wallet = AccountGenerator.generateMetaAccount()
+    private let irohaConnectPolicy: IrohaConnectReleasePolicy
+
+    init(irohaConnectPolicy: IrohaConnectReleasePolicy = .production) {
+        self.irohaConnectPolicy = irohaConnectPolicy
+    }
+
     lazy var factory = ProfileViewModelFactory(
         iconGenerator: UniversalIconGenerator(), biometry: biometry,
-        settings: settings
+        settings: settings, irohaConnectPolicy: irohaConnectPolicy
     )
 
     func model(

@@ -129,11 +129,17 @@ final class ProfileDisplayContractTests: XCTestCase {
         }
     }
 
-    func testIrohaDestinationIdentifiesItsSupportedNetwork() throws {
-        let fixture = ProfileDisplayFixture()
-        XCTAssertEqual(try fixture.row(.irohaConnect).title, "IrohaConnect")
-        XCTAssertEqual(try fixture.row(.irohaConnect).accessoryTitle, "SORA 3")
+    func testProductionProfileOmitsIrohaConnectWhilePairingIsDisabled() {
+        XCTAssertFalse(ProfileDisplayFixture().model().profileOptionViewModel.contains { $0.option == .irohaConnect })
     }
+
+    #if DEBUG
+        func testEnabledIrohaDestinationIdentifiesItsSupportedNetwork() throws {
+            let fixture = ProfileDisplayFixture(irohaConnectPolicy: .enabledForTests)
+            XCTAssertEqual(try fixture.row(.irohaConnect).title, "IrohaConnect")
+            XCTAssertEqual(try fixture.row(.irohaConnect).accessoryTitle, "SORA 3")
+        }
+    #endif
 
     func testLogoutIsSeparateFromDestinationRowsAndHasNoOptionIdentity() {
         let fixture = ProfileDisplayFixture(); let row = fixture.model().logoutViewModel
@@ -149,18 +155,18 @@ final class ProfileDisplayContractTests: XCTestCase {
         XCTAssertFalse(model.profileUserViewModel.fiatBalance?.contains("$") == true)
     }
 
-    func testPositiveDailyChangeUsesGreenPercentAndAbsoluteFiat() throws {
+    func testPositiveDailyChangeUsesPriceUpTintAndAbsoluteFiat() throws {
         let fixture = ProfileDisplayFixture()
         let value = try XCTUnwrap(fixture.model(balance: fixture.balance()).profileUserViewModel.dayChange)
         XCTAssertTrue(value.string.hasPrefix("+20%")); XCTAssertTrue(value.string.contains("($2)"))
-        XCTAssertEqual(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, R.color.colorGreen())
+        XCTAssertEqual(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, FWSunlit.Palette.priceUp)
         XCTAssertEqual(
             value.attribute(.foregroundColor, at: value.length - 1, effectiveRange: nil) as? UIColor,
             R.color.colorStrokeGray()
         )
     }
 
-    func testNegativeDailyChangeUsesRedPercentWithoutDoubleNegativeFiat() throws {
+    func testNegativeDailyChangeUsesPriceDownTintWithoutDoubleNegativeFiat() throws {
         let fixture = ProfileDisplayFixture()
         let value = try XCTUnwrap(
             fixture.model(balance: fixture.balance(change: -0.1, value: -2)).profileUserViewModel
@@ -168,6 +174,6 @@ final class ProfileDisplayContractTests: XCTestCase {
         )
         XCTAssertTrue(value.string.hasPrefix("-10%")); XCTAssertTrue(value.string.contains("($2)"))
         XCTAssertFalse(value.string.contains("(-"))
-        XCTAssertEqual(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, R.color.colorRed())
+        XCTAssertEqual(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, FWSunlit.Palette.priceDown)
     }
 }
