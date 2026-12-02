@@ -40,7 +40,9 @@ final class ProfileWorkflowContractTests: XCTestCase {
         for option in ProfileOption.allCases {
             f.presenter.activateOption(option)
         }
-        XCTAssertEqual(f.wireframe.events, ["walletConnect", "wallets", "currency", "language", "disclaimer", "pincode", "about", "assets", "ton", "iroha"])
+        var expected = ["walletConnect", "wallets", "currency", "language", "disclaimer", "pincode", "about", "assets", "ton"]
+        if IrohaConnectReleasePolicy.production.isEnabled { expected.append("iroha") }
+        XCTAssertEqual(f.wireframe.events, expected)
         XCTAssertTrue(f.wireframe.walletOutput === f.presenter)
         XCTAssertEqual(f.wireframe.wallets.map(\.metaId), [f.display.wallet.metaId, f.display.wallet.metaId])
     }
@@ -171,6 +173,8 @@ final class ProfileWorkflowContractTests: XCTestCase {
         let f = try ProfileWorkflowFixture(); await f.ready(); let previous = f.view.models.count
         let next = AccountGenerator.generateMetaAccount()
         f.presenter.processMetaAccountChanged(event: MetaAccountModelChangedEvent(account: next)); await f.drain()
+        XCTAssertEqual(f.view.models.count, previous)
+        f.presenter.didReceive(wallet: next); await f.drain()
         XCTAssertGreaterThan(f.view.models.count, previous)
         XCTAssertEqual(try f.lastModel().profileUserViewModel.walletName, next.name)
         XCTAssertTrue(f.interactor.currencies.isEmpty)

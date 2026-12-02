@@ -33,7 +33,7 @@ private final class PoolJoinConfirmContractFixture {
             interactor: input, router: router, localizationManager: locale,
             viewModelFactory: factory, inputAmount: Decimal(1234) / 100,
             pool: pool, wallet: wallet, chainAsset: asset,
-            balanceViewModelFactory: balances, logger: logger
+            balanceViewModelFactory: balances, logger: logger, submissionAuthorizer: CovHSendConfirmAuthorizer()
         )
         if load {
             presenter.didLoad(view: view)

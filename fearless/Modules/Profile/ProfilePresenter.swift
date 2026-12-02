@@ -202,6 +202,10 @@ extension ProfilePresenter: CheckPincodeModuleOutput {
 
 extension ProfilePresenter: ProfileInteractorOutputProtocol {
     func didReceive(wallet: MetaAccountModel) {
+        if selectedWallet?.metaId != wallet.metaId {
+            balance = nil
+            missingAccountIssue = []
+        }
         selectedWallet = wallet
         receiveState()
     }
