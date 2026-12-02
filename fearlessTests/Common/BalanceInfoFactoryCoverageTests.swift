@@ -47,7 +47,7 @@ final class BalanceInfoFactoryCoverageTests: XCTestCase {
         XCTAssertEqual(network.dayChangeAttributedString, wallet.dayChangeAttributedString)
     }
 
-    func testPositiveDailyChangeUsesGreenPercentAndNeutralFiat() throws {
+    func testPositiveDailyChangeUsesPriceUpColorAndNeutralFiat() throws {
         let fixture = BalanceInfoFixture()
         let model = fixture.model(type: .wallet(wallet: fixture.wallet), balances: fixture.balances())
         let attributed = try XCTUnwrap(model.dayChangeAttributedString)
@@ -55,7 +55,7 @@ final class BalanceInfoFactoryCoverageTests: XCTestCase {
         XCTAssertTrue(attributed.string.contains("(\(fixture.wallet.selectedCurrency.symbol)2)"))
         XCTAssertEqual(
             attributed.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor,
-            R.color.colorGreen()
+            FWSunlit.Palette.priceUp
         )
         XCTAssertEqual(
             attributed.attribute(
@@ -67,7 +67,7 @@ final class BalanceInfoFactoryCoverageTests: XCTestCase {
         )
     }
 
-    func testNegativeDailyChangeDisplaysAbsoluteFiatAndRedPercent() throws {
+    func testNegativeDailyChangeDisplaysAbsoluteFiatAndPriceDownColor() throws {
         let fixture = BalanceInfoFixture()
         let model = fixture.model(
             type: .wallet(wallet: fixture.wallet),
@@ -78,7 +78,7 @@ final class BalanceInfoFactoryCoverageTests: XCTestCase {
         XCTAssertFalse(attributed.string.contains("(-"))
         XCTAssertEqual(
             attributed.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor,
-            R.color.colorRed()
+            FWSunlit.Palette.priceDown
         )
     }
 

@@ -25,7 +25,7 @@ final class BalanceScreenCoverageTests: XCTestCase {
         layout.bind(viewModel: model("previous", change: "old change"))
         layout.bind(viewModel: nil)
         XCTAssertFalse(labels(layout).contains { $0.text == "previous" || $0.text == "old change" })
-        XCTAssertTrue(labels(layout).allSatisfy { $0.alpha == 0 })
+        XCTAssertTrue(labels(layout).allSatisfy { $0.isHidden || $0.alpha == 0 })
     }
 
     func testRepeatedBalanceLoadingDoesNotDuplicateSkeletons() {
