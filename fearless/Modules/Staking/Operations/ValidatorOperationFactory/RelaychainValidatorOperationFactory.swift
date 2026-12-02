@@ -552,7 +552,7 @@ final class RelaychainValidatorOperationFactory {
                     chainFormat: chainFormat,
                     blocked: validator.prefs.blocked,
                     precision: Int16(self.asset.precision),
-                    elected: validator.exposure.others.isNotEmpty
+                    elected: true
                 )
             }
         }

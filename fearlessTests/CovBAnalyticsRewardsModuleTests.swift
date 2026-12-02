@@ -278,17 +278,19 @@ final class CovBAnRewardsModuleTests: XCTestCase {
         XCTAssertTrue(module.header.pendingRewardsView.isHidden == false)
     }
 
-    func testLocalizationAndErrorsKeepTheLoadedState() throws {
+    func testLocalizationKeepsLoadedRewardsAndFetchFailureShowsTheLocalizedError() throws {
         let module = makeModule()
         deliverRewards(to: module)
         let before = try XCTUnwrap(module.loadedViewModel)
 
         module.presenter.applyLocalization()
         module.view.applyLocalization()
-        module.presenter.provideError(CovBAnError(code: 1))
-
         XCTAssertEqual(module.loadedViewModel, before)
         XCTAssertEqual(module.header.locale, module.view.selectedLocale)
+
+        module.presenter.provideError(CovBAnError(code: 1))
+        guard case let .error(message) = module.view.viewState else { return XCTFail("Expected the rewards error") }
+        XCTAssertEqual(message, R.string.localizable.commonErrorNoDataRetrieved(preferredLanguages: module.view.selectedLocale.rLanguages))
     }
 
     func testInteractorForwardsToTheStrategy() {
