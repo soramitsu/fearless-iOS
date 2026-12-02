@@ -86,7 +86,12 @@ final class HistoryInteractorDependencies: WalletTransactionHistoryDependencyCon
 }
 
 final class HistoryInteractorOutput: WalletTransactionHistoryInteractorOutputProtocol {
-    func didResetHistory() { deliveries.removeAll() }
+    private(set) var resets = 0
+
+    func didResetHistory() {
+        resets += 1
+        deliveries.removeAll()
+    }
 
     private(set) var deliveries: [(page: AssetTransactionPageData, reload: Bool)] = []
     private(set) var filterDeliveries: [[FilterSet]] = []

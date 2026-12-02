@@ -114,7 +114,8 @@ final class HistoryInteractorRequestOwnershipTests: XCTestCase {
         XCTAssertEqual(fixture.service.calls.count, 1)
         XCTAssertEqual(fixture.dependencies.creations.count, 2)
         XCTAssertTrue(fixture.sut.pages.isEmpty)
-        XCTAssertTrue(try XCTUnwrap(fixture.output.deliveries.last).page.transactions.isEmpty)
+        XCTAssertEqual(fixture.output.resets, 1)
+        XCTAssertTrue(fixture.output.deliveries.isEmpty)
         let deliveries = fixture.output.deliveries.count
         await(try fixture.call()).complete(.success(HistoryInteractorModels.page(["old-wallet"])))
         XCTAssertEqual(fixture.output.deliveries.count, deliveries)
@@ -130,26 +131,29 @@ final class HistoryInteractorRequestOwnershipTests: XCTestCase {
         XCTAssertEqual(fixture.output.unsupportedCount, 1)
         XCTAssertEqual(fixture.service.calls.count, 1)
         XCTAssertTrue(fixture.sut.pages.isEmpty)
-        XCTAssertTrue(try XCTUnwrap(fixture.output.deliveries.last).page.transactions.isEmpty)
+        XCTAssertEqual(fixture.output.resets, 1)
+        XCTAssertTrue(fixture.output.deliveries.isEmpty)
         let deliveries = fixture.output.deliveries.count
         await(try fixture.call()).complete(.success(HistoryInteractorModels.page(["old-chain"])))
         XCTAssertEqual(fixture.output.deliveries.count, deliveries)
         XCTAssertTrue(fixture.sut.pages.isEmpty)
         fixture.sut.reload()
         XCTAssertEqual(fixture.service.calls.count, 1, "Failed rebinding must not reuse the previous chain's service")
-        XCTAssertEqual(fixture.output.failures, [false])
+        XCTAssertEqual(fixture.output.unsupportedCount, 2)
     }
 
-    func testMissingHistoryServiceEndsReloadAndRetainsTheCurrentAccountsCache() async throws {
+    func testMissingHistoryServiceIsRecreatedAndKeepsCurrentCachedRowsDuringReload() async throws {
         let fixture = try HistoryInteractorFixture(in: self)
         try await fixture.loadCache(in: self)
         let pages = fixture.sut.pages
         fixture.dependencies.dependencies = nil
         fixture.sut.reload()
-        XCTAssertTrue(fixture.service.calls.isEmpty)
-        XCTAssertEqual(fixture.output.failures, [true])
+        XCTAssertEqual(fixture.dependencies.creations.count, 2)
         XCTAssertEqual(fixture.sut.pages, pages)
-        XCTAssertEqual(fixture.sut.dataLoadingState.contractSnapshot.kind, "filtered")
+        XCTAssertTrue(fixture.output.failures.isEmpty)
+        let restored = HistoryInteractorModels.page(["restored"])
+        await(try fixture.call()).complete(.success(restored))
+        XCTAssertEqual(fixture.sut.pages, [restored])
     }
 }
 

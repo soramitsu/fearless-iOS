@@ -57,19 +57,20 @@ final class HistoryInteractorCacheTests: XCTestCase {
         XCTAssertEqual(try fixture.call().pagination.context, cached.context)
     }
 
-    func testCacheRefreshFailureKeepsRowsAndAllowsPaginationRecovery() async throws {
+    func testCacheRefreshFailurePreservesRowsAndAllowsExplicitRetry() async throws {
         let fixture = try HistoryInteractorFixture(in: self)
         await fixture.start(in: self)
         try await fixture.cache.complete(.failure(HistoryInteractorFailure.cacheRefresh), in: self)
         XCTAssertEqual(fixture.sut.dataLoadingState.contractSnapshot.kind, "loaded")
         XCTAssertEqual(fixture.sut.pages.first?.transactions.first?.transactionId, "cached")
-        XCTAssertEqual(fixture.output.deliveries.count, 2)
+        XCTAssertEqual(fixture.output.deliveries.last?.page.transactions.first?.transactionId, "cached")
         XCTAssertFalse(fixture.logger.debugMessages.isEmpty)
-        XCTAssertTrue(fixture.sut.loadNext())
+        XCTAssertFalse(fixture.sut.loadNext())
+        XCTAssertEqual(fixture.output.failures, [true])
+        fixture.sut.reload()
         let recovered = HistoryInteractorModels.page(["recovered"])
         await(try fixture.call()).complete(.success(recovered))
-        XCTAssertEqual(fixture.sut.pages.last, recovered)
-        XCTAssertTrue(fixture.output.failures.isEmpty)
+        XCTAssertEqual(fixture.sut.pages, [recovered])
     }
 
     func testProviderDeletionClearsRowsAndEndsLoadingInsteadOfRetainingDeletedCache() async throws {
