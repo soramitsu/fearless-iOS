@@ -42,6 +42,17 @@ final class PayoutConfirmationPresenterTests: XCTestCase {
         f.state.didStartPayout(); XCTAssertEqual(f.view.starts, 1)
     }
 
+    func testDeniedAuthorizationLeavesClaimAvailableForExplicitRetry() throws {
+        let fixture = try PayoutConfirmationPresentationFixture()
+        fixture.ready()
+        fixture.authorizer.granted = false
+        fixture.presenter.proceed()
+        XCTAssertTrue(fixture.input.submissions.isEmpty)
+        fixture.authorizer.granted = true
+        fixture.presenter.proceed()
+        XCTAssertEqual(fixture.input.submissions.count, 1)
+    }
+
     func testRepeatedProceedCannotSubmitTwiceBeforeStartCallback() throws {
         let f = try PayoutConfirmationPresentationFixture(); f.ready()
         f.presenter.proceed(); f.presenter.proceed()

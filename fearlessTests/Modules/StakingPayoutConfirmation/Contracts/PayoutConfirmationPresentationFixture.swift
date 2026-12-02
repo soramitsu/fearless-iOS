@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class PayoutConfirmationPresentationFixture {
     let data = PayoutConfirmationFixture()
+    let authorizer = CovHSendConfirmAuthorizer()
     let view = PayoutConfirmationPresentationView()
     let input = PayoutConfirmationPresentationInput()
     let router = PayoutConfirmationPresentationRouter()
@@ -19,7 +20,7 @@ final class PayoutConfirmationPresentationFixture {
         presenter = StakingPayoutConfirmationPresenter(
             balanceViewModelFactory: data.balanceFactory, payoutConfirmViewModelFactory: factory,
             dataValidatingFactory: data.data.validation.factory, chainAsset: ChainAsset(chain: presentationChain ?? data.data.asset.chain, asset: data.data.asset.asset),
-            viewModelState: state, wallet: data.data.wallet
+            viewModelState: state, wallet: data.data.wallet, submissionAuthorizer: authorizer
         )
         presenter.interactor = input; presenter.wireframe = router
         view.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
