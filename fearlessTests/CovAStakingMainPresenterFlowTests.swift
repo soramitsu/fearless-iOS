@@ -266,7 +266,9 @@ final class CovAStakingMainPresenterFlowTests: XCTestCase {
     func testWalletChangeAndAssetSelection() throws {
         let context = makeContext()
         try feedCommonData(context.presenter)
-        let infos = context.view.networkInfos.count
+        let locale = Locale(identifier: "en_US")
+        let initialInfo = try XCTUnwrap(context.view.networkInfos.last ?? nil).value(for: locale)
+        let initialCount = context.view.networkInfos.count
         context.presenter.didReceive(selectedWallet: CovAFixtures.wallet())
         var other = CovAFixtures.wallet()
         other = MetaAccountModel(
@@ -277,7 +279,14 @@ final class CovAStakingMainPresenterFlowTests: XCTestCase {
             favouriteChainIds: []
         )
         context.presenter.didReceive(selectedWallet: other)
-        XCTAssertEqual(context.view.networkInfos.count, infos, "only Asset Hub routes drop the staking info")
+        let walletUpdates = context.view.networkInfos.dropFirst(initialCount)
+        XCTAssertEqual(walletUpdates.count, 2, "Each wallet callback refreshes the displayed figures")
+        for update in walletUpdates {
+            let info = try XCTUnwrap(update).value(for: locale)
+            XCTAssertEqual(info.totalStake?.amount, initialInfo.totalStake?.amount)
+            XCTAssertEqual(info.activeNominators, initialInfo.activeNominators)
+            XCTAssertEqual(info.lockUpPeriod, initialInfo.lockUpPeriod)
+        }
 
         context.presenter.didReceive(newChainAsset: nil)
         XCTAssertNil(context.presenter.chainAsset)
