@@ -48,9 +48,6 @@ final class CovDLiquiditySupplyTests: XCTestCase {
         let controller = LiquidityPoolSupplyViewController(output: presenter, localizationManager: LocalizationManager.shared)
         validating.view = controller
         window = try CovDFixtures.host(UINavigationController(rootViewController: controller))
-        if interactor.feeRequests.isEmpty {
-            presenter.handleViewAppeared()
-        }
         return CovDModule(chain: chain, presenter: presenter, controller: controller, router: router, interactor: interactor)
     }
 
@@ -59,6 +56,10 @@ final class CovDLiquiditySupplyTests: XCTestCase {
         let layout = module.controller.rootView
         XCTAssertTrue(module.interactor.output === module.presenter)
         XCTAssertEqual(module.interactor.fetchPoolsCount, 1)
+        XCTAssertTrue(module.interactor.feeRequests.isEmpty)
+        module.presenter.didReceivePoolReserves(reserves: CovDLiquidityReserves.make(
+            poolId: "\(CovDF.xor)-\(CovDF.val)", reserves: CovDF.planks(100), fee: CovDF.planks(200)
+        ))
         XCTAssertEqual(module.interactor.feeRequests.last?.baseAsset.id, CovDF.xor)
         XCTAssertEqual(module.interactor.feeRequests.last?.targetAsset.id, CovDF.val)
         XCTAssertEqual(module.interactor.feeRequests.last?.baseAssetAmount, .zero)
@@ -90,6 +91,7 @@ final class CovDLiquiditySupplyTests: XCTestCase {
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDF.planks(10))), for: xor)
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDF.planks(20))), for: val)
         presenter.didReceiveAccountInfo(result: .failure(CovDTestError.offline), for: val)
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDF.planks(20))), for: val)
         presenter.didReceivePricesData(result: .success([]))
         presenter.didReceivePricesData(result: .failure(CovDTestError.offline))
         presenter.didReceivePoolReserves(reserves: CovDLiquidityReserves.make(
@@ -132,8 +134,9 @@ final class CovDLiquiditySupplyTests: XCTestCase {
         module.controller.rootView.backButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(module.router.dismissCount, 1)
         module.controller.rootView.previewButton.sendActions(for: .touchUpInside)
+        XCTAssertFalse(module.controller.rootView.previewButton.isEnabled)
         XCTAssertEqual(module.router.confirmations.count, 0)
-        XCTAssertTrue(CovDFixtures.spin { module.controller.presentedViewController is SheetAletViewController })
+        XCTAssertNil(module.controller.presentedViewController)
 
         presenter.didReceiveFeeError(CovDTestError.offline)
         presenter.didReceivePoolApyError(error: CovDTestError.offline)

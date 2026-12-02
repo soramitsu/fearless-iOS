@@ -74,9 +74,10 @@ final class CovDLiquidityRemoveTests: XCTestCase {
         presenter.didReceiveAccountInfo(result: .failure(CovDTestError.offline), for: CovDF.chainAsset(chain, CovDF.val))
         XCTAssertTrue(CovDFixtures.spin { layout.balanceView.valueTop.text?.contains("10") == true })
 
+        // Percentages apply to the 4/8 units deposited in the pool.
         presenter.selectFromAmountPercentage(0.5)
-        XCTAssertEqual(interactor.feeRequests.last?.baseAssetAmount, 5)
-        XCTAssertEqual(interactor.feeRequests.last?.targetAssetAmount, 10)
+        XCTAssertEqual(interactor.feeRequests.last?.baseAssetAmount, 2)
+        XCTAssertEqual(interactor.feeRequests.last?.targetAssetAmount, 4)
         presenter.selectFromAmountPercentage(1)
         XCTAssertEqual(interactor.feeRequests.last?.baseAssetAmount, 4)
         XCTAssertEqual(interactor.feeRequests.last?.targetAssetAmount, 8)
@@ -89,8 +90,8 @@ final class CovDLiquidityRemoveTests: XCTestCase {
         XCTAssertEqual(router.confirmations.first?.targetAssetAmount, 8)
 
         presenter.selectToAmountPercentage(0.25)
-        XCTAssertEqual(interactor.feeRequests.last?.targetAssetAmount, 5)
-        XCTAssertEqual(interactor.feeRequests.last?.baseAssetAmount, Decimal(string: "2.5"))
+        XCTAssertEqual(interactor.feeRequests.last?.targetAssetAmount, 2)
+        XCTAssertEqual(interactor.feeRequests.last?.baseAssetAmount, 1)
         presenter.updateFromAmount(2)
         XCTAssertEqual(interactor.feeRequests.last?.targetAssetAmount, 4)
         presenter.selectToAmountPercentage(1)
