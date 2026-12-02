@@ -223,7 +223,12 @@ final class CovDAdjustmentInteractorTests: XCTestCase {
         XCTAssertEqual(builder.calls.count, 1)
         XCTAssertEqual(builder.calls.first?.module, "LiquidityProxy")
         XCTAssertEqual(builder.calls.first?.call, "swap")
-        XCTAssertTrue(fixture.fee.identifiers.first?.contains(CovDSwapFixtures.tokenId) == true)
+        let args = try XCTUnwrap(JSONSerialization.jsonObject(with: builder.calls[0].args) as? [String: Any])
+        let input = try XCTUnwrap(args["inputAssetId"] as? [String: [String]])
+        let output = try XCTUnwrap(args["outputAssetId"] as? [String: [String]])
+        XCTAssertEqual(input["code"], try Data(hexStringSSF: CovDFixtures.xorAssetId).map { String($0) })
+        XCTAssertEqual(output["code"], try Data(hexStringSSF: CovDSwapFixtures.tokenId).map { String($0) })
+        XCTAssertNotNil(fixture.fee.identifiers.first.flatMap(UUID.init(uuidString:)))
     }
 
     func testOperationBatchIncludesCancelledAndFailedWork() {

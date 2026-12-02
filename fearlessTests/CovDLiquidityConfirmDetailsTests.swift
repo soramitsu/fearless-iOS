@@ -60,12 +60,25 @@ final class CovDLiquiditySupplyConfirmTests: XCTestCase {
         presenter.didReceiveFee(CovDF.planks(Decimal(string: "0.03")!))
         XCTAssertTrue(CovDFixtures.spin { layout.networkFeeView.valueTop.text?.contains("0.03") == true })
 
+        // A failed balance read invalidates the review. Supply the fresh asset balance before submitting.
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDF.planks(3))), for: CovDF.chainAsset(chain, CovDF.val))
         layout.confirmButton.sendActions(for: .touchUpInside)
         if let title = router.infoTitles.last {
             XCTAssertTrue(["Liquidity actions paused", "Liquidity actions unavailable"].contains(title), title)
             XCTAssertTrue(interactor.submissions.isEmpty)
+            presenter.didReceiveTransactionHash("obsolete")
+            XCTAssertTrue(hashes.isEmpty)
         } else {
             XCTAssertEqual(interactor.submissions.first?.baseAssetAmount, 1)
+            presenter.didReceiveSubmitError(error: CovDTestError.offline)
+            XCTAssertEqual(router.errors, ["CovD offline"])
+            presenter.didReceiveTransactionHash("obsolete")
+            XCTAssertTrue(hashes.isEmpty)
+            layout.confirmButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(interactor.submissions.count, 2)
+            presenter.didReceiveTransactionHash("0xsupplied")
+            XCTAssertEqual(hashes, ["0xsupplied"])
+            XCTAssertEqual(router.completions, ["0xsupplied"])
         }
         presenter.didTapApyInfo()
         presenter.didTapFeeInfo()
@@ -73,11 +86,6 @@ final class CovDLiquiditySupplyConfirmTests: XCTestCase {
         layout.backButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(router.dismissCount, 1)
 
-        presenter.didReceiveSubmitError(error: CovDTestError.offline)
-        XCTAssertEqual(router.errors, ["CovD offline"])
-        presenter.didReceiveTransactionHash("0xsupplied")
-        XCTAssertEqual(hashes, ["0xsupplied"])
-        XCTAssertEqual(router.completions, ["0xsupplied"])
         presenter.didReceiveFeeError(CovDTestError.offline)
         presenter.didReceivePoolApyError(error: CovDTestError.offline)
         presenter.applyLocalization()

@@ -229,7 +229,7 @@ final class CovDPolkamarktControllerTests: XCTestCase {
         XCTAssertEqual(network.first?.1, "Spendable: 2 KUSD · 0.5 XOR")
         let details = CovDFixtures.cellTexts(table, section: 1)
         XCTAssertEqual(details.map(\.0), ["Status", "Category", "YES probability", "Liquidity"])
-        XCTAssertEqual(details.map(\.1), ["Open", "Weather", "25%", "12 KUSD"])
+        XCTAssertEqual(details.map(\.1), ["Open", "Weather", "25%", "12 USD"])
         let history = CovDFixtures.cellTexts(table, section: 2)
         XCTAssertEqual(history.map(\.0), ["Block 5", "Block 6"])
         XCTAssertEqual(history.map(\.1), ["YES 25%", "YES 50%"])

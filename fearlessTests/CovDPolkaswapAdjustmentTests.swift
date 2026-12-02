@@ -155,10 +155,6 @@ final class CovDPolkaswapAdjustmentTests: XCTestCase {
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDLiquidityFixtures.planks(3))), for: module.token)
         presenter.didReceiveAccountInfo(result: .failure(CovDTestError.offline), for: module.token)
         XCTAssertEqual(module.router.errors, ["CovD offline"])
-        presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: CovDLiquidityFixtures.planks(Decimal(string: "0.007")!))))
-        presenter.didReceiveFee(result: .failure(CovDTestError.offline))
-        XCTAssertTrue(CovDFixtures.spin { layout.networkFeeView.valueTop.text?.contains("0.007") == true })
-
         presenter.updateFromAmount(2)
         spin(0.5)
         let request = try XCTUnwrap(module.interactor.quoteRequests.last)
@@ -171,14 +167,12 @@ final class CovDPolkaswapAdjustmentTests: XCTestCase {
         XCTAssertNotNil(layout.minMaxReceivedView.valueTop.text)
         XCTAssertNotNil(layout.fromPerToPriceView.valueTop.text)
 
-        presenter.didTapInput(variant: .desiredOutput)
-        presenter.didTapMinReceiveInfo()
-        presenter.didTapInput(variant: .desiredInput)
-        presenter.didTapMinReceiveInfo()
-        presenter.didTapNetworkFeeInfo()
-        XCTAssertEqual(module.router.infoTitles.count, 3)
-        XCTAssertEqual(Set(module.router.infoTitles).count, 3)
-
+        XCTAssertTrue(CovDFixtures.spin { !module.interactor.feeRequests.isEmpty })
+        presenter.didReceiveFee(result: .failure(CovDTestError.offline))
+        presenter.didTapPreviewButton()
+        XCTAssertTrue(module.router.confirmations.isEmpty)
+        presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: CovDLiquidityFixtures.planks(Decimal(string: "0.007")!))))
+        XCTAssertTrue(CovDFixtures.spin { layout.networkFeeView.valueTop.text?.contains("0.007") == true })
         presenter.didTapPreviewButton()
         if MultiChainFeaturePolicy.current.polkaswapMutationsEnabled {
             XCTAssertEqual(module.router.confirmations.count, 1)
@@ -186,6 +180,14 @@ final class CovDPolkaswapAdjustmentTests: XCTestCase {
             XCTAssertEqual(module.router.infoTitles.last, "Polkaswap actions paused")
             XCTAssertTrue(module.router.confirmations.isEmpty)
         }
+
+        presenter.didTapInput(variant: .desiredOutput)
+        presenter.didTapMinReceiveInfo()
+        presenter.didTapInput(variant: .desiredInput)
+        presenter.didTapMinReceiveInfo()
+        presenter.didTapNetworkFeeInfo()
+        XCTAssertEqual(module.router.infoTitles.count, 3)
+        XCTAssertEqual(Set(module.router.infoTitles).count, 3)
 
         presenter.didReceive(market: .smart, slippadgeTolerance: 1.5)
         presenter.didReceive(market: .xyk, slippadgeTolerance: 1.5)

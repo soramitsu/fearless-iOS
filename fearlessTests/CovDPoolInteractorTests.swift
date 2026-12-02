@@ -199,9 +199,10 @@ final class CovDPoolInteractorTests: XCTestCase {
         let operation = CovDPoolOperationStub()
         let adapter = CovDAccountSubscriptionSpy()
         let output = CovDPoolOutputSpy()
+        let wallet = CovDFixtures.wallet()
         let interactor = LiquidityPoolRemoveLiquidityInteractor(
             lpOperationService: operation, lpDataService: fixture.service, liquidityPair: fixture.pair,
-            chain: fixture.chain, accountInfoSubscriptionAdapter: adapter, wallet: CovDFixtures.wallet()
+            chain: fixture.chain, accountInfoSubscriptionAdapter: adapter, wallet: wallet
         )
         interactor.setup(with: output)
         interactor.estimateFee(removeLiquidityInfo: fixture.removal)
@@ -212,6 +213,9 @@ final class CovDPoolInteractorTests: XCTestCase {
         XCTAssertEqual(output.fees, [17])
         let asset = try XCTUnwrap(adapter.subscribed.first)
         adapter.handler?.handleAccountInfo(result: .failure(CovDTestError.offline), accountId: Data(), chainAsset: asset)
+        XCTAssertTrue(output.accounts.isEmpty)
+        let owner = try XCTUnwrap(wallet.fetch(for: fixture.chain.accountRequest())?.accountId)
+        adapter.handler?.handleAccountInfo(result: .failure(CovDTestError.offline), accountId: owner, chainAsset: asset)
         XCTAssertEqual(output.accounts, [asset.chainAssetId])
         MultiChainFeaturePolicy.update(FeatureToggleConfig(pendulumCaseEnabled: false, nftEnabled: true, polkaswapMutationsEnabled: true))
         interactor.submit(removeLiquidityInfo: fixture.removal)
