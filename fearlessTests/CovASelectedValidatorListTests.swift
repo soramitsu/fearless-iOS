@@ -94,10 +94,13 @@ final class CovASelectedValidatorListTests: XCTestCase {
             default:
                 XCTFail("unexpected confirm flow at \(index)")
             }
-            guard case let .relaychain(info, _) = try XCTUnwrap(state.validatorInfoFlow(validatorIndex: 1)) else {
-                return XCTFail("info flow")
+            switch (flow, try XCTUnwrap(state.validatorInfoFlow(validatorIndex: 1))) {
+            case let (.relaychainInitiated, .relaychain(info, _)), let (.relaychainExisting, .relaychain(info, _)),
+                 let (.poolInitiated, .pool(info, _)), let (.poolExisting, .pool(info, _)):
+                XCTAssertEqual(info?.address, CovAFixtures.address(2))
+            default:
+                XCTFail("Unexpected validator details route for flow at index \(index)")
             }
-            XCTAssertEqual(info?.address, CovAFixtures.address(2))
         }
 
         let state = SelectedValidatorListRelaychainViewModelState(
@@ -156,8 +159,9 @@ final class CovASelectedValidatorListTests: XCTestCase {
         presenter.didSelectValidator(at: 2)
         presenter.removeItem(at: 2)
         XCTAssertEqual(view.reloads.last?.cellViewModels.count, 2)
-        presenter.validatorRemovedAtIndex(0, viewModelState: state)
-        XCTAssertEqual(view.removals, [0])
+        XCTAssertEqual(view.removals, [2])
+        presenter.removeItem(at: 0)
+        XCTAssertEqual(view.removals, [2, 0])
         presenter.proceed()
         presenter.dismiss()
         presenter.applyLocalization()
@@ -165,7 +169,7 @@ final class CovASelectedValidatorListTests: XCTestCase {
         XCTAssertEqual(wireframe.infoFlows.count, 1)
         XCTAssertEqual(wireframe.confirmFlows.count, 1)
         XCTAssertEqual(wireframe.dismissals, 1)
-        XCTAssertEqual(delegate.removedAddresses, [CovAFixtures.address(3)])
+        XCTAssertEqual(delegate.removedAddresses, [CovAFixtures.address(3), CovAFixtures.address(1)])
     }
 
     func testFactoryBuiltModuleRendersEditsAndRemovesRows() throws {

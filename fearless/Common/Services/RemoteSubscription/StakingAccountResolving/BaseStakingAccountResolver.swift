@@ -139,8 +139,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 failureClosure: failureClosure
             )
 
-            // StakingAccountUpdatingService resolves again after init has; the
-            // replaced subscription would otherwise keep running on the node.
+            // Release the previous node handle after the new subscription succeeds.
             if let replaced = subscription {
                 endRemoteSubscription(replaced)
             }

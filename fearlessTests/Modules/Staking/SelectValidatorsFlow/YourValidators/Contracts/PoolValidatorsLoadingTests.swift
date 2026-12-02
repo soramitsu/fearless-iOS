@@ -35,9 +35,9 @@ final class PoolValidatorsLoadingTests: XCTestCase {
         XCTAssertTrue(f.output.callbackThreads.allSatisfy { $0 })
     }
 
-    func testMemberFailureIsPublishedOnMain() {
+    func testMemberFailureIsPublishedOnMain() throws {
         let f = PoolValidatorsFixture()
-        f.strategy.handlePoolMember(result: .failure(f.failure), accountId: Data(), chainId: f.asset.chain.chainId); f.flush()
+        f.strategy.handlePoolMember(result: .failure(f.failure), accountId: try f.memberAccountId(), chainId: f.asset.chain.chainId); f.flush()
         XCTAssertEqual(f.output.errors.map { $0 as NSError }, [f.failure]); XCTAssertEqual(f.output.callbackThreads, [true])
     }
 

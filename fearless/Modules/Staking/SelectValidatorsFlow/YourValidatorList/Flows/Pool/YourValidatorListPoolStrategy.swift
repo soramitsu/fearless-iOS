@@ -339,6 +339,8 @@ extension YourValidatorListPoolStrategy:
             }
             return
         }
+        guard chainId == chainAsset.chain.chainId,
+              accountId == wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else { return }
         membershipRequestId = UUID()
         let shouldClear = stakingPool != nil || nomination != nil
         clearPoolState(publish: false)
@@ -368,6 +370,7 @@ extension YourValidatorListPoolStrategy:
             }
             return
         }
+        guard chainId == chainAsset.chain.chainId else { return }
         activeEraInfo = try? result.get()
         fetchValidators()
     }

@@ -21,6 +21,13 @@ enum CovBAnFixtures {
         return calendar
     }()
 
+    static func calendarMonthsFromFirstRewardThroughToday(_ first: Date) -> Int {
+        let today = Date()
+        let firstMonth = calendar.component(.year, from: first) * 12 + calendar.component(.month, from: first)
+        let currentMonth = calendar.component(.year, from: today) * 12 + calendar.component(.month, from: today)
+        return currentMonth - firstMonth + 1
+    }
+
     static func asset(precision: UInt16 = 2) -> AssetModel {
         ChainModelGenerator.generateAssetWithId("covb-an-asset", symbol: "TST", assetPresicion: precision)
     }

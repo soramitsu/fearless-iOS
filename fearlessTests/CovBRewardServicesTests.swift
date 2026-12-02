@@ -82,7 +82,7 @@ final class CovBRsInflationServiceTests: XCTestCase {
         XCTAssertTrue(engine is RewardCalculatorEngine)
         // Total issuance 100 with 60 staked gives the 0.085 inflation of the engine tests.
         covBReAssertClose(try engine.calculateEarnings(amount: 100, validatorAccountId: Fx.validatorA, isCompound: false, period: .year), 8.5)
-        XCTAssertEqual(era.setups, 2)
+        XCTAssertEqual(era.setups, 1)
 
         let second = try CovBRsSupport.engine(of: service, manager: manager, attempts: 1)
         covBReAssertClose(second.calculateMaxEarnings(amount: 1, isCompound: false, period: .year), 0.085 * 20 / 6)

@@ -39,7 +39,7 @@ final class CovBRvElectedValidatorsTests: XCTestCase {
         XCTAssertEqual(fx.identity.requestedIds, [[Fx.validatorA, Fx.validatorB]])
     }
 
-    func testAllElectedSkipsSlashErasWhileTheActiveEraIsWithinTheDeferDuration() throws {
+    func testAllElectedIncludesSlashErasFromGenesisWhenTheDeferWindowExtendsBeforeIt() throws {
         let fx = try CovBRvFixture()
         fx.era.info = EraStakersInfo(activeEra: 3, validators: [try Fx.validator(Fx.validatorA, others: [(Fx.nominator, 1)])])
         fx.rewardEngine.returns = [Fx.validatorA: 0.1]
@@ -47,7 +47,7 @@ final class CovBRvElectedValidatorsTests: XCTestCase {
         let result = try Fx.execute(fx.factory().allElectedOperation())
 
         XCTAssertEqual(result.count, 1)
-        XCTAssertEqual(fx.storage.requests(.unappliedSlashes), [[]])
+        XCTAssertEqual(fx.storage.requests(.unappliedSlashes), [["0", "1", "2", "3"]])
     }
 
     func testAllElectedFailsWithoutTheSlashDeferConstant() throws {

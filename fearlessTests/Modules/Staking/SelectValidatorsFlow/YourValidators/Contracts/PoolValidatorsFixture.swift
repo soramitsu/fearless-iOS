@@ -51,8 +51,12 @@ final class PoolValidatorsFixture {
         return StakingPool(id: id, info: base.info, name: "Pool " + id)
     }
 
+    func memberAccountId() throws -> Data {
+        try XCTUnwrap(wallet.fetch(for: asset.chain.accountRequest())?.accountId)
+    }
+
     func receiveMember(_ id: UInt32 = 17) throws {
-        try strategy.handlePoolMember(result: .success(member(id)), accountId: Data(repeating: 1, count: 32), chainId: asset.chain.chainId)
+        try strategy.handlePoolMember(result: .success(member(id)), accountId: memberAccountId(), chainId: asset.chain.chainId)
         flush()
     }
 

@@ -144,19 +144,19 @@ final class CovFBalStakingUpdatingTests: XCTestCase {
 
         XCTAssertEqual(harness.repositories.stashRepositoryRequests, 1)
         XCTAssertEqual(harness.providers.stashAddresses, [address])
-        XCTAssertEqual(harness.registry.runtimeRequests, [harness.chainAsset.chain.chainId, harness.chainAsset.chain.chainId])
-        XCTAssertTrue(covFBalEventually { harness.engine.subscribedKeys.count == 2 })
-        XCTAssertTrue(covFBalEventually { harness.engine.unsubscribed.count == 1 })
+        XCTAssertEqual(harness.registry.runtimeRequests, [harness.chainAsset.chain.chainId])
+        XCTAssertTrue(covFBalEventually { harness.engine.subscribedKeys.count == 1 })
+        XCTAssertTrue(harness.engine.unsubscribed.isEmpty)
         try harness.assertSubscriptions(items: [("Staking", "Bonded"), ("Staking", "Ledger")])
-        XCTAssertTrue(covFBalEventually { harness.children.remoteKeys.count == 4 })
+        XCTAssertTrue(covFBalEventually { harness.children.remoteKeys.count == 2 })
 
         service.clearSubscription()
 
-        XCTAssertTrue(covFBalEventually { harness.engine.unsubscribed.count == 2 })
-        XCTAssertEqual(harness.engine.subscribedKeys.count, 2)
+        XCTAssertTrue(covFBalEventually { harness.engine.unsubscribed.count == 1 })
+        XCTAssertEqual(harness.engine.subscribedKeys.count, 1)
     }
 
-    func testStakingSetupWithoutRuntimeReportsBothResolutionsAndSubscribesNothing() throws {
+    func testStakingSetupWithoutRuntimeReportsTheFailedResolutionAndSubscribesNothing() throws {
         let harness = try CovFBalStakingHarness(runtime: false)
         let service = harness.staking()
 
@@ -165,8 +165,8 @@ final class CovFBalStakingUpdatingTests: XCTestCase {
         )
         covFBalSettle(0.1)
 
-        XCTAssertEqual(harness.registry.runtimeRequests.count, 2)
-        XCTAssertEqual(harness.logger.errors.filter { $0.contains("Did receive error") }.count, 2)
+        XCTAssertEqual(harness.registry.runtimeRequests.count, 1)
+        XCTAssertEqual(harness.logger.errors.filter { $0.contains("Did receive error") }.count, 1)
         XCTAssertTrue(harness.engine.subscribedKeys.isEmpty)
 
         service.clearSubscription()
@@ -181,11 +181,11 @@ final class CovFBalStakingUpdatingTests: XCTestCase {
             for: harness.accountId, chainAsset: harness.chainAsset, chainFormat: .substrate(42), stakingType: .relaychain
         )
 
-        XCTAssertEqual(harness.registry.runtimeRequests.count, 2)
-        XCTAssertTrue(covFBalEventually { harness.engine.subscribedKeys.count == 2 })
-        XCTAssertTrue(covFBalEventually { harness.engine.unsubscribed.count == 1 })
+        XCTAssertEqual(harness.registry.runtimeRequests.count, 1)
+        XCTAssertTrue(covFBalEventually { harness.engine.subscribedKeys.count == 1 })
+        XCTAssertTrue(harness.engine.unsubscribed.isEmpty)
         try harness.assertSubscriptions(items: [("NominationPools", "PoolMembers")])
-        XCTAssertTrue(covFBalEventually { harness.children.remoteKeys.count == 2 })
+        XCTAssertTrue(covFBalEventually { harness.children.remoteKeys.count == 1 })
         XCTAssertEqual(
             harness.children.remoteKeys.map { $0.toHex(includePrefix: true) },
             harness.engine.subscribedKeys.flatMap { $0 }
@@ -195,10 +195,10 @@ final class CovFBalStakingUpdatingTests: XCTestCase {
 
         service.clearSubscription()
 
-        XCTAssertTrue(covFBalEventually { harness.engine.unsubscribed.count == 2 })
+        XCTAssertTrue(covFBalEventually { harness.engine.unsubscribed.count == 1 })
     }
 
-    func testPoolSetupWithoutRuntimeReportsBothAttempts() throws {
+    func testPoolSetupWithoutRuntimeReportsTheFailedRequest() throws {
         let harness = try CovFBalStakingHarness(runtime: false)
         let service = harness.pool()
 
@@ -207,8 +207,8 @@ final class CovFBalStakingUpdatingTests: XCTestCase {
         )
         covFBalSettle(0.1)
 
-        XCTAssertEqual(harness.registry.runtimeRequests.count, 2)
-        XCTAssertEqual(harness.logger.errors.filter { $0.contains("unexpected error") }.count, 2)
+        XCTAssertEqual(harness.registry.runtimeRequests.count, 1)
+        XCTAssertEqual(harness.logger.errors.filter { $0.contains("unexpected error") }.count, 1)
         XCTAssertTrue(harness.engine.subscribedKeys.isEmpty)
 
         service.clearSubscription()

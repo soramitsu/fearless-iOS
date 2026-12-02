@@ -3,16 +3,32 @@ import XCTest
 @testable import fearless
 
 final class PoolValidatorsOwnershipTests: XCTestCase {
+    func testForeignMembershipOrEraCannotRetireTheMountedPool() throws {
+        let f = PoolValidatorsFixture()
+        try f.ready()
+        let poolCount = f.output.pools.count
+        let errors = f.output.errors.count
+        let modelCount = f.output.models.count
+        f.strategy.handlePoolMember(result: .success(nil), accountId: Data(repeating: 9, count: 32), chainId: f.asset.chain.chainId)
+        f.strategy.handlePoolMember(result: .failure(f.failure), accountId: try f.memberAccountId(), chainId: "other-chain")
+        f.strategy.handleActiveEra(result: .success(ActiveEraInfo(index: 99)), chainId: "other-chain")
+        f.flush()
+        XCTAssertEqual(f.output.pools.count, poolCount)
+        XCTAssertEqual(f.output.errors.count, errors)
+        try f.finishValidators(0, .success(.empty()))
+        XCTAssertEqual(f.output.models.count, modelCount + 1)
+    }
+
     func testMemberDeletionClearsPoolAndValidatorOutputs() throws {
         let f = PoolValidatorsFixture(); try f.ready()
-        f.strategy.handlePoolMember(result: .success(nil), accountId: Data(), chainId: f.asset.chain.chainId); f.flush()
+        f.strategy.handlePoolMember(result: .success(nil), accountId: try f.memberAccountId(), chainId: f.asset.chain.chainId); f.flush()
         XCTAssertNil(f.output.members.last ?? nil); XCTAssertNil(f.output.pools.last ?? nil)
         XCTAssertTrue(try XCTUnwrap(f.output.models.last).get().allValidators.isEmpty)
     }
 
     func testDeletedMembershipRejectsOutstandingPoolLookup() throws {
         let f = PoolValidatorsFixture(); f.strategy.setup(); try f.constant(); try f.receiveMember()
-        f.strategy.handlePoolMember(result: .success(nil), accountId: Data(), chainId: f.asset.chain.chainId); f.flush()
+        f.strategy.handlePoolMember(result: .success(nil), accountId: try f.memberAccountId(), chainId: f.asset.chain.chainId); f.flush()
         let count = f.output.pools.count; try f.finishPool(0, f.pool())
         XCTAssertEqual(f.output.pools.count, count); XCTAssertTrue(f.validators.nominations.isEmpty)
     }
@@ -48,7 +64,7 @@ final class PoolValidatorsOwnershipTests: XCTestCase {
 
     func testFailedMembershipInvalidatesOutstandingPoolLookup() throws {
         let f = PoolValidatorsFixture(); f.strategy.setup(); try f.constant(); try f.receiveMember()
-        f.strategy.handlePoolMember(result: .failure(f.failure), accountId: Data(), chainId: f.asset.chain.chainId); f.flush()
+        f.strategy.handlePoolMember(result: .failure(f.failure), accountId: try f.memberAccountId(), chainId: f.asset.chain.chainId); f.flush()
         try f.finishPool(0, f.pool())
         XCTAssertTrue(f.validators.nominations.isEmpty); XCTAssertNil(f.output.pools.last ?? nil)
     }
