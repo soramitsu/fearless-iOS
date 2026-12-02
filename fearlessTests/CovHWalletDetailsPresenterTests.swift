@@ -92,11 +92,12 @@ final class CovHWalletDetailsPresenterTests: XCTestCase {
     }
 
     func testActionsMenuRoutesExplorersReplaceAndAccountSwitches() throws {
-        let context = CovHWalletDetailsPresenterContext()
         let chain = CovHWalletDetailsFixture.explorerChain()
+        let wallet = CovHChainAccountFixture.wallet(extraAccounts: [CovHWalletDetailsFixture.storedAccount(for: chain, byte: 3)])
+        let context = CovHWalletDetailsPresenterContext(flow: .normal(wallet: wallet))
         let stored = CovHWalletDetailsFixture.storedAccount(for: chain)
         let storedAddress = try XCTUnwrap(context.wallet.response(for: stored, request: chain.accountRequest())?.toAddress())
-        let account = CovHWalletDetailsFixture.chainAccountResponse(for: chain, wallet: context.wallet, isChainAccount: true)
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
         let address = try XCTUnwrap(account.toAddress())
         context.presenter.didReceive(storedChainAccounts: [stored])
         context.presenter.didReceiveExportOptions(options: [.mnemonic], for: ChainAccountInfo(chain: chain, account: account))
@@ -136,13 +137,15 @@ final class CovHWalletDetailsPresenterTests: XCTestCase {
     }
 
     func testUniversalAccountOffersPasswordSwitch() throws {
-        let context = CovHWalletDetailsPresenterContext()
-        let noPassword = UniversalWalletNoPasswordAccount(slot: .solana, oldAddress: "old", newAddress: "new", newPublicKey: Data([1]))
-        context.presenter.didReceive(noPasswordAccounts: [noPassword])
-        context.presenter.showActions(
-            for: UniversalWalletRegistry.solanaMainnetChainModel,
-            account: CovHWalletDetailsFixture.solanaResponse(wallet: context.wallet)
+        let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        let wallet = CovHChainAccountFixture.wallet(extraAccounts: [CovHWalletDetailsFixture.storedAccount(for: chain, byte: 4)])
+        let context = CovHWalletDetailsPresenterContext(flow: .normal(wallet: wallet))
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        let noPassword = UniversalWalletNoPasswordAccount(
+            slot: .solana, oldAddress: try XCTUnwrap(account.toAddress()), newAddress: "new", newPublicKey: Data([1])
         )
+        context.presenter.didReceive(noPasswordAccounts: [noPassword])
+        context.presenter.showActions(for: chain, account: account)
         XCTAssertTrue(context.interactor.exportRequests.isEmpty)
         let items = try XCTUnwrap(context.wireframe.actionItems.first)
         XCTAssertEqual(items.first.map(CovHChainAccountFixture.actionName), "copy")

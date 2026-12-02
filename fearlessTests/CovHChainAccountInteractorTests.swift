@@ -174,14 +174,14 @@ final class CovHChainAccountInteractorTests: XCTestCase {
         context.interactor.processChainsUpdated(event: ChainsUpdatedEvent(updatedChains: [renamed]))
         XCTAssertEqual(context.interactor.chainAsset.chain.name, "Renamed")
         XCTAssertEqual(context.interactor.chainAsset.asset.id, original.asset.id)
-        XCTAssertEqual(Array(context.output.events.prefix(3)), ["locks", "frozen", "minimum"])
+        XCTAssertEqual(Array(context.output.events.prefix(4)), ["available", "locks", "frozen", "minimum"])
     }
 
     func testSelectedAccountChangeForwardsTheNewWallet() throws {
         let context = try CovHChainAccountInteractorContext.bitcoin()
         let replacement = CovHChainAccountFixture.wallet()
         context.interactor.processSelectedAccountChanged(event: SelectedAccountChanged(account: replacement))
-        XCTAssertEqual(context.output.events, ["wallet"], "a wallet without a Bitcoin account fetches nothing")
+        XCTAssertEqual(context.output.events, ["wallet", "available"], "refresh the catalog without fetching a missing Bitcoin account")
         XCTAssertEqual(context.output.wallets.map(\.metaId), [replacement.metaId])
     }
 

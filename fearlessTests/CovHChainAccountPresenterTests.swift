@@ -64,7 +64,8 @@ final class CovHChainAccountPresenterTests: XCTestCase {
             nonce: 0, consumers: 0, providers: 1,
             data: AccountData(free: BigUInt(5_000_000_000_000), reserved: .zero, frozen: .zero)
         )
-        context.presenter.didReceive(accountInfo: info, for: chainAsset, accountId: Data(repeating: 1, count: 32))
+        let account = try XCTUnwrap(context.wallet.fetch(for: chainAsset.chain.accountRequest()))
+        context.presenter.didReceive(accountInfo: info, for: chainAsset, accountId: account.accountId)
         context.presenter.didReceiveAssetFrozen(1)
         context.presenter.didReceiveBalanceLocks(2)
         CovHChainAccountFixture.spin { context.view.balances.count == 3 }
@@ -85,7 +86,8 @@ final class CovHChainAccountPresenterTests: XCTestCase {
     func testBalanceErrorsStillProduceAViewModelWithoutLocks() throws {
         let chainAsset = CovHChainAccountFixture.chainAsset()
         let context = CovHChainAccountPresenterContext(chainAsset: chainAsset)
-        context.presenter.didReceive(accountInfo: nil, for: chainAsset, accountId: Data(repeating: 1, count: 32))
+        let account = try XCTUnwrap(context.wallet.fetch(for: chainAsset.chain.accountRequest()))
+        context.presenter.didReceive(accountInfo: nil, for: chainAsset, accountId: account.accountId)
         context.presenter.didReceiveAssetFrozenError(NSError(domain: "frozen", code: 1))
         context.presenter.didReceiveBalanceLocksError(NSError(domain: "locks", code: 2))
         context.presenter.didReceiveWalletBalancesResult(.failure(NSError(domain: "balances", code: 3)))
@@ -100,11 +102,13 @@ final class CovHChainAccountPresenterTests: XCTestCase {
 
     func testBitcoinBalanceShowsPendingConfirmationRowWithoutWalletBalance() throws {
         let chainAsset = try CovHChainAccountFixture.bitcoinChainAsset()
-        let context = CovHChainAccountPresenterContext(chainAsset: chainAsset)
+        let wallet = CovHChainAccountFixture.wallet(extraAccounts: [CovHChainAccountFixture.bitcoinAccount()])
+        let context = CovHChainAccountPresenterContext(chainAsset: chainAsset, wallet: wallet)
         let info = AccountInfo(nonce: 0, consumers: 0, providers: 1, data: AccountData(free: 300_000, reserved: .zero, frozen: 100_000))
         context.presenter.didReceiveAssetFrozen(.zero)
         context.presenter.didReceiveBalanceLocks(.zero)
-        context.presenter.didReceive(accountInfo: info, for: chainAsset, accountId: Data(repeating: 1, count: 32))
+        let account = try XCTUnwrap(context.wallet.fetch(for: chainAsset.chain.accountRequest()))
+        context.presenter.didReceive(accountInfo: info, for: chainAsset, accountId: account.accountId)
         CovHChainAccountFixture.spin { context.view.balances.count == 3 }
         let balance = try XCTUnwrap(context.view.balances.last ?? nil)
         XCTAssertFalse(balance.hasLockedTokens)
