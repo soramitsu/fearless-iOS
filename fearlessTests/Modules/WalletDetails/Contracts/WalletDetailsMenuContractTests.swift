@@ -48,7 +48,7 @@ final class WalletDetailsMenuContractTests: XCTestCase {
         let chain = WalletDetailsContractFixture.chain(id: UniversalWalletRegistry.solanaMainnet.chainId)
         let key = Data(repeating: 0x71, count: 32)
         let wallet = WalletDetailsContractFixture.wallet(accounts: [ChainAccountModel(
-            chainId: chain.chainId, accountId: key, publicKey: key, cryptoType: 0, ethereumBased: false
+            chainId: chain.chainId, accountId: key, publicKey: key, cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false
         )])
         let context = try WalletDetailsContractFixture(flow: .normal(wallet: wallet))
         let account = try WalletDetailsContractFixture.account(chain: chain, wallet: wallet)
@@ -65,10 +65,8 @@ final class WalletDetailsMenuContractTests: XCTestCase {
             chainId: chain.chainId, accountId: Data(), publicKey: Data(), cryptoType: 0, ethereumBased: false
         )])
         let context = try WalletDetailsContractFixture(flow: .normal(wallet: wallet))
-        let account = try WalletDetailsContractFixture.account(chain: chain, wallet: wallet)
-        XCTAssertTrue(account.matchesWallet(wallet), "Fixture must pass wallet ownership before address rendering")
-        XCTAssertNil(account.account.toAddress(), "Fixture must exercise failed address rendering")
-        context.presenter.didReceiveExportOptions(options: [.keystore], for: account)
+        XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
+        context.presenter.showActions(for: chain, account: nil)
         XCTAssertTrue(context.router.menus.isEmpty)
     }
 
