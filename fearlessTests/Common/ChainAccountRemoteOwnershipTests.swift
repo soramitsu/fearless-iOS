@@ -83,7 +83,7 @@ final class ChainAccountRemoteOwnershipTests: XCTestCase {
             chainId: asset.chain.chainId,
             accountId: Data(repeating: 7, count: 32),
             publicKey: Data(repeating: 7, count: 32),
-            cryptoType: 0,
+            cryptoType: CryptoType.ed25519.rawValue,
             ethereumBased: false
         )
         let wallet = AccountGenerator.generateMetaAccount(with: [account])

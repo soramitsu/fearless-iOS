@@ -26,10 +26,14 @@ final class ChainAccountAsyncGate<Value> {
 
     func resolve(_ index: Int, _ result: Result<Value, Error>) {
         lock.lock()
-        let continuation = continuations[index]
+        guard continuations.indices.contains(index), let continuation = continuations[index] else {
+            lock.unlock()
+            XCTFail("Expected an outstanding account data request at index \(index)")
+            return
+        }
         continuations[index] = nil
         lock.unlock()
-        continuation?.resume(with: result)
+        continuation.resume(with: result)
     }
 
     func finish() {
