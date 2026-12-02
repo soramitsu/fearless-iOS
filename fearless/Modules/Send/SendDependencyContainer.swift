@@ -118,7 +118,12 @@ struct UniversalSendGate {
     }
 }
 
-final class SendDepencyContainer {
+protocol SendDependencyPreparing {
+    @MainActor
+    func prepareDepencies(chainAsset: ChainAsset) async throws -> SendDependencies
+}
+
+final class SendDepencyContainer: SendDependencyPreparing {
     private let wallet: MetaAccountModel
     private let operationManager: OperationManagerProtocol
     private let tonRemote: TonTransferRemoteProtocol?

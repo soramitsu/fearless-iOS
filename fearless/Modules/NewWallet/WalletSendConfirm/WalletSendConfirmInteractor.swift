@@ -17,7 +17,12 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     private let wallet: MetaAccountModel
     private var equilibriumTotalBalanceService: EquilibriumTotalBalanceServiceProtocol?
     private var tonFeePresentation: (fee: BigUInt, id: String)?
+    private var feeRequestId: UUID?
+    private var constantsRequestId: UUID?
+    private var equilibriumRequestId: UUID?
+    private var feeListener: FeeListener?
     private let accountInfoRemoteService: AccountInfoRemoteService
+    private let dependencyProvider: SendDependencyPreparing
     let dependencyContainer: SendDepencyContainer
     private var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
     private let prepareTransferService: (ChainAsset) async throws -> TransferServiceProtocol
@@ -46,6 +51,7 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         dependencyContainer: SendDepencyContainer,
         wallet: MetaAccountModel,
         accountInfoRemoteService: AccountInfoRemoteService,
+        dependencyProvider: SendDependencyPreparing? = nil,
         prepareTransferService: ((ChainAsset) async throws -> TransferServiceProtocol)? = nil,
         selectedWalletSettings: SelectedWalletSettings = .shared,
         selection: SelectedWalletAuthority.Lease? = nil
@@ -55,10 +61,12 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         self.accountInfoSubscriptionAdapter = accountInfoSubscriptionAdapter
         self.call = call
         self.dependencyContainer = dependencyContainer
+        let dependencies = dependencyProvider ?? dependencyContainer
+        self.dependencyProvider = dependencies
         self.wallet = wallet
         self.accountInfoRemoteService = accountInfoRemoteService
         let prepare = prepareTransferService ?? { chainAsset in
-            try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+            try await dependencies.prepareDepencies(chainAsset: chainAsset).transferService
         }
         self.prepareTransferService = prepare
         solanaAttempt = SolanaSendAttempt(
@@ -81,7 +89,8 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
 
         var chainsAssets = [chainAsset]
         if !chainAsset.isUtility,
-           let utilityAsset = getFeePaymentChainAsset(for: chainAsset) {
+           let utilityAsset = getFeePaymentChainAsset(for: chainAsset),
+           utilityAsset.identifier != chainAsset.identifier {
             chainsAssets.append(utilityAsset)
         }
         accountInfoSubscriptionAdapter.subscribe(
@@ -92,21 +101,74 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     }
 
     private func subscribeToFee() {
-        switch call {
-        case let .transfer(transfer):
-            Task {
-                do {
-                    // The service that quotes the fee is the one that sends.
-                    let transferService = try await prepareTransferService(chainAsset)
-                    transferService.subscribeForFee(transfer: transfer, listener: self)
-                } catch {
-                    await MainActor.run {
-                        presenter?.didReceiveFee(result: .failure(error))
-                    }
-                }
+        guard case let .transfer(transfer) = call else { return }
+        let requestId = UUID()
+        feeRequestId = requestId
+        feeListener = nil
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let service = try await prepareTransferService(chainAsset)
+                guard feeRequestId == requestId else { return }
+                let listener = FeeListener(owner: self, requestId: requestId)
+                feeListener = listener
+                service.subscribeForFee(transfer: transfer, listener: listener)
+            } catch {
+                receiveFee(result: .failure(error), presentation: nil, requestId: requestId)
             }
-        case .xorlessTransfer:
-            break
+        }
+    }
+
+    private func receiveFee(
+        result: Swift.Result<RuntimeDispatchInfo, Error>,
+        presentation: (fee: BigUInt, id: String)?,
+        requestId: UUID? = nil
+    ) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, requestId == nil || feeRequestId == requestId else { return }
+            tonFeePresentation = presentation
+            presenter?.didReceiveFee(result: result)
+        }
+    }
+
+    private func receiveMinimumBalance(result: Swift.Result<BigUInt, Error>, requestId: UUID) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, constantsRequestId == requestId else { return }
+            presenter?.didReceiveMinimumBalance(result: result)
+        }
+    }
+
+    private func isCurrentPresentation(_ presentation: (fee: BigUInt, id: String), requestId: UUID?) -> Bool {
+        feeRequestId == requestId && tonFeePresentation?.id == presentation.id && tonFeePresentation?.fee == presentation.fee
+    }
+
+    private final class FeeListener: TonTransferFeePresentationListener, BitcoinTransferFeeRateListener, SolanaTransferFeeBreakdownListener {
+        weak var owner: WalletSendConfirmInteractor?
+        let requestId: UUID
+
+        init(owner: WalletSendConfirmInteractor, requestId: UUID) {
+            self.owner = owner
+            self.requestId = requestId
+        }
+
+        func didReceiveFee(fee: BigUInt) {
+            owner?.receiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)), presentation: nil, requestId: requestId)
+        }
+
+        func didReceiveFeeError(feeError: Error) {
+            owner?.receiveFee(result: .failure(feeError), presentation: nil, requestId: requestId)
+        }
+
+        func didReceiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double) {
+            owner?.receiveBitcoinFee(fee: fee, feeRateSatPerVbyte: feeRateSatPerVbyte, requestId: requestId)
+        }
+
+        func didReceiveSolanaFee(fee: BigUInt, accountCreationDeposit: BigUInt) {
+            owner?.receiveSolanaFee(fee: fee, accountCreationDeposit: accountCreationDeposit, requestId: requestId)
+        }
+
+        func didReceiveTonFee(fee: BigUInt, presentationID: String) {
+            owner?.receiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)), presentation: (fee, presentationID), requestId: requestId)
         }
     }
 }
@@ -166,17 +228,16 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     }
 
     func fetchEquilibriumTotalBalance(chainAsset: ChainAsset, amount: Decimal) {
-        if chainAsset.chain.isEquilibrium {
-            Task {
-                let service = try await dependencyContainer
-                    .prepareDepencies(chainAsset: chainAsset)
-                    .equilibruimTotalBalanceService
-                equilibriumTotalBalanceService = service
-
-                let totalBalanceAfterTransfer = equilibriumTotalBalanceService?
-                    .totalBalanceAfterTransfer(chainAsset: chainAsset, amount: amount) ?? .zero
-                presenter?.didReceive(eqTotalBalance: totalBalanceAfterTransfer)
-            }
+        let requestId = UUID()
+        equilibriumRequestId = requestId
+        guard chainAsset.chain.isEquilibrium else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let service = try await dependencyProvider.prepareDepencies(chainAsset: chainAsset).equilibruimTotalBalanceService
+            guard equilibriumRequestId == requestId else { return }
+            equilibriumTotalBalanceService = service
+            let balance = service?.totalBalanceAfterTransfer(chainAsset: chainAsset, amount: amount) ?? .zero
+            presenter?.didReceive(eqTotalBalance: balance)
         }
     }
 
@@ -209,18 +270,22 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     }
 
     func provideConstants() {
+        let requestId = UUID()
+        constantsRequestId = requestId
         if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
             presenter?.didReceiveMinimumBalance(result: .success(.zero))
             return
         }
-
-        Task {
-            let dependencies = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset)
-
-            dependencies.existentialDepositService.fetchExistentialDeposit(
-                chainAsset: chainAsset
-            ) { [weak self] result in
-                self?.presenter?.didReceiveMinimumBalance(result: result)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let dependencies = try await dependencyProvider.prepareDepencies(chainAsset: chainAsset)
+                guard constantsRequestId == requestId else { return }
+                dependencies.existentialDepositService.fetchExistentialDeposit(chainAsset: chainAsset) { [weak self] result in
+                    self?.receiveMinimumBalance(result: result, requestId: requestId)
+                }
+            } catch {
+                receiveMinimumBalance(result: .failure(error), requestId: requestId)
             }
         }
     }
@@ -230,26 +295,25 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
             completion(true)
             return
         }
-        guard let presentation = tonFeePresentation,
-              presentation.fee == fee
-        else {
+        guard let presentation = tonFeePresentation, presentation.fee == fee else {
             completion(false)
             return
         }
-        Task {
+        let requestId = feeRequestId
+        Task { @MainActor [weak self] in
+            guard let self else { completion(false); return }
             let accepted: Bool
             do {
                 let service = try await prepareTransferService(chainAsset)
-                accepted = await service.confirmFeePresentation(
-                    id: presentation.id,
-                    fee: presentation.fee
-                )
+                guard isCurrentPresentation(presentation, requestId: requestId) else {
+                    completion(false)
+                    return
+                }
+                accepted = await service.confirmFeePresentation(id: presentation.id, fee: presentation.fee)
             } catch {
                 accepted = false
             }
-            await MainActor.run {
-                completion(accepted)
-            }
+            completion(accepted && isCurrentPresentation(presentation, requestId: requestId))
         }
     }
 
@@ -339,47 +403,47 @@ extension WalletSendConfirmInteractor: AccountInfoSubscriptionAdapterHandler {
 
 extension WalletSendConfirmInteractor: TransferFeeEstimationListener {
     func didReceiveFee(fee: BigUInt) {
-        tonFeePresentation = nil
-        DispatchQueue.main.async { [weak self] in
-            self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
-        }
+        receiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)), presentation: nil)
     }
 
     func didReceiveFeeError(feeError: Error) {
-        DispatchQueue.main.async { [weak self] in
-            self?.presenter?.didReceiveFee(result: .failure(feeError))
-        }
+        receiveFee(result: .failure(feeError), presentation: nil)
     }
 }
 
 extension WalletSendConfirmInteractor: BitcoinTransferFeeRateListener {
     func didReceiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double) {
-        tonFeePresentation = nil
+        receiveBitcoinFee(fee: fee, feeRateSatPerVbyte: feeRateSatPerVbyte, requestId: nil)
+    }
+
+    private func receiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double, requestId: UUID?) {
         DispatchQueue.main.async { [weak self] in
-            self?.presenter?.didReceiveFeeRate(satPerVbyte: feeRateSatPerVbyte)
-            self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
+            guard let self, requestId == nil || feeRequestId == requestId else { return }
+            tonFeePresentation = nil
+            presenter?.didReceiveFeeRate(satPerVbyte: feeRateSatPerVbyte)
+            presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
         }
     }
 }
 
 extension WalletSendConfirmInteractor: SolanaTransferFeeBreakdownListener {
     func didReceiveSolanaFee(fee: BigUInt, accountCreationDeposit: BigUInt) {
-        tonFeePresentation = nil
+        receiveSolanaFee(fee: fee, accountCreationDeposit: accountCreationDeposit, requestId: nil)
+    }
+
+    private func receiveSolanaFee(fee: BigUInt, accountCreationDeposit: BigUInt, requestId: UUID?) {
         DispatchQueue.main.async { [weak self] in
-            self?.presenter?.didReceiveAccountCreationDeposit(accountCreationDeposit)
-            self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
+            guard let self, requestId == nil || feeRequestId == requestId else { return }
+            tonFeePresentation = nil
+            presenter?.didReceiveAccountCreationDeposit(accountCreationDeposit)
+            presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
         }
     }
 }
 
 extension WalletSendConfirmInteractor: TonTransferFeePresentationListener {
     func didReceiveTonFee(fee: BigUInt, presentationID: String) {
-        DispatchQueue.main.async { [weak self] in
-            // Preserve the exact opaque quote ID until the presenter confirms that this fee
-            // has actually been applied to the view.
-            self?.tonFeePresentation = (fee, presentationID)
-            self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
-        }
+        receiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)), presentation: (fee, presentationID))
     }
 }
 
