@@ -8,7 +8,8 @@ final class CovHCrossChainInteractorTests: XCTestCase {
     func testOriginSelectionLoadsDestinationsDepositAndAssetRecord() throws {
         let fixture = try CovHCrossChainInteractorFixture()
         fixture.interactor.didReceive(originChainAsset: nil)
-        XCTAssertEqual(fixture.adapter.subscribed.first?.count, 0)
+        XCTAssertTrue(fixture.adapter.subscribed.isEmpty)
+        XCTAssertNil(fixture.adapter.handler)
 
         fixture.interactor.didReceive(originChainAsset: fixture.origin)
         CovHSendWait.until { fixture.output.origins.count == 1 && fixture.output.deposits.count == 1 && fixture.output.assetRecords == 1 }
@@ -17,7 +18,7 @@ final class CovHCrossChainInteractorTests: XCTestCase {
         XCTAssertEqual(fixture.output.origins.first?.map(\.asset.id), [fixture.origin.asset.id])
         XCTAssertTrue(fixture.output.destinationAssets.first?.isEmpty == false)
         XCTAssertEqual(fixture.adapter.subscribed.last?.count, 2, "The fee asset and the asset being sent")
-        XCTAssertTrue(fixture.adapter.handler === fixture.interactor)
+        XCTAssertNotNil(fixture.adapter.handler)
     }
 
     func testFailedDestinationFetchStillReportsTheOrigin() throws {
@@ -74,7 +75,16 @@ final class CovHCrossChainInteractorTests: XCTestCase {
 
     func testAccountInfoValidationDepsAndErrorText() throws {
         let fixture = try CovHCrossChainInteractorFixture()
-        fixture.interactor.handleAccountInfo(result: .success(nil), accountId: Data(repeating: 1, count: 32), chainAsset: fixture.origin)
+        let accountId = try XCTUnwrap(fixture.wallet.fetch(for: fixture.origin.chain.accountRequest())?.accountId)
+        fixture.interactor.didReceive(originChainAsset: fixture.origin)
+        let handler = try XCTUnwrap(fixture.adapter.handler)
+        handler.handleAccountInfo(result: .success(nil), accountId: accountId, chainAsset: fixture.origin)
+        CovHSendWait.until { fixture.output.accountInfos == 1 }
+        fixture.interactor.didReceive(originChainAsset: nil)
+        handler.handleAccountInfo(result: .success(nil), accountId: accountId, chainAsset: fixture.origin)
+        let delivered = expectation(description: "Queued account callback delivered")
+        DispatchQueue.main.async { delivered.fulfill() }
+        wait(for: [delivered], timeout: 2)
         XCTAssertEqual(fixture.output.accountInfos, 1)
         XCTAssertEqual(fixture.interactor.validate(address: "", for: fixture.sora), .invalid(""))
         fixture.interactor.deps = nil

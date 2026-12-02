@@ -192,8 +192,9 @@ final class CovDAdjustmentFlowTests: XCTestCase {
         flow.presenter.assetSelection(didCompleteWith: flow.xor, contextTag: 1)
         flow.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDLiquidityFixtures.planks(5))), for: flow.token)
         flow.presenter.didReceiveAccountInfo(result: .success(nil), for: flow.xor)
-        flow.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: CovDLiquidityFixtures.planks(Decimal(string: "0.007")!))))
         try quote(flow, amount: 1, planks: "1000000000000000")
+        XCTAssertTrue(CovDFixtures.spin { !flow.interactor.feeRequests.isEmpty })
+        flow.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: CovDLiquidityFixtures.planks(Decimal(string: "0.007")!))))
         XCTAssertTrue(CovDFixtures.spin { flow.controller.rootView.swapRouteView.valueTop.text?.isEmpty == false })
 
         XCTAssertNil(flow.controller.presentedViewController)
@@ -212,8 +213,9 @@ final class CovDAdjustmentFlowTests: XCTestCase {
         flow.presenter.assetSelection(didCompleteWith: flow.token, contextTag: 1)
         flow.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDLiquidityFixtures.planks(10))), for: flow.xor)
         flow.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDLiquidityFixtures.planks(1))), for: flow.token)
-        flow.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: CovDLiquidityFixtures.planks(Decimal(string: "0.007")!))))
         try quote(flow, amount: 2, planks: "4000000000000000000")
+        XCTAssertTrue(CovDFixtures.spin { !flow.interactor.feeRequests.isEmpty })
+        flow.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: CovDLiquidityFixtures.planks(Decimal(string: "0.007")!))))
         let layout = flow.controller.rootView
         XCTAssertTrue(CovDFixtures.spin { layout.swapRouteView.valueTop.text?.isEmpty == false })
 

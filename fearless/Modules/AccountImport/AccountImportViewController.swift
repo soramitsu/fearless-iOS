@@ -295,6 +295,10 @@ extension AccountImportViewController: AccountImportViewProtocol {
     }
 
     func setSource(type: AccountImportSource, chainType: AccountCreateChainType, selectable: Bool) {
+        if type != .keystore {
+            passwordViewModel = nil
+            rootView.passwordTextField.text = nil
+        }
         selectedSource = type
         selectedChainType = chainType
         switch type {
