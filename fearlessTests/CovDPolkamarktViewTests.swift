@@ -218,7 +218,7 @@ final class CovDPolkamarktControllerTests: XCTestCase {
         ))
         let controller = PolkamarktMarketDetailViewController(
             market: current, currentBlock: "16", capabilities: CovDPolkamarktMutationTests.complete,
-            service: CovDPolkamarktSnapshotTests.makeService(), submissionAuthorizer: CovDSubmissionAuthorizerStub()
+            service: CovDPolkamarktLiveServiceTests.makeService(), submissionAuthorizer: CovDSubmissionAuthorizerStub()
         )
         window = try CovDFixtures.host(controller)
         let table = try XCTUnwrap(CovDFixtures.findTableView(in: controller.view))
