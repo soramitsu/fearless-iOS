@@ -21,7 +21,7 @@ final class RedeemConfirmationPresentationFixture {
         presenter = StakingRedeemConfirmationPresenter(
             interactor: input, wireframe: router, confirmViewModelFactory: factory,
             balanceViewModelFactory: balance, viewModelState: state,
-            dataValidatingFactory: data.data.validation.factory, chainAsset: data.data.asset, wallet: data.data.wallet
+            dataValidatingFactory: data.data.validation.factory, chainAsset: data.data.asset, wallet: data.data.wallet, submissionAuthorizer: CovHSendConfirmAuthorizer()
         )
         view.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
         presenter.view = view

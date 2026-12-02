@@ -21,7 +21,7 @@ final class RebondConfirmationPresentationFixture {
         presenter = StakingRebondConfirmationPresenter(
             interactor: input, wireframe: router, confirmViewModelFactory: factory,
             dataValidatingFactory: data.data.validation.factory, chainAsset: data.data.asset,
-            viewModelState: state, wallet: data.data.wallet
+            viewModelState: state, wallet: data.data.wallet, submissionAuthorizer: CovHSendConfirmAuthorizer()
         )
         view.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
         presenter.view = view
