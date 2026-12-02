@@ -21,6 +21,7 @@ final class PortionRewardCalculatorService {
     private var isActive: Bool = false
     private var snapshot: BigUInt?
     private var snapshotError: Error?
+    private var requestId = UUID()
     private var pendingRequests: [PendingRequest] = []
 
     private let chainAsset: ChainAsset
@@ -195,23 +196,19 @@ final class PortionRewardCalculatorService {
     private func fetchTotalValidatorRewards() {
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
             logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
-            syncQueue.async {
-                self.snapshotError = ChainRegistryError.runtimeMetadaUnavailable
-                self.notifyPendingClosures(with: ChainRegistryError.runtimeMetadaUnavailable)
-            }
+            snapshotError = ChainRegistryError.runtimeMetadaUnavailable
+            notifyPendingClosures(with: ChainRegistryError.runtimeMetadaUnavailable)
             return
         }
 
-        syncQueue.async {
-            self.snapshotError = nil
-        }
-
+        let requestId = self.requestId
         let runtimeOperation = runtimeCodingService.fetchCoderFactoryOperation()
         let totalValidatorRewardsOperation = createTotalValidatorRewardsOperation(dependingOn: runtimeOperation)
 
         totalValidatorRewardsOperation.targetOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
-                self?.handleTotalValidatorRewards(totalValidatorRewardsOperation.targetOperation.result)
+                guard let self, self.isActive, self.requestId == requestId else { return }
+                self.handleTotalValidatorRewards(totalValidatorRewardsOperation.targetOperation.result)
             }
         }
 
@@ -232,7 +229,7 @@ final class PortionRewardCalculatorService {
             }
 
             let values = result.compactMap { $0.value?.value }
-            let averageTotalValidatorReward = values.reduce(BigUInt.zero, +) / BigUInt(result.count)
+            let averageTotalValidatorReward = values.isEmpty ? .zero : values.reduce(BigUInt.zero, +) / BigUInt(values.count)
 
             snapshot = averageTotalValidatorReward
             notifyPendingClosures(with: averageTotalValidatorReward)
@@ -246,15 +243,16 @@ final class PortionRewardCalculatorService {
 
 extension PortionRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
-        eraValidatorsService.setup()
-        fetchTotalValidatorRewards()
-
         syncQueue.async {
             guard !self.isActive else {
                 return
             }
 
             self.isActive = true
+            self.requestId = UUID()
+            self.snapshotError = nil
+            self.eraValidatorsService.setup()
+            self.fetchTotalValidatorRewards()
         }
     }
 
@@ -265,6 +263,8 @@ extension PortionRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = false
+            self.requestId = UUID()
+            self.notifyPendingClosures(with: BaseOperationError.parentOperationCancelled)
         }
     }
 

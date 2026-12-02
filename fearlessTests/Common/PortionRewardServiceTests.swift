@@ -100,8 +100,13 @@ final class PortionRewardServiceTests: XCTestCase {
 }
 
 final class EmptyPortionRewardServiceTests: XCTestCase {
-    func testEmptyRewardHistoryProducesFiniteZeroEarnings() throws {
-        let fixture = try PortionServiceFixture(rewards: []); fixture.load()
-        XCTAssertEqual(fixture.averageEarnings(try fixture.calculator()), 0)
+    func testEmptyRewardHistoryReportsThatEarningsAreUnavailable() throws {
+        let fixture = try PortionServiceFixture(rewards: [])
+        fixture.load()
+        XCTAssertThrowsError(try fixture.calculator()) { error in
+            guard case RewardCalculatorEngineError.missingRewardHistory = error else {
+                return XCTFail("Unexpected reward error: \(error)")
+            }
+        }
     }
 }
