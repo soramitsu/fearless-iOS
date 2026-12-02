@@ -197,12 +197,14 @@ final class CovCBPBondMoreConfirmFlowTests: XCTestCase {
         state.didSubmitBonding(result: .failure(CommonError.undefined))
 
         XCTAssertEqual(listener.events, [
-            "asset", "confirmation", "error", "fee", "error", "confirmation", "refresh", "error", "error",
+            "asset", "confirmation", "error", "fee", "fee", "error", "confirmation", "refresh", "error", "error",
             "submit-0x1", "submit-failure"
         ])
         XCTAssertEqual(state.accountAddress, "controller")
         XCTAssertEqual(state.balance, 10)
-        XCTAssertEqual(state.fee, 1)
+        XCTAssertNil(state.fee)
+        XCTAssertFalse(passes(state.validators(using: locale)))
+        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 10_000_000_000)))
         XCTAssertTrue(passes(state.validators(using: locale)))
 
         state.didReceiveAccountInfo(result: .success(nil))
@@ -227,7 +229,10 @@ final class CovCBPBondMoreConfirmFlowTests: XCTestCase {
         state.didReceiveFee(result: .failure(CommonError.undefined))
         state.didSubmitBonding(result: .success("0x2"))
 
-        XCTAssertEqual(listener.events, ["refresh", "asset", "confirmation", "error", "fee", "error", "submit-0x2"])
+        XCTAssertEqual(listener.events, ["refresh", "asset", "confirmation", "error", "fee", "fee", "error", "submit-0x2"])
+        XCTAssertNil(state.fee)
+        XCTAssertFalse(passes(state.validators(using: locale)))
+        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 10_000_000_000)))
         XCTAssertTrue(passes(state.validators(using: locale)))
 
         state.didReceiveAccountInfo(result: .success(nil))
@@ -364,15 +369,26 @@ final class CovCBPBondMoreConfirmFlowTests: XCTestCase {
     }
 
     func testPresenterSubmitResultsAndNavigation() {
-        let env = makeEnv(state: makePoolState())
+        let state = makePoolState()
+        let env = makeEnv(state: state)
+        env.presenter.setup()
+        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 10_000_000_000)))
+        state.didReceiveAccountInfo(result: .success(accountInfo(free: 100_000_000_000)))
 
-        env.presenter.didSubmitBonding(result: .success("0xabc"))
-        XCTAssertEqual(env.wireframe.completedHashes, ["0xabc"])
-        XCTAssertEqual(env.view.events, ["stop", "stage-\(FWSealStage.accepted)"])
+        env.presenter.didSubmitBonding(result: .success("unsolicited"))
+        XCTAssertTrue(env.view.events.isEmpty)
+        XCTAssertTrue(env.wireframe.completedHashes.isEmpty)
 
+        env.presenter.confirm()
         env.presenter.didSubmitBonding(result: .failure(CommonError.network))
         XCTAssertEqual(env.wireframe.extrinsicFailedCount, 1)
         XCTAssertEqual(env.view.events.last, "break")
+
+        env.presenter.confirm()
+        env.presenter.didSubmitBonding(result: .success("0xabc"))
+        XCTAssertEqual(env.interactor.submitCount, 2)
+        XCTAssertEqual(env.wireframe.completedHashes, ["0xabc"])
+        XCTAssertEqual(Array(env.view.events.suffix(2)), ["stop", "stage-\(FWSealStage.accepted)"])
 
         env.presenter.selectAccount()
         XCTAssertTrue(env.view.recorder.presentedControllers.first is UIAlertController)
