@@ -8,12 +8,16 @@ final class CovHWalletMainContainerTests: XCTestCase {
         let fixture = CovHWalletMainFixture()
         fixture.start()
         XCTAssertTrue(fixture.interactor.output === fixture.presenter)
+        drain { !fixture.view.models.isEmpty }
+        XCTAssertEqual(fixture.view.models.map(\.walletName), [fixture.wallet.name])
+        let intermediate = AccountGenerator.generateMetaAccount()
         let replacement = AccountGenerator.generateMetaAccount()
+        fixture.presenter.didReceiveAccount(intermediate)
         fixture.presenter.didReceiveAccount(replacement)
         fixture.presenter.applyLocalization()
-        drain { fixture.view.models.count == 4 }
-        XCTAssertEqual(fixture.view.models.map(\.walletName), [fixture.wallet.name, fixture.wallet.name, replacement.name, replacement.name])
-        guard case let .networkManagement(wallet) = fixture.modules.balanceTypes.first else {
+        drain { fixture.view.models.count >= 3 }
+        XCTAssertEqual(fixture.view.models.map(\.walletName), [fixture.wallet.name, replacement.name, replacement.name])
+        guard case let .networkManagement(wallet) = fixture.modules.balanceTypes.last else {
             return XCTFail("Expected the new wallet balance context")
         }
         XCTAssertEqual(wallet.metaId, replacement.metaId)
@@ -35,9 +39,10 @@ final class CovHWalletMainContainerTests: XCTestCase {
         fixture.presenter.didReceiveSelected(tuple: (.favourite, chains))
         XCTAssertEqual(fixture.modules.filters.last, [.chainIds([])])
         XCTAssertEqual(fixture.modules.chains.count, 4)
+        let filterUpdates = fixture.factory.filters.count
         fixture.presenter.didReceiveSelected(tuple: (.chain("missing"), chains))
         XCTAssertEqual(fixture.modules.chains.count, 4)
-        XCTAssertEqual(fixture.factory.filters.count, 6)
+        XCTAssertEqual(fixture.factory.filters.count, filterUpdates)
     }
 
     func testNavigationUsesSelectedWalletAndForwardsHomeActions() {

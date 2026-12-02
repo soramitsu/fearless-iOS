@@ -71,8 +71,11 @@ final class WalletMainContainerPresenter {
 
     // MARK: - Private methods
 
+    private var walletRevision = 0
+
     private func provideViewModel() {
         guard let owner = view else { return }
+        let revision = walletRevision
         let viewModel = viewModelFactory.buildViewModel(
             selectedFilter: selectedNetworkManagmentFilter ?? .all,
             selectedChains: selectedChains ?? [],
@@ -80,7 +83,7 @@ final class WalletMainContainerPresenter {
             locale: selectedLocale
         )
         DispatchQueue.main.async { [weak self, weak owner] in
-            guard let self = self, let owner = owner, self.view === owner else { return }
+            guard let self, let owner, self.view === owner, self.walletRevision == revision else { return }
             owner.didReceiveViewModel(viewModel)
         }
     }
@@ -230,6 +233,7 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
     }
 
     func didReceiveAccount(_ account: MetaAccountModel) {
+        walletRevision &+= 1
         wallet = account
         if selectedNetworkManagmentFilter?.isFavouriteFilter == true, let chains = availableChains {
             didReceiveSelected(tuple: (.favourite, chains))
