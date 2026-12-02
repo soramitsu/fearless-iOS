@@ -125,7 +125,7 @@ final class CovBAnRewardsViewModelFactoryTests: XCTestCase {
         XCTAssertTrue(viewModel.isEmpty)
     }
 
-    func testOutOfRangeSelectionFallsBackToPeriodTotalsAndUnfillsEveryBar() {
+    func testOutOfRangeSelectionKeepsPeriodTotalsAndUnselectedBars() {
         let viewModel = factory().createViewModel(
             from: weeklyData(),
             priceData: nil,
@@ -136,7 +136,11 @@ final class CovBAnRewardsViewModelFactoryTests: XCTestCase {
 
         XCTAssertEqual(viewModel.summaryViewModel.tokenAmount, "4")
         XCTAssertEqual(viewModel.sections.count, 2)
-        XCTAssertTrue(viewModel.chartData.amounts.allSatisfy { !$0.filled && !$0.selected })
+        let periodChart = factory().createViewModel(
+            from: weeklyData(), priceData: nil, period: .week, selectedChartIndex: nil, hasPendingRewards: true
+        ).value(for: locale).chartData
+        XCTAssertEqual(viewModel.chartData.amounts, periodChart.amounts)
+        XCTAssertTrue(viewModel.chartData.amounts.allSatisfy { !$0.selected })
     }
 
     func testMonthlyRewardsUseThirtyDailyBarsAndDropOlderRewards() {
@@ -195,8 +199,10 @@ final class CovBAnRewardsViewModelFactoryTests: XCTestCase {
 
         let first = Date(timeIntervalSince1970: TimeInterval(data[0].timestamp))
         let last = Date(timeIntervalSince1970: TimeInterval(data[1].timestamp))
-        let months = CovBAnFixtures.calendar.dateComponents([.month], from: first, to: last).month ?? 0
-        XCTAssertEqual(viewModel.chartData.amounts.count, months + 1)
+        let calendar = CovBAnFixtures.calendar
+        let firstMonth = calendar.component(.year, from: first) * 12 + calendar.component(.month, from: first)
+        let lastMonth = calendar.component(.year, from: last) * 12 + calendar.component(.month, from: last)
+        XCTAssertEqual(viewModel.chartData.amounts.count, lastMonth - firstMonth + 1)
         XCTAssertEqual(viewModel.chartData.amounts.filter(\.filled).map(\.value).reduce(0, +), 4.0, accuracy: 1e-9)
         XCTAssertEqual(viewModel.summaryViewModel.tokenAmount, "4")
     }
@@ -211,7 +217,7 @@ final class CovBAnRewardsViewModelFactoryTests: XCTestCase {
         ).value(for: locale)
 
         XCTAssertTrue(viewModel.chartData.amounts.isEmpty)
-        XCTAssertTrue(viewModel.chartData.averageAmountValue?.isNaN ?? false)
+        XCTAssertEqual(viewModel.chartData.averageAmountValue, 0)
         XCTAssertTrue(viewModel.isEmpty)
         XCTAssertEqual(viewModel.summaryViewModel.tokenAmount, "0")
     }

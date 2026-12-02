@@ -63,10 +63,12 @@ final class CovAValidatorInfoPresenterTests: XCTestCase {
         context.presenter.reload()
 
         XCTAssertEqual(context.interactor.reloadCount, 1)
-        XCTAssertEqual(context.view.states.count, 2)
+        XCTAssertEqual(context.view.states.count, 3)
         guard case .loading = context.view.states[0] else { return XCTFail("loading first") }
         guard case let .validatorInfo(viewModel) = context.view.states[1] else { return XCTFail("then info") }
         XCTAssertEqual(viewModel.account.name, "Validator One")
+        guard case let .error(message) = context.view.states.last else { return XCTFail("expected the read error") }
+        XCTAssertEqual(message, CovATestError.failed.localizedDescription)
     }
 
     func testEmptyStateWhenNothingIsKnown() {
@@ -89,7 +91,7 @@ final class CovAValidatorInfoPresenterTests: XCTestCase {
         context.state.didReceiveValidatorInfo(validator)
 
         context.presenter.presentAccountOptions()
-        XCTAssertTrue(context.view.presentedControllers.last is UIAlertController, "the address options sheet is shown")
+        XCTAssertEqual(context.wireframe.accountOptionAddresses, [validator.address])
         context.presenter.presentTotalStake()
         context.presenter.presentMinStake()
 
@@ -114,8 +116,9 @@ final class CovAValidatorInfoPresenterTests: XCTestCase {
             "https://twitter.com/validator"
         ])
         XCTAssertEqual(context.wireframe.emails.map(\.recepients), [["validator@example.com"], ["second@example.com"]])
-        XCTAssertEqual(context.view.presentedControllers.count, 1, "only a failed email composer shows an error")
-        XCTAssertTrue(context.view.presentedControllers.first is SheetAletViewController)
+        XCTAssertEqual(context.wireframe.messages.count, 1, "only a failed email composer shows an error")
+        XCTAssertEqual(context.wireframe.messages.first?.message,
+                       R.string.localizable.noEmailBoundErrorMessage(preferredLanguages: CovAFixtures.localizationManager.selectedLocale.rLanguages))
     }
 
     func testLocalizationRefreshesALoadedView() {

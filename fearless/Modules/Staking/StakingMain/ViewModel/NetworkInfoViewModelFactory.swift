@@ -22,15 +22,16 @@ protocol NetworkInfoViewModelFactoryProtocol {
 }
 
 final class NetworkInfoViewModelFactory {
-    private var chainAsset: ChainAsset?
-    private var balanceViewModelFactory: BalanceViewModelFactoryProtocol?
+    private var cachedFactory: (asset: ChainAsset, wallet: MetaAccountModel, factory: BalanceViewModelFactoryProtocol)?
 
     private func getBalanceViewModelFactory(
         for chainAsset: ChainAsset,
         selectedMetaAccount: MetaAccountModel
     ) -> BalanceViewModelFactoryProtocol {
-        if let factory = balanceViewModelFactory, self.chainAsset == chainAsset {
-            return factory
+        if let cachedFactory, cachedFactory.asset == chainAsset,
+           cachedFactory.wallet.metaId == selectedMetaAccount.metaId,
+           cachedFactory.wallet.selectedCurrency == selectedMetaAccount.selectedCurrency {
+            return cachedFactory.factory
         }
 
         let factory = BalanceViewModelFactory(
@@ -38,8 +39,7 @@ final class NetworkInfoViewModelFactory {
             selectedMetaAccount: selectedMetaAccount
         )
 
-        self.chainAsset = chainAsset
-        balanceViewModelFactory = factory
+        cachedFactory = (chainAsset, selectedMetaAccount, factory)
 
         return factory
     }
