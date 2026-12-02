@@ -107,6 +107,14 @@ final class ProfileWorkflowWireframe: ProfileWireframeProtocol {
         events.append("ton"); tonCapabilities.append(hasTonAccount)
     }
 
+    func showPreviousData(from _: ControllerBackedProtocol?) {
+        events.append("previousData")
+    }
+
+    func showEmergencyMaterial(from _: ControllerBackedProtocol?) {
+        events.append("emergencyMaterial")
+    }
+
     func showIrohaConnect(from _: ControllerBackedProtocol?) {
         events.append("iroha")
     }

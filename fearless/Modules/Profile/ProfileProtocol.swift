@@ -58,6 +58,8 @@ protocol ProfileWireframeProtocol: ErrorPresentable,
     func showNetworkAssets(from view: ControllerBackedProtocol?, wallet: MetaAccountModel)
     func showTonConnectCapability(from view: ControllerBackedProtocol?, hasTonAccount: Bool)
     func showIrohaConnect(from view: ControllerBackedProtocol?)
+    func showPreviousData(from view: ControllerBackedProtocol?)
+    func showEmergencyMaterial(from view: ControllerBackedProtocol?)
 }
 
 protocol ProfileViewFactoryProtocol: AnyObject {
@@ -65,6 +67,14 @@ protocol ProfileViewFactoryProtocol: AnyObject {
 }
 
 extension ProfileWireframeProtocol {
+    func showPreviousData(from view: ControllerBackedProtocol?) {
+        RetainedDataRestoreRouter.shared.showPreviousData(from: view)
+    }
+
+    func showEmergencyMaterial(from view: ControllerBackedProtocol?) {
+        RetainedDataRestoreRouter.shared.showEmergencyMaterial(from: view)
+    }
+
     func showNetworkAssets(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel) {}
     func showTonConnectCapability(from _: ControllerBackedProtocol?, hasTonAccount _: Bool) {}
     func showIrohaConnect(from _: ControllerBackedProtocol?) {}

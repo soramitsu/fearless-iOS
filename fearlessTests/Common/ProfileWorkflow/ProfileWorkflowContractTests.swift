@@ -42,6 +42,7 @@ final class ProfileWorkflowContractTests: XCTestCase {
         }
         var expected = ["walletConnect", "wallets", "currency", "language", "disclaimer", "pincode", "about", "assets", "ton"]
         if IrohaConnectReleasePolicy.production.isEnabled { expected.append("iroha") }
+        expected.append(contentsOf: ["previousData", "emergencyMaterial"])
         XCTAssertEqual(f.wireframe.events, expected)
         XCTAssertTrue(f.wireframe.walletOutput === f.presenter)
         XCTAssertEqual(f.wireframe.wallets.map(\.metaId), [f.display.wallet.metaId, f.display.wallet.metaId])
