@@ -593,7 +593,11 @@ final class FWLockupViewTests: XCTestCase {
                 let frame = lockup.convert(lockup.bounds, to: window)
                 XCTAssertGreaterThanOrEqual(frame.minX, 0, context)
                 XCTAssertLessThanOrEqual(frame.maxX, width, context)
-                XCTAssertEqual(frame.midX, width / 2, accuracy: 1, context)
+                // The About header spans the table. The onboarding and unlock pages
+                // center their controls within the device's horizontal safe area.
+                let contentBounds = page is AboutViewLayout ? page.bounds : page.safeAreaLayoutGuide.layoutFrame
+                let visibleContent = page.convert(contentBounds, to: window)
+                XCTAssertEqual(frame.midX, visibleContent.midX, accuracy: 1, context)
             }
         }
     }
