@@ -3575,28 +3575,44 @@ extension AccountImportTests {
         defer { queue.isSuspended = false }
         let events = MockEventCenterProtocol()
         stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let importQueue = OperationQueue()
+        defer { importQueue.isSuspended = false }
         var callbacks = 0
-        let output = GenericImportCallbackRecorder { _ in callbacks += 1 }
+        var acknowledgement = expectation(description: "First wallet acknowledged")
+        let output = GenericImportCallbackRecorder { _ in
+            callbacks += 1
+            acknowledgement.fulfill()
+        }
         let owner = try genericCaller(caller, keys: keys, storage: storage, settings: settings,
-            manager: OperationManager(), events: events, output: output)
+            manager: OperationManager(operationQueue: importQueue), events: events, output: output)
         let first = try genericImportOperation(.mnemonic, keys: keys)
         let second = try genericImportOperation(.seed, keys: keys)
         genericIssue(first, to: owner)
-        await tonWait { settings.value?.metaId != original.metaId && queue.operationCount > 0 }
+        let pendingSave = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in queue.operationCount > 0 },
+            object: nil
+        )
+        await fulfillment(of: [pendingSave], timeout: 30)
+        XCTAssertNotEqual(try XCTUnwrap(settings.value).metaId, original.metaId)
         let pendingKeys = keys.snapshot
+        importQueue.isSuspended = true
         genericIssue(second, to: owner)
+        XCTAssertFalse(importQueue.operations.contains { $0 === second })
         XCTAssertFalse(second.isExecuting)
         XCTAssertFalse(second.isFinished)
         XCTAssertEqual(keys.snapshot, pendingKeys)
         XCTAssertEqual(callbacks, 0)
         queue.isSuspended = false
-        await tonWait { callbacks == 1 }
+        await fulfillment(of: [acknowledgement], timeout: 30)
         XCTAssertEqual(callbacks, 1)
         XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 2)
         try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
         XCTAssertEqual(keys.snapshot, pendingKeys)
+        acknowledgement = expectation(description: "Retried wallet acknowledged")
         genericIssue(second, to: owner)
-        await tonWait { callbacks == 2 }
+        XCTAssertTrue(importQueue.operations.contains { $0 === second })
+        importQueue.isSuspended = false
+        await fulfillment(of: [acknowledgement], timeout: 30)
         XCTAssertEqual(callbacks, 2)
         XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 3)
         withExtendedLifetime((owner, output)) {}
