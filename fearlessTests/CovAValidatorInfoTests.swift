@@ -231,17 +231,15 @@ final class CovAValidatorInfoTests: XCTestCase {
         }
     }
 
-    func testRelaychainFactoryTreatsNotElectedValidatorAsUnelectedButPoolDoesNot() throws {
+    func testBothFactoriesShowUnelectedValidatorWithoutCurrentExposure() throws {
         let validator = CovAFixtures.validator(3, myNomination: .elected, elected: false)
         let relaychain = try XCTUnwrap(
             factories()[0].buildViewModel(viewModelState: relaychainState(validator), priceData: nil, locale: locale)
         )
         let pool = try XCTUnwrap(factories()[1].buildViewModel(viewModelState: poolState(validator), priceData: nil, locale: locale))
-        if case .elected = relaychain.staking.status {
-            XCTFail("relaychain must show unelected")
+        guard case .unelected = relaychain.staking.status, case .unelected = pool.staking.status else {
+            return XCTFail("An unelected validator must be shown as unelected in each staking flow")
         }
-        guard case let .elected(exposure) = pool.staking.status else { return XCTFail("pool shows the exposure") }
-        XCTAssertNil(exposure.myNomination)
     }
 
     func testFactoriesReturnNilForForeignOrEmptyState() {

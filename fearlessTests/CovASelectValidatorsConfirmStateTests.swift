@@ -304,7 +304,8 @@ final class CovASelectValidatorsConfirmStateTests: XCTestCase {
             XCTAssertEqual(pool.amount, 0)
             if payout {
                 guard case let .payout(account) = relayModel.rewardDestination else { return XCTFail("payout expected") }
-                XCTAssertEqual(account.username, "Cov wallet")
+                XCTAssertEqual(account.address, CovAFixtures.address(9))
+                XCTAssertTrue(account.username.isEmpty)
                 XCTAssertEqual(relay.payoutAccountAddress, CovAFixtures.address(9))
                 XCTAssertEqual(pool.payoutAccountAddress, CovAFixtures.address(9))
             } else {

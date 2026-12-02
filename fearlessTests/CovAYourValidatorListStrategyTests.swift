@@ -124,12 +124,14 @@ final class CovAYourValidatorListStrategyTests: XCTestCase {
         CovAViewInspector.spin(until: { !listener.errors.isEmpty })
         XCTAssertFalse(listener.errors.isEmpty, "the pallet id cannot be read from a runtime without metadata")
 
-        try strategy.handlePoolMember(result: .success(CovAFixtureAlias.poolMember()), accountId: CovAFixtures.accountId(7), chainId: CovAFixtures.chainId)
-        strategy.handleActiveEra(result: .success(ActiveEraInfo(index: 10)), chainId: CovAFixtures.chainId)
-        strategy.handlePoolMember(result: .failure(CovATestError.failed), accountId: CovAFixtures.accountId(7), chainId: CovAFixtures.chainId)
-        let errorsBefore = listener.errors.count
-        CovAViewInspector.spin(until: { listener.errors.count > errorsBefore })
-        XCTAssertGreaterThan(listener.errors.count, errorsBefore)
+        let asset = CovAFixtureAlias.chainAsset
+        let accountId = try XCTUnwrap(CovAFixtureAlias.wallet.fetch(for: asset.chain.accountRequest())?.accountId)
+        try strategy.handlePoolMember(result: .success(CovAFixtureAlias.poolMember()), accountId: accountId, chainId: asset.chain.chainId)
+        strategy.handleActiveEra(result: .success(ActiveEraInfo(index: 10)), chainId: asset.chain.chainId)
+        let reportedErrors = listener.errors.count
+        strategy.handlePoolMember(result: .failure(CovATestError.failed), accountId: accountId, chainId: asset.chain.chainId)
+        CovAViewInspector.spin(until: { listener.errors.dropFirst(reportedErrors).contains { $0 is CovATestError } })
+        XCTAssertTrue(listener.errors.dropFirst(reportedErrors).contains { $0 is CovATestError })
         strategy.refresh()
         CovAViewInspector.spin(until: { false }, timeout: 0.3)
     }

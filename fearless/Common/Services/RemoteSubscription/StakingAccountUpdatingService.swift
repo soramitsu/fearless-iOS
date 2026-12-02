@@ -73,7 +73,6 @@ final class StakingAccountUpdatingService: StakingAccountUpdatingServiceProtocol
             logger: logger
         )
 
-        accountResolver?.resolveKeysAndSubscribe()
         accountSubscription?.resolveKeysAndSubscribe()
     }
 

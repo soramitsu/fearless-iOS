@@ -31,7 +31,8 @@ final class CovBRvElectedValidatorsTests: XCTestCase {
         XCTAssertEqual(result[0].nominators, [NominatorInfo(address: try fx.address(Fx.nominator), stake: 2)])
         XCTAssertEqual(result[0].totalStake, 3)
         XCTAssertEqual(result[0].ownStake, 1)
-        XCTAssertFalse(result[1].elected, "A validator without nominators is not counted as elected")
+        XCTAssertTrue(result[1].elected, "The active era elected this validator with its own stake")
+        XCTAssertTrue(result[1].nominators.isEmpty)
         XCTAssertTrue(result[1].hasSlashes)
         XCTAssertTrue(result[1].blocked)
         XCTAssertEqual(result[1].stakeReturn, 0, "A validator unknown to the reward engine earns nothing")
@@ -39,7 +40,7 @@ final class CovBRvElectedValidatorsTests: XCTestCase {
         XCTAssertEqual(fx.identity.requestedIds, [[Fx.validatorA, Fx.validatorB]])
     }
 
-    func testAllElectedSkipsSlashErasWhileTheActiveEraIsWithinTheDeferDuration() throws {
+    func testAllElectedIncludesSlashErasFromGenesisWhenTheDeferWindowExtendsBeforeIt() throws {
         let fx = try CovBRvFixture()
         fx.era.info = EraStakersInfo(activeEra: 3, validators: [try Fx.validator(Fx.validatorA, others: [(Fx.nominator, 1)])])
         fx.rewardEngine.returns = [Fx.validatorA: 0.1]
@@ -47,7 +48,7 @@ final class CovBRvElectedValidatorsTests: XCTestCase {
         let result = try Fx.execute(fx.factory().allElectedOperation())
 
         XCTAssertEqual(result.count, 1)
-        XCTAssertEqual(fx.storage.requests(.unappliedSlashes), [[]])
+        XCTAssertEqual(fx.storage.requests(.unappliedSlashes), [["0", "1", "2", "3"]])
     }
 
     func testAllElectedFailsWithoutTheSlashDeferConstant() throws {

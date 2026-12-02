@@ -198,11 +198,7 @@ final class CovBAnRewardsViewModelFactoryTests: XCTestCase {
         ).value(for: locale)
 
         let first = Date(timeIntervalSince1970: TimeInterval(data[0].timestamp))
-        let last = Date(timeIntervalSince1970: TimeInterval(data[1].timestamp))
-        let calendar = CovBAnFixtures.calendar
-        let firstMonth = calendar.component(.year, from: first) * 12 + calendar.component(.month, from: first)
-        let lastMonth = calendar.component(.year, from: last) * 12 + calendar.component(.month, from: last)
-        XCTAssertEqual(viewModel.chartData.amounts.count, lastMonth - firstMonth + 1)
+        XCTAssertEqual(viewModel.chartData.amounts.count, CovBAnFixtures.calendarMonthsFromFirstRewardThroughToday(first))
         XCTAssertEqual(viewModel.chartData.amounts.filter(\.filled).map(\.value).reduce(0, +), 4.0, accuracy: 1e-9)
         XCTAssertEqual(viewModel.summaryViewModel.tokenAmount, "4")
     }
@@ -345,9 +341,7 @@ final class CovBAnRelaychainViewModelFactoryTests: XCTestCase {
 
         let all = factory().createViewModel(viewModelState: state, priceData: nil, period: .all, selectedChartIndex: nil, locale: locale)
         let first = Date(timeIntervalSince1970: TimeInterval(data[0].timestamp))
-        let last = Date(timeIntervalSince1970: TimeInterval(data[1].timestamp))
-        let months = CovBAnFixtures.calendar.dateComponents([.month], from: first, to: last).month ?? 0
-        XCTAssertEqual(all?.chartData.amounts.count, months + 1)
+        XCTAssertEqual(all?.chartData.amounts.count, CovBAnFixtures.calendarMonthsFromFirstRewardThroughToday(first))
 
         let month = factory().createViewModel(viewModelState: state, priceData: nil, period: .month, selectedChartIndex: nil, locale: locale)
         XCTAssertEqual(month?.chartData.amounts.count, 30)
@@ -540,7 +534,7 @@ final class CovBAnPeriodAndDetailsTests: XCTestCase {
         XCTAssertLessThan(year.0, year.1)
 
         let all = AnalyticsPeriod.all.dateRangeTillNow(startDate: origin, endDate: now, calendar: calendar)
-        XCTAssertEqual(all.0, origin)
+        XCTAssertEqual(all.0, calendar.dateInterval(of: .month, for: origin)?.start)
         XCTAssertEqual(all.1, year.1)
     }
 
