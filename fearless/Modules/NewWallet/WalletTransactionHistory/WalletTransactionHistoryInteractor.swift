@@ -25,6 +25,7 @@ final class WalletTransactionHistoryInteractor {
     private(set) var pages: [AssetTransactionPageData] = []
 
     private var reloadTimer: Timer?
+    private weak var observedProvider: SingleValueProvider<AssetTransactionPageData>?
     private var contextGeneration: UInt64 = 0
     private var requestGeneration: UInt64 = 0
     private var historyRecoveryNeeded = false
@@ -253,7 +254,14 @@ final class WalletTransactionHistoryInteractor {
         return chainAsset
     }
 
+    private func detachHistoryProvider() {
+        contextGeneration &+= 1
+        observedProvider?.removeObserver(self)
+        observedProvider = nil
+    }
+
     private func setupDependencies(for chainAsset: ChainAsset, refresh: Bool = false) {
+        detachHistoryProvider()
         let context = contextGeneration
         do {
             try dependencyContainer.createDependencies(for: chainAsset, selectedAccount: selectedAccount)
@@ -282,6 +290,7 @@ final class WalletTransactionHistoryInteractor {
             }
 
             let options = DataProviderObserverOptions(alwaysNotifyOnRefresh: true)
+            observedProvider = provider
             provider.addObserver(
                 self,
                 deliverOn: .main,
@@ -364,11 +373,9 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
     }
 
     func applyFilters(_ filters: [FilterSet]) {
-        contextGeneration &+= 1
+        detachHistoryProvider()
         historyRecoveryNeeded = false
         self.filters = filters
-
-        dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
 
         let pagination = Pagination(count: transactionsPerPage)
         dataLoadingState = .filtering(page: pagination, previousPage: nil)
@@ -404,10 +411,8 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
     }
 
     private func resetHistoryContext() {
-        contextGeneration &+= 1
         requestGeneration &+= 1
         historyRecoveryNeeded = false
-        dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
         dataLoadingState = .waitingCached
         pages = []
         presenter?.didResetHistory()

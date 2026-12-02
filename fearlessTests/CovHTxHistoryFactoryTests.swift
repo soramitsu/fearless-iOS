@@ -182,7 +182,10 @@ final class CovHTxHistoryFactoryTests: XCTestCase {
             R.string.localizable.stakingSlash(preferredLanguages: languages)
         ])
         XCTAssertEqual(Set(rows.map(\.transactionType)), [R.string.localizable.commonStaking(preferredLanguages: languages)])
-        XCTAssertTrue(rows.allSatisfy { $0.amountString.hasPrefix("+") && $0.incoming && $0.icon != nil })
+        XCTAssertTrue(rows[0].amountString.hasPrefix("+"))
+        XCTAssertTrue(rows[1].amountString.hasPrefix("-"))
+        XCTAssertEqual(rows.map(\.incoming), [true, false])
+        XCTAssertTrue(rows.allSatisfy { $0.icon != nil })
         XCTAssertEqual(rows.map(\.status), [.commited, .pending])
     }
 

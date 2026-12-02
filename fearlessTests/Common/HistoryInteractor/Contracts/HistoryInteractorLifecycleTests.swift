@@ -165,10 +165,11 @@ final class HistoryInteractorEventQueueTests: XCTestCase {
         try await fixture.loadCache(in: self)
         let replacement = HistoryInteractorModels.wallet(2)
         let cleared = expectation(description: "Account event cleared old rows on the UI queue")
-        fixture.output.onPage = {
+        fixture.output.onReset = {
             XCTAssertTrue(Thread.isMainThread)
             XCTAssertEqual(fixture.sut.selectedAccount.metaId, replacement.metaId)
-            XCTAssertTrue(fixture.output.deliveries.last?.page.transactions.isEmpty == true)
+            XCTAssertTrue(fixture.output.deliveries.isEmpty)
+            XCTAssertTrue(fixture.sut.pages.isEmpty)
             cleared.fulfill()
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -176,7 +177,7 @@ final class HistoryInteractorEventQueueTests: XCTestCase {
             events.notify(with: SelectedAccountChanged(account: replacement))
         }
         await fulfillment(of: [cleared], timeout: 3)
-        fixture.output.onPage = nil
+        fixture.output.onReset = nil
         XCTAssertEqual(fixture.dependencies.creations.count, 2)
         XCTAssertEqual(fixture.dependencies.creations.last?.1.metaId, replacement.metaId)
         let accountRequest = fixture.sut.chainAsset.chain.accountRequest()

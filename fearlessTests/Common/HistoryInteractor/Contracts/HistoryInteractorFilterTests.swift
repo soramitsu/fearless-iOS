@@ -26,7 +26,7 @@ final class HistoryInteractorFilterTests: XCTestCase {
         XCTAssertFalse(fixture.sut.loadNext())
     }
 
-    func testFilteredNextPageFailurePreservesRowsAndRetryCursor() async throws {
+    func testFilteredNextPageFailurePreservesRowsUntilExplicitReload() async throws {
         let fixture = try HistoryInteractorFixture(in: self)
         try await fixture.loadCache(in: self)
         fixture.sut.applyFilters(HistoryInteractorModels.filters(.other))
@@ -37,8 +37,13 @@ final class HistoryInteractorFilterTests: XCTestCase {
         XCTAssertEqual(fixture.output.failures, [true])
         XCTAssertEqual(fixture.sut.pages, [first])
         XCTAssertEqual(fixture.sut.dataLoadingState.contractSnapshot.kind, "filtered")
-        XCTAssertTrue(fixture.sut.loadNext())
-        XCTAssertEqual(try fixture.call(2).pagination, try fixture.call(1).pagination)
+        XCTAssertFalse(fixture.sut.loadNext())
+        XCTAssertEqual(fixture.service.calls.count, 2)
+        fixture.sut.reload()
+        XCTAssertNil(try fixture.call(2).pagination.context)
+        let recovered = HistoryInteractorModels.page(["recovered"])
+        await(try fixture.call(2)).complete(.success(recovered))
+        XCTAssertEqual(fixture.sut.pages, [recovered])
     }
 
     func testUnfilteredProviderRefreshCannotOverwriteActiveFilteredRows() async throws {

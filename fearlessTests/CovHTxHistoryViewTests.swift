@@ -162,6 +162,7 @@ final class CovHTxHistoryViewTests: XCTestCase {
         let delegate = CovHTxHistoryDraggableDelegate()
         controller.delegate = delegate
         controller.headerType = .hidden
+        controller.didReceive(state: .loaded(viewModel: viewModel([], changes: [], filtering: .multiple)))
         let item = delegate.navigationItem
 
         controller.set(dragableState: .full, animated: false)
