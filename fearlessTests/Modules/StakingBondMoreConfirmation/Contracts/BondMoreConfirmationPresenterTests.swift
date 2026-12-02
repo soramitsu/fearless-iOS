@@ -1,3 +1,4 @@
+import BigInt
 import SSFModels
 import UIKit
 import XCTest
@@ -34,7 +35,8 @@ final class BondMoreConfirmationPresenterTests: XCTestCase {
         let f = try BondMoreConfirmationPresentationFixture(); f.ready(); await f.flush(); f.data.calls.amounts = []
         f.presenter.confirm(); XCTAssertEqual(f.input.submissions.count, 1); XCTAssertEqual(f.view.starts, 1)
         let builder = SelectConfirmBuilder(); _ = try XCTUnwrap(f.input.submissions[0])(builder)
-        XCTAssertEqual(builder.calls, ["poolBondMore"]); XCTAssertEqual(f.data.calls.amounts, [1234])
+        XCTAssertEqual(builder.calls, ["poolBondMore"])
+        XCTAssertEqual(try XCTUnwrap(builder.arguments.first as? BigUInt), 1234)
     }
 
     func testDeniedAuthorizationAllowsAnExplicitRetry() async throws {

@@ -1,3 +1,4 @@
+import BigInt
 import XCTest
 @testable import fearless
 
@@ -28,9 +29,10 @@ final class RebondConfirmationPresenterTests: XCTestCase {
         let f = try RebondConfirmationPresentationFixture(); f.ready()
         f.data.calls.accounts = []; f.data.calls.amounts = []
         f.presenter.confirm(); XCTAssertEqual(f.input.submissions.count, 1); XCTAssertEqual(f.view.starts, 1)
-        XCTAssertTrue(f.data.calls.accounts.isEmpty); XCTAssertEqual(f.data.calls.amounts, [700])
+        XCTAssertTrue(f.data.calls.accounts.isEmpty)
         let builder = SelectConfirmBuilder(); _ = try XCTUnwrap(f.input.submissions[0])(builder)
         XCTAssertEqual(builder.calls, ["rebond"])
+        XCTAssertEqual(try XCTUnwrap(builder.arguments.first as? BigUInt), 700)
     }
 
     func testRepeatedConfirmWhilePendingCannotSubmitTwice() throws {

@@ -35,19 +35,19 @@ final class HistoryInteractorPaginationTests: XCTestCase {
         XCTAssertEqual(try fixture.call(1).pagination, Pagination(count: 3, context: ["cursor": "3"]))
     }
 
-    func testNilNextPagePublishesAnEmptyAppendAndStopsPagination() async throws {
+    func testMissingPageKeepsCachedRowsAndRequiresExplicitRecovery() async throws {
         let fixture = try HistoryInteractorFixture(in: self)
         try await fixture.loadCache(in: self)
         XCTAssertTrue(fixture.sut.loadNext())
         await(try fixture.call()).complete(.success(nil))
-        XCTAssertEqual(fixture.output.deliveries.last?.page, HistoryInteractorModels.page([]))
-        XCTAssertEqual(fixture.output.deliveries.last?.reload, false)
-        XCTAssertEqual(fixture.sut.pages.count, 2)
+        XCTAssertEqual(fixture.output.failures, [true])
+        XCTAssertEqual(fixture.sut.pages, [HistoryInteractorModels.page(["fresh"], next: "2")])
+        XCTAssertEqual(fixture.output.deliveries.last?.page, fixture.sut.pages.first)
         XCTAssertFalse(fixture.sut.loadNext())
         XCTAssertEqual(fixture.service.calls.count, 1)
     }
 
-    func testFailedNextPageKeepsExistingRowsAndRetriesTheSameCursor() async throws {
+    func testFailedNextPageKeepsExistingRowsUntilExplicitReload() async throws {
         let fixture = try HistoryInteractorFixture(in: self)
         try await fixture.loadCache(in: self)
         XCTAssertTrue(fixture.sut.loadNext())
@@ -55,8 +55,10 @@ final class HistoryInteractorPaginationTests: XCTestCase {
         XCTAssertEqual(fixture.output.failures, [true])
         XCTAssertEqual(fixture.sut.pages, [HistoryInteractorModels.page(["fresh"], next: "2")])
         XCTAssertEqual(fixture.sut.dataLoadingState.contractSnapshot.page, Pagination(count: 1))
-        XCTAssertTrue(fixture.sut.loadNext())
-        XCTAssertEqual(try fixture.call(1).pagination, try fixture.call().pagination)
+        XCTAssertFalse(fixture.sut.loadNext())
+        XCTAssertEqual(fixture.service.calls.count, 1)
+        fixture.sut.reload()
+        XCTAssertEqual(try fixture.call(1).pagination, Pagination(count: 3))
         await(try fixture.call(1)).complete(.success(HistoryInteractorModels.page(["retry-success"])))
         XCTAssertEqual(fixture.output.deliveries.last?.page.transactions.first?.transactionId, "retry-success")
     }
@@ -68,7 +70,7 @@ final class HistoryInteractorPaginationTests: XCTestCase {
         XCTAssertTrue(fixture.sut.loadNext())
         await(try fixture.call()).complete(.failure(HistoryInteractorFailure.page))
         XCTAssertEqual(fixture.output.failures, [false])
-        XCTAssertTrue(fixture.sut.loadNext())
+        XCTAssertFalse(fixture.sut.loadNext())
     }
 
     func testReloadIgnoresAnOlderNextPageWithADifferentCursor() async throws {

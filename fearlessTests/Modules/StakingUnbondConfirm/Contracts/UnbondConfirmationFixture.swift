@@ -126,7 +126,11 @@ final class UnbondConfirmationCalls: SubstrateCallFactoryDefault {
     }
 
     override func poolUnbond(accountId: Data, amount: BigUInt) -> any RuntimeCallable {
-        accounts.append(accountId); amounts.append(amount); return RuntimeCall(moduleName: "recorded", callName: "poolUnbond")
+        accounts.append(accountId)
+        amounts.append(amount)
+        return RuntimeCall(moduleName: "recorded", callName: "poolUnbond", args: PoolUnbondCall(
+            memberAccount: .accoundId(accountId), unbondingPoints: amount
+        ))
     }
 
     override func poolUnbondOld(accountId: Data, amount: BigUInt) -> any RuntimeCallable {

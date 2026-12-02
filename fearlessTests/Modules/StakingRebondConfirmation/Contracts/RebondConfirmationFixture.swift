@@ -99,6 +99,6 @@ final class RebondConfirmationCalls: SubstrateCallFactoryDefault {
 
     override func rebond(amount: BigUInt) -> any RuntimeCallable {
         amounts.append(amount)
-        return RuntimeCall(moduleName: "recorded", callName: "rebond")
+        return RuntimeCall(moduleName: "recorded", callName: "rebond", args: amount)
     }
 }

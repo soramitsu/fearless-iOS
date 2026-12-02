@@ -55,12 +55,12 @@ final class UnbondConfirmationPresenterTests: XCTestCase {
         f.presenter.confirm()
         XCTAssertEqual(f.input.submissions.count, 1)
         XCTAssertEqual(f.view.starts, 1)
-        XCTAssertEqual(f.data.calls.amounts, [1234])
-        XCTAssertEqual(f.data.calls.accounts, try [f.data.data.accountId()])
         let builder = SelectConfirmBuilder()
         _ = try XCTUnwrap(f.input.submissions[0])(builder)
         XCTAssertEqual(builder.calls, ["poolUnbond"])
-        // The call captures account and amount when the closure is created.
+        let reviewedCall = try XCTUnwrap(builder.arguments.first as? PoolUnbondCall)
+        XCTAssertEqual(reviewedCall.memberAccount, try .accoundId(f.data.data.accountId()))
+        XCTAssertEqual(reviewedCall.unbondingPoints, 1234)
         XCTAssertEqual(f.state.inputAmount, Decimal(1234) / 100)
         XCTAssertEqual(f.state.accountAddress, f.data.data.wallet.fetch(for: f.data.data.asset.chain.accountRequest())?.toAddress())
     }

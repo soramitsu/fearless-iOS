@@ -106,12 +106,14 @@ final class SelectConfirmCallProbe: SubstrateCallFactoryDefault {
 
 final class SelectConfirmBuilder: ExtrinsicBuilderProtocol {
     var calls: [String] = []
+    private(set) var arguments: [any Codable] = []
     var failure: Error?
     func adding<T: RuntimeCallable>(call: T) throws -> Self {
         if let failure {
             throw failure
         }
         calls.append(call.callName)
+        arguments.append(call.args)
         return self
     }
 

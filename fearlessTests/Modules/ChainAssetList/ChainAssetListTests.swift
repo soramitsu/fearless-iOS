@@ -3297,33 +3297,34 @@ final class ChainAssetListTests: XCTestCase {
         let third = makeChainAsset(chain: secondChain, id: "token-b", symbol: "TOKEN")
         let assets = [first, second, third]
         let output = ExactAssetSelectionOutputSpy()
-        let presenter = SelectAssetPresenter(
-            viewModelFactory: SelectAssetViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory()),
-            wallet: wallet, selectedAssetId: nil, searchTextsViewModel: nil,
-            interactor: ExactAssetSelectionInteractorStub(), router: SelectAssetRouter(), output: output,
-            localizationManager: LocalizationManager.shared, contextTag: 41
-        )
-        let view = SelectAssetViewController(
-            isFullSize: true,
-            output: presenter,
-            localizationManager: LocalizationManager.shared,
-            embed: false
-        )
-        view.loadViewIfNeeded()
-        presenter.didReceiveChainAssets(result: .success(assets))
-        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: first)
-        for _ in 0 ..< 200 where presenter.numberOfItems != 3 {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTAssertEqual(presenter.numberOfItems, 3)
-        presenter.searchItem(with: "token")
-        for asset in assets {
+        for (selection, asset) in assets.enumerated() {
+            let presenter = SelectAssetPresenter(
+                viewModelFactory: SelectAssetViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory()),
+                wallet: wallet, selectedAssetId: nil, searchTextsViewModel: nil,
+                interactor: ExactAssetSelectionInteractorStub(), router: SelectAssetRouter(), output: output,
+                localizationManager: LocalizationManager.shared, contextTag: 41
+            )
+            let view = SelectAssetViewController(
+                isFullSize: true,
+                output: presenter,
+                localizationManager: LocalizationManager.shared,
+                embed: false
+            )
+            view.loadViewIfNeeded()
+            presenter.didReceiveChainAssets(result: .success(assets))
+            presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: first)
+            for _ in 0 ..< 200 where presenter.numberOfItems != 3 {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTAssertEqual(presenter.numberOfItems, 3)
+            presenter.searchItem(with: "token")
             let index = try XCTUnwrap((0 ..< presenter.numberOfItems)
                 .first { (presenter.item(at: $0) as? SelectAssetCellViewModel)?.assetKey == asset.assetKey })
             presenter.selectItem(at: index)
             presenter.willDisappear()
             XCTAssertEqual(output.assets.last, asset.assetKey)
             XCTAssertEqual(output.contexts.last, 41)
+            XCTAssertEqual(output.assets.count, selection + 1)
         }
     }
 

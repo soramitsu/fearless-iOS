@@ -105,6 +105,6 @@ final class BondMoreConfirmationCalls: SubstrateCallFactoryDefault {
 
     override func poolBondMore(amount: BigUInt) -> any RuntimeCallable {
         amounts.append(amount)
-        return RuntimeCall(moduleName: "recorded", callName: "poolBondMore")
+        return RuntimeCall(moduleName: "recorded", callName: "poolBondMore", args: amount)
     }
 }
