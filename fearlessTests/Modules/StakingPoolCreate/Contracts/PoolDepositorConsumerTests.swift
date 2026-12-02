@@ -84,7 +84,12 @@ final class PoolDepositorConsumerTests: XCTestCase {
         let roles = try PoolDepositorFixture()
         defer { roles.drain() }
         let fixture = try PoolCreateConfirmContractFixture(createData: roles.data(), funding: roles.depositor)
+        fixture.authorizer.allow = false
         fixture.presenter.didTapConfirmButton()
+        XCTAssertEqual(fixture.input.submissions, 0)
+        fixture.authorizer.allow = true
+        fixture.presenter.didTapConfirmButton()
+        XCTAssertEqual(fixture.authorizer.requests, 2)
         XCTAssertEqual(fixture.input.submissions, 1)
         fixture.presenter.didReceive(extrinsicResult: .success("created-hash"))
         XCTAssertTrue(fixture.router.completions.isEmpty)

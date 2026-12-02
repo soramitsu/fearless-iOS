@@ -7,6 +7,7 @@ import XCTest
 
 @MainActor
 final class PoolCreateConfirmContractFixture {
+    let authorizer = CovDSubmissionAuthorizerStub()
     let input = PoolCreateConfirmContractInput()
     let router = PoolCreateConfirmContractRouter()
     let view = PoolCreateConfirmContractView()
@@ -21,7 +22,7 @@ final class PoolCreateConfirmContractFixture {
             viewModelFactory: factory, createData: createData,
             balanceViewModelFactory: BalanceViewModelFactory(
                 targetAssetInfo: createData.chainAsset.assetDisplayInfo, selectedMetaAccount: funding
-            ), logger: HistoryInteractorLogger()
+            ), logger: HistoryInteractorLogger(), submissionAuthorizer: authorizer
         )
         presenter.didLoad(view: view)
     }

@@ -6,8 +6,8 @@ import XCTest
 @testable import fearless
 
 final class PoolMainFixture {
-    let asset = SendPresenterFixture.chainAsset(chainId: "pool-main", symbol: "POOL", precision: 2)
-    let other = SendPresenterFixture.chainAsset(chainId: "other-pool", symbol: "NEXT", precision: 3)
+    let asset = AssetHubTestSupport.makeAsset(chainId: "pool-main")
+    let other = AssetHubTestSupport.makeAsset(chainId: "other-pool")
     let wallet = AccountGenerator.generateMetaAccount()
     let operations = PoolMainOperations()
     let storage = PoolOperationStorage()
