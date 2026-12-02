@@ -531,7 +531,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
     }
 
     private func notifyBlockedScam(origin: String) {
-        let host = WalletConnectVerification.host(of: origin)
+        let host = WalletConnectVerification.host(of: origin) ?? ""
         listeners.forEach {
             ($0.target as? WalletConnectServiceDelegate)?.blockedScam(origin: host)
         }

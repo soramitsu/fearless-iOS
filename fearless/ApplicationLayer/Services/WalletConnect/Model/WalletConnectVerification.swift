@@ -69,7 +69,7 @@ enum WalletConnectVerification: Equatable {
 
     /// The website to show for the app: where the request really came from when Verify saw another site than the
     /// app claims, otherwise the site the app claims (which Verify confirmed, or could not check).
-    func website(claimed url: String) -> String {
+    func website(claimed url: String) -> String? {
         switch self {
         case let .mismatch(origin) where !origin.isEmpty:
             return Self.host(of: origin)
@@ -79,7 +79,10 @@ enum WalletConnectVerification: Equatable {
     }
 
     /// The host Verify saw the request come from, for messages about it.
-    static func host(of origin: String) -> String {
-        URL(string: origin)?.host ?? origin
+    static func host(of origin: String) -> String? {
+        guard let url = URLComponents(string: origin),
+              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              let host = url.host, !host.isEmpty else { return nil }
+        return host
     }
 }

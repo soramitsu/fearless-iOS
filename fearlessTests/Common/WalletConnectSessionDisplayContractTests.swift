@@ -149,7 +149,7 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         let row = try await f.model(address: f.address(f.first), balances: [f.first.metaId: f.balance(change: Decimal(2) / 100, delta: Decimal(35) / 10)]).walletViewModel
         let change = try XCTUnwrap(row.dayChange)
         XCTAssertEqual(change.string, "+2% ($3.5)")
-        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), try XCTUnwrap(R.color.colorGreen()))
+        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), FWSunlit.Palette.priceUp)
         XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? UIColor), try XCTUnwrap(R.color.colorStrokeGray()))
     }
 
@@ -158,7 +158,7 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         let row = try await f.model(address: f.address(f.first), balances: [f.first.metaId: f.balance(change: -Decimal(2) / 100, delta: -Decimal(35) / 10)]).walletViewModel
         let change = try XCTUnwrap(row.dayChange)
         XCTAssertEqual(change.string, "-2% ($3.5)")
-        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), try XCTUnwrap(R.color.colorRed()))
+        XCTAssertEqual(try XCTUnwrap(change.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor), FWSunlit.Palette.priceDown)
     }
 
     func testWarningContainsTheFullRiskMessageAndDistinctHeadingStyle() async throws {

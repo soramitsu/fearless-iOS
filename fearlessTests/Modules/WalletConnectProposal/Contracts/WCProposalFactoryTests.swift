@@ -54,7 +54,7 @@ final class WCProposalFactoryTests: XCTestCase {
         let factory = try proposalFactory()
         XCTAssertThrowsError(try factory.buildProposalSessionViewModel(
             proposal: data.proposal(), chains: [data.chains[1]], wallets: data.wallets, locale: locale
-        )) { XCTAssertEqual($0.localizedDescription, "The required chains are not satisfied.") }
+        )) { XCTAssertEqual($0.localizedDescription, AutoNamespacesError.requiredChainsNotSatisfied.localizedDescription) }
     }
 
     func testUnknownOptionalChainDoesNotBlockRequiredNetwork() throws {

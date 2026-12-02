@@ -1,3 +1,4 @@
+import FearlessWalletConnect
 import XCTest
 @testable import fearless
 
@@ -58,7 +59,7 @@ final class WCProposalActionTests: WCProposalTestCase {
         fixture.presenter.mainActionButtonDidTapped()
         await fulfillment(of: [shown], timeout: 2)
         XCTAssertTrue(fixture.transport.submitted.isEmpty)
-        XCTAssertEqual(fixture.router.alerts.first?.message, "The required accounts are not satisfied.")
+        XCTAssertEqual(fixture.router.alerts.first?.message, AutoNamespacesError.requiredAccountsNotSatisfied.localizedDescription)
     }
 
     func testExplicitRejectSubmitsTheOriginalProposal() async throws {

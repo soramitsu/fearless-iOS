@@ -293,6 +293,7 @@ final class WalletConnectConfirmationViewModelFactoryImpl: WalletConnectConfirma
         let languages = locale.rLanguages
         // The site WalletConnect Verify saw the request come from, when it is not the one the app claims.
         let host = inputData.verification.website(claimed: session.peer.url)
+            ?? R.string.localizable.commonNotAvailableShort(preferredLanguages: languages)
 
         return [
             Row(

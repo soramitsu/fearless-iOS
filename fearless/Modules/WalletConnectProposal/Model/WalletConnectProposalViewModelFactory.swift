@@ -27,6 +27,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
     private let walletConnectModelFactory: WalletConnectModelFactory
     private let status: WalletConnectProposalPresenter.SessionStatus
     private let verification: WalletConnectVerification?
+    private var activeExpiryDate: String?
 
     init(
         status: WalletConnectProposalPresenter.SessionStatus,
@@ -44,7 +45,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         wallets: [MetaAccountModel],
         locale: Locale
     ) throws -> WalletConnectProposalViewModel {
-        let dApp = createDAppViewModel(from: proposal)
+        let dApp = createDAppViewModel(from: proposal, locale: locale)
 
         let requiredNetworks = try createNetworksViewModel(
             from: proposal.requiredNamespaces,
@@ -111,7 +112,8 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
     ) throws -> WalletConnectProposalViewModel {
         let dApp = WalletConnectProposalCellModel.DetailsViewModel(
             title: session.peer.name,
-            subtitle: URL(string: session.peer.url)?.host ?? session.peer.url,
+            subtitle: WalletConnectVerification.host(of: session.peer.url)
+                ?? R.string.localizable.commonNotAvailableShort(preferredLanguages: locale.rLanguages),
             icon: RemoteImageViewModel(string: session.peer.url)
         )
 
@@ -140,6 +142,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         let cells = [infoCells, walletCellViewModels].reduce([], +)
 
         let dateString = DateFormatter.connectionExpiry.value(for: locale).string(from: session.expiryDate)
+        activeExpiryDate = dateString
 
         return WalletConnectProposalViewModel(
             indexPath: nil,
@@ -177,18 +180,19 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         return WalletConnectProposalViewModel(
             indexPath: indexPath,
             cells: updatedCells,
-            expiryDate: nil
+            expiryDate: activeExpiryDate
         )
     }
 
     // MARK: - Private methods
 
     private func createDAppViewModel(
-        from proposal: Session.Proposal
+        from proposal: Session.Proposal, locale: Locale
     ) -> WalletConnectProposalCellModel.DetailsViewModel {
         WalletConnectProposalCellModel.DetailsViewModel(
             title: proposal.proposer.name,
-            subtitle: (verification ?? .unverified).website(claimed: proposal.proposer.url),
+            subtitle: (verification ?? .unverified).website(claimed: proposal.proposer.url)
+                ?? R.string.localizable.commonNotAvailableShort(preferredLanguages: locale.rLanguages),
             icon: RemoteImageViewModel(string: proposal.proposer.icons.first)
         )
     }

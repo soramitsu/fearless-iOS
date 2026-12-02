@@ -45,14 +45,14 @@ final class WCProposalNamespaceTests: XCTestCase {
     func testMissingRequiredWalletThrowsWithoutInventingAccounts() throws {
         XCTAssertThrowsError(try factory.createSessionNamespaces(
             from: data.proposal(), wallets: [], chains: data.chains, optionalChainIds: nil
-        )) { XCTAssertEqual($0.localizedDescription, "The required accounts are not satisfied.") }
+        )) { XCTAssertEqual($0.localizedDescription, AutoNamespacesError.requiredAccountsNotSatisfied.localizedDescription) }
     }
 
     func testMissingRequiredChainThrowsDespiteAvailableOptionalChain() throws {
         XCTAssertThrowsError(try factory.createSessionNamespaces(
             from: data.proposal(), wallets: data.wallets, chains: [data.chains[1]],
             optionalChainIds: [data.chains[1].chainId]
-        )) { XCTAssertEqual($0.localizedDescription, "The required chains are not satisfied.") }
+        )) { XCTAssertEqual($0.localizedDescription, AutoNamespacesError.requiredChainsNotSatisfied.localizedDescription) }
     }
 
     func testResolutionMatchesCaipChainIdentityAndPreservesCatalogueOrder() throws {

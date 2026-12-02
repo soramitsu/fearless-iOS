@@ -1,3 +1,4 @@
+import FearlessWalletConnect
 import UIKit
 import XCTest
 @testable import fearless
@@ -96,7 +97,7 @@ final class WCProposalSetupTests: WCProposalTestCase {
         await fulfillment(of: [shown], timeout: 2)
         XCTAssertTrue(fixture.view.models.isEmpty)
         XCTAssertTrue(fixture.transport.submitted.isEmpty)
-        XCTAssertEqual(fixture.router.alerts.first?.message, "The required chains are not satisfied.")
+        XCTAssertEqual(fixture.router.alerts.first?.message, AutoNamespacesError.requiredChainsNotSatisfied.localizedDescription)
         fixture.router.alerts.first?.dismissCompletion?()
         XCTAssertEqual(fixture.router.dismissals, 1)
     }
