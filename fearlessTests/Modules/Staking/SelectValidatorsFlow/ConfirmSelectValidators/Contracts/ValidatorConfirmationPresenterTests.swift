@@ -6,6 +6,17 @@ import XCTest
 
 @MainActor
 final class ValidatorConfirmationPresenterTests: XCTestCase {
+    func testDeniedPINAllowsAnExplicitRetryWithoutSubmitting() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        f.authorizer.granted = false
+        f.presenter.proceed()
+        XCTAssertTrue(f.input.submissions.isEmpty)
+        f.authorizer.granted = true
+        f.presenter.proceed()
+        XCTAssertEqual(f.authorizer.requests, 2)
+        XCTAssertEqual(f.input.submissions.count, 1)
+    }
+
     func testSetupQuotesActualBuilderForEveryFlow() throws {
         for mode in SelectConfirmStateFixture.Mode.allCases {
             let f = try ValidatorConfirmationPresentationFixture(mode)

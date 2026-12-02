@@ -91,7 +91,12 @@ extension StakingRebondConfirmationPresenter: StakingRebondConfirmationPresenter
                 self.submissionState = .submitting
                 self.submittingView = view
                 view.didStartLoading()
-                guard self.submissionState == .submitting, self.view === view else { return }
+                guard self.submissionState == .submitting, self.validationAttempt == attempt else { return }
+                guard self.view === view else {
+                    self.submissionState = .idle
+                    self.submittingView = nil
+                    return
+                }
                 FWTransferEvents.report(.authorised, to: view)
                 self.interactor.submit(builderClosure: builder)
             }

@@ -5,6 +5,18 @@ import XCTest
 
 @MainActor
 final class UnbondConfirmationPresenterTests: XCTestCase {
+    func testDeniedPINAllowsAnExplicitRetryWithoutSubmitting() throws {
+        let f = try UnbondConfirmationPresentationFixture()
+        f.ready()
+        f.authorizer.granted = false
+        f.presenter.confirm()
+        XCTAssertTrue(f.input.submissions.isEmpty)
+        f.authorizer.granted = true
+        f.presenter.confirm()
+        XCTAssertEqual(f.authorizer.requests, 2)
+        XCTAssertEqual(f.input.submissions.count, 1)
+    }
+
     func testSetupBindsActualStateAndRequestsFeeWithoutSubmitting() throws {
         let f = try UnbondConfirmationPresentationFixture()
         XCTAssertTrue(f.state.stateListener === f.presenter)

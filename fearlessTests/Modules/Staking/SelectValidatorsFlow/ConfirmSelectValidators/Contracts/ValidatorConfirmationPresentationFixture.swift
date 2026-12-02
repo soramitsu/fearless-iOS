@@ -11,6 +11,7 @@ final class ValidatorConfirmationPresentationFixture {
     let input = ValidatorConfirmationPresentationInput()
     let router = ValidatorConfirmationPresentationRouter()
     let handle: SelectConfirmHandle
+    let authorizer = CovHSendConfirmAuthorizer()
     let presenter: SelectValidatorsConfirmPresenter
 
     init(_ mode: SelectConfirmStateFixture.Mode = .relayExisting, ready: Bool = true, presentationChain: ChainModel? = nil) throws {
@@ -18,7 +19,8 @@ final class ValidatorConfirmationPresentationFixture {
         presenter = SelectValidatorsConfirmPresenter(
             interactor: input, wireframe: router, viewModelFactory: data.factory(mode),
             viewModelState: handle.state, dataValidatingFactory: data.data.validation.factory,
-            chainAsset: ChainAsset(chain: presentationChain ?? data.data.asset.chain, asset: data.data.asset.asset), wallet: data.data.wallet
+            chainAsset: ChainAsset(chain: presentationChain ?? data.data.asset.chain, asset: data.data.asset.asset), wallet: data.data.wallet,
+            submissionAuthorizer: authorizer
         )
         view.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
         presenter.view = view

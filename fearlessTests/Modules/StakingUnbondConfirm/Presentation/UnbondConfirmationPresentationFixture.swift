@@ -13,6 +13,7 @@ final class UnbondConfirmationPresentationFixture {
     let icons = ValidatorInfoIconProbe()
     let state: StakingUnbondConfirmPoolViewModelState
     let factory: StakingUnbondConfirmPoolViewModelFactory
+    let authorizer = CovHSendConfirmAuthorizer()
     let presenter: StakingUnbondConfirmPresenter
 
     init(setup: Bool = true, presentationChain: ChainModel? = nil) throws {
@@ -22,7 +23,8 @@ final class UnbondConfirmationPresentationFixture {
             interactor: input, wireframe: router, confirmViewModelFactory: factory,
             balanceViewModelFactory: BalanceViewModelFactory(targetAssetInfo: data.data.asset.asset.displayInfo, selectedMetaAccount: data.data.wallet),
             viewModelState: state, dataValidatingFactory: data.data.validation.factory,
-            chainAsset: ChainAsset(chain: presentationChain ?? data.data.asset.chain, asset: data.data.asset.asset), wallet: data.data.wallet
+            chainAsset: ChainAsset(chain: presentationChain ?? data.data.asset.chain, asset: data.data.asset.asset), wallet: data.data.wallet,
+            submissionAuthorizer: authorizer
         )
         view.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
         presenter.view = view
