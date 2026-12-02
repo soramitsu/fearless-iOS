@@ -272,7 +272,7 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     }
 
     private func layoutSmallIconTitleSubtitleButton() {
-        guard let subtitleLabel = subtitleLabel else {
+        guard !isHidden, !bounds.isEmpty, let subtitleLabel else {
             return
         }
 
@@ -299,8 +299,9 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
                 height: LayoutConstants.actionButtonSize.height
             )
 
-            titleWidth = actionButton.frame.minX - labelX - UIConstants.defaultOffset
-            subtitleWidth = actionButton.frame.minX - labelX - UIConstants.defaultOffset
+            let availableWidth = max(0, actionButton.frame.minX - labelX - UIConstants.defaultOffset)
+            titleWidth = availableWidth
+            subtitleWidth = availableWidth
         }
 
         let titleY = bounds.midY - LayoutConstants.labelVerticalOffset / 2 - titleHeight
