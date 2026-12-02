@@ -138,7 +138,10 @@ final class CovHWalletDetailsPresenterTests: XCTestCase {
 
     func testUniversalAccountOffersPasswordSwitch() throws {
         let chain = UniversalWalletRegistry.solanaMainnetChainModel
-        let wallet = CovHChainAccountFixture.wallet(extraAccounts: [CovHWalletDetailsFixture.storedAccount(for: chain, byte: 4)])
+        let key = Data(repeating: 4, count: 32)
+        let solana = ChainAccountModel(chainId: chain.chainId, accountId: key, publicKey: key,
+                                       cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false)
+        let wallet = CovHChainAccountFixture.wallet(extraAccounts: [solana])
         let context = CovHWalletDetailsPresenterContext(flow: .normal(wallet: wallet))
         let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
         let noPassword = UniversalWalletNoPasswordAccount(

@@ -171,7 +171,7 @@ final class CovJAcctExportSeedInteractorTests: XCTestCase {
 
         interactor.fetchExportDataForAddress(stranger, chain: chain, wallet: wallet)
 
-        guard case .missingAccount? = output.errors.first as? ExportMnemonicInteractorError else {
+        guard case .missingAccount? = output.errors.first as? ExportSeedInteractorError else {
             return XCTFail("Expected missingAccount")
         }
         XCTAssertTrue(reader.calls.isEmpty)

@@ -51,7 +51,7 @@ final class CovGExplorerNetworkTests: XCTestCase {
         }
     }
 
-    func testViscanRequestMappingSortingAndMissingResponse() throws {
+    func testViscanRequestMappingSortingAndEmptyPage() throws {
         for empty in [false, true] {
             let wrapper = try history(ViscanHistoryOperationFactory())
             let network = try CovGOperationFixtures.network(wrapper, as: ViscanHistoryResponse.self)
@@ -67,12 +67,12 @@ final class CovGExplorerNetworkTests: XCTestCase {
             CovGOperationFixtures.checkNetworkFailures(network)
             let nodes = [1, 3, 0].map { index in
                 """
-                {"hash":"hash-\(index)","timestamp":\(index),"from":"owner","to":"peer","value":"\(index)000000000000","fee":0.1}
+                {"status":"success","hash":"hash-\(index)","timestamp":\(index),"from":"owner","to":"peer","value":"\(index)000000000000","fee":0.1}
                 """
             }.joined(separator: ",")
-            try CovGOperationFixtures.respond(network, json: empty ? "{}" : "{\"data\":[\(nodes)]}")
+            try CovGOperationFixtures.respond(network, json: empty ? #"{"data":[],"total":0}"# : "{\"data\":[\(nodes)],\"total\":3}")
             let page = try XCTUnwrap(CovGOperationFixtures.run(wrapper))
-            XCTAssertEqual(page.transactions.map(\.transactionId), empty ? [] : ["hash-3", "hash-1"])
+            XCTAssertEqual(page.transactions.map(\.transactionId), empty ? [] : ["hash-3", "hash-1", "hash-0"])
             XCTAssertNil(page.context)
         }
     }

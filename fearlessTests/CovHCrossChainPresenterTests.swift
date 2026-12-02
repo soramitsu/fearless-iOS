@@ -94,7 +94,7 @@ final class CovHCrossChainPresenterTests: XCTestCase {
     func testInteractorFailuresAreLoggedAndStillSettleLoading() throws {
         let harness = try CovHCrossChainHarness()
         harness.loadAndSelectSora()
-        let accountId = Data(repeating: 1, count: 32)
+        let accountId = try XCTUnwrap(harness.wallet.fetch(for: harness.origin.chain.accountRequest())?.accountId)
         harness.presenter.didReceiveAccountInfo(result: .failure(CovHSendError.failed), accountId: accountId, chainAsset: harness.origin)
         harness.presenter.didReceiveExistentialDeposit(result: .failure(CovHSendError.failed))
         harness.presenter.didReceiveDestinationFee(result: .failure(CovHSendError.failed))

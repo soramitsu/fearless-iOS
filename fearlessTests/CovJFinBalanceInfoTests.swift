@@ -230,6 +230,7 @@ final class CovJFinBalanceInfoFactoryTests: XCTestCase {
 }
 
 final class CovJFinBalanceInfoModuleTests: XCTestCase {
+    @MainActor
     func testInteractorSubscribesForEachNonAssetTypeAndForwardsResults() async throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let adapter = CovJFinWalletBalanceAdapter()
@@ -302,8 +303,8 @@ final class CovJFinBalanceInfoModuleTests: XCTestCase {
         presenter.didReceiveMinimumBalance(result: .failure(CovJError("minimum")))
         presenter.didReceiveWalletBalancesResult(.failure(CovJError("balances")))
         presenter.didReceiveWalletBalancesResult(.success([:]))
-        XCTAssertTrue(CovJWait.until { view.viewModels.count == 3 })
-        XCTAssertEqual(factory.requests.count, 2)
+        XCTAssertTrue(CovJWait.until { view.viewModels.count == 4 })
+        XCTAssertEqual(factory.requests.count, 3)
         XCTAssertEqual(factory.requests.last?.infoButtonEnabled, true)
         XCTAssertEqual(view.viewModels.last??.balanceString, "$0")
 
@@ -333,8 +334,10 @@ final class CovJFinBalanceInfoModuleTests: XCTestCase {
         XCTAssertEqual(networkWallet.metaId, other.metaId)
         XCTAssertEqual(interactor.fetches, 5)
         XCTAssertEqual(interactor.balanceInfoType.wallet.metaId, other.metaId)
+        let beforeLocalization = view.viewModels.count
+        XCTAssertNil(view.viewModels.last ?? nil, "Changing wallets clears the previous balance")
         presenter.applyLocalization()
-        XCTAssertEqual(view.viewModels.count, 3)
+        XCTAssertEqual(view.viewModels.count, beforeLocalization)
     }
 
     func testControllerShowsSkeletonUntilAViewModelArrives() throws {

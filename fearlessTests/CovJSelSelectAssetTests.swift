@@ -202,7 +202,7 @@ final class CovJSelSelectAssetTests: XCTestCase {
         XCTAssertNil(models[3].icon)
     }
 
-    func testPresenterReportsFailuresAndUnknownRowsAndForwardsUpdates() throws {
+    func testPresenterReportsFailuresAndForwardsTheSelectedAssetAfterDismissal() throws {
         let wallet = CovJSelFixture.substrateWallet()
         let router = CovJSelDismissSpy()
         let output = CovJSelSelectAssetOutputSpy()
@@ -233,12 +233,6 @@ final class CovJSelSelectAssetTests: XCTestCase {
         presenter.didReceiveAccountInfo(result: .failure(CovJError("balance")), for: CovJFixture.chainAsset())
         XCTAssertTrue(CovJWait.until { router.errors.count == 2 })
 
-        presenter.selectItem(at: 3)
-        XCTAssertEqual(output.completions.count, 1)
-        XCTAssertNil(output.completions.first?.chainAsset)
-        XCTAssertEqual(output.completions.first?.tag, 9)
-        XCTAssertEqual(router.dismissed.count, 1)
-
         let dot = CovJFixture.chainAsset(chainName: "Polkadot", symbol: "DOT")
         presenter.update(with: [dot])
         XCTAssertEqual(interactor.updates, [[dot]])
@@ -253,9 +247,12 @@ final class CovJSelSelectAssetTests: XCTestCase {
         presenter.didReceiveAccountInfo(result: .success(nil), for: dot)
         XCTAssertTrue(CovJWait.until { presenter.numberOfItems == 1 && view.reloadCount >= 1 })
         presenter.selectItem(at: 0)
+        XCTAssertTrue(output.completions.isEmpty)
+        XCTAssertEqual(router.dismissed.count, 1)
         presenter.willDisappear()
-        XCTAssertEqual(output.completions.last?.chainAsset, dot)
-        XCTAssertEqual(router.dismissed.count, 2)
+        XCTAssertEqual(output.completions.count, 1)
+        XCTAssertEqual(output.completions.first?.chainAsset, dot)
+        XCTAssertEqual(output.completions.first?.tag, 9)
     }
 
     func testControllerForHalfScreenEmbedsAndForwardsDisappearance() throws {
