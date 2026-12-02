@@ -112,7 +112,8 @@ final class CovCPJJoinConfirmPresenterTests: XCTestCase {
         XCTAssertTrue(fee.amount.contains("2"))
 
         presenter.didReceiveFee(result: .failure(CovCPJTestError.failed))
-        XCTAssertEqual(view.feeViewModels.count, 2)
+        XCTAssertEqual(view.feeViewModels.count, 3)
+        XCTAssertNil(view.feeViewModels.last ?? nil)
         XCTAssertEqual(logger.errors.count, 1)
     }
 
@@ -143,9 +144,10 @@ final class CovCPJJoinConfirmPresenterTests: XCTestCase {
         let presenter = try makePresenter()
         presenter.didLoad(view: view)
 
+        presenter.didTapConfirmButton()
         presenter.didReceive(extrinsicResult: .success("0x01"))
 
-        XCTAssertEqual(view.events, ["stop"])
+        XCTAssertEqual(view.events, ["start", "stop"])
         XCTAssertEqual(
             router.completionTitles,
             [R.string.localizable.commonTransactionSubmitted(preferredLanguages: CovCPJFixtures.languages)]
@@ -156,10 +158,12 @@ final class CovCPJJoinConfirmPresenterTests: XCTestCase {
         let presenter = try makePresenter()
         presenter.didLoad(view: view)
 
+        presenter.didTapConfirmButton()
         presenter.didReceive(extrinsicResult: .failure(CovCPJTestError.failed))
         XCTAssertEqual(router.extrinsicFailedCount, 1)
 
         router.presentErrorResult = true
+        presenter.didTapConfirmButton()
         presenter.didReceive(extrinsicResult: .failure(CovCPJTestError.failed))
         XCTAssertEqual(router.extrinsicFailedCount, 1)
         XCTAssertEqual(router.presentedErrors.count, 2)
@@ -206,13 +210,13 @@ final class CovCPJJoinConfirmPresenterTests: XCTestCase {
         XCTAssertEqual(logger.errors.count, 1)
     }
 
-    func testApplyLocalizationDoesNotReprovide() throws {
+    func testApplyLocalizationRebuildsDisplayedConfirmation() throws {
         let presenter = try makePresenter()
         presenter.didLoad(view: view)
         let count = view.confirmViewModels.count
 
         presenter.applyLocalization()
 
-        XCTAssertEqual(view.confirmViewModels.count, count)
+        XCTAssertEqual(view.confirmViewModels.count, count + 1)
     }
 }
