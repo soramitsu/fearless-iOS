@@ -39,9 +39,13 @@ final class CovGNetworkModelsTests: XCTestCase {
         """#.utf8))
         XCTAssertEqual(info.fee, "19")
         XCTAssertEqual(RuntimeDispatchInfo(feeValue: 42).fee, "42")
-        let invalid = try JSONDecoder().decode(FeeDetails.self, from: Data(#"{"baseFee":"zz","lenFee":"0x0","adjustedWeightFee":"0x3"}"#.utf8))
-        XCTAssertEqual(invalid.baseFee, 0)
-        XCTAssertEqual(invalid.adjustedWeightFee, 3)
+        let invalid = Data(#"{"baseFee":"zz","lenFee":"0x0","adjustedWeightFee":"0x3"}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(FeeDetails.self, from: invalid)) { error in
+            guard case let DecodingError.dataCorrupted(context) = error else {
+                return XCTFail("Expected an invalid fee at the malformed field")
+            }
+            XCTAssertEqual(context.codingPath.last?.stringValue, "baseFee")
+        }
     }
 
     func testJSONRPCErrorContentPrefersProviderDataAndFallsBackToLocalizedTitle() throws {

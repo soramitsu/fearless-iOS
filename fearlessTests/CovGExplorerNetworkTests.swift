@@ -57,7 +57,13 @@ final class CovGExplorerNetworkTests: XCTestCase {
             let network = try CovGOperationFixtures.network(wrapper, as: ViscanHistoryResponse.self)
             let request = try network.requestFactory.createRequest()
             XCTAssertEqual(request.url?.path, "/graphql/transaction/list")
-            XCTAssertEqual(request.url?.query, "account=owner")
+            let url = try XCTUnwrap(request.url)
+            let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            XCTAssertEqual(Set(query), Set([
+                URLQueryItem(name: "account", value: "owner"),
+                URLQueryItem(name: "offset", value: "0"),
+                URLQueryItem(name: "limit", value: "10")
+            ]))
             CovGOperationFixtures.checkNetworkFailures(network)
             let nodes = [1, 3, 0].map { index in
                 """

@@ -18,7 +18,10 @@ final class CovHSendConfirmInteractorTests: XCTestCase {
         XCTAssertEqual(fixture.output.minimumBalances, [.zero])
         XCTAssertTrue(fixture.adapter.subscribed.isEmpty)
         XCTAssertEqual(fixture.service.subscribedTransfers.first?.amount, 1000)
-        XCTAssertTrue(fixture.service.listener === fixture.interactor)
+        let feeListener = try XCTUnwrap(fixture.service.listener)
+        feeListener.didReceiveFee(fee: 27)
+        CovHSendWait.until { fixture.output.fees.count == 1 }
+        XCTAssertEqual(fixture.output.fees.first?.value, 27)
         XCTAssertEqual(fixture.prepared, [fixture.chainAsset.chainAssetId])
     }
 
@@ -47,7 +50,7 @@ final class CovHSendConfirmInteractorTests: XCTestCase {
         fixture.interactor.setup()
         CovHSendWait.until { fixture.service.subscribedTransfers.count == 1 }
         XCTAssertEqual(fixture.adapter.subscribed.count, 1)
-        XCTAssertEqual(fixture.adapter.subscribed.first?.map(\.asset.id), [chainAsset.asset.id, chainAsset.asset.id])
+        XCTAssertEqual(fixture.adapter.subscribed.first?.map(\.asset.id), [chainAsset.asset.id])
         XCTAssertTrue(fixture.remote.requests.isEmpty)
 
         fixture.interactor.handleAccountInfo(result: .success(nil), accountId: Data(repeating: 1, count: 32), chainAsset: chainAsset)

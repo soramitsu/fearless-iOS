@@ -315,7 +315,7 @@ extension CovEExtensionsTests {
         XCTAssertEqual((TimeInterval.secondsInHour * 5).hoursFromSeconds, 5)
         XCTAssertEqual(TimeInterval.secondsInHour.intervalsInDay, 24)
         XCTAssertEqual(TimeInterval(0).intervalsInDay, 0)
-        XCTAssertEqual(TimeInterval.secondsInMonth, TimeInterval.secondsInWeek * 30)
+        XCTAssertEqual(TimeInterval.secondsInMonth, TimeInterval.secondsInDay * 30)
         XCTAssertEqual(
             (TimeInterval.secondsInDay * 3).readableValue(locale: locale),
             R.string.localizable.commonDaysFormat(format: 3, preferredLanguages: locale.rLanguages)
