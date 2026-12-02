@@ -53,7 +53,7 @@ extension SelectedValidatorListRelaychainViewModelState: SelectedValidatorListUs
         guard selectedValidatorList.indices.contains(index) else { return }
         let validator = selectedValidatorList.remove(at: index)
 
-        stateListener?.modelStateDidChanged(viewModelState: self)
+        stateListener?.validatorRemovedAtIndex(index, viewModelState: self)
 
         delegate?.didRemove(validatorAddress: validator.address)
     }

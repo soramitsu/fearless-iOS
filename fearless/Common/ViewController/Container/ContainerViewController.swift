@@ -188,7 +188,6 @@ class ContainerViewController: UIViewController, AdaptiveDesignable {
             scrollView.addSubview(content.contentView)
             content.contentView.autoresizingMask = []
 
-            (content as? UIViewController)?.didMove(toParent: self)
             content.observable.add(observer: self)
 
             if let contentReloadable = content as? Reloadable {
@@ -208,7 +207,6 @@ class ContainerViewController: UIViewController, AdaptiveDesignable {
             scrollView.addSubview(draggable.draggableView)
             draggable.draggableView.autoresizingMask = []
 
-            (draggable as? UIViewController)?.didMove(toParent: self)
             draggable.delegate = self
 
             if let draggableReloadable = draggable as? Reloadable {
