@@ -69,14 +69,13 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
 
     private func replaceAndNotifyIfNeeded(_ newData: Data?) {
         let newValue = LastSeen.received(value: newData)
-        if newValue != lastSeenResult || lastSeenError != nil {
-            mutex.lock()
-
+        let changed = mutex.withLock {
+            guard newValue != lastSeenResult || lastSeenError != nil else { return false }
             lastSeenError = nil
             lastSeenResult = newValue
-
-            mutex.unlock()
-
+            return true
+        }
+        if changed {
             trigger.delegate?.didTrigger()
         }
     }
@@ -126,22 +125,7 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
     }
 
     private func subscribe(for key: Data) {
-        mutex.lock()
-        let subscriptionError = subscribeLocked(for: key)
-        mutex.unlock()
-
-        // replaceAndNotifyError takes the same non-recursive lock, so it runs only after the lock is released.
-        if let subscriptionError = subscriptionError {
-            replaceAndNotifyError(subscriptionError)
-        }
-    }
-
-    /// Subscribes while `mutex` is held and returns the error the engine threw, if any.
-    private func subscribeLocked(for key: Data) -> Error? {
-        guard subscriptionId == nil else {
-            return nil
-        }
-
+        // Key generation runs once at initialization. The engine can invoke either callback inline.
         do {
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
                 self?.handleUpdate(update, for: key)
@@ -161,26 +145,16 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
             )
 
             self.subscriptionId = subscriptionId
-
-            return nil
         } catch {
-            return error
+            replaceAndNotifyError(error)
         }
     }
 
     private func unsubscribe() {
-        mutex.lock()
-
-        if let subscriptionId = subscriptionId {
-            // cancelForIdentifier only withdraws an unanswered request; an established
-            // subscription keeps running on the node until it is unsubscribed. The
-            // engine removes the handler even when it cannot send the request.
+        if let subscriptionId {
+            // An established subscription remains on the node until it is explicitly removed.
             try? engine.unsubsribe(subscriptionId)
         }
-
-        subscriptionId = nil
-
-        mutex.unlock()
     }
 
     private func handleUpdate(_ update: StorageSubscriptionUpdate, for key: Data) {

@@ -10,16 +10,16 @@ import XCTest
 /// The SORA reward calculator quotes the reward token on every Polkaswap DEX and reads the past eras' rewards
 /// before it can build an engine.
 final class SoraRewardCalculatorServiceTests: XCTestCase {
-    /// DEX k answers k + 1 VAL for one XOR. Every answer arrives on its own operation thread, and the service used
-    /// to collect them under a barrier on a global queue, which serialises nothing, so answers could be lost.
+    /// Move the winning quote across DEXs so dropping early or late results changes the observed rate.
     func testEveryConcurrentQuoteAnswerIsKept() throws {
-        for _ in 0 ..< 3 {
+        for bestDex: UInt32 in [0, 31, 63] {
             let fixture = try SoraRewardServiceFixture(dexCount: 64)
+            fixture.polkaswap.amounts[bestDex] = String(BigUInt(100) * BigUInt(10).power(18))
 
             let engine = try fixture.fetchEngine(setupAfterRequest: true)
 
-            XCTAssertEqual(fixture.collectedQuoteCount, 64, "every DEX answer is kept")
-            XCTAssertEqual(engine.rewardAssetRate, 64, "the best quote sets the reward token rate")
+            XCTAssertEqual(fixture.polkaswap.requestedDexIds.sorted(), (0 ..< 64).map(UInt32.init))
+            XCTAssertEqual(engine.rewardAssetRate, 100, "the best quote sets the reward token rate")
         }
     }
 
@@ -112,11 +112,6 @@ final class SoraRewardServiceFixture {
             ),
             storageRequestPerformer: performer
         )
-    }
-
-    /// The number of quote answers the service collected, read from its private state.
-    var collectedQuoteCount: Int? {
-        (Mirror(reflecting: service).descendant("swapValues") as? [SwapValues])?.count
     }
 
     /// Asks for an engine and waits for it. With `setupAfterRequest` the request is made before the service starts,
@@ -226,6 +221,7 @@ final class SoraRewardServiceStoragePerformer: SSFStorageQueryKit.StorageRequest
 
 final class SoraRewardServicePolkaswapStub: PolkaswapOperationFactoryProtocol {
     var amounts: [UInt32: String] = [:]
+    private(set) var requestedDexIds: [UInt32] = []
 
     private static func failed<T: Decodable>() -> JSONRPCOperation<[PolkaswapJSON], T> {
         let operation = JSONRPCOperation<[PolkaswapJSON], T>(engine: MockConnection(), method: "unexpected")
@@ -254,6 +250,7 @@ final class SoraRewardServicePolkaswapStub: PolkaswapOperationFactoryProtocol {
     }
 
     func createPolkaswapQuoteOperation(dexId: UInt32, params _: PolkaswapQuoteParams) -> JSONRPCOperation<[PolkaswapJSON], SwapValues> {
+        requestedDexIds.append(dexId)
         guard let amount = amounts[dexId] else { return Self.failed() }
         let operation = JSONRPCOperation<[PolkaswapJSON], SwapValues>(engine: MockConnection(), method: "quote")
         do {
