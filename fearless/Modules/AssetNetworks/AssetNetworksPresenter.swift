@@ -155,7 +155,9 @@ extension AssetNetworksPresenter: AssetNetworksInteractorOutput {
 // MARK: - Localizable
 
 extension AssetNetworksPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        provideViewModel()
+    }
 }
 
 extension AssetNetworksPresenter: AssetNetworksModuleInput {}

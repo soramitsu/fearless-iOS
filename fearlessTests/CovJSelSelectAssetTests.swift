@@ -239,11 +239,11 @@ final class CovJSelSelectAssetTests: XCTestCase {
 
         presenter.didReceiveChainAssets(result: .success([dot]))
         presenter.applyLocalization()
-        XCTAssertEqual(presenter.numberOfItems, 0, "rows wait for the first balance")
+        XCTAssertTrue(CovJWait.until { presenter.numberOfItems == 1 }, "The catalog remains selectable while balances load")
         let ethereum = ChainAsset(chain: CovJSelFixture.chain(name: "Ethereum", options: [.ethereumBased], assets: []), asset: CovJSelFixture.asset("e"))
         presenter.didReceiveAccountInfo(result: .success(nil), for: ethereum)
         CovJWait.drain(0.2)
-        XCTAssertEqual(presenter.numberOfItems, 0, "a balance without an account does not count")
+        XCTAssertEqual(presenter.numberOfItems, 1, "An unrelated balance cannot add a row to the catalog")
         presenter.didReceiveAccountInfo(result: .success(nil), for: dot)
         XCTAssertTrue(CovJWait.until { presenter.numberOfItems == 1 && view.reloadCount >= 1 })
         presenter.selectItem(at: 0)

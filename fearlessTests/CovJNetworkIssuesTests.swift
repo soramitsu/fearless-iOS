@@ -155,10 +155,12 @@ final class CovJNetworkIssuesTests: XCTestCase {
         router.skip?(missing)
         XCTAssertEqual(interactor.unused, ["missing"])
 
+        presenter.applyLocalization()
+        XCTAssertEqual(view.received.count, 2)
         presenter.dissmis()
         XCTAssertEqual(router.dismissed, 1)
         presenter.applyLocalization()
-        XCTAssertEqual(view.received.count, 2)
+        XCTAssertEqual(view.received.count, 2, "The dismissed view receives no further updates")
     }
 
     func testPresenterKeepsOnlyKnownChainsFromLaterIssueUpdatesAndTracksWallet() {

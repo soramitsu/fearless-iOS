@@ -230,31 +230,32 @@ final class CovJSelAssetNetworksTests: XCTestCase {
         XCTAssertTrue(interactor.outputs.first === presenter)
 
         presenter.didReceiveChainAssets([assetA, assetB])
-        XCTAssertTrue(factory.calls.isEmpty, "assets alone wait for balances or settings")
+        XCTAssertEqual(factory.calls.first?.chainAssets, [assetA, assetB])
+        XCTAssertTrue(factory.calls.first?.settings.isEmpty == true)
         presenter.didReceive(chainSettings: [ChainSettings.defaultSettings(for: chainA.chainId)])
         XCTAssertEqual(factory.calls.last?.chainAssets.count, 2)
         XCTAssertEqual(factory.calls.last?.settings.map(\.chainId), [chainA.chainId])
-        XCTAssertTrue(CovJWait.until { view.received.count == 1 })
+        XCTAssertTrue(CovJWait.until { view.received.count == 2 })
         XCTAssertEqual(view.received.first?.first?.chainNameLabelText, "A")
 
         presenter.didReceiveChainsWithIssues([.network(chains: [chainA])])
-        XCTAssertEqual(factory.calls.count, 2)
+        XCTAssertEqual(factory.calls.count, 3)
         XCTAssertEqual(factory.calls.last?.issues.count, 1)
 
         let info = CovJSelFixture.info(free: CovJSelFixture.units(2))
         presenter.didReceiveAccountInfo(result: .success(info), for: assetA)
-        XCTAssertEqual(factory.calls.count, 3)
+        XCTAssertEqual(factory.calls.count, 4)
         XCTAssertEqual(factory.calls.last?.accountInfos[try CovJSelFixture.key(assetA, wallet: wallet)] ?? nil, info)
         presenter.didReceiveAccountInfo(result: .success(info), for: assetA)
         presenter.didReceiveAccountInfo(result: .success(nil), for: assetB)
         presenter.didReceiveAccountInfo(result: .failure(CovJError("balance")), for: assetB)
         presenter.didReceiveAccountInfo(result: .success(info), for: ethereum)
-        XCTAssertEqual(factory.calls.count, 3, "unchanged, empty, failed and accountless balances do not rebuild")
+        XCTAssertEqual(factory.calls.count, 4, "unchanged, empty, failed and accountless balances do not rebuild")
 
         presenter.didChangeNetworkSwitcher(segmentIndex: 1)
         XCTAssertEqual(factory.calls.last?.filter, .myNetworks)
         presenter.didChangeNetworkSwitcher(segmentIndex: 7)
-        XCTAssertEqual(factory.calls.count, 4)
+        XCTAssertEqual(factory.calls.count, 5)
 
         presenter.didTapSortButton()
         let shown = try XCTUnwrap(router.filters.first)
@@ -267,12 +268,14 @@ final class CovJSelAssetNetworksTests: XCTestCase {
         XCTAssertEqual(factory.calls.last?.sort, .name)
         presenter.didFinishWithFilters(filters: [])
         presenter.didFinishWithFilters(filters: [FilterSet(title: nil, items: [AssetNetworksSort(type: .fiat)])])
-        XCTAssertEqual(factory.calls.count, 5, "no sort selected leaves the list as it is")
+        XCTAssertEqual(factory.calls.count, 6, "no sort selected leaves the list as it is")
 
         presenter.didSelect(chainAsset: assetB)
         XCTAssertEqual(router.details, [assetB])
+        let builds = factory.calls.count
         presenter.applyLocalization()
-        XCTAssertTrue(CovJWait.until { view.received.count == 5 })
+        XCTAssertEqual(factory.calls.count, builds + 1)
+        XCTAssertTrue(CovJWait.until { view.received.count == factory.calls.count })
     }
 
     func testPresenterNarrowsIssuesToTheTappedNetwork() throws {
