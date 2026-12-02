@@ -1240,8 +1240,10 @@ private final class SendInteractorStub: SendInteractorInput {
 
     func setup(with _: SendInteractorOutput) {}
 
+    var onUpdateSubscriptions: ((ChainAsset) -> Void)?
     func updateSubscriptions(for chainAsset: ChainAsset) {
         updatedChainAssets.append(chainAsset)
+        onUpdateSubscriptions?(chainAsset)
     }
 
     var deferNetworks = false
@@ -2841,6 +2843,9 @@ extension SendDependencyErrorSurfacingTests {
             localizationManager: LocalizationManager.shared, viewModelFactory: SendViewModelFactoryStub(),
             dataValidatingFactory: validating, wallet: selection.original, initialData: .chainAsset(asset),
             selectedWalletSettings: selection.settings, pasteboard: pasteboard)
+        interactor.onUpdateSubscriptions = { [weak presenter] asset in
+            presenter?.didReceiveDependencies(for: asset)
+        }
         interactor.onEstimateFee = { [weak presenter] in
             presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
         }
@@ -3555,7 +3560,8 @@ extension SendDependencyErrorSurfacingTests {
         let (_, model) = try await presentActualAmountWarning(native, validationOnContinue: true)
         model.actions[0].button.sendActions(for: .touchUpInside)
         try await waitForFormUI { native.controller.presentedViewController == nil }
-        native.context.presenter.didTapContinueButton()
+        // Proceed resumes the original full validation without another Continue tap.
+        model.actions[0].button.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.count, 1)
         XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(9_500_000_000))
     }

@@ -411,9 +411,7 @@ final class SendPresenter {
                 return
             }
 
-            DispatchQueue.main.async { [weak self] in
-                self?.view?.didStartFeeCalculation()
-            }
+            view?.didStartFeeCalculation()
 
             fee = nil
             provideFeeViewModel()
@@ -1172,6 +1170,7 @@ extension SendPresenter: SendViewOutput {
                 amountInputRevision = UUID()
                 amountFeeRefreshPending = false
                 refreshFee(for: chainAsset, address: recipientAddress)
+                guard fee != nil else { return }
             }
             guard let receipt = formScope.begin() else { return }
             validateAddress(with: chainAsset, formReceipt: receipt) { [weak self] address in
