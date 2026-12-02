@@ -178,9 +178,10 @@ final class SendPresenter {
         }
     }
 
+    private var applyingReviewedSendAll = false
     private var sendAllEnabled: Bool = false {
         didSet {
-            if oldValue != sendAllEnabled {
+            if oldValue != sendAllEnabled, !applyingReviewedSendAll {
                 formScope.invalidate()
             }
         }
@@ -398,8 +399,9 @@ final class SendPresenter {
                 self?.view?.didStartFeeCalculation()
             }
 
-            let tip = self.tip?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
-            interactor.estimateFee(for: amount, tip: tip, for: address, chainAsset: chainAsset)
+            fee = nil
+            provideFeeViewModel()
+            interactor.estimateFee(for: amount, tip: tipValue, for: address, chainAsset: chainAsset)
         }
     }
 
@@ -416,7 +418,9 @@ final class SendPresenter {
         }
 
         recipientAddress = newAddress.isEmpty ? nil : newAddress
-        guard newAddress.isNotEmpty, let chainAsset = selectedChainAsset else { return }
+        guard let chainAsset = selectedChainAsset else { return }
+        fee = nil
+        provideFeeViewModel()
         let viewModel = viewModelFactory.buildRecipientViewModel(
             address: newAddress,
             isValid: interactor.validate(address: newAddress, for: chainAsset.chain).isValid,
@@ -427,6 +431,7 @@ final class SendPresenter {
             self.view?.didReceive(viewModel: viewModel)
         }
 
+        guard newAddress.isNotEmpty else { return }
         interactor.updateSubscriptions(for: chainAsset)
         interactor.fetchScamInfo(for: newAddress, chain: chainAsset.chain)
     }
@@ -662,6 +667,14 @@ final class SendPresenter {
         }
     }
 
+    private func approveReviewedSendAll(_ receipt: UUID?) {
+        guard isCurrentFormReceipt(receipt) else { return }
+        applyingReviewedSendAll = true
+        sendAllEnabled = true
+        applyingReviewedSendAll = false
+        view?.switchEnableSendAllState(enabled: true)
+    }
+
     private func warningPresenter(for receipt: UUID?) -> BaseErrorPresentable? {
         guard let receipt else { return nil }
         return SolanaSendFormWarningPresenter { [weak self] model, view in
@@ -716,8 +729,7 @@ final class SendPresenter {
             guard visibility.allowsSendFormContinuation else { formScope.suspend(); return }
             formScope.resume()
         }
-        let receipt = ownsSolana ? formScope.begin(awaitingAddress: false) : nil
-        guard !ownsSolana || receipt != nil else { return }
+        guard let receipt = formScope.begin(awaitingAddress: false) else { return }
         validateInputData(
             with: "", chainAsset: chainAsset,
             validationCase: .validateAmount(completionHandler: completion), formReceipt: receipt
@@ -754,7 +766,7 @@ final class SendPresenter {
         if chainAsset.isUtility {
             spending = spendingValue
         } else {
-            spending = fee.or(.zero)
+            spending = fee.or(.zero) + tip.or(.zero)
         }
 
         var validators: [DataValidating?]
@@ -768,9 +780,8 @@ final class SendPresenter {
                 locale: selectedLocale,
                 sendAllEnabled: sendAllEnabled,
                 warningPresentable: warningPresentable,
-                proceedAction: formAction(formReceipt) { presenter in
-                    presenter.sendAllEnabled = true
-                    presenter.view?.switchEnableSendAllState(enabled: true)
+                proceedAction: { [weak self] in
+                    self?.approveReviewedSendAll(formReceipt)
                 },
                 setMaxAction: formAction(formReceipt) { presenter in
                     presenter.sendAllEnabled = true
@@ -805,9 +816,8 @@ final class SendPresenter {
                     locale: selectedLocale,
                     sendAllEnabled: sendAllEnabled,
                     warningPresentable: warningPresentable,
-                    proceedAction: formAction(formReceipt) { presenter in
-                        presenter.sendAllEnabled = true
-                        presenter.view?.switchEnableSendAllState(enabled: true)
+                    proceedAction: { [weak self] in
+                        self?.approveReviewedSendAll(formReceipt)
                     },
                     setMaxAction: formAction(formReceipt) { presenter in
                         presenter.sendAllEnabled = true
@@ -830,7 +840,7 @@ final class SendPresenter {
                 guard
                     let strongSelf = self,
                     strongSelf.consumeFormReceipt(formReceipt),
-                    let amount = sendAmountDecimal?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
+                    let amount = sendAmountDecimal?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision)), amount > 0
                 else { return }
                 // SSF ChainOptions no longer includes .checkAppId; appId is not used
                 let appId: BigUInt? = nil
@@ -1145,12 +1155,11 @@ extension SendPresenter: SendViewOutput {
                 guard visibility.allowsSendFormContinuation else { formScope.suspend(); return }
                 formScope.resume()
             }
-            let receipt = ownsSolana ? formScope.begin() : nil
-            guard !ownsSolana || receipt != nil else { return }
+            guard let receipt = formScope.begin() else { return }
             validateAddress(with: chainAsset, formReceipt: receipt) { [weak self] address in
                 guard let self else { return }
                 guard isCurrentFormReceipt(receipt) else { return }
-                if let receipt, !formScope.acceptAddress(receipt) { return }
+                guard formScope.acceptAddress(receipt) else { return }
                 validateInputData(
                     with: address,
                     chainAsset: chainAsset,
@@ -1229,6 +1238,7 @@ extension SendPresenter: SendInteractorOutput {
     }
 
     func didReceive(scamInfo: ScamInfo?) {
+        guard scamInfo == nil || scamInfo?.address == recipientAddress else { return }
         let request = scamPresentationScope.begin()
         self.scamInfo = scamInfo
 
@@ -1254,7 +1264,7 @@ extension SendPresenter: SendInteractorOutput {
                     utilityBalance = balance
                 }
                 checkSendAllVisibility()
-            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
+            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset),
                       utilityAsset == chainAsset {
                 utilityBalance = accountInfo.map {
                     Decimal.fromSubstrateAmount(
@@ -1345,12 +1355,16 @@ extension SendPresenter: SendInteractorOutput {
         switch result {
         case let .success(tip):
             guard let chainAsset = selectedChainAsset, let address = recipientAddress else { return }
-            self.tip = Decimal.fromSubstrateAmount(tip, precision: Int16(chainAsset.asset.precision))
+            guard let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset) else { return }
+            self.tip = Decimal.fromSubstrateAmount(tip, precision: Int16(utilityAsset.asset.precision))
             tipValue = tip
 
             provideTipViewModel()
             refreshFee(for: chainAsset, address: address)
         case let .failure(error):
+            tip = nil
+            tipValue = nil
+            provideTipViewModel()
             logger?.error("Did receive tip error: \(error.logSafeDescription)")
             // Even though no tip received, let's refresh fee, because we didn't load it at start
             guard let chainAsset = selectedChainAsset, let address = recipientAddress else { return }
