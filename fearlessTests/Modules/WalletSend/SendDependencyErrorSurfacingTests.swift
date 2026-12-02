@@ -1089,6 +1089,10 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             pasteboard: pasteboard
         )
         presenter.view = view
+        if chainAsset.chain.chainId == Self.solanaChain.chainId {
+            presenter.setup()
+            presenter.didReceiveMinimumBalance(result: .success(.zero))
+        }
         return ConfirmContext(
             presenter: presenter,
             interactor: interactor,
@@ -1236,8 +1240,10 @@ private final class SendInteractorStub: SendInteractorInput {
 
     func setup(with _: SendInteractorOutput) {}
 
+    var onUpdateSubscriptions: ((ChainAsset) -> Void)?
     func updateSubscriptions(for chainAsset: ChainAsset) {
         updatedChainAssets.append(chainAsset)
+        onUpdateSubscriptions?(chainAsset)
     }
 
     var deferNetworks = false
@@ -1252,7 +1258,11 @@ private final class SendInteractorStub: SendInteractorInput {
     }
 
     private(set) var estimatedAmounts: [BigUInt] = []
-    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) { estimatedAmounts.append(amount) }
+    var onEstimateFee: (() -> Void)?
+    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) {
+        estimatedAmounts.append(amount)
+        onEstimateFee?()
+    }
 
     var validationOverride: AddressValidationResult?
     var validationForInput: ((String?) -> AddressValidationResult)?
@@ -2547,6 +2557,8 @@ extension SendDependencyErrorSurfacingTests {
         let selection = try await makeSolanaSelectionFixture()
         let context = try makeSolanaPipeline(hold: .none, selectedWallet: selection.original,
                                              selectionSettings: selection.settings)
+        context.presenter.setup()
+        context.presenter.didReceiveMinimumBalance(result: .success(.zero))
         context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)),
                                                  for: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset))
         context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
@@ -2831,6 +2843,12 @@ extension SendDependencyErrorSurfacingTests {
             localizationManager: LocalizationManager.shared, viewModelFactory: SendViewModelFactoryStub(),
             dataValidatingFactory: validating, wallet: selection.original, initialData: .chainAsset(asset),
             selectedWalletSettings: selection.settings, pasteboard: pasteboard)
+        interactor.onUpdateSubscriptions = { [weak presenter] asset in
+            presenter?.didReceiveDependencies(for: asset)
+        }
+        interactor.onEstimateFee = { [weak presenter] in
+            presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        }
         presenter.didLoad(view: view)
         let context = PresenterContext(presenter: presenter, interactor: interactor, router: router, view: view, chainAsset: asset, validating: validating)
         presenter.searchTextDidChanged(Self.formRecipient)
@@ -3542,7 +3560,8 @@ extension SendDependencyErrorSurfacingTests {
         let (_, model) = try await presentActualAmountWarning(native, validationOnContinue: true)
         model.actions[0].button.sendActions(for: .touchUpInside)
         try await waitForFormUI { native.controller.presentedViewController == nil }
-        native.context.presenter.didTapContinueButton()
+        // Proceed resumes the original full validation without another Continue tap.
+        model.actions[0].button.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.count, 1)
         XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(9_500_000_000))
     }
@@ -3584,6 +3603,21 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(native.controller.rootView.amountView.textField.text, "0.03")
         native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
+
+    @MainActor
+    func testSolanaNativeInputImmediateContinueRequiresQuoteForEditedAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        native.context.interactor.onEstimateFee = nil
+        replaceNativeAmountInput(native, with: "0.03")
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.last, BigUInt(30_000_000))
+        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
     }
 

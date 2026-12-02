@@ -15,6 +15,8 @@ struct SendPresenterFixture {
     init(asset: ChainAsset? = nil, feeAsset: ChainAsset? = nil) throws {
         self.asset = asset ?? Self.chainAsset(chainId: "relay-a", symbol: "AAA", precision: 2)
         let wallet = AccountGenerator.generateMetaAccount()
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        settings.applySetupResult(.success(wallet), when: { true })
         interactor = SendPresenterInteractor(wallet: wallet)
         interactor.feeAsset = feeAsset
         let validator = SendDataValidatingFactory(presentable: router)
@@ -23,7 +25,7 @@ struct SendPresenterFixture {
             interactor: interactor, router: router,
             localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")),
             viewModelFactory: SendPresenterModelFactory(), dataValidatingFactory: validator,
-            wallet: wallet, initialData: .chainAsset(self.asset)
+            wallet: wallet, initialData: .chainAsset(self.asset), selectedWalletSettings: settings
         )
         presenter.didLoad(view: view)
     }
