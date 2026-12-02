@@ -32,6 +32,12 @@ final class ReceiveRequestActionsContractTests: XCTestCase {
         await fixture.start(self)
         let image = UIImage()
         fixture.presenter.share(qrImage: image)
+        XCTAssertTrue(fixture.shares.requests.isEmpty)
+        let shown = expectation(description: "Receive screen displayed the QR for this address")
+        fixture.view.onImage = { shown.fulfill() }
+        fixture.qrService.gate.resolve(0, .success(image))
+        await fulfillment(of: [shown], timeout: 2)
+        fixture.presenter.share(qrImage: try XCTUnwrap(fixture.view.images.last))
         let share = try XCTUnwrap(fixture.shares.requests.first)
         XCTAssertEqual(share.address, try fixture.address())
         XCTAssertTrue(share.image === image)
