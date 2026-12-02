@@ -32,6 +32,7 @@ final class ChainAccountPresenter {
     private var accountInfo: NoneStateOptional<AccountInfo?> = .none
     /// The providers the buy picker shows; a selection is resolved against these.
     private var presentedPurchaseActions: [PurchaseAction] = []
+    private var contextId = UUID()
     private let balanceViewModelFactory: BalanceViewModelFactoryProtocol
 
     init(
@@ -65,8 +66,10 @@ final class ChainAccountPresenter {
             mode: mode
         )
 
-        DispatchQueue.main.async {
-            self.view?.didReceiveState(.loaded(chainAccountViewModel))
+        let contextId = contextId
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.contextId == contextId else { return }
+            view?.didReceiveState(.loaded(chainAccountViewModel))
         }
     }
 
@@ -76,9 +79,7 @@ final class ChainAccountPresenter {
             case let .value(frozenValue) = frozen,
             case let .value(balanceLocksValue) = balanceLocks
         else {
-            DispatchQueue.main.async { [weak self] in
-                self?.view?.didReceive(balanceViewModel: nil)
-            }
+            publishBalance(nil)
             return
         }
 
@@ -90,9 +91,7 @@ final class ChainAccountPresenter {
         ) {
             balanceValue = nil
         } else {
-            DispatchQueue.main.async { [weak self] in
-                self?.view?.didReceive(balanceViewModel: nil)
-            }
+            publishBalance(nil)
             return
         }
 
@@ -114,7 +113,7 @@ final class ChainAccountPresenter {
             precision: Int16(chainAsset.asset.precision)
         ) ?? Decimal.zero
 
-        let transferrableBalance = freeBalance - frozenValue.or(.zero)
+        let transferrableBalance = max(.zero, freeBalance - frozenValue.or(.zero))
         let transferrableValue = balanceViewModelFactory.balanceFromPrice(transferrableBalance, priceData: priceData, usageCase: .detailsCrypto)
 
         let balanceViewModel: ChainAccountBalanceViewModel
@@ -151,9 +150,26 @@ final class ChainAccountPresenter {
             )
         }
 
+        publishBalance(balanceViewModel)
+    }
+
+    private func publishBalance(_ model: ChainAccountBalanceViewModel?) {
+        let contextId = contextId
         DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceive(balanceViewModel: balanceViewModel)
+            guard let self, self.contextId == contextId else { return }
+            view?.didReceive(balanceViewModel: model)
         }
+    }
+
+    private func resetBalanceContext() {
+        contextId = UUID()
+        presentedPurchaseActions = []
+        accountInfo = .none
+        frozen = .none
+        balanceLocks = .none
+        balance = .none
+        minimumBalance = .none
+        publishBalance(nil)
     }
 
     private func getPurchaseActions() -> [PurchaseAction] {
@@ -182,11 +198,13 @@ final class ChainAccountPresenter {
     }
 
     private func startReplaceAccountFlow() {
+        let contextId = contextId
         func showCreateFlow() {
             let rLanguages = localizationManager?.selectedLocale.rLanguages
             let actionTitle = R.string.localizable.commonOk(preferredLanguages: rLanguages)
             let action = SheetAlertPresentableAction(title: actionTitle) { [weak self] in
-                self?.wireframe.showCreate(uniqueChainModel: model, from: self?.view)
+                guard let self, self.contextId == contextId else { return }
+                wireframe.showCreate(uniqueChainModel: model, from: view)
             }
 
             let title = R.string.localizable.commonNoScreenshotTitle(preferredLanguages: rLanguages)
@@ -208,12 +226,12 @@ final class ChainAccountPresenter {
             from: view,
             items: options,
             callback: { [weak self] selectedIndex in
-                let option = options[selectedIndex]
+                guard let self, self.contextId == contextId, let option = options[safe: selectedIndex] else { return }
                 switch option {
                 case .create:
                     showCreateFlow()
                 case .import:
-                    self?.wireframe.showImport(uniqueChainModel: model, from: self?.view)
+                    wireframe.showImport(uniqueChainModel: model, from: view)
                 }
             }
         )
@@ -339,9 +357,9 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
         var items = Self.baseActions(for: chainAsset.chain)
         if interactor.checkIsClaimAvailable() { items.append(.claimCrowdloanRewards) }
 
+        let contextId = contextId
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
-            guard let self = self else { return }
-            let action = items[selectedIndex]
+            guard let self, self.contextId == contextId, let action = items[safe: selectedIndex] else { return }
             switch action {
             case .export:
                 guard let address =
@@ -363,7 +381,11 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
             case .replace:
                 self.startReplaceAccountFlow()
             case .claimCrowdloanRewards:
-                self.wireframe.showClaimCrowdloanRewardsFlow(from: self.view, chainAsset: self.chainAsset, wallet: self.wallet)
+                self.wireframe.showClaimCrowdloanRewardsFlow(
+                    from: self.view,
+                    chainAsset: self.chainAsset,
+                    wallet: self.wallet
+                )
             default:
                 break
             }
@@ -386,6 +408,10 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
     }
 
     func didUpdate(chainAsset: ChainAsset) {
+        if displayedChainAssetId != chainAsset.chainAssetId {
+            displayedChainAssetId = chainAsset.chainAssetId
+            resetBalanceContext()
+        }
         provideViewModel()
 
         if mode == .extended {
@@ -431,7 +457,9 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
         }
     }
 
-    func didReceive(accountInfo: AccountInfo?, for _: ChainAsset, accountId _: AccountId) {
+    func didReceive(accountInfo: AccountInfo?, for chainAsset: ChainAsset, accountId: AccountId) {
+        guard chainAsset.chainAssetId == self.chainAsset.chainAssetId,
+              wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else { return }
         self.accountInfo = .value(accountInfo)
         if UniversalWalletChainAccountSupport.isUniversalWalletChain(
             chainAsset.chain.chainId
@@ -444,6 +472,15 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
     }
 
     func didReceiveWallet(wallet: MetaAccountModel) {
+        let request = chainAsset.chain.accountRequest()
+        let previousAccount = self.wallet.fetch(for: request)
+        let currentAccount = wallet.fetch(for: request)
+        let accountChanged = previousAccount?.accountId != currentAccount?.accountId
+            || previousAccount?.publicKey != currentAccount?.publicKey
+            || previousAccount?.cryptoType != currentAccount?.cryptoType
+            || previousAccount?.isChainAccount != currentAccount?.isChainAccount
+            || previousAccount?.legacyTonAddress != currentAccount?.legacyTonAddress
+        if self.wallet.metaId != wallet.metaId || accountChanged { resetBalanceContext() }
         self.wallet = wallet
         provideViewModel()
     }
