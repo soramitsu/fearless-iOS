@@ -65,11 +65,14 @@ extension IrohaConnectWireCodec {
 
     static let accountOnly = IrohaConnectPermissions(methods: [], events: [], resources: nil)
 
-    static func relayApproval(sessionID: Data, sequence: UInt64, walletKey: Data, account: String, signature: Data) -> Data {
+    static let reviewedTransactions = IrohaConnectPermissions(methods: ["sign_transaction"], events: [], resources: nil)
+
+    static func relayApproval(sessionID: Data, sequence: UInt64, walletKey: Data, account: String, signature: Data,
+                              permissions: IrohaConnectPermissions = accountOnly) -> Data {
         let signatureBytes = encodeUInt64(UInt64(signature.count)) + relayArray(signature)
         let signatureFields = encodeStruct([encodeUInt32(0), signatureBytes])
         let body = encodeStruct([relayArray(walletKey), encodeString(account),
-                                 encodeOption(encodePermissionsValue(accountOnly)), encodeOption(nil), signatureFields])
+                                 encodeOption(encodePermissionsValue(permissions)), encodeOption(nil), signatureFields])
         return relayControl(sessionID, sequence, tag: 1, body: body)
     }
 
@@ -88,8 +91,9 @@ extension IrohaConnectWireCodec {
         return relayFrame(sessionID, sequence, kind: 1, body: body)
     }
 
-    /// Decrypt first and verify the inner sequence. Only an encrypted Close ends a paired session.
-    static func receivedClose(_ plaintext: Data, sequence: UInt64) throws -> Bool {
+    enum AppRequest { case close, raw, transaction(Data) }
+
+    static func appRequest(_ plaintext: Data, sequence: UInt64) throws -> AppRequest {
         var envelope = try IrohaConnectCursor(decodeNoritoFrame(plaintext))
         guard try decodeUInt64(envelope.readField(maximumLength: 8)) == sequence else {
             throw IrohaConnectError.invalidSequence
@@ -101,17 +105,23 @@ extension IrohaConnectWireCodec {
             var control = try IrohaConnectCursor(payload.readField(maximumLength: maximumFrameSize))
             try payload.expectEnd()
             guard try control.readUInt32() == 0 else { throw IrohaConnectError.unsupportedControl }
-            return true
-        case 1, 2:
-            // The peer requested signing. No bytes from this request ever reach the signer.
-            return false
+            return .close
+        case 1: return .raw
+        case 2:
+            let field = try payload.readField(maximumLength: maximumFrameSize)
+            try payload.expectEnd()
+            return try .transaction(decodeNestedBytes(field, maximumLength: 65_536))
         default:
             throw IrohaConnectError.unsupportedRequest
         }
     }
 
     static func signDenied(sequence: UInt64) -> Data {
-        let fields = encodeStruct([encodeString("UNAUTHORIZED"), encodeString("This connection only shares an account.")])
+        signingError(sequence, code: "UNAUTHORIZED", message: "This connection only shares an account.")
+    }
+
+    static func signingError(_ sequence: UInt64, code: String, message: String) -> Data {
+        let fields = encodeStruct([encodeString(code), encodeString(message)])
         return encodeNoritoFrame(encodeStruct([encodeUInt64(sequence), encodeUInt32(4) + fields]))
     }
 

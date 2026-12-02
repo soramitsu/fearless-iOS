@@ -32,7 +32,7 @@ public enum IrohaConnectionApprovalError: LocalizedError, Equatable {
     }
 }
 
-/// The only message a website connection may ask the vault to sign.
+/// A session-specific proof of account control and the permissions granted by its owner.
 public struct IrohaConnectionChallenge: Sendable {
     public let network: IrohaConnectNetwork
     private let networkID: Data
@@ -95,4 +95,5 @@ public struct IrohaConnectionProof: Sendable {
 public protocol IrohaConnectSigning: Sendable {
     func approveConnection(walletID: WalletID, approval: UserApproval,
                            challenge: IrohaConnectionChallenge) async throws -> IrohaConnectionProof
+    func signTransaction(walletID: WalletID, approval: UserApproval, transaction: IrohaReviewedTransaction) async throws -> Data
 }

@@ -12,6 +12,8 @@ public enum IrohaConnectPhase: Equatable {
 @Observable @MainActor
 public final class IrohaConnectModel {
     public private(set) var phase: IrohaConnectPhase = .idle
+    public private(set) var transactionPermissionRequested = false
+    public private(set) var transaction: IrohaReviewedTransaction?
     public private(set) var presentation = 0
     public private(set) var busy = false
     public var failure: String?
@@ -27,6 +29,7 @@ public final class IrohaConnectModel {
     private var socket: (any IrohaSocket)?
     private var reader: Task<Void, Never>?
     private var timeout: Task<Void, Never>?
+    private var transactionTimeout: Task<Void, Never>?
     private var approvingWallet: WalletID?
 
     public convenience init(services: WalletServices) {
@@ -82,14 +85,14 @@ public final class IrohaConnectModel {
         if let approvingWallet, !wallets.contains(approvingWallet) { disconnect() }
     }
 
-    public func approve(walletID: WalletID, approval: UserApproval) async {
+    public func approve(walletID: WalletID, approval: UserApproval, allowTransactions: Bool = false) async {
         guard vault == .unlocked, !busy, case let .review(site, network) = phase, let session, let socket, let signer else { return }
         busy = true
         failure = nil
         approvingWallet = walletID
         defer { if self.session === session { busy = false } }
         do {
-            let challenge = try session.challenge()
+            let challenge = try session.challenge(allowTransactions: allowTransactions)
             let proof = try await signer.approveConnection(walletID: walletID, approval: approval, challenge: challenge)
             guard self.session === session, vault == .unlocked else { return }
             let frame = try session.approve(proof)
@@ -106,6 +109,42 @@ public final class IrohaConnectModel {
             approvingWallet = nil
             failure = error.localizedDescription
         }
+    }
+
+    public func signTransaction(approval: UserApproval) async {
+        guard vault == .unlocked, !busy, let transaction, let session, let signer, let wallet = approvingWallet else { return }
+        busy = true
+        failure = nil
+        defer { if self.session === session { busy = false } }
+        do {
+            try transaction.checkTime()
+            let signature = try await signer.signTransaction(walletID: wallet, approval: approval, transaction: transaction)
+            guard self.session === session, vault == .unlocked, self.transaction == transaction else { return }
+            let frame = try session.completeTransaction(transaction, signature: signature)
+            await sendDecision(frame, session: session)
+        } catch {
+            guard self.session === session else { return }
+            failure = error.localizedDescription
+        }
+    }
+
+    public func declineTransaction() async {
+        guard !busy, transaction != nil, let session else { return }
+        do {
+            busy = true
+            defer { if self.session === session { busy = false } }
+            try await sendDecision(session.declineTransaction(), session: session)
+        } catch { if self.session === session { finish(failure: error.localizedDescription) } }
+    }
+
+    private func sendDecision(_ frame: Data, session: IrohaPairingSession) async {
+        guard let socket else { return }
+        transactionTimeout?.cancel()
+        transactionTimeout = nil
+        transaction = nil
+        failure = nil
+        do { try await socket.send(frame) }
+        catch { if self.session === session { finish(failure: Self.relayFailure) } }
     }
 
     public func disconnect() {
@@ -145,9 +184,19 @@ public final class IrohaConnectModel {
                     guard let self, self.session === session else { return }
                     switch try session.receive(data) {
                     case let .review(site):
+                        transactionPermissionRequested = session.transactionPermissionRequested
                         phase = .review(site: site, network: session.network)
                         presentation += 1
                         scheduleTimeout(seconds: 90, message: "The website connection request expired.")
+                    case let .transaction(request):
+                        transaction = request
+                        transactionTimeout = Task { [weak self] in
+                            do { try await Task.sleep(for: .seconds(max(0, request.expiry.timeIntervalSinceNow))) }
+                            catch { return }
+                            self?.finish(failure: "The Taira transaction expired. Request a fresh quote.")
+                        }
+                        failure = nil
+                        presentation += 1
                     case let .reply(frame): try await socket.send(frame)
                     case .ignored: continue
                     case .closed:
@@ -177,6 +226,10 @@ public final class IrohaConnectModel {
 
     private func finish(failure: String?, closeSocket: Bool = true) {
         session = nil
+        transactionTimeout?.cancel()
+        transactionTimeout = nil
+        transaction = nil
+        transactionPermissionRequested = false
         pending = nil
         timeout?.cancel()
         timeout = nil
