@@ -19,16 +19,37 @@ final class HistoryPaneCellBindingTests: XCTestCase {
         XCTAssertEqual(cell.transactionTimeLabel.text, "Time replacement")
     }
 
+    func testSuccessRingOnlyAppearsForTheSameVisiblePendingTransaction() {
+        let cell = WalletTransactionHistoryCell(style: .default, reuseIdentifier: nil)
+        cell.bind(to: HistoryPaneModels.row("old", status: .pending))
+        cell.bind(to: HistoryPaneModels.row("settled"))
+        cell.bind(to: HistoryPaneModels.row("settled"))
+        XCTAssertTrue(cell.statusRing.isHidden)
+
+        cell.bind(to: HistoryPaneModels.row("live", status: .pending))
+        cell.bind(to: HistoryPaneModels.row("live"))
+        XCTAssertFalse(cell.statusRing.isHidden)
+        XCTAssertEqual(cell.statusRing.status, .success)
+
+        cell.bind(to: HistoryPaneModels.row("reused", status: .pending))
+        cell.prepareForReuse()
+        cell.bind(to: HistoryPaneModels.row("reused"))
+        XCTAssertTrue(cell.statusRing.isHidden)
+    }
+
     func testRebindingFromFailureToSuccessClearsStatusIconAndRestoresDirectionColor() throws {
         let cell = WalletTransactionHistoryCell(style: .default, reuseIdentifier: "History status contract")
         let failureIcon = try XCTUnwrap(UIImage(systemName: "xmark.circle"))
         cell.bind(to: HistoryPaneModels.row("failed", status: .rejected, statusIcon: failureIcon))
-        XCTAssertFalse(cell.transactionStatusIconImageView.isHidden)
+        XCTAssertFalse(cell.statusRing.isHidden)
+        XCTAssertEqual(cell.statusRing.status, .failed)
+        XCTAssertTrue(cell.transactionStatusIconImageView.isHidden)
         XCTAssertTrue(cell.transactionStatusIconImageView.image === failureIcon)
         XCTAssertEqual(cell.transactionAmountLabel.textColor, R.color.colorWhite16())
         cell.bind(to: HistoryPaneModels.row("outgoing", incoming: false))
         XCTAssertTrue(cell.transactionStatusIconImageView.isHidden)
         XCTAssertNil(cell.transactionStatusIconImageView.image)
+        XCTAssertTrue(cell.statusRing.isHidden)
         XCTAssertEqual(cell.transactionAmountLabel.textColor, R.color.colorWhite())
         cell.bind(to: HistoryPaneModels.row("incoming"))
         XCTAssertEqual(cell.transactionAmountLabel.textColor, R.color.colorGreen())

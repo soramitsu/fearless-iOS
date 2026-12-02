@@ -58,6 +58,14 @@ struct ImportUIPresenterFixture {
     }
 
     func select(_ source: AccountImportSource) throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = view
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
         view.rootView.sourceTypeView.actionControl.sendActions(for: .touchUpInside)
         let index = try XCTUnwrap(picker.sources.firstIndex(of: source))
         let delegate = try XCTUnwrap(picker.delegate)

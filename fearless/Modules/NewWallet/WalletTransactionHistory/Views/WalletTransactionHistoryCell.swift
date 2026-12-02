@@ -86,6 +86,8 @@ class WalletTransactionHistoryCell: UITableViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        boundTransactionId = nil
+        statusRing.isHidden = true
         accountIconImageView.kf.cancelDownloadTask()
         accountIconImageView.kf.setImage(with: nil as Kingfisher.Source?)
         accountIconImageView.image = nil
@@ -197,7 +199,7 @@ class WalletTransactionHistoryCell: UITableViewCell {
         switch viewModel.status {
         case .pending: status = .pending
         case .rejected: status = .failed
-        case .commited: status = sameTransaction && statusRing.status == .pending ? .success : nil
+        case .commited: status = sameTransaction && !statusRing.isHidden && statusRing.status == .pending ? .success : nil
         }
         guard let status = status else {
             statusRing.isHidden = true

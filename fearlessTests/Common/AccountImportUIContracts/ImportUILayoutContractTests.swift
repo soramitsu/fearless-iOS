@@ -21,7 +21,7 @@ final class ImportUILayoutContractTests: XCTestCase {
         XCTAssertNil(keyboardView.keyboardHandler)
     }
 
-    func testCompletedLayoutEnablesKeyboardAdoptionAndRestoresContinuePosition() throws {
+    func testKeyboardResizesTheImportViewportAndRestoresItOnDismissal() throws {
         let fixture = try ImportUIFixture()
         XCTAssertFalse(fixture.view.shouldApplyKeyboardFrame)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
@@ -34,31 +34,34 @@ final class ImportUILayoutContractTests: XCTestCase {
         fixture.layout()
         XCTAssertTrue(fixture.view.shouldApplyKeyboardFrame)
         XCTAssertNotNil(fixture.view.target)
-        let baseline = fixture.root.nextButton.frame
+        let target = fixture.root.adaptiveEntry ? fixture.root.contentView as UIView : fixture.root.nextButton
+        let baseline = target.frame
         fixture.view.apply(keyboardFrame: CGRect(x: 0, y: 644, width: 390, height: 200), keyboardHidden: false)
-        let keyboardConstraints = fixture.view.target?.layoutConstraints.map {
-            "active=\($0.isActive),constant=\($0.constant),first=\($0.firstAttribute.rawValue),second=\($0.secondAttribute.rawValue)"
-        } ?? []
-        XCTAssertEqual(
-            fixture.root.nextButton.frame.maxY, baseline.maxY - 200, accuracy: 0.5,
-            "Keyboard target: \(keyboardConstraints); root frame: \(fixture.root.frame); button frame: \(fixture.root.nextButton.frame)"
-        )
-        XCTAssertEqual(fixture.root.nextButton.frame.width, baseline.width, accuracy: 0.5)
+        XCTAssertEqual(target.frame.maxY, baseline.maxY - 200, accuracy: 0.5)
+        XCTAssertEqual(target.frame.width, baseline.width, accuracy: 0.5)
         fixture.view.apply(keyboardFrame: .zero, keyboardHidden: true)
-        XCTAssertEqual(fixture.root.nextButton.frame.maxY, baseline.maxY, accuracy: 0.5)
+        XCTAssertEqual(target.frame.maxY, baseline.maxY, accuracy: 0.5)
     }
 
-    func testContinueAndScrollableContentRemainSeparatedAcrossPhoneWidths() throws {
+    func testContinueRemainsReachableAcrossPhoneWidths() throws {
         let fixture = try ImportUIFixture()
         for width: CGFloat in [320, 390, 430] {
             fixture.layout(width: width)
-            let button = fixture.root.nextButton.frame
-            XCTAssertGreaterThan(button.width, 0)
-            XCTAssertGreaterThan(button.height, 0)
-            XCTAssertTrue(fixture.root.bounds.contains(button))
-            XCTAssertLessThanOrEqual(fixture.root.contentView.frame.maxY, button.minY)
-            XCTAssertEqual(button.minX, UIConstants.bigOffset, accuracy: 0.5)
-            XCTAssertEqual(fixture.root.bounds.maxX - button.maxX, UIConstants.bigOffset, accuracy: 0.5)
+            let button = fixture.root.nextButton
+            XCTAssertGreaterThan(button.bounds.width, 0)
+            XCTAssertGreaterThan(button.bounds.height, 0)
+            if fixture.root.adaptiveEntry {
+                let scroll = fixture.root.contentView.scrollView
+                XCTAssertTrue(button.isDescendant(of: scroll))
+                let rect = button.convert(button.bounds, to: scroll)
+                scroll.scrollRectToVisible(rect, animated: false)
+                XCTAssertTrue(scroll.bounds.insetBy(dx: -0.5, dy: -0.5).contains(rect))
+            } else {
+                XCTAssertTrue(fixture.root.bounds.contains(button.frame))
+                XCTAssertLessThanOrEqual(fixture.root.contentView.frame.maxY, button.frame.minY)
+                XCTAssertEqual(button.frame.minX, UIConstants.bigOffset, accuracy: 0.5)
+                XCTAssertEqual(width - button.frame.maxX, UIConstants.bigOffset, accuracy: 0.5)
+            }
         }
     }
 

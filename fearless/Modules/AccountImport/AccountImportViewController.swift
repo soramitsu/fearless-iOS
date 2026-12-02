@@ -600,7 +600,6 @@ extension AccountImportViewController: KeyboardViewAdoptable {
 
     func updateWhileKeyboardFrameChanging(_ frame: CGRect) {
         if rootView.adaptiveEntry {
-            rootView.contentView.scrollView.contentInset.bottom = 0
             if let responder = rootView.firstResponder {
                 let rect = responder.convert(responder.bounds, to: rootView.contentView.scrollView)
                 rootView.contentView.scrollView.scrollRectToVisible(rect.insetBy(dx: 0, dy: -8), animated: true)
