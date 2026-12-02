@@ -171,6 +171,7 @@ final class AccountImportContractFixture {
     let wireframe = AccountImportContractWireframe()
     let view = AccountImportContractView()
     let presenter: AccountImportPresenter
+    private let window: UIWindow?
     init(
         source: AccountImportSource = .mnemonic,
         crypto: CryptoType = .sr25519,
@@ -178,6 +179,7 @@ final class AccountImportContractFixture {
         deliverMetadata: Bool = true
     ) {
         presenter = AccountImportPresenter(wireframe: wireframe, interactor: interactor, flow: flow)
+        window = try? CovJViewFixture.host(view.controller)
         presenter.view = view
         if deliverMetadata {
             presenter.didReceiveAccountImport(metadata: MetaAccountImportMetadata(
@@ -185,6 +187,10 @@ final class AccountImportContractFixture {
                 availableCryptoTypes: [.sr25519, .ed25519, .ecdsa], defaultCryptoType: crypto
             ))
         }
+    }
+
+    deinit {
+        window?.isHidden = true
     }
 
     func fill(

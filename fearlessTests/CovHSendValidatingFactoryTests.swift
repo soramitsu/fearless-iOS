@@ -59,7 +59,7 @@ final class CovHSendValidatingFactoryTests: XCTestCase {
         XCTAssertTrue(presentable.calls.isEmpty)
     }
 
-    func testDepositWarningCanAlsoBeAnError() {
+    func testBlockingDepositViolationOnlyPresentsTheError() {
         let (factory, presentable, _) = makeFactory()
         let locale = Locale(identifier: "en")
         let chainAsset = CovHSendFixtures.chainAsset(chainName: "Covh Deposit", assetUtility: true)
@@ -67,7 +67,7 @@ final class CovHSendValidatingFactoryTests: XCTestCase {
             spending: 10, balance: 10, minimumBalance: 1, chainAsset: chainAsset, locale: locale, canProceedIfViolated: false,
             proceedAction: {}, setMaxAction: {}, cancelAction: {}
         )))
-        XCTAssertEqual(presentable.calls, ["depositError", "depositWarning"])
+        XCTAssertEqual(presentable.calls, ["depositError"])
         XCTAssertTrue(presentable.depositValues.allSatisfy { $0.hasSuffix("AST") })
 
         let ethereum = ChainAsset(

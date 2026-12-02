@@ -259,6 +259,10 @@ private extension AccountImportPresenter {
             return
         }
 
+        if let cryptoType = preferredData?.cryptoType {
+            selectedCryptoType = cryptoType
+        }
+
         switch flow {
         case let .chain(model):
             let chainType: AccountCreateChainType
@@ -1369,7 +1373,9 @@ extension AccountImportPresenter: Localizable {
             sourceViewModel = localized
             view.setSource(viewModel: localized)
         }
-        applyCryptoTypeViewModel(preservingSelectability: true)
+        if selectedSourceType != .legacyTonMnemonic, !isDedicatedUniversalChainFlow {
+            applyCryptoTypeViewModel(preservingSelectability: true)
+        }
     }
 }
 
