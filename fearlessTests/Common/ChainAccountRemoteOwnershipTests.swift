@@ -38,7 +38,8 @@ final class ChainAccountRemoteOwnershipTests: XCTestCase {
 
     func testSameWalletRefreshRejectsOldUniversalFailure() async { await verifyOld(.failure(URLError(.timedOut))) }
 
-    func testUniversalZeroDeliveryStopsAfterReentrantReplacement() {
+    func testUniversalZeroDeliveryStopsAfterReentrantReplacement() async {
+        let replaced = expectation(description: "First balance locks triggered the replacement")
         let remote = ChainAccountRemoteProbe(); defer { remote.gate.finish() }
         let fixture = makeFixture(remote)
         fixture.output.onLocks = { _ in
@@ -48,8 +49,10 @@ final class ChainAccountRemoteOwnershipTests: XCTestCase {
             )
             fixture.dependencies.available = false
             fixture.select(AccountGenerator.generateMetaAccount())
+            replaced.fulfill()
         }
         fixture.start()
+        await fulfillment(of: [replaced], timeout: 2)
         XCTAssertEqual(fixture.output.locks.count, 1)
         XCTAssertTrue(fixture.output.frozen.isEmpty)
         XCTAssertTrue(fixture.output.minimums.isEmpty)
