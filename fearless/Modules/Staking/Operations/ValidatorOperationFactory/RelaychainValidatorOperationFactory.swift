@@ -55,11 +55,7 @@ final class RelaychainValidatorOperationFactory {
             let activeEra = try activeEraClosure()
             let duration = try slashDefer.extractNoCancellableResultData()
 
-            guard activeEra > duration else {
-                return []
-            }
-
-            let startEra = max(activeEra - duration, 0)
+            let startEra = activeEra > duration ? activeEra - duration : 0
             return (startEra ... activeEra).map { String($0) }
         }
 

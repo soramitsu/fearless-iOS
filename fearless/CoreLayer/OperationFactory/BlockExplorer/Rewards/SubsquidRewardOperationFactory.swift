@@ -81,14 +81,15 @@ final class ArrowsquidRewardOperationFactory {
             where: { address_eq: "\(address)", \(timestampFilter) reward_isNull: false }
           ) {
             timestamp
-                id
-                address
-                reward {
-                  amount
-                  era
-                  stash
-                  validator
-                }
+            id
+            address
+            success
+            reward {
+              amount
+              era
+              stash
+              validator
+            }
           }
         }
         """
