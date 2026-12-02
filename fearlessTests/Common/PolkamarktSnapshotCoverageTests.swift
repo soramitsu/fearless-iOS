@@ -9,7 +9,8 @@ final class PolkamarktSnapshotCoverageTests: XCTestCase {
             transport: SnapshotTransport(),
             withRPC: true
         ).snapshot()
-        XCTAssertEqual(snapshot.markets.first?.liquidityUSD, "12")
+        XCTAssertEqual(snapshot.markets.first?.liquidityUSD, "0")
+        XCTAssertEqual(snapshot.markets.first?.runtimeState?.dpmCollateral, "12")
         XCTAssertEqual(snapshot.markets.first?.yesProbability, "0.75")
     }
 

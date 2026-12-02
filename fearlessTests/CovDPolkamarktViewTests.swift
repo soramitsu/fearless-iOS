@@ -98,7 +98,9 @@ final class CovDPolkamarktLiveServiceTests: XCTestCase {
         XCTAssertFalse(snapshot.capabilities.palletAvailable)
         XCTAssertEqual(Set(snapshot.markets.map(\.marketId)), ["1", "2"])
         XCTAssertTrue(snapshot.markets.allSatisfy { $0.runtimeState != nil })
-        XCTAssertTrue(snapshot.markets.allSatisfy { $0.liquidityUSD == "40" })
+        XCTAssertTrue(snapshot.markets.allSatisfy { $0.runtimeState?.dpmCollateral == "40" })
+        XCTAssertEqual(snapshot.markets.first { $0.marketId == "1" }?.liquidityUSD, "10")
+        XCTAssertEqual(snapshot.markets.first { $0.marketId == "2" }?.liquidityUSD, "0")
     }
 
     func testSnapshotFailsOnlyWhenEveryCatalogIsEmptyAfterIndexerFailure() async throws {
@@ -207,6 +209,20 @@ final class CovDPolkamarktControllerTests: XCTestCase {
         controller.presentedViewController?.dismiss(animated: false)
         CovDFixtures.spin { controller.presentedViewController == nil }
         return title
+    }
+
+    func testRuntimeLiquidityDisplaysWholeCollateralTokens() throws {
+        var current = market()
+        current.runtimeState = try JSONDecoder().decode(PolkamarktMarketState.self, from: Data(
+            #"{"marketId":"1","mechanism":"DPM","dpmCollateral":"2500000000000000000"}"#.utf8
+        ))
+        let controller = PolkamarktMarketDetailViewController(
+            market: current, currentBlock: "16", capabilities: CovDPolkamarktMutationTests.complete,
+            service: CovDPolkamarktSnapshotTests.makeService(), submissionAuthorizer: CovDSubmissionAuthorizerStub()
+        )
+        window = try CovDFixtures.host(controller)
+        let table = try XCTUnwrap(CovDFixtures.findTableView(in: controller.view))
+        XCTAssertEqual(CovDFixtures.cellTexts(table, section: 1).last?.1, "2.5 KUSD")
     }
 
     func testDetailControllerRendersLoadedBalancesHistoryAndClaims() throws {

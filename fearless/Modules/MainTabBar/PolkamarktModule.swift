@@ -505,7 +505,7 @@ enum PolkamarktCatalog {
                     marketDescription: "Read directly from the SORA runtime while the indexer catches up.",
                     category: entry.category ?? "Other",
                     closeBlock: entry.closeBlock,
-                    liquidityUSD: states[entry.marketId]?.dpmCollateral ?? "0",
+                    liquidityUSD: "0",
                     volumeUSD: "0",
                     yesProbability: states[entry.marketId].map {
                         decimalProbability(fromBasisPoints: $0.impliedYesProbabilityBps)
@@ -521,7 +521,6 @@ enum PolkamarktCatalog {
             guard var market = indexedById[marketId] else { return }
             market.runtimeState = state
             market.mechanism = state.mechanism.isEmpty ? market.mechanism : state.mechanism
-            market.liquidityUSD = state.dpmCollateral
             market.yesProbability = decimalProbability(fromBasisPoints: state.impliedYesProbabilityBps)
             indexedById[marketId] = market
         }
@@ -534,6 +533,9 @@ enum PolkamarktCatalog {
             let lhsLiquidity = Decimal(string: lhs.liquidityUSD, locale: Locale(identifier: "en_US_POSIX")) ?? .zero
             let rhsLiquidity = Decimal(string: rhs.liquidityUSD, locale: Locale(identifier: "en_US_POSIX")) ?? .zero
             if lhsLiquidity != rhsLiquidity { return lhsLiquidity > rhsLiquidity }
+            let lhsCollateral = lhs.runtimeState.flatMap { BigUInt($0.dpmCollateral, radix: 10) } ?? .zero
+            let rhsCollateral = rhs.runtimeState.flatMap { BigUInt($0.dpmCollateral, radix: 10) } ?? .zero
+            if lhsCollateral != rhsCollateral { return lhsCollateral > rhsCollateral }
 
             let lhsId = BigUInt(lhs.marketId, radix: 10) ?? .zero
             let rhsId = BigUInt(rhs.marketId, radix: 10) ?? .zero
@@ -2671,11 +2673,13 @@ extension PolkamarktMarketDetailViewController: UITableViewDataSource, UITableVi
                 config.secondaryText = capabilities.tradingUnavailableReason ?? "Loading authoritative SORA balances…"
             }
         case .details:
+            let liquidity = market.runtimeState.map { "\(Self.natural($0.dpmCollateral)) KUSD" }
+                ?? "\(market.liquidityUSD) USD"
             let rows: [(String, String)] = [
                 ("Status", market.displayStatus(currentBlock: currentBlock).rawValue.capitalized),
                 ("Category", market.category),
                 ("YES probability", PolkamarktDisplayFormatting.probability(market.yesProbability) ?? "Unavailable"),
-                ("Liquidity", "\(market.liquidityUSD) USD")
+                ("Liquidity", liquidity)
             ]
             config.text = rows[indexPath.row].0
             config.secondaryText = rows[indexPath.row].1

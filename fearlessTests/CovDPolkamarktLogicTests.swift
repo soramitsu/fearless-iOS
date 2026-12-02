@@ -277,14 +277,15 @@ final class CovDPolkamarktCatalogTests: XCTestCase {
             currentBlock: "10"
         )
 
-        XCTAssertEqual(merged.map(\.marketId), ["3", "2", "1"])
-        let runtimeOnly = merged[0]
+        XCTAssertEqual(merged.map(\.marketId), ["2", "3", "1"])
+        let runtimeOnly = merged[1]
         XCTAssertEqual(runtimeOnly.title, "SORA market #3")
         XCTAssertEqual(runtimeOnly.category, "Other")
-        XCTAssertEqual(runtimeOnly.liquidityUSD, "75")
+        XCTAssertEqual(runtimeOnly.liquidityUSD, "0")
+        XCTAssertEqual(runtimeOnly.runtimeState?.dpmCollateral, "75")
         XCTAssertEqual(runtimeOnly.yesProbability, "0.25")
         XCTAssertEqual(runtimeOnly.runtimeState, state)
-        let enriched = merged[1]
+        let enriched = merged[0]
         XCTAssertEqual(enriched.conditionId, "c2")
         XCTAssertEqual(enriched.creator, "cnCreator")
         XCTAssertEqual(enriched.closeBlock, "500")
