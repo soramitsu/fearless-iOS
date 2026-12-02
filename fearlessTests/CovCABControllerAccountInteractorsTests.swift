@@ -333,8 +333,12 @@ final class CovCABControllerAccountInteractorTests: XCTestCase {
         XCTAssertEqual(output.fees.count, 1)
         XCTAssertEqual(try output.fees.first?.get().fee, "1000")
 
-        interactor.didReceiveFee(result: .failure(CovCABCAIError.failed), for: "id")
+        interactor.didReceiveFee(result: .failure(CovCABCAIError.failed), for: "stale")
+        XCTAssertEqual(output.fees.count, 1)
+        service.feeResult = .failure(CovCABCAIError.failed)
+        interactor.estimateFee(for: try repoAccount())
         XCTAssertEqual(output.fees.count, 2)
+        XCTAssertThrowsError(try output.fees.last?.get())
     }
 
     func testFetchWithInvalidAddressFailsImmediately() {

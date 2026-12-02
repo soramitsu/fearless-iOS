@@ -109,8 +109,9 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationPresenter
                 return
             }
 
-            guard let builder = strongSelf.viewModelState.builderClosure else { return }
-            let fee = strongSelf.viewModelState.fee
+            guard let fee = strongSelf.viewModelState.fee else { return }
+            // Relaychain payouts build their batch inside the strategy. Pool claims provide the call here.
+            let builder = strongSelf.viewModelState.builderClosure
             strongSelf.submissionState = .authorizing
             strongSelf.submissionAuthorizer.authorizeSubmission(from: view) { [weak self, weak view] granted in
                 guard let self, self.validationAttempt == attempt, self.submissionState == .authorizing else { return }

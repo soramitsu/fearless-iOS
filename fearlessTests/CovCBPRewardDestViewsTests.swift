@@ -90,7 +90,7 @@ final class CovCBPRewardDestViewsTests: XCTestCase {
 
         XCTAssertEqual(presenter.calls, ["setup"])
         XCTAssertEqual(controller.title, R.string.localizable.stakingRewardsDestinationTitle(preferredLanguages: languages))
-        XCTAssertTrue(controller.rootView.restakeOptionView.isSelected)
+        XCTAssertFalse(controller.rootView.restakeOptionView.isSelected)
         XCTAssertFalse(controller.rootView.payoutOptionView.isSelected)
 
         controller.rootView.restakeOptionView.sendActions(for: .touchUpInside)
@@ -99,7 +99,7 @@ final class CovCBPRewardDestViewsTests: XCTestCase {
         controller.rootView.learnMoreView.sendActions(for: .touchUpInside)
         controller.rootView.actionButton.sendActions(for: .touchUpInside)
 
-        XCTAssertEqual(presenter.calls, ["setup", "payout", "account", "learnMore", "proceed"])
+        XCTAssertEqual(presenter.calls, ["setup", "restake", "payout", "account", "learnMore", "proceed"])
         XCTAssertEqual(controller.selectedLocale.identifier, "en")
     }
 

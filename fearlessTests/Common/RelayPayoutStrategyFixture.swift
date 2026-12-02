@@ -233,9 +233,13 @@ final class RelayPayoutFixture {
     let asset: ChainAsset
     let wallet: fearless.MetaAccountModel
     var strategy: StakingPayoutConfirmationRelayachainStrategy!
-    init(payouts: [PayoutInfo] = RelayPayoutFixture.payouts, precision: UInt16 = 2, wallet: fearless.MetaAccountModel? = nil, pageArguments: [String] = ["validator_stash", "era", "page"]) throws {
+    init(
+        payouts: [PayoutInfo] = RelayPayoutFixture.payouts, precision: UInt16 = 2,
+        wallet: fearless.MetaAccountModel? = nil, pageArguments: [String] = ["validator_stash", "era", "page"],
+        chainAsset: ChainAsset? = nil, strategyOutput: StakingPayoutConfirmationrelaychainStrategyOutput? = nil
+    ) throws {
         runtime = try RelayPayoutRuntime(pageArguments: pageArguments)
-        asset = Self.asset(precision: precision)
+        asset = chainAsset ?? Self.asset(precision: precision)
         self.wallet = wallet ?? Self.wallet(seed: 0x11, name: "Payout wallet")
         queue.maxConcurrentOperationCount = 2
         strategy = StakingPayoutConfirmationRelayachainStrategy(
@@ -243,7 +247,7 @@ final class RelayPayoutFixture {
             extrinsicService: extrinsic, extrinsicOperationFactory: fee, runtimeService: runtime,
             signer: signer, operationManager: OperationManager(operationQueue: queue),
             wallet: self.wallet, payouts: payouts, chainAsset: asset,
-            accountRepository: AnyDataProviderRepository(repository), output: output,
+            accountRepository: AnyDataProviderRepository(repository), output: strategyOutput ?? output,
             callFactory: SubstrateCallFactoryDefault(runtimeService: runtime)
         )
     }
