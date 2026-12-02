@@ -11,6 +11,7 @@ final class SupplyConfirmFixture {
     let interactor = SupplyConfirmInteractorSpy()
     let router = SupplyConfirmRouterSpy()
     let view = SupplyConfirmViewSpy()
+    let authorizer = CovHSendConfirmAuthorizer()
     let presenter: LiquidityPoolSupplyConfirmPresenter
     var submittedHashes: [String] { router.observedHashes }
 
@@ -44,7 +45,8 @@ final class SupplyConfirmFixture {
                 availablePools: [pair]
             ),
             wallet: data.wallet, viewModelFactory: LiquidityPoolSupplyConfirmViewModelFactoryDefault(),
-            didSubmitTransactionClosure: { completionRouter.observedHashes.append($0) }
+            didSubmitTransactionClosure: { completionRouter.observedHashes.append($0) },
+            submissionAuthorizer: authorizer
         )
         presenter.didLoad(view: view)
         presenter.handleViewAppeared()

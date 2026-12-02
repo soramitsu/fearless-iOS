@@ -84,6 +84,18 @@ final class SupplyConfirmValidationTests: XCTestCase {
         try assertBlocked { $0.presenter.didReceiveFeeError(CommonError.internal) }
     }
 
+    func testDeniedAuthorizationAllowsOnlyAnExplicitRetry() throws {
+        let fixture = try SupplyConfirmFixture()
+        fixture.ready()
+        fixture.authorizer.granted = false
+        fixture.presenter.didTapConfirmButton()
+        XCTAssertTrue(fixture.interactor.submissions.isEmpty)
+        fixture.authorizer.granted = true
+        fixture.presenter.didTapConfirmButton()
+        XCTAssertEqual(fixture.authorizer.requests, 2)
+        XCTAssertEqual(fixture.interactor.submissions.count, 1)
+    }
+
     func testDuplicateClicksCannotStartConcurrentSubmissions() throws {
         let fixture = try SupplyConfirmFixture(); fixture.ready()
         fixture.presenter.didTapConfirmButton(); fixture.presenter.didTapConfirmButton()

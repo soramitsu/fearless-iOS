@@ -87,6 +87,7 @@ final class SupplyConfirmationStateTests: XCTestCase {
 
     func testCompletedTransactionDeliversHashAndCompletionView() async throws {
         let fixture = try SupplyConfirmFixture()
+        fixture.ready(); fixture.presenter.didTapConfirmButton()
         fixture.presenter.didReceiveTransactionHash("0x123"); await drain()
         XCTAssertEqual(fixture.submittedHashes, ["0x123"])
         XCTAssertEqual(fixture.router.completions, ["0x123"])
@@ -95,6 +96,7 @@ final class SupplyConfirmationStateTests: XCTestCase {
 
     func testSubmitFailureEndsLoadingWithoutCompletion() async throws {
         let fixture = try SupplyConfirmFixture()
+        fixture.ready(); fixture.presenter.didTapConfirmButton()
         fixture.presenter.didReceiveSubmitError(error: CommonError.internal); await drain()
         XCTAssertEqual(fixture.view.loading.last, false)
         XCTAssertTrue(fixture.submittedHashes.isEmpty)
