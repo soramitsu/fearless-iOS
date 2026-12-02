@@ -126,11 +126,24 @@ final class RemoteContractFixture {
     }
 
     func startAccount(in test: XCTestCase) async throws {
-        try await performBatch(in: test) { accountSubscription?.resolveKeysAndSubscribe() }
+        let batch = try await enqueueAccount(in: test)
+        await test.fulfillment(of: [batch.finished], timeout: 3)
+    }
+
+    func enqueueAccount(in test: XCTestCase) async throws -> RemoteContractBatch {
+        let batch = try await enqueueBatch(in: test) {
+            if acknowledgedStashObserver {
+                let snapshot = stashRepository.values.map { DataProviderChange.insert(newItem: $0) }
+                observable.emit(snapshot)
+            } else {
+                accountSubscription?.resolveKeysAndSubscribe()
+            }
+        }
         if usesLocalStash, !acknowledgedStashObserver {
             await test.fulfillment(of: [observable.registered], timeout: 3)
             acknowledgedStashObserver = true
         }
+        return batch
     }
 
     func startPool(in test: XCTestCase) async throws {
@@ -143,19 +156,24 @@ final class RemoteContractFixture {
     }
 
     func performBatch(in test: XCTestCase, _ action: () throws -> Void) async throws {
+        let batch = try await enqueueBatch(in: test, action)
+        await test.fulfillment(of: [batch.finished], timeout: 3)
+    }
+
+    private func enqueueBatch(in test: XCTestCase, _ action: () throws -> Void) async throws -> RemoteContractBatch {
         let selected = RemoteContractBatchSelection()
         queue.observeNextBatch { selected.receive($0) }
         try action()
         await test.fulfillment(of: [selected.ready], timeout: 3)
         queue.observeNextBatch { _ in }
-        let batch = try XCTUnwrap(selected.value)
-        await test.fulfillment(of: [batch.finished], timeout: 3)
+        return try XCTUnwrap(selected.value)
     }
 
     func stash(_ stash: Data, controller: Data) throws -> StashItem {
         try StashItem(
             stash: stash.toAddress(using: .substrate(42)),
-            controller: controller.toAddress(using: .substrate(42))
+            controller: controller.toAddress(using: .substrate(42)),
+            chainId: asset.chain.chainId
         )
     }
 

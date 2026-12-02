@@ -135,11 +135,13 @@ final class CovFStkAccountSubscriptionTests: XCTestCase {
     func testSubscribeToRemoteWithoutConnectionOrWhenRefusedIsLogged() {
         let keys = [SubscriptionStorageKeys(remote: Data([0x01]), local: "local")]
         let disconnected = CovFStkHarness(connected: false)
-        disconnected.makeBaseSubscription().subscribeToRemote(with: keys)
+        let disconnectedSubscription = disconnected.makeBaseSubscription()
+        disconnectedSubscription.subscribeToRemote(with: keys, request: disconnectedSubscription.beginRemoteSubscription())
 
         let refused = CovFStkHarness()
         refused.engine.subscribeError = CovFStkError.stub("refused")
-        refused.makeBaseSubscription().subscribeToRemote(with: keys)
+        let refusedSubscription = refused.makeBaseSubscription()
+        refusedSubscription.subscribeToRemote(with: keys, request: refusedSubscription.beginRemoteSubscription())
 
         for harness in [disconnected, refused] {
             XCTAssertTrue(harness.logger.hasError(prefix: "Can't subscribe to storage"))
@@ -154,8 +156,8 @@ final class CovFStkAccountSubscriptionTests: XCTestCase {
         let first = [SubscriptionStorageKeys(remote: Data([0x01]), local: "first")]
         let second = [SubscriptionStorageKeys(remote: Data([0x02]), local: "second")]
 
-        subscription.subscribeToRemote(with: first)
-        subscription.subscribeToRemote(with: second)
+        subscription.subscribeToRemote(with: first, request: subscription.beginRemoteSubscription())
+        subscription.subscribeToRemote(with: second, request: subscription.beginRemoteSubscription())
         XCTAssertEqual(harness.engine.unsubscribed, [1])
         XCTAssertEqual(harness.engine.params, [["0x01"], ["0x02"]])
 
@@ -176,7 +178,7 @@ final class CovFStkAccountSubscriptionTests: XCTestCase {
         let harness = CovFStkHarness()
         let subscription = harness.makeBaseSubscription()
 
-        subscription.handleUpdate(CovFStkFixtures.update(changes: [(Data([0x01]), Data([0x02]))]))
+        subscription.handleUpdate(CovFStkFixtures.update(changes: [(Data([0x01]), Data([0x02]))]), request: UUID())
 
         XCTAssertEqual(harness.logger.warnings, ["Staking update received but subscription is missing"])
         XCTAssertTrue(harness.factory.children.isEmpty)

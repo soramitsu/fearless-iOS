@@ -69,15 +69,18 @@ final class RemoteAccountContractTests: XCTestCase {
         XCTAssertTrue(fixture.repository.values.isEmpty)
     }
 
-    func testMissingRuntimeLogsFailureWithoutAttemptingNetworkSubscription() throws {
+    func testMissingRuntimeLogsFailureWithoutAttemptingNetworkSubscription() async throws {
         let fixture = try RemoteContractFixture(in: self)
         fixture.registry.hasRuntime = false
         fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
         fixture.makeAccount()
+        let error = expectation(description: "The local stash is resolved and its runtime lookup fails")
+        fixture.logger.onError = { error.fulfill() }
         fixture.accountSubscription?.resolveKeysAndSubscribe()
+        await fulfillment(of: [error], timeout: 3)
         XCTAssertEqual(fixture.logger.errors.count, 1)
         XCTAssertTrue(fixture.engine.requests.isEmpty)
-        XCTAssertTrue(fixture.queue.batches.isEmpty)
+        XCTAssertEqual(fixture.runtime.fetchCount, 0)
     }
 
     func testRuntimeFailureStopsTheGraphAndCanBeRetriedWithAWorkingCoder() async throws {
@@ -139,8 +142,7 @@ final class RemoteAccountContractTests: XCTestCase {
         fixture.runtime.holdNext = true
         fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
         fixture.makeAccount()
-        fixture.accountSubscription?.resolveKeysAndSubscribe()
-        let batch = try XCTUnwrap(fixture.queue.batches.last)
+        let batch = try await fixture.enqueueAccount(in: self)
         fixture.accountSubscription?.unsubscribeRemote()
         fixture.runtime.releaseGates()
         await fulfillment(of: [batch.finished], timeout: 3)
@@ -148,7 +150,7 @@ final class RemoteAccountContractTests: XCTestCase {
         XCTAssertTrue(fixture.engine.requests.isEmpty)
     }
 
-    func testRepeatedResolveReplacesAndCancelsThePreviousRemoteSubscription() async throws {
+    func testRepeatedStashNotificationReplacesAndCancelsThePreviousRemoteSubscription() async throws {
         let fixture = try RemoteContractFixture(in: self)
         fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
         fixture.makeAccount()
@@ -247,8 +249,7 @@ final class RemoteAccountContractTests: XCTestCase {
             fixture.stashRepository.seed([try fixture.stash(fixture.account, controller: fixture.account)])
             fixture.makeAccount(version)
             fixture.runtime.holdNext = true
-            fixture.accountSubscription?.resolveKeysAndSubscribe()
-            let held = try XCTUnwrap(fixture.queue.batches.last)
+            let held = try await fixture.enqueueAccount(in: self)
             try await fixture.startAccount(in: self)
             let current = try fixture.latestId()
             fixture.runtime.releaseGates()

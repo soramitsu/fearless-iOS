@@ -23,8 +23,10 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
     let mutex = NSLock()
     private let chainFormat: ChainFormat
     private let provider: StreamableProvider<StashItem>
+    private let stashQueue = DispatchQueue(label: "jp.co.soramitsu.fearless.staking.stash")
     private let childSubscriptionFactory: ChildSubscriptionFactoryProtocol
     private var subscription: Subscription?
+    private var generation = UUID()
 
     init(
         accountId: AccountId,
@@ -65,10 +67,10 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
                 }
             }
 
-            self?.unsubscribeRemote()
-
-            if let stashItem = stashItem {
+            if let stashItem {
                 self?.subscribeRemote(for: stashItem)
+            } else {
+                self?.unsubscribeRemote()
             }
         }
 
@@ -78,7 +80,7 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
 
         provider.addObserver(
             self,
-            deliverOn: .global(qos: .userInitiated),
+            deliverOn: stashQueue,
             executing: changesClosure,
             failing: failureClosure,
             options: StreamableProviderObserverOptions.substrateSource()
@@ -86,15 +88,19 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
     }
 
     func unsubscribeRemote() {
+        _ = beginRemoteSubscription()
+    }
+
+    func beginRemoteSubscription() -> UUID {
+        let next = UUID()
         mutex.lock()
-
-        if let subscription = subscription {
-            endRemoteSubscription(subscription)
-        }
-
+        let previous = subscription
         subscription = nil
-
+        generation = next
         mutex.unlock()
+
+        if let previous { endRemoteSubscription(previous) }
+        return next
     }
 
     /// cancelForIdentifier only withdraws an unanswered request; an established
@@ -132,6 +138,7 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
     }
 
     func subscribeRemote(for stashItem: StashItem) {
+        let request = beginRemoteSubscription()
         mutex.lock()
 
         defer {
@@ -186,7 +193,7 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
                         SubscriptionStorageKeys(remote: $0.0, local: $0.1)
                     }
 
-                    self?.subscribeToRemote(with: keysList)
+                    self?.subscribeToRemote(with: keysList, request: request)
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
                 }
@@ -202,13 +209,15 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
     }
 
     func subscribeToRemote(
-        with keysList: [SubscriptionStorageKeys]
+        with keysList: [SubscriptionStorageKeys], request: UUID
     ) {
         mutex.lock()
 
         defer {
             mutex.unlock()
         }
+
+        guard generation == request else { return }
 
         do {
             guard let connection = chainRegistry.getConnection(for: chainAsset.chain.chainId) else {
@@ -218,7 +227,7 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
             let storageParams = keysList.map { $0.remote.toHex(includePrefix: true) }
 
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
-                self?.handleUpdate(update.params.result)
+                self?.handleUpdate(update.params.result, request: request)
             }
 
             let failureClosure: (Error, Bool) -> Void = { [weak self] error, unsubscribed in
@@ -234,12 +243,6 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
 
             let handlers: [StorageChildSubscribing] = keysList.map { keys in
                 childSubscriptionFactory.createEmptyHandlingSubscription(keys: keys)
-            }
-
-            // Key encodings that finish out of order can subscribe twice; the
-            // replaced subscription would otherwise keep running on the node.
-            if let replaced = subscription {
-                endRemoteSubscription(replaced)
             }
 
             subscription = Subscription(handlers: handlers, subscriptionId: subscriptionId, connection: connection)
@@ -272,7 +275,7 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
         }
     }
 
-    func handleUpdate(_ update: StorageUpdate) {
+    func handleUpdate(_ update: StorageUpdate, request: UUID) {
         mutex.lock()
 
         defer {
@@ -283,6 +286,8 @@ class BaseStakingAccountSubscription: StakingAccountSubscription {
             logger?.warning("Staking update received but subscription is missing")
             return
         }
+
+        guard request == generation else { return }
 
         let updateData = StorageUpdateData(update: update)
 
