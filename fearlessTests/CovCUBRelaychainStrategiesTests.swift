@@ -214,13 +214,18 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         let state = unbondConfirmState(listener: listener)
         let strategy = makeUnbondConfirm(output: state)
         let accountId = try self.accountId
+        let stash = try controllerStash()
+        strategy.handleStashItem(result: .success(stash), for: stash.stash)
+        CovCUBOperations.wait { state.controller != nil }
+        strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "id")
+        let requestedFee = try XCTUnwrap(kit.feeProxy.reuseIdentifiers.last)
 
         strategy.handleLedgerInfo(result: .success(try CovCUBFixture.ledger(active: 3)), accountId: accountId, chainId: "c")
         strategy.handlePayee(result: .success(.stash), accountId: accountId, chainId: "c")
         strategy.handleMinNominatorBond(result: .success(nil), chainId: "c")
         strategy.handleNomination(result: .success(nil), accountId: accountId, chainId: "c")
         strategy.handleAccountInfo(result: .success(CovCUBFixture.accountInfo(free: 2)), accountId: accountId, chainAsset: chainAsset)
-        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.1)), for: "id")
+        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.1)), for: requestedFee)
 
         XCTAssertEqual(state.bonded, 3)
         XCTAssertEqual(state.payee, .stash)
@@ -250,7 +255,22 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         XCTAssertEqual(state.accountAddress, stash.controller)
 
         strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "after-controller")
-        XCTAssertEqual(kit.feeProxy.reuseIdentifiers, ["after-controller"])
+        let requestedFee = try XCTUnwrap(kit.feeProxy.reuseIdentifiers.last)
+        XCTAssertTrue(requestedFee.hasSuffix(":after-controller"))
+        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.1)), for: requestedFee)
+        XCTAssertEqual(state.fee, 0.1)
+        let reviewed = state.reuseIdentifier
+
+        strategy.handleStashItem(result: .success(nil), for: stash.stash)
+        XCTAssertNil(state.controller)
+        XCTAssertNil(state.fee)
+        XCTAssertNotEqual(state.reuseIdentifier, reviewed)
+        strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "without-controller")
+        XCTAssertEqual(kit.feeProxy.reuseIdentifiers, [requestedFee])
+        strategy.didReceiveFee(result: .success(CovCUBFixture.dispatchInfo(fee: 0.2)), for: requestedFee)
+        XCTAssertNil(state.fee)
+        strategy.submit(builderClosure: state.builderClosure)
+        XCTAssertThrowsError(try XCTUnwrap(listener.submissions.last).get())
     }
 
     // MARK: - Redeem (both modules)

@@ -194,7 +194,7 @@ final class CovCUBUnbondSetupStateTests: XCTestCase {
         state.didReceiveStashItem(result: .failure(CovCUBTestError.failed))
         state.didReceiveUnbondingTime(result: .failure(CovCUBTestError.failed))
         state.didReceiveBondingDuration(result: .failure(CovCUBTestError.failed))
-        XCTAssertEqual(listener.calls, Array(repeating: "error", count: 6))
+        XCTAssertEqual(listener.calls, Array(repeating: "error", count: 5))
     }
 
     func testRelaychainValidatorsFailWithoutDataAndPresentErrors() throws {
