@@ -26,7 +26,7 @@ final class CovFBalanceLocksTests: XCTestCase {
         XCTAssertEqual(fixture.pool.account, CovFFixtures.account)
     }
 
-    func testGovernanceCrowdloanAndBothVestingStoresUseAssetPrecision() async throws {
+    func testGovernanceCrowdloanAndSelectedAssetVestingUseAssetPrecision() async throws {
         let fixture = try CovFLocksFixture()
         let governance = try await fixture.service.fetchGovernanceLocks(for: CovFFixtures.account)
         let crowdloan = try await fixture.service.fetchCrowdloanLocks(for: CovFFixtures.account)
@@ -34,10 +34,12 @@ final class CovFBalanceLocksTests: XCTestCase {
         let nativeVesting = try await fixture.service.fetchVestingLocks(for: CovFFixtures.account, currencyId: nil)
         XCTAssertEqual(governance, 6)
         XCTAssertEqual(crowdloan, 15)
-        XCTAssertEqual(vesting, 19)
+        XCTAssertEqual(vesting, 10)
         XCTAssertEqual(nativeVesting, 9)
         let total = try await fixture.service.fetchTotalLocks(for: CovFFixtures.account, currencyId: .assets(id: "1"))
-        XCTAssertEqual(total, Decimal(string: "57.5"))
+        XCTAssertEqual(total, Decimal(string: "48.5"))
+        let nativeTotal = try await fixture.service.fetchTotalLocks(for: CovFFixtures.account, currencyId: nil)
+        XCTAssertEqual(nativeTotal, Decimal(string: "47.5"))
     }
 
     func testAssetStatusMapsLockedFrozenAndBlockedAmounts() async throws {
