@@ -48,11 +48,15 @@ final class SoraRewardEngineContractTests: XCTestCase {
         ), 0)
     }
 
-    func testOnlyCurrentEraDoesNotYieldUndefinedHistoricalRewards() throws {
+    func testOnlyCurrentEraReportsMissingRewardHistory() throws {
         let engine = try RewardEngineFixture.sora(points: [1: RewardEngineFixture.points()], rewards: [1: 10])
-        RewardEngineFixture.assertRate(try engine.calculateValidatorReturn(
+        XCTAssertThrowsError(try engine.calculateValidatorReturn(
             validatorAccountId: RewardEngineFixture.first, isCompound: false, period: .day
-        ), 0)
+        )) { error in
+            guard case RewardCalculatorEngineError.missingRewardHistory = error else {
+                return XCTFail("Unexpected reward history error: \(error)")
+            }
+        }
     }
 
     func testDailyRatesConvertRewardAssetPriceAndCommissionOnce() throws {
@@ -158,11 +162,15 @@ final class SoraRewardEngineContractTests: XCTestCase {
 }
 
 final class SoraEmptyRewardHistoryTests: XCTestCase {
-    func testEmptyRewardHistoryDoesNotCrash() throws {
+    func testEmptyRewardHistoryReportsMissingRewardHistory() throws {
         let engine = try RewardEngineFixture.sora(points: [:], rewards: [:])
-        RewardEngineFixture.assertRate(try engine.calculateValidatorReturn(
+        XCTAssertThrowsError(try engine.calculateValidatorReturn(
             validatorAccountId: RewardEngineFixture.first, isCompound: false, period: .day
-        ), 0)
+        )) { error in
+            guard case RewardCalculatorEngineError.missingRewardHistory = error else {
+                return XCTFail("Unexpected reward history error: \(error)")
+            }
+        }
     }
 }
 
