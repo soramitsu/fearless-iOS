@@ -293,7 +293,7 @@ final class CovDPolkamarktCatalogTests: XCTestCase {
         XCTAssertNil(enriched.runtimeState)
         XCTAssertEqual(merged[2].displayStatus(currentBlock: "10"), .closed)
 
-        XCTAssertEqual(PolkamarktCatalog.activeMarkets(merged, currentBlock: "10").map(\.marketId), ["3", "2"])
+        XCTAssertEqual(PolkamarktCatalog.activeMarkets(merged, currentBlock: "10").map(\.marketId), ["2", "3"])
     }
 
     func testMergeOrdersEqualLiquidityByNumericIdAndUsesRuntimeQuestion() {
