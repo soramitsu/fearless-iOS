@@ -91,31 +91,7 @@ final class ExportMaterialFixture {
     let mnemonic: ExportMnemonicInteractor
 
     init(crypto: CryptoType = .sr25519, mnemonic usePhrase: Bool = false, path: String = "//reviewed") throws {
-        let derivation = MetaAccountOperationFactory(keystore: BackupCreateKeychain())
-        let entropy = Data(repeating: 0, count: 16)
-        let substratePublicKey: Data
-        let ethereumPublicKey: Data
-        if usePhrase {
-            substratePublicKey = try derivation.publicKeyForExportEntropy(entropy, derivationPath: path, cryptoType: crypto, ethereumBased: false)
-            ethereumPublicKey = try derivation.publicKeyForExportEntropy(entropy, derivationPath: "//44//60//0/0/7", cryptoType: .ecdsa, ethereumBased: true)
-        } else {
-            let isKeyFallback = crypto == .ed25519
-            substratePublicKey = try derivation.publicKeyForExportSeed(
-                Data(repeating: isKeyFallback ? 0x33 : 0x11, count: 32),
-                derivationPath: isKeyFallback ? "" : path, cryptoType: crypto, ethereumBased: false
-            )
-            ethereumPublicKey = try derivation.publicKeyForExportSeed(Data(repeating: 0x22, count: 32), derivationPath: "", cryptoType: .ecdsa, ethereumBased: true)
-        }
-        let wallet = fearless.MetaAccountModel(
-            metaId: UUID().uuidString, name: "Reviewed wallet",
-            substrateAccountId: substratePublicKey, substrateCryptoType: crypto.rawValue, substratePublicKey: substratePublicKey,
-            ethereumAddress: try ethereumPublicKey.ethereumAddressFromPublicKey(), ethereumPublicKey: ethereumPublicKey,
-            chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
-            selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil, assetsVisibility: [],
-            hasBackup: false, favouriteChainIds: []
-        )
-        backup = try BackupCreateFixture(crypto: crypto, wallet: wallet)
-        if usePhrase { backup.keychain.values[backup.ethereumPathTag] = Data("//44//60//0/0/7".utf8) }
+        backup = try BackupCreateFixture(crypto: crypto, mnemonic: usePhrase, path: path)
         seed = ExportSeedInteractor(
             seedReader: VerifiedSeedExportReader(keystore: backup.keychain), backupMarker: marker,
             operationManager: backup.manager,

@@ -88,7 +88,7 @@ final class BackupCreateSeedTests: XCTestCase {
     }
 
     func testSeedWithoutOptionalSubstratePathStillBacksUpMaterial() async throws {
-        let fixture = try BackupCreateFixture()
+        let fixture = try BackupCreateFixture(path: "")
         defer { fixture.cleanup() }
         fixture.keychain.values.removeValue(forKey: fixture.substratePathTag)
         try fixture.start()

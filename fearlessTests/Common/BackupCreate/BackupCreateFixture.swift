@@ -22,17 +22,29 @@ final class BackupCreateFixture {
     private var subjects: [BackupCreatePasswordInteractor] = []
     private var temporaryFiles: [(URL, Data?)] = []
 
-    init(crypto: CryptoType = .sr25519, wallet verifiedWallet: fearless.MetaAccountModel? = nil) throws {
-        // Public fixture identifiers, unrelated to the synthetic export bytes below.
-        let identity = Data(UUID().uuidString.utf8)
-        wallet = verifiedWallet ?? fearless.MetaAccountModel(
+    init(crypto: CryptoType = .sr25519, mnemonic usePhrase: Bool = false, path: String = "//reviewed") throws {
+        let derivation = MetaAccountOperationFactory(keystore: BackupCreateKeychain())
+        let entropy = Data(repeating: 0, count: 16)
+        let substratePublicKey: Data
+        let ethereumPublicKey: Data
+        if usePhrase {
+            substratePublicKey = try derivation.publicKeyForExportEntropy(entropy, derivationPath: path, cryptoType: crypto, ethereumBased: false)
+            ethereumPublicKey = try derivation.publicKeyForExportEntropy(entropy, derivationPath: "//44//60//0/0/7", cryptoType: .ecdsa, ethereumBased: true)
+        } else {
+            let isKeyFallback = crypto == .ed25519
+            substratePublicKey = try derivation.publicKeyForExportSeed(
+                Data(repeating: isKeyFallback ? 0x33 : 0x11, count: 32),
+                derivationPath: isKeyFallback ? "" : path, cryptoType: crypto, ethereumBased: false
+            )
+            ethereumPublicKey = try derivation.publicKeyForExportSeed(Data(repeating: 0x22, count: 32), derivationPath: "", cryptoType: .ecdsa, ethereumBased: true)
+        }
+        wallet = fearless.MetaAccountModel(
             metaId: UUID().uuidString, name: "Reviewed wallet",
-            substrateAccountId: identity.prefix(32), substrateCryptoType: crypto.rawValue,
-            substratePublicKey: identity.prefix(32), ethereumAddress: identity.suffix(20),
-            ethereumPublicKey: identity.prefix(33), chainAccounts: [], assetKeysOrder: nil,
-            canExportEthereumMnemonic: true, unusedChainIds: nil,
-            selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil,
-            assetsVisibility: [], hasBackup: false, favouriteChainIds: []
+            substrateAccountId: substratePublicKey, substrateCryptoType: crypto.rawValue, substratePublicKey: substratePublicKey,
+            ethereumAddress: try ethereumPublicKey.ethereumAddressFromPublicKey(), ethereumPublicKey: ethereumPublicKey,
+            chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
+            selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil, assetsVisibility: [],
+            hasBackup: false, favouriteChainIds: []
         )
         substrate = Self.chain(ethereum: false)
         ethereum = Self.chain(ethereum: true)
@@ -41,8 +53,9 @@ final class BackupCreateFixture {
         keychain.values[substrateSeedTag] = Data(repeating: 0x11, count: 32)
         keychain.values[ethereumSeedTag] = Data(repeating: 0x22, count: 32)
         keychain.values[entropyTag] = Data(repeating: 0, count: 16)
-        keychain.values[substratePathTag] = Data("//reviewed".utf8)
-        keychain.values[ethereumPathTag] = Data("m/44'/60'/0'/0/7".utf8)
+        keychain.values[substratePathTag] = Data(path.utf8)
+        let ethereumPath = usePhrase ? "//44//60//0/0/7" : "m/44'/60'/0'/0/7"
+        keychain.values[ethereumPathTag] = Data(ethereumPath.utf8)
         for item in try accounts() {
             let address = try AddressFactory.address(for: item.account.accountId, chain: item.chain)
             let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("\(address).json")

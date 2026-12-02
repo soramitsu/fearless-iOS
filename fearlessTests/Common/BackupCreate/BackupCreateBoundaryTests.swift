@@ -19,12 +19,15 @@ final class BackupCreateBoundaryTests: XCTestCase {
         await assertRejected(fixture)
     }
 
-    func testDuplicateSubstrateSelectionCannotSilentlyDropOneAccount() async throws {
+    func testDuplicateReferencesToOneSubstrateAccountBackUpItsSeedOnce() async throws {
         let fixture = try BackupCreateFixture()
         defer { fixture.cleanup() }
         let substrate = try fixture.account()
         try fixture.start(accounts: [substrate, substrate])
-        await assertRejected(fixture)
+        await fulfillment(of: [fixture.output.terminal], timeout: 3)
+        XCTAssertEqual(fixture.cloud.calls.count, 1)
+        XCTAssertEqual(fixture.output.completions, 1)
+        XCTAssertEqual(fixture.cloud.calls.first?.account.encryptedSeed?.substrateSeed, Data(repeating: 0x11, count: 32).toHex(includePrefix: true))
     }
 
     func testSingleChainBackupRemainsExplicitlyUnsupported() async throws {

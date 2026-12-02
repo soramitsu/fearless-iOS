@@ -51,7 +51,7 @@ final class BackupCreateReadbackTests: XCTestCase {
     private func reject(
         option: ExportOption = .seed, mutate: @escaping (inout OpenBackupAccount) -> Void
     ) async throws {
-        let fixture = try BackupCreateFixture()
+        let fixture = try BackupCreateFixture(mnemonic: option == .mnemonic)
         defer { fixture.cleanup() }
         fixture.cloud.changeReadback = mutate
         try fixture.start(option)
