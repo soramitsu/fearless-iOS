@@ -290,14 +290,11 @@ enum UniversalWalletRegistry {
     /// reviewed `../iroha` `optimizations` revision `d8544f1d4d3a` and are
     /// revalidated against Torii before a balance is accepted.
     ///
-    /// Taira's canonical XOR uses an unconstrained Iroha `NumericSpec`. The
-    /// wallet's fixed-point adapter therefore uses Iroha's maximum permitted
-    /// decimal scale so every valid wire quantity remains exact. The distinct
-    /// scale-9 `xor#sora.universal` definition is discovered as a separate
-    /// held asset and must never replace this native XOR identity.
+    /// Torii publishes a fixed scale of nine for this exact definition. Other
+    /// XOR aliases identify separate assets and retain their own metadata.
     static let tairaNativeXorAssetDefinitionId = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"
     static let tairaNativeXorAlias = "xor#universal"
-    static let tairaNativeXorPrecision: UInt16 = 28
+    static let tairaNativeXorPrecision: UInt16 = 9
     static let tairaChainIconURL = URL(
         string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/SORA.svg"
     )!
