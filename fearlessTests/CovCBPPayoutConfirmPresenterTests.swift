@@ -196,13 +196,17 @@ final class CovCBPPayoutConfirmPresenterTests: XCTestCase {
 
     func testProceedSubmitsWhenAuthorized() {
         let env = makeEnv()
+        env.state.fee = 1
         env.state.builderClosure = { builder in builder }
-
+        env.authorizer.allow = false
         env.presenter.proceed()
         XCTAssertEqual(env.authorizer.requests, 1)
-        XCTAssertEqual(env.interactor.submitClosures.count, 1)
+        XCTAssertTrue(env.interactor.submitClosures.isEmpty)
 
-        env.authorizer.allow = false
+        env.authorizer.allow = true
+        env.presenter.proceed()
+        XCTAssertEqual(env.authorizer.requests, 2)
+        XCTAssertEqual(env.interactor.submitClosures.count, 1)
         env.presenter.proceed()
         XCTAssertEqual(env.authorizer.requests, 2)
         XCTAssertEqual(env.interactor.submitClosures.count, 1)
@@ -237,6 +241,9 @@ final class CovCBPPayoutConfirmPresenterTests: XCTestCase {
 
     func testPayoutLifecycleEvents() {
         let env = makeEnv()
+        env.state.fee = 1
+        env.state.builderClosure = { $0 }
+        env.presenter.proceed()
 
         env.presenter.didStartPayout()
         XCTAssertEqual(env.view.loadingEvents, ["start"])
@@ -249,18 +256,21 @@ final class CovCBPPayoutConfirmPresenterTests: XCTestCase {
 
         env.presenter.didCompletePayout(txHashes: [])
         XCTAssertEqual(env.view.sealEvents.count, 2)
-        XCTAssertEqual(env.wireframe.completeCount, 2)
+        XCTAssertEqual(env.wireframe.completeCount, 1)
 
         env.presenter.didCompletePayout(result: .success("0xhash"))
-        XCTAssertEqual(env.wireframe.completeCount, 3)
+        XCTAssertEqual(env.wireframe.completeCount, 1)
         XCTAssertEqual(env.view.sealEvents.last, "stage-\(FWSealStage.accepted)")
 
         env.presenter.didReceiveError(error: CommonError.undefined)
-        XCTAssertEqual(env.wireframe.completeCount, 3)
+        XCTAssertEqual(env.wireframe.completeCount, 1)
     }
 
     func testFailuresPresentErrors() {
         let env = makeEnv()
+        env.state.fee = 1
+        env.state.builderClosure = { $0 }
+        env.presenter.proceed()
 
         env.presenter.didCompletePayout(result: .failure(CommonError.network))
         XCTAssertEqual(env.view.sealEvents, ["break"])
@@ -268,6 +278,7 @@ final class CovCBPPayoutConfirmPresenterTests: XCTestCase {
         XCTAssertEqual(env.view.loadingEvents, ["stop"])
 
         env.wireframe.errorHandled = true
+        env.presenter.proceed()
         env.presenter.didFailPayout(error: CommonError.network)
         XCTAssertEqual(env.view.sealEvents, ["break", "break"])
         XCTAssertEqual(env.wireframe.presentedErrors.count, 3)

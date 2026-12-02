@@ -166,9 +166,10 @@ final class CovCABStakingBalanceFlowTests: XCTestCase {
         XCTAssertNil(state.stakingBalanceData)
 
         state.didReceive(activeEraResult: .success(100))
+        let changesBeforeCountdownFailure = listener.changes
         state.didReceive(eraCountdownResult: .failure(CovCABSBFError.failed))
         XCTAssertNil(state.stakingBalanceData)
-        XCTAssertEqual(listener.changes, 6)
+        XCTAssertEqual(listener.changes, changesBeforeCountdownFailure + 1)
     }
 
     func testStashControllerAndAccountResults() {
@@ -376,7 +377,7 @@ final class CovCABStakingBalanceViewModelFactoryTests: XCTestCase {
     }
 
     func testStakeLessUnavailableWhenAllBondedIsRedeemable() throws {
-        let ledger = try CovCABSBFFixtures.ledger(active: "1000000000000", unlocking: [("1000000000000", "90")])
+        let ledger = try CovCABSBFFixtures.ledger(active: "0", unlocking: [("1000000000000", "90")])
         feed(ledger: ledger)
 
         let viewModel = try XCTUnwrap(factory.buildViewModel(viewModelState: state, priceData: nil)).value(for: locale)

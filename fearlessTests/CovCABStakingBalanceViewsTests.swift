@@ -219,7 +219,7 @@ final class CovCABStakingBalanceViewsTests: XCTestCase {
         XCTAssertEqual(item.daysLeftLabel.text, "00:00:59")
 
         item.didStop(with: 0)
-        XCTAssertEqual(item.daysLeftLabel.text, "")
+        XCTAssertEqual(item.daysLeftLabel.text, R.string.localizable.parachainStakingRequestFinished(preferredLanguages: ["en"]))
 
         item.didStart(with: 2 * 86400)
         XCTAssertEqual(

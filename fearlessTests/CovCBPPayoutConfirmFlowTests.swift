@@ -207,8 +207,9 @@ final class CovCBPPayoutConfirmFlowTests: XCTestCase {
         state.setStateListener(listener)
 
         state.didReceiveFee(result: .success(0.1))
-        state.didReceiveFee(result: .failure(CommonError.undefined))
         XCTAssertEqual(state.fee, 0.1)
+        state.didReceiveFee(result: .failure(CommonError.undefined))
+        XCTAssertNil(state.fee)
 
         state.didRecieve(account: try account(), rewardAmount: 3)
         XCTAssertEqual(state.rewardAmount, 3)
@@ -221,7 +222,7 @@ final class CovCBPPayoutConfirmFlowTests: XCTestCase {
         state.didCompletePayout(txHashes: ["0x1"])
         state.didFailPayout(error: CommonError.undefined)
 
-        XCTAssertEqual(listener.events, ["fee", "viewModel", "start", "completeHashes", "fail"])
+        XCTAssertEqual(listener.events, ["fee", "fee", "viewModel", "start", "completeHashes", "fail"])
         XCTAssertEqual(listener.hashes, [["0x1"]])
         XCTAssertNil(state.builderClosure)
     }
@@ -275,7 +276,8 @@ final class CovCBPPayoutConfirmFlowTests: XCTestCase {
         state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 10_000_000_000)))
         XCTAssertEqual(state.fee, 1)
         state.didReceiveFee(result: .failure(CommonError.undefined))
-        XCTAssertEqual(state.fee, 1)
+        XCTAssertNil(state.fee)
+        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 10_000_000_000)))
 
         state.didRecieve(account: try account(), rewardAmount: 2)
         state.didReceiveAccountInfo(result: .success(accountInfo(free: 50_000_000_000)))
@@ -289,7 +291,7 @@ final class CovCBPPayoutConfirmFlowTests: XCTestCase {
         state.didCompletePayout(result: .success("0xabc"))
         state.didFailPayout(error: CommonError.undefined)
 
-        XCTAssertEqual(listener.events, ["fee", "fee", "viewModel", "start", "completeResult", "fail"])
+        XCTAssertEqual(listener.events, ["fee", "fee", "fee", "fee", "viewModel", "start", "completeResult", "fail"])
         XCTAssertEqual(state.rewardAmount, 2)
         XCTAssertNil(state.rewardDestination)
     }

@@ -34,6 +34,50 @@ final class PayoutConfirmationPresenterTests: XCTestCase {
         f.presenter.proceed(); XCTAssertTrue(f.input.submissions.isEmpty)
     }
 
+    func testReadyRelayReviewSubmitsTheAuthorizedBatchAndCompletesOnce() async throws {
+        let data = PayoutConfirmationFixture()
+        let state = data.relay()
+        let backend = try RelayPayoutFixture(wallet: data.data.wallet, chainAsset: data.data.asset, strategyOutput: state)
+        backend.queue.maxConcurrentOperationCount = 1
+        defer { backend.queue.cancelAllOperations() }
+        let authorizer = CovHSendConfirmAuthorizer()
+        let view = PayoutConfirmationPresentationView()
+        let router = PayoutConfirmationPresentationRouter()
+        let presenter = StakingPayoutConfirmationPresenter(
+            balanceViewModelFactory: data.balanceFactory, payoutConfirmViewModelFactory: data.relayFactory(),
+            dataValidatingFactory: data.data.validation.factory, chainAsset: data.data.asset,
+            viewModelState: state, wallet: data.data.wallet, submissionAuthorizer: authorizer
+        )
+        presenter.interactor = StakingPayoutConfirmationInteractor(strategy: backend.strategy)
+        presenter.wireframe = router
+        presenter.view = view
+        presenter.setup()
+        backend.strategy.handleAccountInfo(
+            result: .success(data.data.account()), accountId: try data.data.accountId(), chainAsset: data.data.asset
+        )
+        let quoted = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in state.fee != nil }, object: nil)
+        await fulfillment(of: [quoted], timeout: 5)
+
+        authorizer.granted = false
+        presenter.proceed()
+        XCTAssertTrue(backend.extrinsic.closures.isEmpty)
+        authorizer.granted = true
+        presenter.proceed()
+        presenter.proceed()
+        XCTAssertEqual(authorizer.requests, 2)
+        XCTAssertEqual(backend.extrinsic.closures.count, 1)
+        XCTAssertTrue(try XCTUnwrap(backend.extrinsic.signers.first) as AnyObject === backend.signer)
+        XCTAssertEqual(view.starts, 1)
+        let builder = RelayPayoutBuilder()
+        _ = try XCTUnwrap(backend.extrinsic.closures.first)(builder)
+        XCTAssertEqual(builder.calls.map(\.era), RelayPayoutFixture.payouts.map(\.era))
+        let complete = try XCTUnwrap(backend.extrinsic.completions.first)
+        complete(.success("0xrelay"))
+        complete(.success("0xrelay"))
+        XCTAssertEqual(router.completed.count, 1)
+        XCTAssertTrue(try XCTUnwrap(router.completed.first ?? nil) === view)
+    }
+
     func testReadyClaimUsesExactPoolBuilderAndLoadingCallback() throws {
         let f = try PayoutConfirmationPresentationFixture(); f.ready(); f.presenter.proceed()
         XCTAssertEqual(f.input.submissions.count, 1)

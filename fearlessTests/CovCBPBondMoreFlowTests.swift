@@ -158,7 +158,7 @@ final class CovCBPBondMoreFlowTests: XCTestCase {
         state.didReceiveStashItem(result: .failure(CommonError.undefined))
         state.extrinsicServiceUpdated()
 
-        XCTAssertEqual(listener.events, ["asset", "asset", "error", "fee", "error", "error", "error", "error", "feeParams"])
+        XCTAssertEqual(listener.events, ["asset", "asset", "error", "fee", "fee", "error", "error", "error", "error", "feeParams"])
 
         state.updateAmount(3)
         XCTAssertEqual(state.amount, 3)
@@ -222,7 +222,14 @@ final class CovCBPBondMoreFlowTests: XCTestCase {
         state.didReceiveExistentialDeposit(result: .success(10_000_000_000))
         state.didReceiveExistentialDeposit(result: .failure(CommonError.undefined))
         state.extrinsicServiceUpdated()
-        XCTAssertEqual(Array(listener.events.dropFirst()), ["asset", "error", "fee", "error", "error", "feeParams"])
+        XCTAssertEqual(Array(listener.events.dropFirst()), ["asset", "error", "fee", "fee", "error", "error", "feeParams"])
+
+        XCTAssertNil(state.fee)
+        listener.events.removeAll()
+        state.selectAmountPercentage(0.25)
+        XCTAssertNil(state.amount)
+        XCTAssertTrue(listener.events.isEmpty)
+        state.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 10_000_000_000)))
 
         listener.events.removeAll()
         state.selectAmountPercentage(0.25)

@@ -638,12 +638,12 @@ final class CovCBPInteractorsTests: XCTestCase {
 
         interactor.estimateFee(rewardDestination: .restake)
         interactor.handleStashItem(result: .success(nil), for: "address")
-        XCTAssertEqual(presenter.events, ["stashItem", "ledger", "accountInfo", "destinationAccount", "nomination", "controller"])
+        XCTAssertEqual(presenter.events, ["stashItem", "ledger", "accountInfo", "destinationAccount", "nomination", "controller", "stash"])
 
         presenter.events.removeAll()
         interactor.handleStashItem(result: .failure(CommonError.undefined), for: "address")
         XCTAssertEqual(presenter.events, [
-            "stashItem-failure", "controller-failure", "ledger-failure", "accountInfo-failure",
+            "stashItem-failure", "controller-failure", "stash-failure", "ledger-failure", "accountInfo-failure",
             "destinationAccount-failure", "nomination-failure"
         ])
 
@@ -653,7 +653,7 @@ final class CovCBPInteractorsTests: XCTestCase {
         interactor.handleNomination(result: .success(nil), accountId: Data(), chainId: chain.chainId)
         interactor.handleAccountInfo(result: .success(nil), accountId: Data(), chainAsset: chainAsset)
         interactor.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 1)), for: "id")
-        XCTAssertEqual(presenter.events, ["destinationAccount-failure", "ledger", "nomination", "accountInfo", "fee"])
+        XCTAssertEqual(presenter.events, ["destinationAccount-failure", "ledger", "nomination", "accountInfo"])
     }
 
     func testDestSetupInteractorPayeeFeeAndAccounts() throws {
