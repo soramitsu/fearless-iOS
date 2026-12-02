@@ -12,6 +12,11 @@ public enum IrohaConnectNetwork: String, CaseIterable, Sendable {
         }
     }
 
+    public func accountAddress(publicKey: Data) throws -> String {
+        try IrohaAddressCodec.encode(publicKeyHex: publicKey.map { String(format: "%02x", $0) }.joined(),
+                                     chainDiscriminant: addressPrefix)
+    }
+
     public var addressPrefix: Int {
         switch self {
         case .minamoto: 753

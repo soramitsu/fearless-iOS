@@ -111,6 +111,43 @@ final class IrohaConnectionSigningTests: XCTestCase {
         } catch { XCTAssertEqual(error as? WalletError, .vaultLocked) }
     }
 
+    func testSignsOnlyTheReviewedTransferForItsExactNetwork() throws {
+        struct Vector: Decodable {
+            let payload, publicKey: Data
+            let network, from, to, asset, amount: String
+            let created: UInt64
+        }
+        let packages = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let file = packages.appendingPathComponent("FearlessMacConnect/Tests/IrohaConnectTests/Fixtures/asset-transfers.json")
+        let vectors = try JSONDecoder().decode([Vector].self, from: Data(contentsOf: file))
+        let wallet = try XCTUnwrap(WalletKeys.importSource(.mnemonic(words: words, options: .standard)).secret)
+        let hash: (Data) throws -> Data = { bytes in
+            var digest = try (bytes as NSData).blake2b(32)
+            digest[31] |= 1
+            return digest
+        }
+        for vector in vectors {
+            let network: IrohaConnectNetwork = vector.network == "taira" ? .taira : .minamoto
+            let oldTime = withUnsafeBytes(of: vector.created.littleEndian) { Data($0) }
+            let now = UInt64(Date().timeIntervalSince1970 * 1000)
+            var payload = vector.payload
+            let range = try XCTUnwrap(payload.range(of: oldTime))
+            payload.replaceSubrange(range, with: withUnsafeBytes(of: now.littleEndian) { Data($0) })
+            let tx = try IrohaReviewedTransaction(payload: payload, network: network,
+                                                 networkID: payload.subdata(in: 6..<38), publicKey: vector.publicKey,
+                                                 account: vector.from, irohaHash: hash)
+            guard case let .transfer(transfer) = tx.operation else { return XCTFail("Expected a transfer") }
+            XCTAssertEqual(transfer.recipient, vector.to)
+            XCTAssertEqual(transfer.assetID, vector.asset)
+            XCTAssertEqual(transfer.amount, vector.amount)
+            let signature = try wallet.signIrohaTransaction(tx)
+            let key = try Curve25519.Signing.PublicKey(rawRepresentation: vector.publicKey)
+            XCTAssertTrue(try key.isValidSignature(signature, for: hash(payload)))
+            XCTAssertFalse(try key.isValidSignature(signature, for: hash(vector.payload)))
+        }
+    }
+
     func testPassphraseChoosesTheSameUniversalRootForExistingWallets() throws {
         let options = DerivationOptions(substrateDerivationPath: "///TREZOR", evmDerivationPath: "m///other")
         let fallback = DerivationOptions(evmDerivationPath: DerivationOptions.defaultEVMPath + "///TREZOR")

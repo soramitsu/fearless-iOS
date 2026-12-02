@@ -6,14 +6,14 @@ public enum IrohaTransactionReviewError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .unsupported: "Fearless cannot review this contract, fee payer, or transaction type."
-        case .invalid: "The Taira transaction contains invalid or incomplete signing data."
+        case .invalid: "The Iroha transaction contains invalid or incomplete signing data."
         case .accountMismatch: "The transaction belongs to a different network or account."
         case .expired: "The transaction has expired or its creation time is in the future."
         }
     }
 }
 
-/// An exact, signature-bound Taira DLMM call. All review fields are read from the unsigned payload.
+/// A single asset transfer or supported Taira router call. All review fields are read from the unsigned payload.
 public struct IrohaReviewedTransaction: Equatable, Sendable {
     public struct FeeLimit: Equatable, Sendable {
         public let component: String
@@ -21,17 +21,34 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
         public let amount: String
     }
 
+    public enum Operation: Equatable, Sendable {
+        case swap(Swap)
+        case transfer(Transfer)
+    }
+
+    public struct Swap: Equatable, Sendable {
+        public let contract: String
+        public let codeHash: Data
+        public let amountIn: String
+        public let inputIsBase: Bool
+        public let minimumOut: String
+    }
+
+    public struct Transfer: Equatable, Sendable {
+        public let recipient: String
+        public let assetID: String
+        public let amount: String
+        public let dataspaceID: UInt64?
+    }
+
+    public let operation: Operation
+    public let network: IrohaConnectNetwork
     public let payload: Data
     public let networkID: Data
     public let publicKey: Data
     public let account: String
-    public let contract: String
-    public let codeHash: Data
-    public let amountIn: String
-    public let inputIsBase: Bool
-    public let minimumOut: String
     public let feeLimits: [FeeLimit]
-    public let gasLimit: UInt64
+    public let gasLimit: UInt64?
     public let creation: Date
     public let expiry: Date
 
@@ -41,41 +58,21 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
 
     public init(payload: Data, network: IrohaConnectNetwork, networkID: Data, publicKey: Data,
                 account: String, now: Date = Date(), irohaHash: (Data) throws -> Data) throws {
-        guard network == .taira, networkID.count == 32, publicKey.count == 32,
-              !account.isEmpty, account.utf8.count <= 512 else { throw IrohaTransactionReviewError.accountMismatch }
+        guard networkID.count == 32, publicKey.count == 32, try network.accountAddress(publicKey: publicKey) == account else { throw IrohaTransactionReviewError.accountMismatch }
         guard (1...65_536).contains(payload.count) else { throw IrohaTransactionReviewError.invalid }
         var tx = ReviewBytes(payload)
         guard try tx.field().variant(0).data == networkID else { throw IrohaTransactionReviewError.accountMismatch }
-        var controller = try tx.field().variant(0)
-        guard try controller.word(8) == 33, try controller.byteFields(33) == Data([0]) + publicKey else {
-            throw IrohaTransactionReviewError.accountMismatch
-        }
-        try controller.finish()
+        guard try tx.field().accountKey() == publicKey else { throw IrohaTransactionReviewError.accountMismatch }
         let created = try tx.field().number(8)
-        var call = try tx.field().variant(1)
-        contract = try call.field().string()
-        guard Self.isContractAddress(contract) else { throw IrohaTransactionReviewError.invalid }
-        codeHash = try call.field().data
-        guard codeHash.reviewHex == Self.routerCode, try call.field().string() == "route_swap" else {
-            throw IrohaTransactionReviewError.unsupported
+        var executable = try tx.field()
+        let tag = try executable.word(4)
+        let body = try executable.field()
+        try executable.finish()
+        switch tag {
+        case 0: operation = try .transfer(Self.transfer(body, network: network, sender: publicKey))
+        case 1 where network == .taira: operation = try .swap(Self.swap(body, irohaHash: irohaHash))
+        default: throw IrohaTransactionReviewError.unsupported
         }
-        let argumentOption = try call.field().option()
-        guard var argument = argumentOption else { throw IrohaTransactionReviewError.invalid }
-        let record = try argument.countedBytes()
-        try call.finish()
-        var fields = try record.frame(schema: "87eabd05a0dae4719e421ca815f34449", flags: 2)
-        guard try fields.field().data.reviewHex == Self.routeSchema else { throw IrohaTransactionReviewError.unsupported }
-        var atoms = try fields.field()
-        try fields.finish()
-        guard try atoms.word(8) == 3 else { throw IrohaTransactionReviewError.invalid }
-        amountIn = try atoms.field().numericAtom(quantity: true, hash: irohaHash)
-        let direction = try atoms.field().numericAtom(quantity: false, hash: irohaHash)
-        minimumOut = try atoms.field().numericAtom(quantity: true, hash: irohaHash)
-        guard amountIn != "0", minimumOut != "0", ["0", "1"].contains(direction) else {
-            throw IrohaTransactionReviewError.invalid
-        }
-        inputIsBase = direction == "1"
-        try atoms.finish()
 
         guard let ttl = try tx.field().option()?.number(8), (1...3_600_000).contains(ttl),
               created > 0, created <= UInt64.max - ttl else { throw IrohaTransactionReviewError.invalid }
@@ -93,31 +90,22 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
             let kind = try limit.field().number(4)
             guard kind <= 1, lastKind.map({ $0 < kind }) ?? true else { throw IrohaTransactionReviewError.invalid }
             lastKind = kind
-            var asset = try limit.field()
-            let id = try asset.byteFields(16)
-            guard id[6] >> 4 == 4, id[8] & 0xc0 == 0x80 else { throw IrohaTransactionReviewError.invalid }
-            let uuid = NSUUID(uuidBytes: Array(id)).uuidString.lowercased()
-            try asset.finish()
-            var quantity = try limit.field()
-            var mantissa = try quantity.field()
-            let digits = try mantissa.mantissa()
-            try mantissa.finish()
-            let scale = try quantity.field().number(4)
-            let amount = try ReviewBytes.decimal(digits, scale: scale)
-            guard amount != "0" else { throw IrohaTransactionReviewError.invalid }
-            try quantity.finish()
+            let assetID = try limit.field().assetDefinition()
+            let amount = try limit.field().quantity()
             try limit.finish()
-            decoded.append(.init(component: kind == 0 ? "Nexus" : "Pipeline gas", assetID: uuid, amount: amount))
+            decoded.append(.init(component: kind == 0 ? "Nexus" : "Pipeline gas", assetID: assetID, amount: amount))
         }
         try limits.finish()
         feeLimits = decoded
-        guard let gas = try fee.field().option()?.number(8), gas > 0 else { throw IrohaTransactionReviewError.invalid }
-        gasLimit = gas
+        gasLimit = try fee.field().option()?.number(8)
+        if gasLimit == 0 { throw IrohaTransactionReviewError.invalid }
+        if case .swap = operation, gasLimit == nil { throw IrohaTransactionReviewError.invalid }
         try fee.finish()
         guard try tx.field().number(8) == 0, try tx.field().data == Data([0]) else {
             throw IrohaTransactionReviewError.unsupported
         }
         try tx.finish()
+        self.network = network
         self.payload = payload
         self.networkID = networkID
         self.publicKey = publicKey
@@ -129,6 +117,61 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
 
     public func checkTime(_ now: Date = Date()) throws {
         guard creation <= now.addingTimeInterval(30), now < expiry else { throw IrohaTransactionReviewError.expired }
+    }
+
+    private static func swap(_ body: ReviewBytes, irohaHash: (Data) throws -> Data) throws -> Swap {
+        var call = body
+        let contract = try call.field().string()
+        guard Self.isContractAddress(contract) else { throw IrohaTransactionReviewError.invalid }
+        let codeHash = try call.field().data
+        guard codeHash.reviewHex == Self.routerCode, try call.field().string() == "route_swap" else {
+            throw IrohaTransactionReviewError.unsupported
+        }
+        let argumentOption = try call.field().option()
+        guard var argument = argumentOption else { throw IrohaTransactionReviewError.invalid }
+        let record = try argument.countedBytes()
+        try call.finish()
+        var fields = try record.frame(schema: "87eabd05a0dae4719e421ca815f34449", flags: 2)
+        guard try fields.field().data.reviewHex == Self.routeSchema else { throw IrohaTransactionReviewError.unsupported }
+        var atoms = try fields.field()
+        try fields.finish()
+        guard try atoms.word(8) == 3 else { throw IrohaTransactionReviewError.invalid }
+        let amountIn = try atoms.field().numericAtom(quantity: true, hash: irohaHash)
+        let direction = try atoms.field().numericAtom(quantity: false, hash: irohaHash)
+        let minimumOut = try atoms.field().numericAtom(quantity: true, hash: irohaHash)
+        guard amountIn != "0", minimumOut != "0", ["0", "1"].contains(direction) else {
+            throw IrohaTransactionReviewError.invalid
+        }
+        try atoms.finish()
+        return Swap(contract: contract, codeHash: codeHash, amountIn: amountIn, inputIsBase: direction == "1", minimumOut: minimumOut)
+    }
+
+    private static func transfer(_ body: ReviewBytes, network: IrohaConnectNetwork, sender: Data) throws -> Transfer {
+        var items = body
+        guard try items.word(8) == 1 else { throw IrohaTransactionReviewError.unsupported }
+        var instruction = try items.field()
+        try items.finish()
+        guard try instruction.field().string() == "iroha.transfer" else { throw IrohaTransactionReviewError.unsupported }
+        var content = try instruction.field()
+        try instruction.finish()
+        let frame = try content.countedBytes().frame(schema: "a4174c78d6341f8f98fc2adae8ed67b9", flags: 2)
+        var transfer = try frame.variant(2) // TransferBox::Asset
+        var source = try transfer.field()
+        guard try source.field().accountKey() == sender else { throw IrohaTransactionReviewError.accountMismatch }
+        let assetID = try source.field().assetDefinition()
+        var scope = try source.field()
+        let dataspace: UInt64?
+        switch try scope.word(4) {
+        case 0: dataspace = nil
+        case 1: dataspace = try scope.field().number(8)
+        default: throw IrohaTransactionReviewError.unsupported
+        }
+        try scope.finish()
+        try source.finish()
+        let amount = try transfer.field().quantity()
+        let recipient = try network.accountAddress(publicKey: transfer.field().accountKey())
+        try transfer.finish()
+        return Transfer(recipient: recipient, assetID: assetID, amount: amount, dataspaceID: dataspace)
     }
 
     // ContractAddressV1 is a Bech32m irohac literal for a 29-byte, version-one payload.
@@ -214,6 +257,32 @@ private struct ReviewBytes {
         var result = Data()
         for _ in 0..<count { result.append(UInt8(try field().number(1))) }
         return result
+    }
+    func accountKey() throws -> Data {
+        var controller = try variant(0)
+        guard try controller.word(8) == 33 else { throw IrohaTransactionReviewError.unsupported }
+        let taggedKey = try controller.byteFields(33)
+        try controller.finish()
+        guard taggedKey.first == 0 else { throw IrohaTransactionReviewError.unsupported }
+        return Data(taggedKey.dropFirst())
+    }
+    func assetDefinition() throws -> String {
+        var reader = self
+        let bytes = try reader.byteFields(16)
+        try reader.finish()
+        guard let assetID = IrohaAssetDefinition.encode(uuidBytes: bytes) else { throw IrohaTransactionReviewError.invalid }
+        return assetID
+    }
+    func quantity() throws -> String {
+        var reader = self
+        var value = try reader.field()
+        let digits = try value.mantissa()
+        try value.finish()
+        let scale = try reader.field().number(4)
+        try reader.finish()
+        let amount = try Self.decimal(digits, scale: scale)
+        guard amount != "0" else { throw IrohaTransactionReviewError.invalid }
+        return amount
     }
     mutating func countedBytes() throws -> ReviewBytes {
         let size = try word(8)

@@ -28,17 +28,57 @@ final class IrohaTransactionTests: XCTestCase {
     func testReviewsExactRustEncodedCallAndFees() throws {
         let vector = try fixture()
         let tx = try vector.review()
-        XCTAssertEqual(tx.amountIn, vector.amountIn)
-        XCTAssertTrue(tx.inputIsBase)
-        XCTAssertEqual(tx.minimumOut, vector.minimumOut)
+        guard case let .swap(swap) = tx.operation else { return XCTFail("Expected a swap") }
+        XCTAssertEqual(swap.amountIn, vector.amountIn)
+        XCTAssertTrue(swap.inputIsBase)
+        XCTAssertEqual(swap.minimumOut, vector.minimumOut)
         XCTAssertEqual(tx.account, vector.accountID)
-        XCTAssertEqual(tx.contract, "irohac1qyqqqqqqqqqqqqputuv64zhf0a0a4hhlqdj2lhnwuzq4xjq3qexfh")
+        XCTAssertEqual(swap.contract, "irohac1qyqqqqqqqqqqqqputuv64zhf0a0a4hhlqdj2lhnwuzq4xjq3qexfh")
         XCTAssertEqual(tx.feeLimits.count, 1)
         XCTAssertEqual(tx.feeLimits.first?.component, "Pipeline gas")
         XCTAssertEqual(tx.feeLimits.first?.amount, "2.5")
+        XCTAssertEqual(tx.feeLimits.first?.assetID, "7EAD8EFYUx1aVKZPUU1fyKvr8dF1")
         XCTAssertEqual(tx.gasLimit, 1_000_000)
         XCTAssertEqual(tx.expiry.timeIntervalSince(tx.creation), 100)
         XCTAssertEqual(try IrohaPairingSession.hash(tx.payload).map { String(format: "%02x", $0) }.joined(), vector.signingHash)
+    }
+
+    func testRustEncodedTransfersMatchBothNetworksAndRejectHiddenInstructions() throws {
+        struct Vector: Decodable {
+            let network, networkID, from, to, asset, amount, hash: String
+            let publicKey, payload: Data
+            let multiple, delegated: Data?
+            let created: Double
+        }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "asset-transfers", withExtension: "json", subdirectory: "Fixtures"))
+        for vector in try JSONDecoder().decode([Vector].self, from: Data(contentsOf: url)) {
+            let network: IrohaConnectNetwork = vector.network == "minamoto" ? .minamoto : .taira
+            let genesis = try IrohaConnectNetworkID.parse(vector.networkID).bytes
+            func review(_ payload: Data) throws -> IrohaReviewedTransaction {
+                try IrohaReviewedTransaction(payload: payload, network: network, networkID: genesis, publicKey: vector.publicKey,
+                                             account: vector.from, now: Date(timeIntervalSince1970: vector.created / 1000 + 1),
+                                             irohaHash: IrohaPairingSession.hash)
+            }
+            let tx = try review(vector.payload)
+            guard case let .transfer(transfer) = tx.operation else { return XCTFail("Expected a transfer") }
+            XCTAssertEqual(tx.network, network)
+            XCTAssertEqual(tx.account, vector.from)
+            XCTAssertEqual(transfer.recipient, vector.to)
+            XCTAssertEqual(transfer.assetID, vector.asset)
+            XCTAssertEqual(transfer.amount, vector.amount)
+            XCTAssertNil(transfer.dataspaceID)
+            XCTAssertNil(tx.gasLimit)
+            XCTAssertEqual(tx.feeLimits.first?.amount, "0.2")
+            XCTAssertEqual(tx.feeLimits.first?.assetID, vector.asset)
+            XCTAssertEqual(try IrohaPairingSession.hash(tx.payload).map { String(format: "%02x", $0) }.joined(), vector.hash)
+            var other = vector.payload
+            let type = try XCTUnwrap(other.range(of: Data("iroha.transfer".utf8)))
+            other[type.lowerBound] ^= 1
+            XCTAssertThrowsError(try review(other))
+            XCTAssertThrowsError(try review(vector.payload + vector.payload))
+            if let multiple = vector.multiple { XCTAssertThrowsError(try review(multiple)) }
+            if let delegated = vector.delegated { XCTAssertThrowsError(try review(delegated)) }
+        }
     }
 
     func testRejectsRawDigestWrongAuthorityNetworkAndExpiredTransaction() throws {
