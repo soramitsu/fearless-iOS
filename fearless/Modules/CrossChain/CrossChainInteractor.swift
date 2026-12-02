@@ -53,6 +53,7 @@ final class CrossChainInteractor {
     private weak var output: CrossChainInteractorOutput?
 
     private var feeRequestID = UUID()
+    private var destinationBalanceRequestID = UUID()
     private var originFeeTask: Task<Void, Never>?
     private let reviewedRoute: ReviewedCrossChainRouteContext
     private let chainAssetFetching: ChainAssetFetchingProtocol
@@ -292,6 +293,7 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func didReceive(originChainAsset: ChainAsset?) {
+        destinationBalanceRequestID = UUID()
         invalidateFees()
         originalChainAsset = originChainAsset
         let originalUtilityChainAsset = originChainAsset?.chain.utilityChainAssets().first
@@ -313,6 +315,7 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func didReceive(destinationChain: ChainModel) {
+        destinationBalanceRequestID = UUID()
         invalidateFees()
         self.destinationChain = destinationChain
         try? refreshDeps(originalChainAsset: originalChainAsset)
@@ -354,11 +357,14 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func fetchDestinationAccountInfo(address: String) {
+        let requestID = UUID()
+        destinationBalanceRequestID = requestID
         guard let destinationChain, address.isNotEmpty else {
             return
         }
         guard let chainAsset = reviewedDestinationChainAsset(in: destinationChain) else {
             DispatchQueue.main.async { [weak self] in
+                guard self?.destinationBalanceRequestID == requestID else { return }
                 self?.output?.didReceiveDestinationAccountInfoError(error: CrossChainFormError.destinationAssetUnavailable)
             }
             return
@@ -371,10 +377,12 @@ extension CrossChainInteractor: CrossChainInteractorInput {
                 let accountInfo: AccountInfo? = try await deps?.destinationStorageRequestPerformer?.performSingle(request)
 
                 await MainActor.run {
+                    guard destinationBalanceRequestID == requestID else { return }
                     output?.didReceiveDestinationAccountInfo(accountInfo: accountInfo)
                 }
             } catch {
                 await MainActor.run {
+                    guard destinationBalanceRequestID == requestID else { return }
                     output?.didReceiveDestinationAccountInfoError(error: error)
                 }
             }

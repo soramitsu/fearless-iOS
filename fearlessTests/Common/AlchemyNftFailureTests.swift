@@ -20,9 +20,12 @@ final class AlchemyNftFailureTests: AlchemyNftTestCase {
             .init(endpoint: .page, address: AlchemyNftFixture.contract),
             with: AlchemyNftReply(body: Data("{\"nfts\":[".utf8))
         )
-        let batch = try await result(probe.page())
-        XCTAssertEqual(batch.nfts, [])
-        XCTAssertNil(batch.nextTokenId)
+        do {
+            _ = try await result(probe.page())
+            XCTFail("A malformed collection page must be retried")
+        } catch {
+            XCTAssertFalse(error is CancellationError)
+        }
         XCTAssertEqual(probe.logger.errorCount, 1)
     }
 

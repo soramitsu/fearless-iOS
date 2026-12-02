@@ -79,7 +79,7 @@ final class SoraRewardPipelineFixture {
         try performer.set("ErasRewardPoints", value: ["1": points, "2": points])
     }
 
-    static func makeAsset(symbol: String, id: String, precision: UInt16) -> ChainAsset {
+    static func makeAsset(symbol: String, id: String, precision: UInt16, offersStaking: Bool = false) -> ChainAsset {
         let asset = AssetModel(
             id: id,
             name: symbol,
@@ -91,7 +91,7 @@ final class SoraRewardPipelineFixture {
             color: nil,
             isUtility: id == "xor",
             isNative: id == "xor",
-            staking: nil,
+            staking: offersStaking ? .relayChain : nil,
             purchaseProviders: nil,
             type: .normal,
             ethereumType: nil,

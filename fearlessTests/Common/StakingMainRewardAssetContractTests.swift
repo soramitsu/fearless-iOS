@@ -72,7 +72,7 @@ final class StakingMainRewardAssetContractTests: XCTestCase {
 
     private func soraFixture() throws -> StakingMainFixture {
         let fixture = try StakingMainFixture()
-        let asset = SoraRewardPipelineFixture.makeAsset(symbol: "XOR", id: "xor", precision: 18)
+        let asset = SoraRewardPipelineFixture.makeAsset(symbol: "XOR", id: "xor", precision: 18, offersStaking: true)
         fixture.settings.applySetupResult(.success(asset))
         fixture.interactor.setupSelectedAccountAndChainAsset()
         return fixture

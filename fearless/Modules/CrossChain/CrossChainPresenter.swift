@@ -239,14 +239,18 @@ final class CrossChainPresenter {
 
     private func handle(newAddress: String) {
         invalidateReview()
+        recipientAddress = newAddress.isEmpty ? nil : newAddress
+        destAccountInfo = nil
+        loadingCollector.destinationBalanceReady = false
         loadingCollector.addressExists = !newAddress.isEmpty
         checkLoadingState()
-        interactor.fetchDestinationAccountInfo(address: newAddress)
-        recipientAddress = newAddress
         let isValid = selectedDestChainModel.map {
             interactor.validate(address: recipientAddress, for: $0).isValidOrSame &&
                 !recipientIsSystemAccount(newAddress, on: $0)
         }.or(true)
+        if isValid, newAddress.isNotEmpty {
+            interactor.fetchDestinationAccountInfo(address: newAddress)
+        }
         if selectedDestChainModel != nil, !isValid, newAddress.isNotEmpty {
             showInvalidAddressAlert()
         }
@@ -325,8 +329,9 @@ final class CrossChainPresenter {
         guard let amount, amount > .zero else {
             return ReviewedCrossChainSubmissionError.invalidAmount.localizedDescription
         }
-        if let selectedDestChainModel, let recipientAddress,
-           recipientIsSystemAccount(recipientAddress, on: selectedDestChainModel) {
+        guard let selectedDestChainModel, let recipientAddress,
+              interactor.validate(address: recipientAddress, for: selectedDestChainModel).isValidOrSame,
+              !recipientIsSystemAccount(recipientAddress, on: selectedDestChainModel) else {
             return ReviewedCrossChainSubmissionError.invalidRecipient.localizedDescription
         }
         return nil
@@ -986,16 +991,16 @@ extension CrossChainPresenter: WalletsManagmentModuleOutput {
         invalidateReview()
         destWallet = wallet
         guard let address = processDestinationWallet() else {
+            recipientAddress = nil
+            destAccountInfo = nil
+            loadingCollector.addressExists = false
+            loadingCollector.destinationBalanceReady = false
+            checkLoadingState()
             let viewModel = viewModelFactory.buildRecipientViewModel(address: wallet.name, isValid: false)
             view?.didReceive(recipientViewModel: viewModel)
             return
         }
 
-        let viewModel = viewModelFactory.buildRecipientViewModel(address: address, isValid: true)
-        view?.didReceive(recipientViewModel: viewModel)
-        recipientAddress = address
-        loadingCollector.addressExists = true
-        checkLoadingState()
-        interactor.fetchDestinationAccountInfo(address: address)
+        handle(newAddress: address)
     }
 }
