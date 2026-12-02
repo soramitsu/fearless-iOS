@@ -2,6 +2,7 @@ import BigInt
 import Foundation
 import SSFModels
 import SSFUtils
+import XCTest
 @testable import fearless
 
 final class ChainAccountAsyncGate<Value> {
