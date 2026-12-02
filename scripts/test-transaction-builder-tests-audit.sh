@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 AUDIT_SCRIPT="$SCRIPT_DIR/audit-transaction-builder-tests.sh"
-EXPECTED_DESTRUCTIVE_FIXTURES=141
+EXPECTED_DESTRUCTIVE_FIXTURES=147
 executed_destructive_fixtures=0
 
 fail() {
