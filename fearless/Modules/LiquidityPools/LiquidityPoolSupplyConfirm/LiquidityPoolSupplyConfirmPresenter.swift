@@ -47,8 +47,8 @@ final class LiquidityPoolSupplyConfirmPresenter {
 
     private var apyInfo: PoolApyInfo?
     private let wallet: MetaAccountModel
-    private var swapFromChainAsset: ChainAsset?
-    private var swapToChainAsset: ChainAsset?
+    private let swapFromChainAsset: ChainAsset?
+    private let swapToChainAsset: ChainAsset?
     private var networkFeeViewModel: BalanceViewModelProtocol?
     private var networkFee: Decimal?
     private var xorBalance: Decimal?
@@ -90,6 +90,8 @@ final class LiquidityPoolSupplyConfirmPresenter {
         self.dataValidatingFactory = dataValidatingFactory
         self.logger = logger
         self.liquidityPair = liquidityPair
+        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
+        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
         self.chain = chain
         self.inputData = inputData
         self.wallet = wallet
@@ -242,13 +244,6 @@ final class LiquidityPoolSupplyConfirmPresenter {
                 self.interactor.submit(supplyLiquidityInfo: info)
             }
         }
-    }
-
-    private func provideInitialData() {
-        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
-        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
-
-        refreshFee()
     }
 
     private func provideViewModel() {
