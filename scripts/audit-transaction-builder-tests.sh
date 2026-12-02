@@ -94,6 +94,23 @@ ton_remote="$ROOT_DIR/fearless/Common/Model/TonAPIRemoteClient.swift"
 iroha_transfer_service="$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
 ton_transfer_service="$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
 
+# Some supported source layouts keep the services together. Inspect only the TON
+# declarations so a lock or fee path in another transfer service cannot satisfy its checks.
+if [[ ! -f "$ton_transfer_service" && -f "$transfer_service" ]] &&
+   grep -Eq '^final class TonTransferService: TransferServiceProtocol' "$transfer_service"; then
+  ton_transfer_service="$(mktemp "${TMPDIR:-/tmp}/fearless-ton-transfer-audit.XXXXXXXX")"
+  trap 'rm -f "$ton_transfer_service"' EXIT
+  awk '
+    /^(private final class TonTransferFeeQuoteStore|final class TonTransferService):/ { in_type = 1 }
+    in_type { print }
+    /^}/ { in_type = 0 }
+  ' "$transfer_service" > "$ton_transfer_service"
+fi
+if [[ ! -f "$iroha_transfer_service" && -f "$transfer_service" ]] &&
+   grep -Eq '^final class IrohaTransferService: TransferServiceProtocol' "$transfer_service"; then
+  iroha_transfer_service="$transfer_service"
+fi
+
 require_file "$ton_transfer_models" "TonTransferModels extracted source"
 require_file "$ton_send_models" "TonSendModels extracted source"
 require_file "$ton_coordinator" "TonPendingIntentCoordinator extracted source"
