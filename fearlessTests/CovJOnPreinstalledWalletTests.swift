@@ -107,7 +107,8 @@ final class CovJOnPreinstalledPresenterTests: XCTestCase {
     }
 
     func testLifecycleInputsReachInteractorAndRouter() {
-        let (presenter, interactor, router, _) = make()
+        let (presenter, interactor, router, view) = make()
+        defer { withExtendedLifetime(view) {} }
         XCTAssertEqual(interactor.setups, 1)
         XCTAssertTrue(interactor.output === presenter)
         presenter.prepareAppearance()
@@ -120,11 +121,12 @@ final class CovJOnPreinstalledPresenterTests: XCTestCase {
         XCTAssertEqual(interactor.stops, 1)
         XCTAssertEqual(router.galleries, 1)
         XCTAssertEqual(router.dismisses, 1)
-        XCTAssertEqual(router.proceeds, 1)
+        XCTAssertEqual(router.proceeds, 0, "A late completion cannot navigate after the user leaves the scanner")
     }
 
     func testMatchedHexMnemonicImportsPendulumWalletOnceWhileProcessing() throws {
-        let (presenter, interactor, _, _) = make()
+        let (presenter, interactor, router, view) = make()
+        defer { withExtendedLifetime(view) {} }
         interactor.mnemonic = try CovJOnPhrase.mnemonic()
         presenter.handleMatched(code: CovJOnPhrase.hex)
         presenter.handleAddress(CovJOnPhrase.hex)
@@ -142,10 +144,14 @@ final class CovJOnPreinstalledPresenterTests: XCTestCase {
         XCTAssertEqual(data.substrateDerivationPath, "")
         XCTAssertEqual(data.ethereumDerivationPath, DerivationPathConstants.defaultEthereum)
         XCTAssertEqual(data.mnemonic.toString(), CovJOnPhrase.words)
+        presenter.didCompleteAccountImport()
+        presenter.didCompleteAccountImport()
+        XCTAssertEqual(router.proceeds, 1)
     }
 
     func testInvalidHexFallsBackToUndefinedErrorWhenFirstPresentationIsRefused() {
-        let (presenter, interactor, router, _) = make()
+        let (presenter, interactor, router, view) = make()
+        defer { withExtendedLifetime(view) {} }
         router.errorResults = [false, true]
         presenter.handleAddress("zz-not-hex")
         XCTAssertTrue(CovJWait.until { router.errors.count == 2 })
@@ -228,7 +234,8 @@ final class CovJOnPreinstalledPresenterTests: XCTestCase {
     }
 
     func testPickedAndGalleryImagesAreExtractedButEmptySelectionsAreIgnored() {
-        let (presenter, interactor, router, _) = make()
+        let (presenter, interactor, router, view) = make()
+        defer { withExtendedLifetime(view) {} }
         let image = UIImage()
         let picker = UIImagePickerController()
         presenter.imagePickerController(picker, didFinishPickingMediaWithInfo: [.originalImage: image])
