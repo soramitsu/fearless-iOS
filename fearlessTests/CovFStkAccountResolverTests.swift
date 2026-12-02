@@ -377,6 +377,7 @@ final class CovFStkResolverV14Tests: XCTestCase {
         XCTAssertTrue(harness.engine.methods.isEmpty)
 
         let subscription = BaseStakingAccountResolver.Subscription(
+            generation: UUID(),
             controller: CovFStkChild(keys: SubscriptionStorageKeys(remote: Data([0x01]), local: "c")),
             ledger: CovFStkChild(keys: SubscriptionStorageKeys(remote: Data([0x02]), local: "l")),
             subscriptionId: 9,
