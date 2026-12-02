@@ -233,10 +233,9 @@ final class PinContinuityTests: XCTestCase {
             let fixture = try show(language: "vi", category: .accessibilityExtraExtraExtraLarge, mode: mode)
             defer { fixture.close() }
             await Task.yield()
-            // Switching the legacy SDK to unused unsecuredInput creates four fields.
-            // Preserve that existing contract; the production secured mode has six.
-            let first = mode == .unsecuredInput ? "1234" : "123456"
-            let second = mode == .unsecuredInput ? "4321" : "654321"
+            XCTAssertEqual(fixture.pin.activeFieldsView.numberOfCharacters, 6)
+            let first = "123456"
+            let second = "654321"
             try enter(first, in: fixture)
             XCTAssertEqual(fixture.presenter.pins, [first])
             fixture.controller.didReceiveWrongPincode()

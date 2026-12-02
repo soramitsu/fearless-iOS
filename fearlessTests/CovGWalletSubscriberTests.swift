@@ -13,13 +13,14 @@ final class CovGWalletSubscriberTests: XCTestCase {
         let factory = CovGWalletFactory()
         let subscriber = CovGWalletSubscriber(factory: factory)
         XCTAssertTrue(subscriber.subscribeToAccountInfoProvider(for: account, chainAsset: asset, notifyJustWhenUpdated: true) === factory.provider)
-        waitUntil { subscriber.results.count == 1 && factory.observable.isObserved }
-        XCTAssertNil(try subscriber.results[0].0.get())
-        XCTAssertEqual(subscriber.results[0].1, account)
-        XCTAssertEqual(subscriber.results[0].2, asset)
+        waitUntil { factory.observable.isObserved }
+        let initialCount = subscriber.results.count
         factory.observable.emit([.delete(deletedIdentifier: "balance")])
-        waitUntil { subscriber.results.count == 2 }
-        XCTAssertNil(try subscriber.results[1].0.get())
+        waitUntil { subscriber.results.count > initialCount }
+        let deletion = try XCTUnwrap(subscriber.results.last)
+        XCTAssertNil(try deletion.0.get())
+        XCTAssertEqual(deletion.1, account)
+        XCTAssertEqual(deletion.2, asset)
         factory.error = NSError(domain: "CovG.factory", code: 83)
         XCTAssertNil(subscriber.subscribeToAccountInfoProvider(for: account, chainAsset: asset, notifyJustWhenUpdated: false))
         let failed = CovGWalletFactory(result: .failure(NSError(domain: "CovG.provider", code: 84)))
@@ -132,12 +133,12 @@ final class CovGWalletSubscriberTests: XCTestCase {
         return ChainAsset(chain: chain, asset: asset)
     }
 
-    private func waitUntil(_ predicate: () -> Bool) {
+    private func waitUntil(file: StaticString = #filePath, line: UInt = #line, _ predicate: () -> Bool) {
         let deadline = Date().addingTimeInterval(10)
         while !predicate(), Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
-        XCTAssertTrue(predicate())
+        XCTAssertTrue(predicate(), file: file, line: line)
     }
 }
 

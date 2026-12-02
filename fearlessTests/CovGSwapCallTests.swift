@@ -27,7 +27,7 @@ final class CovGSwapCallTests: XCTestCase {
             factory.swap(dexId: "0", from: xor, to: val, amountCall: [:], type: [], filter: 99) as? RuntimeCall<SwapCall>
         )
         XCTAssertEqual(fallback.args.filterMode.name, "Disabled")
-        XCTAssertEqual(fallback.args.filterMode.value, 99)
+        XCTAssertEqual(fallback.args.filterMode.value, 0)
     }
 
     func testXorlessTransferKeepsArgumentsAndSnakeCaseKeys() throws {

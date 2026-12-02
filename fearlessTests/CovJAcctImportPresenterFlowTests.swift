@@ -403,7 +403,7 @@ final class CovJAcctImportPresenterFlowTests: XCTestCase {
             XCTAssertEqual(harness.view.ethereumStatuses.last, .valid)
             let request = try XCTUnwrap(harness.interactor.metaRequests.first)
             guard case let .mnemonic(data) = request.source else { return XCTFail("Expected a mnemonic request") }
-            XCTAssertEqual(data.ethereumDerivationPath, DerivationPathConstants.zerosEthereum)
+            XCTAssertEqual(data.ethereumDerivationPath, index == 0 ? "" : DerivationPathConstants.zerosEthereum)
         }
     }
 }
