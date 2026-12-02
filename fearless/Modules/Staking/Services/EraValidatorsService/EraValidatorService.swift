@@ -109,6 +109,11 @@ final class EraValidatorService {
         generation == readGeneration
     }
 
+    func didFailStakersFetch(_ error: Error, for era: UInt32, read generation: Int) {
+        guard snapshot == nil, activeEra == nil || activeEra == era else { return }
+        didFail(error, read: generation)
+    }
+
     func didFail(_ error: Error, read generation: Int) {
         guard isCurrentRead(generation) else {
             logger?.warning("Ignoring the failure of a replaced era read: \(error)")
