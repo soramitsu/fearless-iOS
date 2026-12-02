@@ -278,6 +278,7 @@ final class CovCPMPoolManagementPresenterActionTests: XCTestCase {
 final class CovCPMPoolManagementPresenterOutputTests: XCTestCase {
     func testStakeInfoProvidesAmountsAndButtons() throws {
         let context = try CovCPMMgmtContext()
+        let previousRedeemableUpdates = context.view.redeemables.count
 
         context.presenter.didReceive(stakeInfo: try CovCPMMgmtContext.member(points: BigUInt(25_000_000_000)))
 
@@ -287,7 +288,8 @@ final class CovCPMPoolManagementPresenterOutputTests: XCTestCase {
         XCTAssertEqual(context.view.viewModels.last?.unstakeButtonVisible, true)
         XCTAssertNil(context.view.redeemDelays.last ?? nil)
         XCTAssertNil(context.view.claimables.last ?? nil)
-        XCTAssertTrue(context.view.redeemables.isEmpty)
+        XCTAssertEqual(context.view.redeemables.count, previousRedeemableUpdates + 1)
+        XCTAssertNil(context.view.redeemables.last ?? nil)
     }
 
     func testEraStakersAndDurationProvideUnbondingDetails() throws {
@@ -303,7 +305,8 @@ final class CovCPMPoolManagementPresenterOutputTests: XCTestCase {
         XCTAssertEqual((context.view.redeemables.last ?? nil)?.amount.contains("2"), true)
 
         context.presenter.didReceive(stakingDuration: StakingDuration(session: 3600, era: TimeInterval.secondsInDay, unlocking: 0))
-        XCTAssertNil(context.view.redeemDelays.last ?? nil)
+        let initialDelay = try XCTUnwrap(context.view.redeemDelays.last ?? nil)
+        XCTAssertEqual(initialDelay.value(for: Locale(identifier: "en")), R.string.localizable.commonDaysFormat(format: 2, preferredLanguages: ["en"]))
 
         context.presenter.didReceive(stakeInfo: try CovCPMMgmtContext.member(
             points: BigUInt(25_000_000_000),
@@ -364,12 +367,21 @@ final class CovCPMPoolManagementPresenterOutputTests: XCTestCase {
 
         context.presenter.didReceive(stakingPool: context.pool(nominator: accountId))
         context.presenter.didReceive(nomination: nil)
-        context.presenter.didReceive(nomination: try CovCPMMgmtContext.nomination(targets: []))
-        context.presenter.didReceive(nomination: try CovCPMMgmtContext.nomination(targets: [Data(repeating: 1, count: 32)]))
-        context.presenter.didReceive(stakingPool: context.pool(nominator: Data(repeating: 9, count: 32)))
-        context.presenter.didReceive(nomination: try CovCPMMgmtContext.nomination(targets: []))
+        XCTAssertEqual(context.view.selectValidatorVisibility.last, true)
 
-        XCTAssertEqual(context.view.selectValidatorVisibility, [true, true, false, false])
+        let emptyNomination = try CovCPMMgmtContext.nomination(targets: [])
+        context.presenter.didReceive(nomination: emptyNomination)
+        XCTAssertEqual(context.view.selectValidatorVisibility.last, true)
+
+        context.presenter.didReceive(nomination: try CovCPMMgmtContext.nomination(targets: [Data(repeating: 1, count: 32)]))
+        XCTAssertEqual(context.view.selectValidatorVisibility.last, false)
+
+        context.presenter.didReceive(nomination: emptyNomination)
+        XCTAssertEqual(context.view.selectValidatorVisibility.last, true)
+        context.presenter.didReceive(stakingPool: context.pool(nominator: Data(repeating: 9, count: 32)))
+        XCTAssertEqual(context.view.selectValidatorVisibility.last, false)
+        context.presenter.didReceive(nomination: emptyNomination)
+        XCTAssertEqual(context.view.selectValidatorVisibility.last, false)
     }
 
     func testClaimableUpdatesFromRewardInputs() throws {
@@ -448,7 +460,7 @@ final class CovCPMPoolManagementViewModelFactoryTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount()
 
         let none = factory.buildViewModel(stakeInfo: nil, stakingPool: nil, wallet: wallet)
-        XCTAssertTrue(none.stakeMoreButtonVisible)
+        XCTAssertFalse(none.stakeMoreButtonVisible)
         XCTAssertFalse(none.unstakeButtonVisible)
 
         let zero = factory.buildViewModel(stakeInfo: try CovCPMMgmtContext.member(points: 0), stakingPool: nil, wallet: wallet)

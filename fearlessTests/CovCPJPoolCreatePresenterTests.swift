@@ -214,7 +214,8 @@ final class CovCPJPoolCreatePresenterTests: XCTestCase {
 
         let feeCount = view.feeViewModels.count
         presenter.didReceiveFee(result: .failure(CovCPJTestError.failed))
-        XCTAssertEqual(view.feeViewModels.count, feeCount)
+        XCTAssertEqual(view.feeViewModels.count, feeCount + 1)
+        XCTAssertNil(view.feeViewModels.last ?? nil)
         XCTAssertEqual(logger.errors.count, 1)
     }
 
@@ -405,6 +406,8 @@ extension CovCPJPoolCreatePresenterTests {
         presenter.selectedWallet(nominator, for: 0)
         presenter.selectedWallet(bouncer, for: 1)
         typeName("Pool")
+        XCTAssertNil(view.feeViewModels.last ?? nil)
+        presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: oneToken)))
 
         presenter.createDidTapped()
 

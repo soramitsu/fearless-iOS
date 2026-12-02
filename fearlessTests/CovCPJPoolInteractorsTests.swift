@@ -1,5 +1,6 @@
 import XCTest
 import SSFModels
+import SSFUtils
 import BigInt
 @testable import fearless
 
@@ -249,15 +250,21 @@ final class CovCPJPoolInteractorsTests: XCTestCase {
         XCTAssertTrue(feeProxy.reuseIdentifiers.isEmpty)
 
         interactor.estimateFee(amount: 100, poolName: "Pool", poolId: 3, roles: roles)
-        XCTAssertEqual(feeProxy.reuseIdentifiers, ["Pool100"])
+        let expected = ["4", "100", Data("Pool".utf8).toHex(), accountId.toHex(), accountId.toHex(), accountId.toHex(), accountId.toHex()]
+        XCTAssertEqual(feeProxy.reuseIdentifiers, [expected.joined(separator: ":")])
     }
 
-    func testCreateForwardsFeeAndAccountResults() {
+    func testCreateForwardsOnlyRequestedFeeAndAccountResults() throws {
         let interactor = makeCreateInteractor()
         let output = CovCPJIntCreateOutput()
         interactor.setup(with: output)
 
-        interactor.didReceiveFee(result: .failure(CovCPJTestError.failed), for: "id")
+        let accountId = try XCTUnwrap(wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId)
+        let roles = StakingPoolRoles(depositor: accountId, root: accountId, nominator: accountId, bouncer: accountId)
+        interactor.estimateFee(amount: 100, poolName: "Pool", poolId: 3, roles: roles)
+        interactor.didReceiveFee(result: .failure(CovCPJTestError.failed), for: "stale")
+        XCTAssertFalse(output.log.contains("fee-error"))
+        interactor.didReceiveFee(result: .failure(CovCPJTestError.failed), for: try XCTUnwrap(feeProxy.reuseIdentifiers.last))
         interactor.handleAccountInfo(
             result: .success(CovCPJFixtures.accountInfo(free: 33)),
             accountId: Data(),

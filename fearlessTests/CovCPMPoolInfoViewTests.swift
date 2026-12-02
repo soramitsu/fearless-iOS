@@ -203,7 +203,7 @@ final class CovCPMPoolInfoViewLayoutTests: XCTestCase {
         XCTAssertEqual(view.statusView.valueView.detailsLabel.text, "")
     }
 
-    func testBindWaitingStatusWithElapsedCountdownKeepsDetails() {
+    func testBindWaitingStatusWithElapsedCountdownClearsPreviousDetails() {
         let view = makeLayout()
         view.statusView.valueView.detailsLabel.text = "previous"
 
@@ -214,7 +214,7 @@ final class CovCPMPoolInfoViewLayoutTests: XCTestCase {
             view.statusView.titleView.titleLabel.text,
             R.string.localizable.stakingNominatorStatusWaiting(preferredLanguages: languages).uppercased()
         )
-        XCTAssertEqual(view.statusView.valueView.detailsLabel.text, "previous")
+        XCTAssertEqual(view.statusView.valueView.detailsLabel.text, "")
     }
 
     func testBindValidatorsNotSelectedStatus() {
