@@ -142,6 +142,7 @@ class PinSetupInteractor {
     private let locale: Locale
     private let attemptLimiter: PincodeAttemptLimiting
     private let enrollmentGuard: BiometryEnrollmentGuarding
+    private let saveCoordinator: PinSaveCoordinator
     private let authorizedUnlock: WalletAuthorizedUnlock
     private var generation: UInt64 = 0
     private(set) var pincode: String?
@@ -154,6 +155,7 @@ class PinSetupInteractor {
         locale: Locale,
         attemptLimiter: PincodeAttemptLimiting = PincodeAttemptLimiter.shared,
         enrollmentGuard: BiometryEnrollmentGuarding = BiometryEnrollmentGuard.shared,
+        saveCoordinator: PinSaveCoordinator = .shared,
         authorizedUnlock: WalletAuthorizedUnlock = .shared
     ) {
         self.secretManager = secretManager
@@ -162,6 +164,7 @@ class PinSetupInteractor {
         self.locale = locale
         self.attemptLimiter = attemptLimiter
         self.enrollmentGuard = enrollmentGuard
+        self.saveCoordinator = saveCoordinator
         self.authorizedUnlock = authorizedUnlock
     }
 
@@ -186,7 +189,7 @@ class PinSetupInteractor {
     private func submitPincode(biometryEnabled: Bool?, attempt: UInt64) {
         guard generation == attempt, let currentPincode = pincode else { return }
         changeState(to: .submitingPincode)
-        PinSaveCoordinator.shared.save(
+        saveCoordinator.save(
             currentPincode,
             using: secretManager,
             isCurrent: { [weak self, weak output = presenter] in

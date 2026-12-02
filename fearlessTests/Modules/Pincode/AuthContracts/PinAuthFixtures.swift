@@ -17,7 +17,8 @@ final class PinSetupFixture {
         self.secrets = secrets; self.settings = settings; self.output = output; self.biometry = biometry
         interactor = PinSetupInteractor(
             secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"),
-            attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: PinEnrollmentStub()
+            attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: PinEnrollmentStub(),
+            saveCoordinator: PinSaveCoordinator()
         )
         interactor.presenter = output
     }

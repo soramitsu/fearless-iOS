@@ -39,6 +39,8 @@ final class PinPresenterContractTests: PinAuthTestCase {
         XCTAssertTrue(request.0 == .touchId)
         XCTAssertTrue(fixture.secrets.saves.isEmpty)
         onMain { request.1(false) }
+        XCTAssertNil(fixture.settings.biometryEnabled)
+        delivered(try fixture.secrets.finishSave(true))
         XCTAssertEqual(fixture.settings.biometryEnabled, false)
         XCTAssertEqual(fixture.secrets.saves.map(\.value), ["123456"])
     }

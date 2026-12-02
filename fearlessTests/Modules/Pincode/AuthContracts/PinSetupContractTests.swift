@@ -53,9 +53,11 @@ final class PinSetupContractTests: PinAuthTestCase {
         onMain { fixture.interactor.process(pin: "123456") }
         let decision = try XCTUnwrap(fixture.output.decisions.first).1
         onMain { decision(true) }
+        XCTAssertNil(fixture.settings.biometryEnabled)
+        delivered(try fixture.secrets.finishSave(true))
         XCTAssertEqual(fixture.settings.biometryEnabled, true)
         XCTAssertEqual(fixture.secrets.saves.map(\.value), ["123456"])
-        XCTAssertEqual(fixture.output.saved, 0)
+        XCTAssertEqual(fixture.output.saved, 1)
     }
 
     func testTouchIdOptOutStillSavesThePinWithoutEnablingBiometry() throws {
@@ -63,6 +65,8 @@ final class PinSetupContractTests: PinAuthTestCase {
         onMain { fixture.interactor.process(pin: "123456") }
         let decision = try XCTUnwrap(fixture.output.decisions.first).1
         onMain { decision(false) }
+        XCTAssertNil(fixture.settings.biometryEnabled)
+        delivered(try fixture.secrets.finishSave(true))
         XCTAssertEqual(fixture.settings.biometryEnabled, false)
         XCTAssertEqual(fixture.secrets.saves.map(\.value), ["123456"])
         XCTAssertTrue(fixture.biometry.requests.isEmpty)
@@ -77,6 +81,8 @@ final class PinSetupContractTests: PinAuthTestCase {
         XCTAssertTrue(fixture.output.decisions.isEmpty)
         XCTAssertTrue(fixture.secrets.saves.isEmpty)
         delivered(try fixture.biometry.finish(true))
+        XCTAssertNil(fixture.settings.biometryEnabled)
+        delivered(try fixture.secrets.finishSave(true))
         XCTAssertEqual(fixture.settings.biometryEnabled, true)
         XCTAssertEqual(fixture.secrets.saves.map(\.value), ["123456"])
     }
@@ -85,9 +91,11 @@ final class PinSetupContractTests: PinAuthTestCase {
         let fixture = PinSetupFixture(.faceId)
         onMain { fixture.interactor.process(pin: "123456") }
         delivered(try fixture.biometry.finish(false))
+        XCTAssertNil(fixture.settings.biometryEnabled)
+        delivered(try fixture.secrets.finishSave(true))
         XCTAssertEqual(fixture.settings.biometryEnabled, false)
         XCTAssertEqual(fixture.secrets.saves.map(\.value), ["123456"])
-        XCTAssertEqual(fixture.output.saved, 0)
+        XCTAssertEqual(fixture.output.saved, 1)
     }
 
     func testInputDuringTheBiometryDecisionCannotReplaceThePendingPin() throws {
@@ -111,6 +119,8 @@ final class PinSetupContractTests: PinAuthTestCase {
         onMain { fixture.interactor.process(pin: "123456") }
         let decision = try XCTUnwrap(fixture.output.decisions.first).1
         onMain { decision(true); decision(false) }
+        XCTAssertNil(fixture.settings.biometryEnabled)
+        delivered(try fixture.secrets.finishSave(true))
         XCTAssertEqual(fixture.settings.biometryEnabled, true)
         XCTAssertEqual(fixture.secrets.saves.count, 1)
     }
@@ -133,10 +143,10 @@ final class PinSetupRecoveryContractTests: PinAuthTestCase {
         onMain { fixture.interactor.process(pin: "123456") }
         delivered(try fixture.secrets.finishSave(false))
         drainMain()
-        XCTAssertTrue(fixture.interactor.state == .waitingPincode)
+        XCTAssertTrue(fixture.interactor.state == .saveFailed)
         XCTAssertNil(fixture.interactor.pincode)
         XCTAssertEqual(fixture.output.saved, 0)
-        XCTAssertEqual(fixture.output.setupStateNames, ["submitingPincode", "waitingPincode"])
+        XCTAssertEqual(fixture.output.setupStateNames, ["submitingPincode", "saveFailed"])
 
         let saved = expectation(description: "Retried PIN persisted")
         fixture.output.onSave = { saved.fulfill() }
