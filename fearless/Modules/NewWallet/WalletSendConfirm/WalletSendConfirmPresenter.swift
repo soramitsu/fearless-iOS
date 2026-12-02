@@ -81,7 +81,10 @@ final class WalletSendConfirmPresenter {
 
     private var balance: Decimal?
     private var utilityBalance: Decimal?
-    private var fee: Decimal?
+    private var fee: Decimal? {
+        didSet { if fee != oldValue { pendingAuthorization = nil } }
+    }
+
     private var minimumBalance: BigUInt?
     private var eqUilibriumTotalBalance: Decimal?
     private var pendingTonFeePresentation: BigUInt?
@@ -278,7 +281,7 @@ final class WalletSendConfirmPresenter {
         else { return nil }
 
         let tip = Decimal.fromSubstrateAmount(call.tip ?? .zero, precision: Int16(utilityAsset.asset.precision))
-        let utilityPriceData = utilityAsset.asset.getPrice(for: wallet.selectedCurrency)
+        let utilityPriceData = AssetTrustResolver.displayPrice(for: utilityAsset, currency: wallet.selectedCurrency)
         return tip
             .map {
                 balanceViewModelFactory.balanceFromPrice($0, priceData: utilityPriceData, usageCase: .detailsCrypto)
@@ -293,7 +296,7 @@ final class WalletSendConfirmPresenter {
         else {
             return
         }
-        let utilityPriceData = utilityAsset.asset.getPrice(for: wallet.selectedCurrency)
+        let utilityPriceData = AssetTrustResolver.displayPrice(for: utilityAsset, currency: wallet.selectedCurrency)
         let feeUsageCase: NumberFormatterUsageCase = chainAsset.chain.isTonCompatibilityChain
             ? .exactCrypto(fractionDigits: Int(utilityAsset.asset.precision))
             : .detailsCrypto
@@ -320,7 +323,7 @@ final class WalletSendConfirmPresenter {
         }
         return balanceViewModelFactory.balanceFromPrice(
             deposit,
-            priceData: utilityAsset.asset.getPrice(for: wallet.selectedCurrency),
+            priceData: AssetTrustResolver.displayPrice(for: utilityAsset, currency: wallet.selectedCurrency),
             usageCase: .detailsCrypto
         ).value(for: selectedLocale)
     }
@@ -362,7 +365,7 @@ final class WalletSendConfirmPresenter {
         )
     }
 
-    private func validateAndSubmitTransfer() {
+    private func validateTransferBalance(_ proceed: @escaping () -> Void) {
         let amount = Decimal.fromSubstrateAmount(call.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
         let tipPaymentChainAsset = interactor.getFeePaymentChainAsset(for: chainAsset)
         let tipPaymentPrecision = tipPaymentChainAsset?.asset.precision ?? chainAsset.asset.precision
@@ -371,7 +374,6 @@ final class WalletSendConfirmPresenter {
         let balanceType: BalanceType = !chainAsset.isUtility ?
             .orml(balance: balance, utilityBalance: utilityBalance) : .utility(balance: balance)
 
-        let generation = solanaReviewGeneration
         DataValidationRunner(validators: [
             dataValidatingFactory.canPayFeeAndAmount(
                 balanceType: balanceType,
@@ -379,7 +381,12 @@ final class WalletSendConfirmPresenter {
                 sendAmount: amount,
                 locale: selectedLocale
             )
-        ]).runValidation { [weak self] in
+        ]).runValidation(notifyingOnSuccess: proceed)
+    }
+
+    private func validateAndSubmitTransfer() {
+        let generation = solanaReviewGeneration
+        validateTransferBalance { [weak self] in
             guard let self = self else { return }
             // The PIN, or a trusted biometric, is asked right before anything is signed or sent.
             self.authorizeReviewedTransfer { [weak self] in
@@ -403,13 +410,20 @@ final class WalletSendConfirmPresenter {
     private func authorizeReviewedTransfer(_ submit: @escaping () -> Void) {
         guard pendingAuthorization == nil, !isSubmitting, !hasSubmitted else { return }
         let requestId = UUID()
-        let reviewedFee = fee
+        let reviewedBalance = balance
+        let reviewedUtilityBalance = utilityBalance
         pendingAuthorization = requestId
         submissionAuthorizer.authorizeSubmission(from: view) { [weak self] accepted in
             guard let self, pendingAuthorization == requestId else { return }
             pendingAuthorization = nil
-            guard accepted, !isSubmitting, !hasSubmitted, fee == reviewedFee else { return }
-            if case .transfer = call, !loadingCollector.isReady { return }
+            guard accepted, !isSubmitting, !hasSubmitted else { return }
+            if case .transfer = call {
+                guard loadingCollector.isReady else { return }
+                if balance != reviewedBalance || utilityBalance != reviewedUtilityBalance {
+                    validateTransferBalance(submit)
+                    return
+                }
+            }
             submit()
         }
     }
@@ -1128,6 +1142,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
     }
 
     func didTapBackButton() {
+        pendingAuthorization = nil
         if isSolanaTransfer {
             guard solanaReviewActive else { return }
             suspendSendReview()

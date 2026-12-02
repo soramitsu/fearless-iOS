@@ -19,7 +19,8 @@ struct SendConfirmationFixture {
         tip: BigUInt? = nil,
         feeViewModel: BalanceViewModelProtocol? = nil,
         xorless: Bool = false,
-        startsImmediately: Bool = true
+        startsImmediately: Bool = true,
+        authorizer: SubmissionAuthorizing = CovDSubmissionAuthorizerStub()
     ) throws {
         self.asset = asset ?? SendPresenterFixture.chainAsset(chainId: "relay", symbol: "TOK", precision: 2)
         interactor = SendConfirmationInteractorProbe(wallet: wallet)
@@ -50,7 +51,7 @@ struct SendConfirmationFixture {
             )),
             scamInfo: nil, feeViewModel: feeViewModel,
             localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")),
-            submissionAuthorizer: CovDSubmissionAuthorizerStub()
+            submissionAuthorizer: authorizer
         )
         presenter.view = view
         if startsImmediately {

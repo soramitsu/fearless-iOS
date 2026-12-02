@@ -62,6 +62,33 @@ final class SendConfirmationPresenterCoverageTests: XCTestCase {
         XCTAssertEqual(fixture.interactor.submissions, 0)
     }
 
+    func testAuthorizationRechecksTheAvailableBalanceBeforeSubmission() throws {
+        let authorizer = RecordingSubmissionAuthorizer()
+        let fixture = try SendConfirmationFixture(authorizer: authorizer)
+        fixture.ready()
+        fixture.presenter.didTapConfirmButton()
+        let accept = try XCTUnwrap(authorizer.completions.first)
+        fixture.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1)), for: fixture.asset)
+        accept(true)
+        XCTAssertEqual(fixture.interactor.submissions, 0)
+    }
+
+    func testReplacedFeeCannotRecoverAnAlreadyOpenedAuthorization() throws {
+        let authorizer = RecordingSubmissionAuthorizer()
+        let fixture = try SendConfirmationFixture(authorizer: authorizer)
+        fixture.ready()
+        fixture.presenter.didTapConfirmButton()
+        let accept = try XCTUnwrap(authorizer.completions.first)
+        fixture.presenter.didReceiveFee(result: .failure(URLError(.timedOut)))
+        fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 100)))
+        accept(true)
+        XCTAssertEqual(fixture.interactor.submissions, 0)
+        fixture.presenter.didTapConfirmButton()
+        XCTAssertEqual(authorizer.completions.count, 2)
+        try XCTUnwrap(authorizer.completions.last)(true)
+        XCTAssertEqual(fixture.interactor.submissions, 1)
+    }
+
     func testKnownZeroFeeCanBeSubmitted() throws {
         let fixture = try SendConfirmationFixture()
         fixture.ready(fee: 0)
