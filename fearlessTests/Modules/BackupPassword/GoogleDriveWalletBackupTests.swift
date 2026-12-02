@@ -702,6 +702,7 @@ private extension GoogleDriveWalletBackupTests {
         )
         presenter.didLoad(view: view)
         view.passwordViewModel?.inputHandler.changeValue(to: password)
+        presenter.didContinueButtonTapped()
 
         presenter.didReceiveBackup(result: .success(backup))
         // A backup whose paths carry a ///password starts its import once the funds check of
@@ -864,6 +865,7 @@ private final class BackupScreen {
 
     /// The Google Drive row follows the export rows.
     func tapGoogleDrive() {
+        presenter.didReceiveBackupAccounts(result: .success([]))
         presenter.didSelectRowAt(IndexPath(row: options.count, section: 1))
     }
 }

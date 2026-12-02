@@ -98,8 +98,9 @@ final class CovJBkBackupPasswordPresenterTests: XCTestCase {
         return Screen(presenter: presenter, view: view, interactor: interactor, router: router)
     }
 
-    private func restore(_ backup: OpenBackupAccount, password: String? = nil) throws -> Screen {
+    private func restore(_ backup: OpenBackupAccount, password: String = "local-test-password") throws -> Screen {
         let screen = try makeScreen([BackupAccount(account: backup, current: true)], password: password)
+        screen.presenter.didContinueButtonTapped()
         screen.presenter.didReceiveBackup(result: .success(backup))
         return screen
     }
@@ -134,7 +135,7 @@ final class CovJBkBackupPasswordPresenterTests: XCTestCase {
         let unchosen = try makeScreen([BackupAccount(account: OpenBackupAccount(address: "5None"), current: false)])
         XCTAssertTrue(unchosen.view.names.isEmpty)
         unchosen.presenter.didContinueButtonTapped()
-        XCTAssertEqual(unchosen.view.starts, 1)
+        XCTAssertEqual(unchosen.view.starts, 0)
         XCTAssertTrue(unchosen.interactor.backupImports.isEmpty)
     }
 
@@ -169,17 +170,28 @@ final class CovJBkBackupPasswordPresenterTests: XCTestCase {
             BackupAccount(account: OpenBackupAccount(address: "5A"), current: true),
             BackupAccount(account: OpenBackupAccount(address: "5B"), current: false)
         ]
-        let screen = try makeScreen(accounts)
+        let screen = try makeScreen(accounts, password: "local-test-password")
+        let decrypted = OpenBackupAccount(
+            name: "Main", address: "5A", passphrase: CovJBkFixture.phrase, cryptoType: "sr25519"
+        )
 
+        screen.presenter.didContinueButtonTapped()
+        screen.presenter.didReceiveBackup(result: .success(decrypted))
+        XCTAssertEqual(screen.interactor.requests.count, 1)
         screen.presenter.didReceiveAccountImport(error: CovJError("import"))
-        screen.presenter.didCompleteAccountImport()
-        screen.presenter.didReceiveBackup(result: .failure(CloudStorageServiceError.incorectPassword))
-
         XCTAssertEqual(screen.router.errors.first as? CovJError, CovJError("import"))
+
+        screen.presenter.didContinueButtonTapped()
+        screen.presenter.didReceiveBackup(result: .failure(CloudStorageServiceError.incorectPassword))
+        XCTAssertEqual((screen.router.errors.last as? ConvenienceError)?.error, "Incorect password")
+
+        screen.presenter.didContinueButtonTapped()
+        screen.presenter.didReceiveBackup(result: .success(decrypted))
+        XCTAssertEqual(screen.interactor.requests.count, 2)
+        screen.presenter.didCompleteAccountImport()
         XCTAssertEqual(screen.router.importedScreens.first?.map(\.account.address), ["5A", "5B"])
         XCTAssertEqual(screen.router.importedScreens.first?.map(\.current), [true, false])
-        XCTAssertEqual((screen.router.errors.last as? ConvenienceError)?.error, "Incorect password")
-        XCTAssertEqual(screen.view.stops, 1)
+        XCTAssertEqual(screen.view.stops, 3)
     }
 
     func testPhraseBackupImportsItsWordsAndPaths() throws {
