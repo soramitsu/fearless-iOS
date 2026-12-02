@@ -131,7 +131,7 @@ final class SubscriptionOwnerUnsubscribeTests: XCTestCase {
 
         // The provider may deliver the first stash item twice (initial fetch and save notification), so the
         // subscription IDs are not fixed: one subscription must run, and every replaced one must have ended.
-        try staking.save(StashItem(stash: staking.address, controller: staking.address))
+        try staking.save(StashItem(stash: staking.address, controller: staking.address, chainId: staking.chainAsset.chain.chainId))
         connection.waitUntil("one stash subscription runs", timeout: Self.stakingTimeout) {
             connection.node.liveSubscriptions.count == 1
                 && connection.deliveredRemoteIds == connection.node.liveSubscriptions
@@ -139,7 +139,7 @@ final class SubscriptionOwnerUnsubscribeTests: XCTestCase {
         let first = connection.node.liveSubscriptions
 
         // The controller changes: StakingAccountSubscription resubscribes for the new keys.
-        try staking.save(StashItem(stash: staking.address, controller: staking.otherAddress))
+        try staking.save(StashItem(stash: staking.address, controller: staking.otherAddress, chainId: staking.chainAsset.chain.chainId))
         connection.waitUntil("only the new stash subscription runs", timeout: Self.stakingTimeout) {
             connection.node.liveSubscriptions.count == 1
                 && connection.node.liveSubscriptions != first
@@ -206,7 +206,10 @@ final class SubscriptionOwnerUnsubscribeTests: XCTestCase {
             logger: Logger.shared
         )
 
-        // PoolStakingAccountUpdatingService subscribes once more after init has.
+        connection.waitUntil("the initial remote subscription is established", timeout: Self.stakingTimeout) {
+            connection.deliveredRemoteIds == ["sub-1"]
+        }
+        // Replace an established subscription; overlapping key resolution can discard the first request locally.
         subscription?.subscribeRemote()
 
         connection.waitUntil("both calls subscribed and one subscription runs", timeout: Self.stakingTimeout) {

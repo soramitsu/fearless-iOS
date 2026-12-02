@@ -113,7 +113,9 @@ final class EraServiceLifecycleTests: XCTestCase {
         }
         fixture.service.throttle()
         fixture.drain()
-        XCTAssertThrowsError(try fetch(fixture))
+        for _ in 0 ..< 2 {
+            XCTAssertThrowsError(try fetch(fixture))
+        }
         fixture.service.setup()
         fixture.drain()
         fixture.service.syncQueue.sync {
