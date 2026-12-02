@@ -275,7 +275,14 @@ final class SendPresenter {
     }
 
     private func provideAssetVewModel() {
-        guard let chainAsset = selectedChainAsset, case .value = assetAccountInfo else { return }
+        let generation = selectionGeneration
+        guard let chainAsset = selectedChainAsset, case .value = assetAccountInfo else {
+            DispatchQueue.main.async {
+                guard self.selectionGeneration == generation else { return }
+                self.view?.didReceive(assetBalanceViewModel: nil)
+            }
+            return
+        }
         let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
         let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: chainAsset)
         let inputAmount = inputResult?.absoluteValue(from: balanceMinusFeeAndTip) ?? 0.0
@@ -288,6 +295,7 @@ final class SendPresenter {
         ).value(for: selectedLocale)
 
         DispatchQueue.main.async {
+            guard self.selectionGeneration == generation else { return }
             self.view?.didReceive(assetBalanceViewModel: viewModel)
         }
 
@@ -296,12 +304,11 @@ final class SendPresenter {
     }
 
     private func provideTipViewModel() {
-        guard let chainAsset = selectedChainAsset,
-              let utilityAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset),
+        guard let utilityAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset),
               let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
         else { return }
 
-        let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
+        let priceData = AssetTrustResolver.displayPrice(for: utilityAsset, currency: wallet.selectedCurrency)
         let viewModel = tip
             .map { balanceViewModelFactory
                 .balanceFromPrice(
@@ -314,7 +321,9 @@ final class SendPresenter {
             balanceViewModel: viewModel,
             tipRequired: utilityAsset.chain.isTipRequired
         )
+        let generation = selectionGeneration
         DispatchQueue.main.async {
+            guard self.selectionGeneration == generation else { return }
             self.view?.didReceive(tipViewModel: tipViewModel)
         }
     }
@@ -333,12 +342,14 @@ final class SendPresenter {
             let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
         else { return }
 
-        let priceData = utilityAsset.asset.getPrice(for: wallet.selectedCurrency)
+        let priceData = AssetTrustResolver.displayPrice(for: utilityAsset, currency: wallet.selectedCurrency)
         let viewModel = fee
             .map { balanceViewModelFactory.balanceFromPrice($0, priceData: priceData, usageCase: .detailsCrypto) }?
             .value(for: selectedLocale)
 
+        let generation = selectionGeneration
         DispatchQueue.main.async {
+            guard self.selectionGeneration == generation else { return }
             self.view?.didReceive(feeViewModel: viewModel)
         }
         feeViewModel = viewModel
