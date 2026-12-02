@@ -199,22 +199,30 @@ final class StakingPoolInfoViewLayout: UIView {
         roleNominatorView.subtitle = viewModel.nominatorName
         roleBouncerView.subtitle = viewModel.bouncerName
 
-        saveRolesButton.isHidden = !viewModel.rolesChanged
+        saveRolesButton.isHidden = !viewModel.rolesChanged || !viewModel.userIsRoot
 
         applySelectableStyle(selectable: viewModel.userIsRoot, for: roleRootView)
         applySelectableStyle(selectable: viewModel.userIsRoot, for: roleNominatorView)
         applySelectableStyle(selectable: viewModel.userIsRoot, for: roleBouncerView)
 
-        if !viewModel.userIsRoot {
-            roleViews.forEach {
-                $0.actionView.isHidden = false
-                $0.setupCopiable(for: .subtitle)
-                $0.isUserInteractionEnabled = true
+        if viewModel.userIsRoot {
+            roleViews.forEach { $0.setupCopiable(for: nil) }
+            roleDepositorView.actionView.isHidden = true
+            for item in [roleRootView, roleNominatorView, roleBouncerView] {
+                item.actionView.image = R.image.iconExpandable()
+            }
+        } else {
+            for roleView in roleViews {
+                roleView.actionView.isHidden = false
+                roleView.setupCopiable(for: .subtitle)
+                roleView.isUserInteractionEnabled = true
             }
         }
     }
 
     func bind(status: NominationViewStatus?) {
+        timer.stop()
+        statusView.valueView.detailsLabel.text = ""
         guard let status = status else {
             statusView.isHidden = true
             return
@@ -222,6 +230,7 @@ final class StakingPoolInfoViewLayout: UIView {
 
         switch status {
         case .undefined:
+            statusView.isHidden = true
             return
         case let .active(index):
             presentActiveStatus(for: index)
