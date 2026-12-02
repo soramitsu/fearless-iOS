@@ -117,7 +117,7 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         XCTAssertEqual(state.bonded, 9)
         XCTAssertEqual(state.balance, 6)
         XCTAssertEqual(state.fee, 0.3)
-        XCTAssertEqual(listener.calls, ["updateFee", "updateFee", "updateFee", "asset", "fee"])
+        XCTAssertEqual(listener.calls, ["updateFee", "updateFee", "updateFee", "asset", "updateFee", "fee"])
     }
 
     func testUnbondSetupStrategyEstimatesOnlyWithBuilder() throws {
@@ -145,7 +145,7 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         XCTAssertNil(state.stashItem)
         XCTAssertNil(state.bonded)
         XCTAssertNil(state.balance)
-        XCTAssertEqual(listener.calls, ["asset"])
+        XCTAssertEqual(listener.calls, ["asset", "updateFee"])
 
         let stash = try controllerStash()
         strategy.handleStashItem(result: .success(stash), for: stash.stash)
@@ -197,15 +197,16 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: "id")
         strategy.submit(builderClosure: state.builderClosure)
 
-        XCTAssertEqual(listener.calls, ["error", "submit"])
+        XCTAssertEqual(listener.calls, ["fee", "error", "submit"])
         XCTAssertThrowsError(try listener.submissions.first?.get())
         XCTAssertTrue(kit.feeProxy.reuseIdentifiers.isEmpty)
+        listener.reset()
 
         strategy.setup()
         XCTAssertEqual(kit.subscriptions.stashRequests.count, 1)
         XCTAssertTrue(kit.feeProxy.delegate === strategy)
-        CovCUBOperations.wait { listener.calls.count >= 3 }
-        XCTAssertEqual(listener.calls.last, "error")
+        CovCUBOperations.wait { listener.calls.contains("error") }
+        XCTAssertEqual(listener.calls, ["error"])
     }
 
     func testUnbondConfirmStrategyForwardsSubscriptions() throws {
@@ -310,7 +311,7 @@ final class CovCUBRelaychainStrategiesTests: XCTestCase {
         for (strategy, state, listener) in pairs {
             strategy.estimateFee(builderClosure: nil, reuseIdentifier: "id")
             strategy.submit(builderClosure: nil)
-            XCTAssertEqual(listener.calls, ["error", "submit"])
+            XCTAssertEqual(listener.calls, ["fee", "error", "submit"])
 
             state.didReceiveSlashingSpans(result: .success(nil))
             strategy.estimateFee(builderClosure: state.builderClosure, reuseIdentifier: state.reuseIdentifier)

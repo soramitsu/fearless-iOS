@@ -118,6 +118,8 @@ final class CovCUBUnbondPresentersTests: XCTestCase {
         XCTAssertEqual(footer.actionTitle.value(for: CovCUBFixture.english), R.string.localizable.commonContinue(preferredLanguages: en))
         XCTAssertFalse(footer.balanceViewModel.value(for: CovCUBFixture.english).amount.isEmpty)
 
+        XCTAssertEqual(interactor.calls, ["estimate"])
+        interactor.reset()
         view.reset()
         presenter.selectAmountPercentage(0.5)
         XCTAssertEqual(view.calls, ["input", "asset"])
@@ -129,6 +131,7 @@ final class CovCUBUnbondPresentersTests: XCTestCase {
         XCTAssertNotNil(interactor.estimatedClosures.last ?? nil)
 
         state.didReceiveFee(result: .failure(CovCUBTestError.failed))
+        XCTAssertNil(state.fee)
         XCTAssertEqual(logger.errors.count, 1)
     }
 
@@ -236,7 +239,7 @@ final class CovCUBUnbondPresentersTests: XCTestCase {
         presenter.setup()
         XCTAssertEqual(view.calls, ["asset", "noFee"])
         XCTAssertEqual(interactor.calls, ["setup", "estimate"])
-        XCTAssertEqual(interactor.reuseIdentifiers, ["2false"])
+        XCTAssertEqual(interactor.reuseIdentifiers, ["2falsefalse"])
 
         view.reset()
         try fillValidConfirm(state)

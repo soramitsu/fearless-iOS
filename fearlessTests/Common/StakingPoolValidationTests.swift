@@ -36,7 +36,7 @@ final class StakingPoolValidationTests: XCTestCase {
             "error"
         )
         XCTAssertTrue(fixture.presenter.messages.last?.contains("1 DOT") == true)
-        XCTAssertEqual(fixture.presenter.actions.count, 1)
+        XCTAssertTrue(fixture.presenter.actions.isEmpty)
     }
 
     func testPoolCapacityRequiresKnownCountsAndAnAvailableSlot() {
