@@ -25,12 +25,23 @@ struct GiantsquidTransfer: Decodable {
     let timestamp: String
     let blockNumber: UInt32?
 
+    let feeAmount: String?
+    let signedData: GiantsquidSignedData?
+
     var timestampInSeconds: Int64 {
         let locale = LocalizationManager.shared.selectedLocale
         let dateFormatter = DateFormatter.giantsquidDate
         let date = dateFormatter.value(for: locale).date(from: timestamp)
         return Int64(date?.timeIntervalSince1970 ?? 0)
     }
+}
+
+struct GiantsquidSignedData: Decodable {
+    struct Fee: Decodable {
+        @OptionStringCodable var partialFee: BigUInt?
+    }
+
+    let fee: Fee?
 }
 
 extension GiantsquidTransfer: WalletRemoteHistoryItemProtocol {
