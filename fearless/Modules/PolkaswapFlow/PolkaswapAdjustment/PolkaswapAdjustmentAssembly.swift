@@ -75,7 +75,7 @@ final class PolkaswapAdjustmentAssembly {
             xorChainAsset: xorChainAsset,
             subscriptionService: subscriptionService,
             accountInfoSubscriptionAdapter: accountInfoSubscriptionAdapter,
-            feeProxy: ExtrinsicFeeProxy(),
+            feeProxy: ExtrinsicFeeProxy(cachesSuccessfulFees: false),
             settingsRepository: AnyDataProviderRepository(settingsRepository),
             extrinsicService: extrinsicService,
             operationFactory: operationFactory,
