@@ -79,18 +79,17 @@ final class EthereumBalanceBatchTests: EthereumBalanceTestCase {
         XCTAssertTrue(context.registry.requests.isEmpty)
     }
 
-    func testRpcFailureRejectsBatchRatherThanInventingAZeroBalance() async {
+    func testFailedTokenReadLeavesOnlyTheSuccessfulNativeBalanceInTheBatchAndCache() async throws {
         let context = fixture()
+        let native = EthereumBalanceFixture.asset()
+        let token = EthereumBalanceFixture.asset(.erc20)
         context.provider.reply("eth_call", with: .failure(EthereumBalanceProbeError.rpc("batch token")))
-        await expectRPCFailure({
-            _ = try await context.service.fetch(
-                for: [EthereumBalanceFixture.asset(), EthereumBalanceFixture.asset(.erc20)],
-                wallet: EthereumBalanceFixture.wallet()
-            )
-        }, message: "batch token")
+        let balances = try await context.service.fetch(for: [native, token], wallet: EthereumBalanceFixture.wallet())
+        XCTAssertEqual(Set(balances.keys), [native])
+        XCTAssertEqual(balances[native]??.data.free, 42)
         await context.operations.drain()
-        let persisted = try? context.decodedRows()
-        XCTAssertTrue(persisted?.allSatisfy { $0.1.data.free == 42 } == true)
+        let persisted = try context.decodedRows()
+        XCTAssertEqual(persisted.map { $0.1.data.free }, [42])
     }
 
     func testUniqueKeyWrapperUsesRootAndDedicatedAccountIdentities() async throws {

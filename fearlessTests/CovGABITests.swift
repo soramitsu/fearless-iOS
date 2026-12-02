@@ -49,8 +49,10 @@ final class CovGABIEncodingTests: XCTestCase {
         for value in [addressBytes, address, "0x1111111111111111111111111111111111111111"] as [Any] {
             XCTAssertEqual(ABIEncoder.encodeSingleType(type: .address, value: value as AnyObject), Data(repeating: 0, count: 12) + addressBytes)
         }
-        XCTAssertEqual(ABIEncoder.encodeSingleType(type: .address, value: "invalid" as AnyObject), Data(repeating: 0, count: 32))
-        XCTAssertEqual(ABIEncoder.encodeSingleType(type: .function, value: Data([1, 2]) as AnyObject), Data(repeating: 0, count: 30) + Data([1, 2]))
+        XCTAssertNil(ABIEncoder.encodeSingleType(type: .address, value: "invalid" as AnyObject))
+        let function = addressBytes + Data([1, 2, 3, 4])
+        XCTAssertEqual(ABIEncoder.encodeSingleType(type: .function, value: function as AnyObject), function + Data(repeating: 0, count: 8))
+        XCTAssertNil(ABIEncoder.encodeSingleType(type: .function, value: Data([1, 2]) as AnyObject))
         XCTAssertNil(ABIEncoder.encodeSingleType(type: .function, value: NSObject()))
     }
 
@@ -97,8 +99,11 @@ final class CovGABIEncodingTests: XCTestCase {
         XCTAssertNil(ABIDecoder.decode(types: [ABI.Element.ParameterType.bool], data: word(2)))
         XCTAssertNil(ABIDecoder.decode(types: [ABI.Element.ParameterType.string], data: word(32) + word(8)))
         XCTAssertNil(ABIDecoder.decode(types: [ABI.Element.ParameterType.dynamicBytes], data: word(32) + word(8)))
-        for (value, expected) in [(UInt8(0), false), (1, true), (27, false), (28, true), (31, false), (32, true), (35, false), (36, true)] {
+        for (value, expected) in [(UInt8(0), false), (1, true)] {
             XCTAssertEqual(ABIDecoder.decode(types: [ABI.Element.ParameterType.bool], data: word(value))?.first as? Bool, expected)
+        }
+        for value: UInt8 in [27, 28, 31, 32, 35, 36] {
+            XCTAssertNil(ABIDecoder.decode(types: [ABI.Element.ParameterType.bool], data: word(value)))
         }
         XCTAssertEqual(ABIDecoder.decode(types: [ABI.Element.ParameterType.int(bits: 256)], data: Data(repeating: 255, count: 32))?.first as? BigInt, -1)
         XCTAssertEqual(ABIDecoder.decode(types: [ABI.Element.ParameterType.bytes(length: 2)], data: Data([1, 2]) + Data(repeating: 0, count: 30))?.first as? Data, Data([1, 2]))

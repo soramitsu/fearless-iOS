@@ -89,7 +89,7 @@ final class CovGGiantsquidHistoryTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(GiantsquidReward.self, from: Data(#"{"amount":"1","timestamp":true}"#.utf8)))
     }
 
-    func testFirstPageKeepsNewerPendingTransfersAndClearsOnesOlderThanRemoteHistory() throws {
+    func testFirstPagePreservesUnconfirmedTransfersUntilTheRemoteHashMatches() throws {
         let repository = InMemoryDataProviderRepository<TransactionHistoryItem>()
         let stale = TransactionHistoryItem(
             sender: "owner", receiver: "peer", status: .pending, txHash: "stale-hash", timestamp: 9,
@@ -109,7 +109,7 @@ final class CovGGiantsquidHistoryTests: XCTestCase {
         try CovGOperationFixtures.respond(network, json: responseJSON)
         let page = try XCTUnwrap(CovGOperationFixtures.run(wrapper))
         XCTAssertEqual(page.transactions.first?.transactionId, "fresh-hash")
-        XCTAssertEqual(Set(page.transactions.map(\.transactionId)), ["fresh-hash", "transfer", "reward", "bond", "slash"])
-        XCTAssertEqual(try CovGOperationFixtures.run(repository.fetchCountOperation()), 1)
+        XCTAssertEqual(Set(page.transactions.map(\.transactionId)), ["fresh-hash", "stale-hash", "transfer", "reward", "bond", "slash"])
+        XCTAssertEqual(try CovGOperationFixtures.run(repository.fetchCountOperation()), 2)
     }
 }
