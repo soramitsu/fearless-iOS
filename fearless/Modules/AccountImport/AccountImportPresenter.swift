@@ -1086,7 +1086,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
                 selectedSourceType: data.selectedSourceType,
                 source: data.source,
                 username: data.username,
-                ethereumDerivationPath: data.ethereumDerivationPath,
+                ethereumDerivationPath: "",
                 substrateDerivationPath: data.substrateDerivationPath,
                 selectedCryptoType: data.selectedCryptoType,
                 password: data.password
