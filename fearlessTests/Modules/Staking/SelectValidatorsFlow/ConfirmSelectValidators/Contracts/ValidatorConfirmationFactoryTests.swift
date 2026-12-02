@@ -86,12 +86,15 @@ final class ValidatorConfirmationFactoryTests: XCTestCase {
 
     func testAmountsAndFeesResolveForRequestedLocale() throws {
         let f = ValidatorConfirmationFixture()
-        for mode in [SelectConfirmStateFixture.Mode.relayInitiated, .poolInitiated] {
-            let h = try f.ready(mode); let factory = f.factory(mode)
-            let resource = try XCTUnwrap(factory.buildViewModel(viewModelState: h.state))
-            XCTAssertEqual(resource.value(for: Locale(identifier: "de_DE")).amount?.amount, "12,340 TST")
-            XCTAssertEqual(resource.value(for: f.locale).amount?.amount, "12.340 TST")
-        }
+        let bond = try f.ready(.relayInitiated)
+        let relayFactory = f.factory(.relayInitiated)
+        let resource = try XCTUnwrap(relayFactory.buildViewModel(viewModelState: bond.state))
+        XCTAssertEqual(resource.value(for: Locale(identifier: "de_DE")).amount?.amount, "12,340 TST")
+        XCTAssertEqual(resource.value(for: f.locale).amount?.amount, "12.340 TST")
+
+        let pool = try f.ready(.poolInitiated)
+        let nomination = try XCTUnwrap(f.factory(.poolInitiated).buildViewModel(viewModelState: pool.state))
+        XCTAssertNil(nomination.value(for: f.locale).amount, "A pool nomination has no additional bond call")
         for mode in SelectConfirmStateFixture.Mode.allCases {
             let h = try f.ready(mode); let factory = f.factory(mode)
             let fee = try XCTUnwrap(factory.buildFeeViewModel(viewModelState: h.state, priceData: nil))

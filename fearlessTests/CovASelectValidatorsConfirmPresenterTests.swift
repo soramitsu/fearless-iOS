@@ -254,17 +254,25 @@ final class CovASelectValidatorsConfirmPresenterTests: XCTestCase {
     }
 
     func testNominationLifecycleAndErrors() {
-        let context = makeContext()
+        let context = makeContext(amount: 1)
+        context.presenter.setup()
+        context.state.didReceive(paymentInfo: RuntimeDispatchInfo(feeValue: BigUInt(10_000_000_000)))
+        context.state.didReceiveAccountInfo(result: .success(WestendStub.accountInfo.item))
+        context.presenter.didCompleteNomination(txHash: "unsolicited")
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+        context.presenter.proceed()
+        context.presenter.didStartNomination()
+        context.presenter.didFailNomination(error: SelectValidatorsConfirmError.extrinsicFailed)
+        context.presenter.proceed()
         context.presenter.didStartNomination()
         context.presenter.didCompleteNomination(txHash: "0x01")
-        context.presenter.didFailNomination(error: SelectValidatorsConfirmError.extrinsicFailed)
         context.presenter.didReceiveError(error: SelectValidatorsConfirmError.notEnoughFunds)
         context.presenter.didReceiveError(error: SelectValidatorsConfirmError.feeNotReceived)
         context.presenter.didReceiveError(error: SelectValidatorsConfirmError.missingController(address: "ctrl"))
         context.presenter.didReceiveError(error: CovATestError.failed)
         context.presenter.didReceiveAccountInfo(result: .failure(CovATestError.failed))
 
-        XCTAssertEqual(context.view.loadingEvents, [true, false, false])
+        XCTAssertEqual(context.view.loadingEvents, [true, false, true, false])
         XCTAssertEqual(context.wireframe.completedHashes, ["0x01"])
         XCTAssertEqual(context.wireframe.events, [
             "extrinsicFailed", "amountTooHigh", "feeNotReceived", "missingController:ctrl", "error", "error"

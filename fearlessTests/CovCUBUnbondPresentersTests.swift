@@ -286,18 +286,26 @@ final class CovCUBUnbondPresentersTests: XCTestCase {
         XCTAssertEqual(try CovCUBBuilderSpy.callNames(of: interactor.submittedClosures.last ?? nil), ["unbond"])
     }
 
-    func testUnbondConfirmPresenterHandlesSubmissionResults() {
-        let presenter = makeConfirm(state: relayConfirmState(amount: 2))
+    func testUnbondConfirmPresenterHandlesSubmissionResults() throws {
+        let state = relayConfirmState(amount: 2)
+        let presenter = makeConfirm(state: state)
+        presenter.setup()
+        try fillValidConfirm(state)
+        view.reset()
+        presenter.didSubmitUnbonding(result: .success("unsolicited"))
+        XCTAssertTrue(view.calls.isEmpty)
 
-        presenter.didSubmitUnbonding(result: .success("0xabc"))
+        presenter.confirm()
         presenter.didSubmitUnbonding(result: .failure(CovCUBTestError.failed))
-        XCTAssertEqual(view.calls, ["stopLoading", "stopLoading"])
-        XCTAssertEqual(wireframe.calls, ["complete", "extrinsicFailed"])
+        presenter.confirm()
+        presenter.didSubmitUnbonding(result: .success("0xabc"))
+        XCTAssertEqual(view.calls, ["startLoading", "stopLoading", "startLoading", "stopLoading"])
+        XCTAssertEqual(wireframe.calls, ["extrinsicFailed", "complete"])
         XCTAssertEqual(wireframe.hashes, ["0xabc"])
 
         presenter.view = nil
         presenter.didSubmitUnbonding(result: .success("0xdef"))
-        XCTAssertEqual(wireframe.calls, ["complete", "extrinsicFailed"])
+        XCTAssertEqual(wireframe.calls, ["extrinsicFailed", "complete"])
 
         presenter.didTapBackButton()
         XCTAssertEqual(wireframe.calls.last, "dismiss")
