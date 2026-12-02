@@ -13,6 +13,7 @@ final class StakingPoolCreateConfirmInteractor {
     private let extrinsicService: ExtrinsicServiceProtocol
     private let feeProxy: ExtrinsicFeeProxyProtocol
     private let createData: StakingPoolCreateData
+    private var activeFeeIdentifier: ExtrinsicFeeId?
     private let signingWrapper: SigningWrapperProtocol
     private var poolMemberProvider: AnyDataProvider<DecodedPoolMember>?
 
@@ -31,10 +32,6 @@ final class StakingPoolCreateConfirmInteractor {
         self.createData = createData
         self.signingWrapper = signingWrapper
         self.callFactory = callFactory
-    }
-
-    private var feeBuilderClosure: ExtrinsicBuilderClosure? {
-        createData.callPlan?.builder(using: callFactory)
     }
 
     private func subscribeToPoolMembers() {
@@ -61,27 +58,21 @@ extension StakingPoolCreateConfirmInteractor: StakingPoolCreateConfirmInteractor
     }
 
     func estimateFee() {
-        guard
-            let reuseIdentifier = createData.callPlan?.feeReuseIdentifier,
-            let builderClosure = feeBuilderClosure
-        else {
-            return
-        }
-
+        guard let plan = createData.callPlan else { return }
+        let identifier = plan.feeReuseIdentifier
+        activeFeeIdentifier = identifier
         feeProxy.estimateFee(
             using: extrinsicService,
-            reuseIdentifier: reuseIdentifier,
-            setupBy: builderClosure
+            reuseIdentifier: identifier,
+            setupBy: plan.builder(using: callFactory)
         )
     }
 
     func submit() {
-        guard let builderClosure = feeBuilderClosure else {
-            return
-        }
+        guard let plan = createData.callPlan else { return }
 
         extrinsicService.submit(
-            builderClosure,
+            plan.builder(using: callFactory),
             signer: signingWrapper,
             runningIn: .main
         ) { [weak self] result in
@@ -92,7 +83,8 @@ extension StakingPoolCreateConfirmInteractor: StakingPoolCreateConfirmInteractor
 }
 
 extension StakingPoolCreateConfirmInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
+        guard activeFeeIdentifier == identifier else { return }
         output?.didReceiveFee(result: result)
     }
 }
@@ -102,9 +94,11 @@ extension StakingPoolCreateConfirmInteractor:
     RelaychainStakingLocalSubscriptionHandler {
     func handlePoolMember(
         result: Result<StakingPoolMember?, Error>,
-        accountId _: AccountId,
-        chainId _: ChainModel.Id
+        accountId: AccountId,
+        chainId: ChainModel.Id
     ) {
+        guard chainId == chainAsset.chain.chainId,
+              accountId == createData.depositor.fetch(for: chainAsset.chain.accountRequest())?.accountId else { return }
         DispatchQueue.main.async { [weak self] in
             self?.output?.didReceive(stakingPoolMembers: result)
         }

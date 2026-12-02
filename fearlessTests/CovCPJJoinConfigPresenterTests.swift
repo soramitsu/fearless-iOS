@@ -210,6 +210,7 @@ final class CovCPJJoinConfigPresenterTests: XCTestCase {
 
     func testContinueWithoutFeeAsksForFeeAgain() throws {
         let presenter = try loadedPresenter(amount: 2)
+        presenter.didReceiveMinBond(oneToken)
 
         presenter.didTapContinueButton()
 
@@ -231,6 +232,7 @@ final class CovCPJJoinConfigPresenterTests: XCTestCase {
 
     func testContinueAboveBalance() throws {
         let presenter = try loadedPresenter(amount: 20)
+        presenter.didReceiveMinBond(oneToken)
         provideFunds(presenter, balance: oneToken * 5, fee: oneToken, deposit: oneToken)
 
         presenter.didTapContinueButton()
@@ -241,6 +243,7 @@ final class CovCPJJoinConfigPresenterTests: XCTestCase {
 
     func testContinueViolatingDepositShowsError() throws {
         let presenter = try loadedPresenter(amount: Decimal(string: "99.2"))
+        presenter.didReceiveMinBond(oneToken)
         provideFunds(presenter, balance: oneToken * 100, fee: oneToken / 2, deposit: oneToken)
 
         presenter.didTapContinueButton()

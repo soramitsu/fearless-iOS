@@ -189,15 +189,16 @@ final class CovCPJCreateConfirmInteractorTests: XCTestCase {
         XCTAssertEqual(subscriptionFactory.poolMemberRequests, [rootId])
     }
 
-    func testFeeIsNotRequestedWithoutRuntimeMetadata() {
+    func testFeeIsRequestedForTheCallPlanAndOnlyItsResultIsForwarded() throws {
         let interactor = makeInteractor()
         let output = CovCPJCCOutput()
         interactor.setup(with: output)
 
         interactor.estimateFee()
-        interactor.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 8)), for: "id")
-
-        XCTAssertTrue(feeProxy.reuseIdentifiers.isEmpty)
+        let identifier = try XCTUnwrap(feeProxy.reuseIdentifiers.last)
+        interactor.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 2)), for: "another plan")
+        XCTAssertTrue(output.log.events.isEmpty)
+        interactor.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 8)), for: identifier)
         XCTAssertEqual(output.log.events, ["fee:8"])
     }
 
@@ -230,12 +231,13 @@ final class CovCPJCreateConfirmInteractorTests: XCTestCase {
         let output = CovCPJCCOutput()
         interactor.setup(with: output)
 
-        interactor.handlePoolMember(
-            result: .success(try CovCPJFixtures.poolMember(poolId: 6, points: "30")),
-            accountId: Data(),
-            chainId: chainAsset.chain.chainId
-        )
-        interactor.handlePoolMember(result: .failure(CovCPJTestError.failed), accountId: Data(), chainId: "id")
+        let depositor = try XCTUnwrap(root.fetch(for: chainAsset.chain.accountRequest())?.accountId)
+        let chainId = chainAsset.chain.chainId
+        let member = try CovCPJFixtures.poolMember(poolId: 6, points: "30")
+        interactor.handlePoolMember(result: .success(member), accountId: Data(), chainId: chainId)
+        interactor.handlePoolMember(result: .failure(CovCPJTestError.failed), accountId: depositor, chainId: "other-chain")
+        interactor.handlePoolMember(result: .success(member), accountId: depositor, chainId: chainId)
+        interactor.handlePoolMember(result: .failure(CovCPJTestError.failed), accountId: depositor, chainId: chainId)
         CovCPJFixtures.spin { output.log.events.count == 2 }
 
         XCTAssertEqual(output.log.events, ["member:6", "member-error"])

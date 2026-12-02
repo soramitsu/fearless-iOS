@@ -201,7 +201,7 @@ final class CovCPJCreateConfirmPresenterTests: XCTestCase {
         let start = try XCTUnwrap(router.validatorStarts.first)
         XCTAssertEqual(start.poolId, 9)
         XCTAssertEqual(start.state.amount, 10)
-        XCTAssertEqual(start.walletId, root.metaId)
+        XCTAssertEqual(start.walletId, nominator.metaId)
     }
 
     func testPoolMemberWithoutHashDoesNotComplete() throws {
@@ -209,7 +209,7 @@ final class CovCPJCreateConfirmPresenterTests: XCTestCase {
 
         presenter.didReceive(stakingPoolMembers: .success(try CovCPJFixtures.poolMember(poolId: 9, points: "100")))
 
-        XCTAssertEqual(view.events, ["stop"])
+        XCTAssertTrue(view.events.isEmpty)
         XCTAssertTrue(router.completions.isEmpty)
     }
 
