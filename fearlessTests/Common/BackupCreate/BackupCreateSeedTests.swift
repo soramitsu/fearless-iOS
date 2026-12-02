@@ -13,7 +13,7 @@ final class BackupCreateSeedTests: XCTestCase {
         XCTAssertEqual(call.account.encryptedSeed?.substrateSeed, "0x" + String(repeating: "11", count: 32))
         XCTAssertEqual(call.account.encryptedSeed?.ethSeed, "0x" + String(repeating: "22", count: 32))
         XCTAssertEqual(call.account.substrateDerivationPath, "//reviewed")
-        XCTAssertNil(call.account.ethDerivationPath)
+        XCTAssertEqual(call.account.ethDerivationPath, "")
         XCTAssertEqual(call.account.cryptoType, "SR25519")
         XCTAssertEqual(call.account.address, fixture.wallet.backupAddress)
         XCTAssertEqual(call.password, BackupCreateFixture.password)

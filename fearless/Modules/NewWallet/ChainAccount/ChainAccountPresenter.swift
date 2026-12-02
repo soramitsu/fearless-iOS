@@ -33,6 +33,7 @@ final class ChainAccountPresenter {
     /// The providers the buy picker shows; a selection is resolved against these.
     private var presentedPurchaseActions: [PurchaseAction] = []
     private var contextId = UUID()
+    private var displayedChainAssetId: ChainAssetId
     private let balanceViewModelFactory: BalanceViewModelFactoryProtocol
 
     init(
@@ -47,6 +48,7 @@ final class ChainAccountPresenter {
         balanceViewModelFactory: BalanceViewModelFactoryProtocol,
         mode: ChainAccountViewMode
     ) {
+        displayedChainAssetId = interactor.chainAsset.chainAssetId
         self.interactor = interactor
         self.wireframe = wireframe
         self.viewModelFactory = viewModelFactory
