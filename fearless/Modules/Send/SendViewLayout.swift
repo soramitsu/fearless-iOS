@@ -146,6 +146,7 @@ final class SendViewLayout: UIView {
         setupLayout()
         applyCardGlow()
         if FWAppearance.sendPresentationRestyled { setupAdaptiveLayout() }
+        applyLocalization()
         if #available(iOS 17.0, *) {
             registerForTraitChanges(
                 [UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]

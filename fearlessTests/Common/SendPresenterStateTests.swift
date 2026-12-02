@@ -49,12 +49,12 @@ final class SendPresenterStateTests: XCTestCase {
         XCTAssertEqual(fixture.router.assetSelections, 1)
     }
 
-    func testNetworkSelectionUsesCurrentChainAndAvailableList() throws {
+    func testSingleUngroupedAssetDoesNotOfferANetworkSwitch() throws {
         let fixture = try SendPresenterFixture()
         fixture.interactor.availableChains = [fixture.asset.chain]
         fixture.presenter.didTapSelectNetwork()
-        XCTAssertEqual(fixture.router.networkSelections, 1)
-        XCTAssertEqual(fixture.router.selectedChain, fixture.asset.chain.chainId)
+        XCTAssertEqual(fixture.router.networkSelections, 0)
+        XCTAssertNil(fixture.router.selectedChain)
     }
 
     func testUnavailableNetworkListDoesNotOpenAnEmptySelector() throws {

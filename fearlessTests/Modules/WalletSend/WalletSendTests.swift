@@ -9,7 +9,9 @@ final class WalletSendTests: XCTestCase {
         view.locale = Locale.current
         XCTAssertFalse((view.navigationTitleLabel.text ?? "").isEmpty)
         XCTAssertFalse(view.actionButton.imageWithTitleView?.title?.isEmpty ?? true)
-        XCTAssertFalse(view.searchView.textField.attributedPlaceholder?.string.isEmpty ?? true)
+        let recipientHint = FWAppearance.sendPresentationRestyled
+            ? view.searchView.sendPlaceholderLabel.text : view.searchView.textField.attributedPlaceholder?.string
+        XCTAssertFalse(recipientHint?.isEmpty ?? true)
         XCTAssertFalse((view.sendAllLabel.text ?? "").isEmpty)
     }
 
@@ -64,6 +66,8 @@ final class WalletSendTests: XCTestCase {
         XCTAssertFalse(view.scamWarningView.isHidden)
         view.bind(scamInfo: nil)
         XCTAssertTrue(view.scamWarningView.isHidden)
+        XCTAssertEqual(view.searchView.textField.text, "second")
+        view.bind(recipientAddress: "")
         XCTAssertTrue((view.searchView.textField.text ?? "").isEmpty)
     }
 

@@ -1315,6 +1315,7 @@ extension SendPresenter: SendInteractorOutput {
             checkSendAllVisibility()
             logger?.info("Did receive minimum balance \(minimumBalance)")
         case let .failure(error):
+            minimumBalance = nil
             checkSendAllVisibility()
             logger?.error("Did receive minimum balance error: \(error.logSafeDescription)")
         }
