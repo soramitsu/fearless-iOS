@@ -47,7 +47,15 @@ final class SelectableListViewLayout: UIView {
     /// subviews pinned to each other, the hidden empty view's zero height fought the list's height.
     private let listContainer = UIView()
 
-    var locale: Locale = .current
+    private var searchViewModel: TextSearchViewModel?
+
+    var locale: Locale = .current {
+        didSet {
+            if oldValue != locale, let searchViewModel {
+                bind(viewModel: searchViewModel)
+            }
+        }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -65,6 +73,7 @@ final class SelectableListViewLayout: UIView {
     }
 
     func bind(viewModel: TextSearchViewModel?) {
+        searchViewModel = viewModel
         searchTextField.isHidden = viewModel == nil
         searchTextField.textField.placeholder = viewModel?.placeholder.value(for: locale)
         let viewModel = EmptyViewModel(

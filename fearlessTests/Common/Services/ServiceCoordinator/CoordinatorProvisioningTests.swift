@@ -170,7 +170,9 @@ final class CoordinatorProvisioningTests: CoordinatorContractCase {
         f.queue.isSuspended = true
         XCTAssertTrue(f.settings.save(value: wallet, runningCompletionIn: nil, completionClosure: nil))
         gate.signal()
-        await withCheckedContinuation { continuation in f.background.async { continuation.resume() } }
+        await withCheckedContinuation { continuation in
+            f.provisioningTasks.notify(queue: f.background) { continuation.resume() }
+        }
         XCTAssertEqual(f.settings.value, wallet)
         XCTAssertEqual(f.account.wallets, [wallet])
         f.queue.isSuspended = false
