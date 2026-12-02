@@ -111,7 +111,7 @@ private enum NftCollectionPageError: Error, Equatable {
     case offline
 }
 
-/// Answers each Alchemy `getNFTsForCollection` request with the next prepared page and records its `startToken`.
+/// Answers each Alchemy `getNFTsForContract` request with the next prepared page and records its `startToken`.
 private final class NftCollectionPageQueue: OperationQueue, @unchecked Sendable {
     static let ethereumChain = ChainModel(
         rank: nil, disabled: false, chainId: "1", parentId: nil, paraId: nil, name: "Ethereum", assets: [],
@@ -139,8 +139,8 @@ private final class NftCollectionPageQueue: OperationQueue, @unchecked Sendable 
         maxConcurrentOperationCount = 1
     }
 
-    override func addOperations(_ operations: [Operation], waitUntilFinished wait: Bool) {
-        for case let operation as NetworkOperation<AlchemyNftsResponse> in operations {
+    override func addOperation(_ operation: Operation) {
+        if let operation = operation as? NetworkOperation<AlchemyNftsResponse> {
             let request = try? operation.requestFactory.createRequest()
             let startToken = request?.url
                 .flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
@@ -158,6 +158,6 @@ private final class NftCollectionPageQueue: OperationQueue, @unchecked Sendable 
                 operation.result = .failure(error)
             }
         }
-        super.addOperations(operations, waitUntilFinished: wait)
+        super.addOperation(operation)
     }
 }

@@ -114,19 +114,17 @@ private final class CovFNftQueue: OperationQueue, @unchecked Sendable {
     var emptyPayloads = false
     var requests: [URLRequest] = []
 
-    override func addOperations(_ operations: [Operation], waitUntilFinished wait: Bool) {
-        for operation in operations {
-            if let operation = operation as? NetworkOperation<AlchemyOwnedNftsResponse> {
-                prepare(operation, json: #"{"ownedNfts":[{"title":"Artwork","id":{"tokenId":"0x01"}}]}"#)
-            } else if let operation = operation as? NetworkOperation<AlchemyNftCollectionsResponse> {
-                prepare(operation, json: #"{"totalCount":1,"contracts":[{"name":"Collection","numDistinctTokensOwned":2}]}"#)
-            } else if let operation = operation as? NetworkOperation<AlchemyNftsResponse> {
-                prepare(operation, json: #"{"nfts":[{"title":"Artwork"}],"nextToken":"page-two"}"#)
-            } else if let operation = operation as? NetworkOperation<AlchemyOwnersResponse?> {
-                prepare(operation, json: #"{"owners":["0xowner"]}"#)
-            }
+    override func addOperation(_ operation: Operation) {
+        if let operation = operation as? NetworkOperation<AlchemyOwnedNftsResponse> {
+            prepare(operation, json: #"{"ownedNfts":[{"title":"Artwork","id":{"tokenId":"0x01"}}]}"#)
+        } else if let operation = operation as? NetworkOperation<AlchemyNftCollectionsResponse> {
+            prepare(operation, json: #"{"totalCount":1,"contracts":[{"name":"Collection","numDistinctTokensOwned":2}]}"#)
+        } else if let operation = operation as? NetworkOperation<AlchemyNftsResponse> {
+            prepare(operation, json: #"{"nfts":[{"title":"Artwork"}],"nextToken":"page-two"}"#)
+        } else if let operation = operation as? NetworkOperation<AlchemyOwnersResponse?> {
+            prepare(operation, json: #"{"owners":["0xowner"]}"#)
         }
-        super.addOperations(operations, waitUntilFinished: wait)
+        super.addOperation(operation)
     }
 
     private func prepare<T>(_ operation: NetworkOperation<T>, json: String) {

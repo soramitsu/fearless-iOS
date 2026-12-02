@@ -222,7 +222,7 @@ final class CovHNftCollectionFactoryAndRoutingTests: XCTestCase {
 
         XCTAssertEqual(viewModel.collectionName, "CovH Collection")
         XCTAssertNotNil(viewModel.collectionImage)
-        XCTAssertNil(viewModel.collectionDescription)
+        XCTAssertEqual(viewModel.collectionDescription, "Collection description")
         XCTAssertEqual(viewModel.ownedCellModels.map(\.nft), [owned])
         XCTAssertNotNil(viewModel.ownedCellModels.first?.imageViewModel)
         XCTAssertEqual(viewModel.availableCellModels.map(\.name), ["Available"])
@@ -231,9 +231,10 @@ final class CovHNftCollectionFactoryAndRoutingTests: XCTestCase {
     }
 
     func testViewModelForEmptyCollection() {
-        let collection = CovHNftFixtures.collection(chain: CovHNftFixtures.chain(), name: nil)
+        let collection = CovHNftFixtures.collection(chain: CovHNftFixtures.chain(), name: nil, desc: nil)
         let viewModel = NftCollectionViewModelFactory().buildViewModel(from: collection, locale: Locale(identifier: "en"))
         XCTAssertNil(viewModel.collectionName)
+        XCTAssertNil(viewModel.collectionDescription)
         XCTAssertNil(viewModel.collectionImage)
         XCTAssertTrue(viewModel.ownedCellModels.isEmpty)
         XCTAssertTrue(viewModel.availableCellModels.isEmpty)
