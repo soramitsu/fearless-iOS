@@ -221,6 +221,17 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
             return
         }
 
+        [mainActionButton, accessoryActionButton, exportSubstrateButton, exportEthereumButton]
+            .compactMap { $0 }.forEach { button in
+                button.removeTarget(self, action: nil, for: .touchUpInside)
+                buttonsStackView.removeArrangedSubview(button)
+                button.removeFromSuperview()
+            }
+        mainActionButton = nil
+        accessoryActionButton = nil
+        exportSubstrateButton = nil
+        exportEthereumButton = nil
+
         optionViews?.forEach { view in
             containerView.stackView.removeArrangedSubview(view)
             view.removeFromSuperview()
@@ -234,7 +245,7 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         sourceTypeView.subtitle = viewModel.option.titleForLocale(locale, ethereumBased: nil)
         var views: [UIView] = []
         for exportViewModel in viewModel.viewModels {
-            if let view = setupExportDataView(exportViewModel) {
+            if let view = setupExportDataView(exportViewModel, after: views.last ?? sourceTypeView) {
                 views.append(view)
             }
 
@@ -450,7 +461,7 @@ extension ExportGenericViewController {
         button.imageWithTitleView?.title = accessoryOptionTitle?.value(for: selectedLocale)
     }
 
-    private func setupExportDataView(_ exportViewModel: ExportGenericViewModelProtocol) -> UIView? {
+    private func setupExportDataView(_ exportViewModel: ExportGenericViewModelProtocol, after previousView: UIView) -> UIView? {
         if let mnemonicViewModel = exportViewModel as? ExportMnemonicViewModel {
             if alreadyDisplayedMnemonics?.contains(mnemonicViewModel.mnemonic) == true {
                 return nil
@@ -479,7 +490,7 @@ extension ExportGenericViewController {
             }
         #endif
 
-        insert(subview: newOptionView, after: sourceTypeView)
+        insert(subview: newOptionView, after: previousView)
 
         newOptionView.widthAnchor.constraint(
             equalTo: view.safeAreaLayoutGuide.widthAnchor,
@@ -686,8 +697,9 @@ extension ExportGenericViewController {
 
     private func setAdvancedContainer(visibility: Bool) {
         advancedContainer?.isHidden = !visibility
-        expandableControl.isHidden = !visibility
-        separatorView?.isHidden = !visibility
+        let hasAdvancedDetails = visibility && advancedContainerViews?.isEmpty == false
+        expandableControl.isHidden = !hasAdvancedDetails
+        separatorView?.isHidden = !hasAdvancedDetails
     }
 }
 

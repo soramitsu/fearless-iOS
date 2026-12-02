@@ -10,6 +10,8 @@ final class ExportScreenCoverageTests: XCTestCase {
         let fixture = try ExportScreenFixture()
         fixture.view.loadViewIfNeeded()
         fixture.view.viewWillAppear(false)
+        XCTAssertEqual(fixture.presenter.appearances, 0)
+        fixture.view.viewDidAppear(false)
         XCTAssertEqual(fixture.presenter.setups, 1)
         XCTAssertEqual(fixture.presenter.appearances, 1)
         XCTAssertNotNil(fixture.view.navigationItem.leftBarButtonItem)
