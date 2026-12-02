@@ -396,13 +396,14 @@ extension CovEHistoryMappingTests {
         XCTAssertEqual(mappedZIn.transactionId, "")
 
         let vicscan: ViscanHistoryElement = try decode("""
-        {"status":"success","timestamp":1700000000,"hash":"0xv","from":"\(peer)","to":"\(evm)","contractAddress":"0xc","value":"10000000000","fee":0.01}
+        {"status":"success","timestamp":1700000000,"hash":"0xv","from":"\(peer)","to":"\(evm)","contractAddress":"0xc","value":"10000000000","fee":10000000000}
         """)
         let mappedV = AssetTransactionData.createTransaction(from: vicscan, address: evm, chain: chain, asset: asset)
         XCTAssertEqual(mappedV.type, TransactionType.incoming.rawValue)
         XCTAssertEqual(mappedV.peerName, peer)
-        XCTAssertEqual(mappedV.assetId, "0xc")
-        XCTAssertEqual(mappedV.fees.first?.amount.decimalValue, Decimal(string: "0.01"))
+        XCTAssertEqual(mappedV.assetId, asset.id)
+        XCTAssertEqual(mappedV.fees.first?.assetId, asset.id)
+        XCTAssertEqual(mappedV.fees.first?.amount.decimalValue, Decimal.fromSubstrateAmount(10_000_000_000, precision: Int16(asset.precision)))
         let vicscanOut: ViscanHistoryElement = try decode("""
         {"status":"fail","hash":"0xfailed","from":"\(evm)","to":"\(peer)","value":"0","fee":0}
         """)
