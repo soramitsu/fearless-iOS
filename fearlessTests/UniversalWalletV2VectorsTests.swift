@@ -301,7 +301,12 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertFalse(UniversalWalletRegistry.solanaDevnet.enabledByDefault)
 
         XCTAssertEqual(UniversalWalletRegistry.taira.id, "taira-testnet")
-        XCTAssertEqual(UniversalWalletRegistry.taira.chainId, "fc56984b-2be7-431d-840e-21514d1883f0")
+        XCTAssertEqual(UniversalWalletRegistry.taira.chainId, "iroha3-taira")
+        XCTAssertEqual(UniversalWalletRegistry.taira.protocolChainId, "fc56984b-2be7-431d-840e-21514d1883f0")
+        for candidate in [UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id] {
+            XCTAssertEqual(UniversalWalletChainAccountSupport.canonicalChainId(for: candidate), "iroha3-taira")
+            XCTAssertTrue(UniversalWalletChainAccountSupport.chainId(UniversalWalletRegistry.taira.chainId, matches: candidate))
+        }
         XCTAssertEqual(UniversalWalletRegistry.taira.chainDiscriminant, 369)
         XCTAssertEqual(UniversalWalletRegistry.taira.toriiBaseURL?.absoluteString, "https://taira.sora.org")
         XCTAssertEqual(UniversalWalletRegistry.tairaRegistryEntry.endpoints.map(\.url), ["https://taira.sora.org"])

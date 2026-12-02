@@ -279,6 +279,7 @@ enum UniversalWalletRegistry {
     static let taira = IrohaNetwork(
         id: "taira-testnet",
         chainId: "iroha3-taira",
+        protocolChainId: "fc56984b-2be7-431d-840e-21514d1883f0",
         chainDiscriminant: 369,
         toriiBaseURL: URL(string: "https://taira.sora.org")!,
         enabledByDefault: true,
@@ -368,6 +369,7 @@ enum UniversalWalletRegistry {
     static let nexus = IrohaNetwork(
         id: "sora-nexus-mainnet",
         chainId: "sora:nexus:global",
+        protocolChainId: "sora:nexus:global",
         chainDiscriminant: 753,
         toriiBaseURL: URL(string: "https://minamoto.sora.org")!,
         enabledByDefault: false,
@@ -425,7 +427,10 @@ enum UniversalWalletRegistry {
 
     struct IrohaNetwork: Equatable {
         let id: String
+        /// Stable chain key used in the local registry, wallet accounts and balance storage.
         let chainId: String
+        /// Configured transaction-envelope identifier. Signing availability is independently gated.
+        let protocolChainId: String
         let chainDiscriminant: Int
         let toriiBaseURL: URL?
         let enabledByDefault: Bool
@@ -560,7 +565,7 @@ enum UniversalWalletRegistry {
         return UniversalWalletChainRegistryEntry(
             id: network.id,
             ecosystem: .iroha,
-            chainId: network.chainId,
+            chainId: network.protocolChainId,
             displayName: displayName,
             enabledByDefault: network.enabledByDefault,
             nativeAsset: nativeAsset,

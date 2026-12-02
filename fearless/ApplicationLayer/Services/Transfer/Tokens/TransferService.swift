@@ -2323,7 +2323,7 @@ final class IrohaTransferService: TransferServiceProtocol {
                 amount: amount,
                 assetDefinitionId: assetDefinitionId,
                 authority: sourceDetails.i105,
-                chainId: network.chainId,
+                chainId: network.protocolChainId,
                 derivationPath: UniversalWalletDerivationPaths.irohaDefault,
                 destinationAccountId: destinationAddress,
                 metadata: metadata,
@@ -2342,7 +2342,7 @@ final class IrohaTransferService: TransferServiceProtocol {
         failure: (String) -> TransferServiceError
     ) throws -> UniversalWalletRegistry.IrohaNetwork {
         switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return UniversalWalletRegistry.taira
         case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
             return UniversalWalletRegistry.nexus

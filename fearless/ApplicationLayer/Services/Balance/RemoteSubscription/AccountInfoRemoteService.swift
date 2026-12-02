@@ -624,7 +624,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
 
     private func irohaNetwork(for chain: ChainModel) -> UniversalWalletRegistry.IrohaNetwork? {
         switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return UniversalWalletRegistry.taira
         case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
             return UniversalWalletRegistry.nexus

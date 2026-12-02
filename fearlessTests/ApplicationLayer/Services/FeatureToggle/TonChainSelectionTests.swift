@@ -1575,6 +1575,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
     func testFetchAccountInfosFailsClosedForIrohaChainsWithoutSubstrateStorage() async {
         let chainIds = [
             UniversalWalletRegistry.taira.chainId,
+            UniversalWalletRegistry.taira.protocolChainId,
             UniversalWalletRegistry.taira.id,
             UniversalWalletRegistry.nexus.chainId,
             UniversalWalletRegistry.nexus.id
@@ -2899,7 +2900,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(signer.lastRequest?.amount, "1.25")
         XCTAssertEqual(signer.lastRequest?.assetDefinitionId, Self.irohaAsset.id)
         XCTAssertEqual(signer.lastRequest?.authority, sourceAddress)
-        XCTAssertEqual(signer.lastRequest?.chainId, UniversalWalletRegistry.taira.chainId)
+        XCTAssertEqual(signer.lastRequest?.chainId, UniversalWalletRegistry.taira.protocolChainId)
         XCTAssertEqual(signer.lastRequest?.derivationPath, UniversalWalletDerivationPaths.irohaDefault)
         XCTAssertEqual(signer.lastRequest?.destinationAccountId, recipientAddress)
         XCTAssertEqual(signer.lastRequest?.metadata, IrohaTransactionMetadata.none)

@@ -249,9 +249,8 @@ qualification below.
    - Taira Testnet and its canonical XOR row visible before a chain account
      exists, its single wallet-phrase setup action available, an I105 account
      provisioned for a compatible wallet, canonical `xor#universal` resolved
-     through `https://taira.sora.org`, its unconstrained `NumericSpec` and
-     wallet-adapter precision `28` validated against Iroha `optimizations`
-     commit `d8544f1d4d3a73c4a17873250a483208c9aafc16`, a successful Torii
+     through `https://taira.sora.org`, its fixed scale `9` validated against
+     the current public Torii definition and wallet adapter, a successful Torii
      balance refresh, a visible valid I105 receive address, Taira Send
      unavailable, and the Switch Node absent and the empty chain-account
      ellipsis hidden, recorded

@@ -104,8 +104,15 @@ published XCFramework's provenance, and has not produced a reviewed release.
 
 ## Protocol and live-state blockers
 
-The wallet registry now uses the canonical Taira chain UUID
-`fc56984b-2be7-431d-840e-21514d1883f0`. The canonical public XOR definition is
+Taira transaction envelopes and public registry entries use the protocol UUID
+`fc56984b-2be7-431d-840e-21514d1883f0`. The ledger reset configuration pins this
+value in `crates/iroha_cli/src/taira_public_reset.rs` at Iroha commit
+`eea7925c0634f020d37b0db2d748c6a484ddeffb`. Local wallet accounts and balances
+retain their `iroha3-taira` storage key. The app accepts the UUID and `taira-testnet` as
+aliases for those records. Iroha Connect v1 uses the genesis block hash for its
+network ID. Torii returned the pinned hash
+`hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774`
+for block 1 on 2 December 2026 UTC. The canonical public XOR definition is
 `6TEAJqbb8oEPmLncoNiMRbLEK6tw`, alias `xor#universal`, with fixed scale `9`.
 The registry and canonical-XOR balance validation now agree with the read-only
 public catalogue response. Missing or different canonical XOR scales are

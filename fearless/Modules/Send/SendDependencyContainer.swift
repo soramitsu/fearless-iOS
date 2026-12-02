@@ -440,7 +440,7 @@ final class SendDepencyContainer: SendDependencyPreparing {
 
     private func isUniversalWalletIroha(_ chain: ChainModel) -> Bool {
         switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId,
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId,
              UniversalWalletRegistry.taira.id,
              UniversalWalletRegistry.nexus.chainId,
              UniversalWalletRegistry.nexus.id:

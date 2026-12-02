@@ -132,6 +132,7 @@ final class KeychainIrohaConnectAccountProvider: IrohaConnectAccountProviding {
 
         let registry = ChainRegistryFacade.sharedRegistry
         guard let chain = registry.getChain(for: UniversalWalletRegistry.taira.chainId)
+            ?? registry.getChain(for: UniversalWalletRegistry.taira.protocolChainId)
             ?? registry.getChain(for: UniversalWalletRegistry.taira.id) else {
             throw IrohaConnectAccountProviderError.networkUnavailable
         }
@@ -178,6 +179,7 @@ final class KeychainIrohaConnectAccountProvider: IrohaConnectAccountProviding {
 
         let registry = ChainRegistryFacade.sharedRegistry
         guard let chain = registry.getChain(for: UniversalWalletRegistry.taira.chainId)
+            ?? registry.getChain(for: UniversalWalletRegistry.taira.protocolChainId)
             ?? registry.getChain(for: UniversalWalletRegistry.taira.id) else {
             throw IrohaConnectAccountProviderError.networkUnavailable
         }

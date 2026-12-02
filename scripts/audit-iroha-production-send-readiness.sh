@@ -6,7 +6,7 @@ MANIFEST="$ROOT_DIR/config/iroha-production-send-readiness.json"
 DOC="$ROOT_DIR/docs/iroha-production-send-readiness.md"
 UNIVERSAL_DOC="$ROOT_DIR/docs/universal-wallet-v2.md"
 RELEASE_CHECKLIST="$ROOT_DIR/docs/release-checklist.md"
-TRANSFER_SERVICE="$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
+TRANSFER_SERVICE="$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
 SEND_CONTAINER="$ROOT_DIR/fearless/Modules/Send/SendDependencyContainer.swift"
 TRANSFER_TEST="$ROOT_DIR/fearlessTests/ApplicationLayer/Services/FeatureToggle/TonChainSelectionTests.swift"
 REGISTRY="$ROOT_DIR/fearless/Common/Model/UniversalWalletRegistry.swift"
@@ -243,7 +243,7 @@ for marker in \
   require_fixed "$TRANSFER_SERVICE" "$marker" "wallet-smoke metadata invariant '$marker'"
 done
 require_fixed "$TRANSFER_SERVICE" \
-  'chainId: network.chainId' \
+  'chainId: network.protocolChainId' \
   "configured protocol signing-chain marker"
 require_fixed "$TRANSFER_SERVICE" \
   'return .zero' \
@@ -419,7 +419,8 @@ function networkBlock(name) {
 const taira = networkBlock('taira');
 const nexus = networkBlock('nexus');
 if (!taira.includes('id: "taira-testnet"')) fail('Taira route label drifted without readiness review');
-if (!taira.includes('chainId: "fc56984b-2be7-431d-840e-21514d1883f0"')) fail('Taira protocol chain ID drifted without readiness review');
+if (!taira.includes('chainId: "iroha3-taira"')) fail('Taira local storage identity drifted');
+if (!taira.includes('protocolChainId: "fc56984b-2be7-431d-840e-21514d1883f0"')) fail('Taira protocol chain ID drifted without readiness review');
 if (!registry.includes('static let tairaNativeXorAssetDefinitionId = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"')) fail('Taira canonical asset ID drifted without readiness review');
 if (!registry.includes('static let tairaNativeXorPrecision: UInt16 = 9')) fail('Taira canonical asset scale drifted without readiness review');
 if (!nexus.includes('enabledByDefault: false')) fail('Nexus registry default is not provably disabled');

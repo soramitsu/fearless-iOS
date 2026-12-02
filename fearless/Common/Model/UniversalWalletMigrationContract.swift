@@ -499,12 +499,16 @@ private extension MetaAccountModel {
     }
 
     var irohaAddress: String? {
-        chainAccount(matching: Self.tairaChainIds).flatMap {
-            UniversalWalletChainAccountSupport.address(
-                for: UniversalWalletRegistry.taira.chainId,
-                publicKey: $0.publicKey
-            )
-        } ?? chainAccount(matching: Self.nexusChainIds).flatMap {
+        if chainAccounts.contains(where: {
+            UniversalWalletChainAccountSupport.chainId($0.chainId, matches: UniversalWalletRegistry.taira.chainId)
+        }) {
+            return UniversalWalletSlot.taira.storedAccount(in: self).flatMap {
+                UniversalWalletChainAccountSupport.address(
+                    for: UniversalWalletRegistry.taira.chainId, publicKey: $0.publicKey
+                )
+            }
+        }
+        return chainAccount(matching: Self.nexusChainIds).flatMap {
             UniversalWalletChainAccountSupport.address(
                 for: UniversalWalletRegistry.nexus.chainId,
                 publicKey: $0.publicKey
@@ -551,11 +555,6 @@ private extension MetaAccountModel {
         UniversalWalletRegistry.solanaMainnet.id,
         UniversalWalletRegistry.solanaDevnet.chainId,
         UniversalWalletRegistry.solanaDevnet.id
-    ]
-
-    static let tairaChainIds: Set<String> = [
-        UniversalWalletRegistry.taira.chainId,
-        UniversalWalletRegistry.taira.id
     ]
 
     static let nexusChainIds: Set<String> = [

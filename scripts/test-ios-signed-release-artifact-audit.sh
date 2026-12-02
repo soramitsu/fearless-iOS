@@ -121,7 +121,7 @@ app = {
     "FearlessBitcoinSupportContract": "bip84-mainnet-v1",
     "FearlessBitcoinServiceContract": "mempool-space-public-esplora-v1",
     "FearlessBitcoinBrandContract": "bitcoinorg-bundled-f7931a-v1",
-    "FearlessTairaTestnetSupportContract": "iroha3-taira-sora-org-torii-xor-universal-unconstrained-p28-optimizations-d8544f1d-read-only-v2",
+    "FearlessTairaTestnetSupportContract": "iroha3-taira-sora-org-torii-xor-universal-fixed-p9-read-only-v3",
     "FearlessUniversalWalletSecretContract": "bip39-root-or-confirmed-raw-seed-v2",
     "FearlessEnableTestability": "NO",
     "FearlessGitCommit": git_sha,
@@ -376,7 +376,7 @@ assert_contains '"uiDesignCompatibility": "native-redesigned-tab-bar"' "$CASE_DI
 assert_contains '"bitcoinSupportContract": "bip84-mainnet-v1"' "$CASE_DIR/output/receipt.json"
 assert_contains '"bitcoinServiceContract": "mempool-space-public-esplora-v1"' "$CASE_DIR/output/receipt.json"
 assert_contains '"bitcoinBrandContract": "bitcoinorg-bundled-f7931a-v1"' "$CASE_DIR/output/receipt.json"
-assert_contains '"tairaTestnetSupportContract": "iroha3-taira-sora-org-torii-xor-universal-unconstrained-p28-optimizations-d8544f1d-read-only-v2"' "$CASE_DIR/output/receipt.json"
+assert_contains '"tairaTestnetSupportContract": "iroha3-taira-sora-org-torii-xor-universal-fixed-p9-read-only-v3"' "$CASE_DIR/output/receipt.json"
 assert_contains '"universalWalletSecretContract": "bip39-root-or-confirmed-raw-seed-v2"' "$CASE_DIR/output/receipt.json"
 assert_contains '"minimumOSVersion": "15.0"' "$CASE_DIR/output/receipt.json"
 assert_contains '"dSYMContract": "exact-uuid-upload-coverage"' "$CASE_DIR/output/receipt.json"
@@ -430,6 +430,11 @@ prepare_case wrong-taira-support-contract
 mutate_plist "$APP/Info.plist" \
   'value["FearlessTairaTestnetSupportContract"] = "send-enabled"'
 expect_failure wrong-taira-support-contract "does not attest the reviewed Taira Testnet read-only support contract"
+
+prepare_case obsolete-taira-asset-precision
+mutate_plist "$APP/Info.plist" \
+  'value["FearlessTairaTestnetSupportContract"] = "iroha3-taira-sora-org-torii-xor-universal-unconstrained-p28-optimizations-d8544f1d-read-only-v2"'
+expect_failure obsolete-taira-asset-precision "does not attest the reviewed Taira Testnet read-only support contract"
 
 prepare_case missing-universal-wallet-secret-contract
 mutate_plist "$APP/Info.plist" \

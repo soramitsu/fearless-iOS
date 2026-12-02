@@ -11,6 +11,7 @@ final class IrohaHistoryOperationFactoryTests: XCTestCase {
 
         for chainId in [
             UniversalWalletRegistry.taira.chainId,
+            UniversalWalletRegistry.taira.protocolChainId,
             UniversalWalletRegistry.taira.id,
             UniversalWalletRegistry.nexus.chainId,
             UniversalWalletRegistry.nexus.id

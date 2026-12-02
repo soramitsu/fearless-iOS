@@ -65,30 +65,33 @@
     "liveReceiptParity": "not-recorded"
   },
   "networkReadiness": {
-    "routeLabel": "iroha3-taira",
-    "routeLabelCurrentlyPassedAsSigningChainId": true,
-    "protocolChainIdMapping": "not-authoritatively-confirmed",
+    "routeLabel": "taira-testnet",
+    "routeLabelCurrentlyPassedAsSigningChainId": false,
+    "protocolChainIdMapping": "canonical-configured-live-signing-unproven",
     "readOnlyToriiRoot": "https://taira.sora.org",
-    "readOnlySDKRepository": "../iroha",
-    "readOnlySDKBranch": "optimizations",
-    "readOnlySDKCommit": "d8544f1d4d3a73c4a17873250a483208c9aafc16",
     "fixtureAssetDefinitionId": "61CtjvNd9T3THAR65GsMVHr82Bjc",
     "fixtureMatchesCanonicalTairaXor": false,
     "liveTairaNativeXorDefinitionId": "6TEAJqbb8oEPmLncoNiMRbLEK6tw",
-    "liveTairaNativeXorNumericSpec": "unconstrained",
-    "liveTairaNativeXorScale": null,
-    "liveTairaNativeXorWalletAdapterPrecision": 28,
+    "liveTairaNativeXorNumericSpec": "fixed",
+    "liveTairaNativeXorScale": 9,
+    "liveTairaNativeXorWalletAdapterPrecision": 9,
     "liveTairaNativeXorAliasPresent": true,
     "liveTairaNativeXorAlias": "xor#universal",
     "liveTairaAlternateXorDefinitionId": "61CtjvNd9T3THAR65GsMVHr82Bjc",
     "liveTairaAlternateXorAlias": "xor#sora.universal",
     "liveTairaAlternateXorScale": 9,
-    "canonicalAssetMapping": "optimizations-d8544f1d-xor-universal-unconstrained-wallet-adapter-28",
+    "canonicalAssetMapping": "public-torii-xor-universal-fixed-scale-9",
     "authoritativeFeePolicy": "absent",
     "currentFeeEstimate": "hardcoded-zero",
     "liveTairaNodeVersion": "2.0.0-rc.2.0",
-    "liveTairaNodeCommit": "039af2d65e10b773be5031ab8fc07cf27b40e30d",
-    "sdkToDeployedNodeCompatibility": "not-proven"
+    "sdkToDeployedNodeCompatibility": "not-proven",
+    "protocolChainId": "fc56984b-2be7-431d-840e-21514d1883f0",
+    "readOnlyAssessedAt": "2026-10-28",
+    "historicalReadOnlySDKRepository": "../iroha",
+    "historicalReadOnlySDKBranch": "optimizations",
+    "historicalReadOnlySDKCommit": "d8544f1d4d3a73c4a17873250a483208c9aafc16",
+    "historicalLiveTairaNodeCommit": "039af2d65e10b773be5031ab8fc07cf27b40e30d",
+    "canonicalAssetEvidenceSha256": "42e299356c14e4621c5d940bb609ace2c43f6723ab0809fc1bd6461e09268913"
   },
   "securityBoundary": {
     "defaultSigner": "UnavailableIrohaTransferSigner",
@@ -110,7 +113,7 @@
   "blocker": {
     "code": "apple_xcframework_review_and_materialization_required",
     "defaultSigner": "UnavailableIrohaTransferSigner",
-    "reason": "Archive structure and the aligned iOS 15 minimum passed, but the official tag is not directly resolvable or compilable, published slice hashes disagree with tagged Swift expectations, canonical transaction parity is stale, binary provenance is incomplete, and authoritative protocol chain, fee, secret-lifecycle, receipt-integrity, deployed-version compatibility, and funded live evidence gates remain open."
+    "reason": "Archive structure and the aligned iOS 15 minimum passed, but the official tag is not directly resolvable or compilable, published slice hashes disagree with tagged Swift expectations, canonical transaction parity is stale, binary provenance is incomplete, and live signing-chain compatibility, fee, secret-lifecycle, receipt-integrity, deployed-version compatibility, and funded live evidence gates remain open."
   },
   "exitCriteria": [
     "publish-a-directly-resolvable-and-compiling-checksum-pinned-swift-package",

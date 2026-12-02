@@ -7,6 +7,9 @@ enum UniversalWalletAccountAddressResolver {
            let legacyTonAccount = wallet.legacyTonAccount {
             return legacyTonAccount.address
         }
+        if UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: UniversalWalletRegistry.taira.chainId) {
+            return wallet.fetch(for: chain.accountRequest())?.toAddress()
+        }
         if UniversalWalletChainAccountSupport.isUniversalWalletChain(chain.chainId) {
             guard let account = wallet.chainAccounts.first(where: {
                 guard UniversalWalletChainAccountSupport.chainId(
@@ -14,12 +17,6 @@ enum UniversalWalletAccountAddressResolver {
                     matches: chain.chainId
                 ) else {
                     return false
-                }
-                if UniversalWalletChainAccountSupport.chainId(
-                    chain.chainId,
-                    matches: UniversalWalletRegistry.taira.chainId
-                ) {
-                    return UniversalWalletChainAccountSupport.isValidTairaAccount($0)
                 }
 
                 if UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil {
@@ -59,13 +56,12 @@ enum UniversalWalletChainAccountSupport {
         if self.chainId(chainId, matches: TonChainSelection.mainnetChainId), wallet.legacyTonAccount != nil {
             return true
         }
+        if self.chainId(chainId, matches: UniversalWalletRegistry.taira.chainId) {
+            return UniversalWalletSlot.taira.storedAccount(in: wallet) != nil
+        }
         return wallet.chainAccounts.contains { account in
             guard self.chainId(account.chainId, matches: chainId) else {
                 return false
-            }
-
-            if self.chainId(chainId, matches: UniversalWalletRegistry.taira.chainId) {
-                return isValidTairaAccount(account)
             }
 
             if UniversalWalletRegistry.bitcoinNetwork(for: chainId) != nil {
@@ -144,7 +140,7 @@ enum UniversalWalletChainAccountSupport {
              UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
              UniversalWalletRegistry.tonMainnetRegistryEntry.id:
             return UniversalWalletRegistry.tonMainnetRegistryEntry.chainId
-        case UniversalWalletRegistry.taira.chainId,
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId,
              UniversalWalletRegistry.taira.id:
             return UniversalWalletRegistry.taira.chainId
         case UniversalWalletRegistry.nexus.chainId,
@@ -176,7 +172,7 @@ enum UniversalWalletChainAccountSupport {
              UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
              UniversalWalletRegistry.tonMainnetRegistryEntry.id:
             return tonAddress(fromPublicKey: publicKey)
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return irohaAddress(
                 fromPublicKey: publicKey,
                 chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
@@ -221,9 +217,10 @@ enum UniversalWalletChainAccountSupport {
                 UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
                 UniversalWalletRegistry.tonMainnetRegistryEntry.id
             ]
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return [
                 UniversalWalletRegistry.taira.chainId,
+                UniversalWalletRegistry.taira.protocolChainId,
                 UniversalWalletRegistry.taira.id
             ]
         case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
