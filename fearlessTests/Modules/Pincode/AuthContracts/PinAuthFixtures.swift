@@ -16,7 +16,8 @@ final class PinSetupFixture {
         let biometry = PinBiometryProbe(type)
         self.secrets = secrets; self.settings = settings; self.output = output; self.biometry = biometry
         interactor = PinSetupInteractor(
-            secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en")
+            secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"),
+            attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: PinEnrollmentStub()
         )
         interactor.presenter = output
     }
@@ -37,7 +38,8 @@ final class PinLocalFixture {
         self.secrets = secrets; self.settings = settings; self.output = output; self.biometry = biometry
         settings.biometryEnabled = enabled
         interactor = LocalAuthInteractor(
-            secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en")
+            secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"),
+            attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: PinEnrollmentStub()
         )
     }
 }

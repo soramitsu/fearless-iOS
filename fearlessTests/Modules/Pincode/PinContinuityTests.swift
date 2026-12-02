@@ -9,7 +9,7 @@ import LocalAuthentication
 import XCTest
 
 /// Biometric enrollment as the PIN holder last vouched for it, without LAContext or the device Keychain.
-private final class EnrollmentStub: BiometryEnrollmentGuarding {
+final class PinEnrollmentStub: BiometryEnrollmentGuarding {
     var trusted = true
     private(set) var trustCalls = 0
     func isCurrentEnrollmentTrusted() -> Bool { trusted }
@@ -595,7 +595,7 @@ final class LocalAuthOwnershipTests: XCTestCase {
         let secrets = Secrets()
         let settings = Settings()
         let biometry = Biometry()
-        let enrollment = EnrollmentStub()
+        let enrollment = PinEnrollmentStub()
         let clocks = LockoutClocks()
         let keystore = InMemoryKeychain()
         let limiter: PincodeAttemptLimiter
@@ -1623,7 +1623,7 @@ final class PinPersistenceTests: XCTestCase {
             let keystore = InMemoryKeychain()
             let limiter = PincodeAttemptLimiter(keystore: keystore)
             for _ in 0 ..< 9 { limiter.registerFailure() }
-            let enrollment = EnrollmentStub(); enrollment.trusted = false
+            let enrollment = PinEnrollmentStub(); enrollment.trusted = false
             let output = Output()
             let interactor = PinSetupInteractor(
                 secretManager: secrets, settingsManager: Settings(), biometryAuth: biometry, locale: Locale(identifier: "en"),
@@ -1656,7 +1656,7 @@ final class PinPersistenceTests: XCTestCase {
         interactor.presenter = output; interactor.process(pin: "123456"); secrets.answer(0, true); try await settle()
         let auth = LocalAuthInteractor(
             secretManager: secrets, settingsManager: Settings(), biometryAuth: Biometry(), locale: Locale(identifier: "en"),
-            attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: EnrollmentStub()
+            attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: PinEnrollmentStub()
         )
         final class AuthOutput: LocalAuthInteractorOutputProtocol {
             var complete = 0; var wrong = 0
@@ -1762,7 +1762,7 @@ final class ProfileAuthorizationLifecycleTests: XCTestCase {
             let attempt = Attempt()
             let interactor = LocalAuthInteractor(
                 secretManager: attempt.secrets, settingsManager: settings, biometryAuth: attempt.biometry, locale: localization.selectedLocale,
-                attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: EnrollmentStub()
+                attemptLimiter: PincodeAttemptLimiter(keystore: InMemoryKeychain()), enrollmentGuard: PinEnrollmentStub()
             )
             let result = PinViewFactory.createScreenAuthorizationView(with: wireframe, cancellable: cancellable, interactor: interactor, localizationManager: localization)
             attempt.controller = result as? PinSetupViewController
