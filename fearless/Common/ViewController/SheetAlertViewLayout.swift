@@ -255,15 +255,18 @@ final class SheetAlertViewLayout: UIView {
                 locale: LocalizationManager.shared.selectedLocale, compatibleWith: traitCollection
             )
         }
-        button.addAction { [unowned self] in
-            action.beforeDismissal?()
-            if action.handlerAfterDismissal, let dismissAndHandle = self.dismissAndHandle {
-                dismissAndHandle { action.handler?() }
+        button.addAction { [weak self, beforeDismissal = action.beforeDismissal,
+                            handler = action.handler, handlerAfterDismissal = action.handlerAfterDismissal] in
+            guard let self else { return }
+            beforeDismissal?()
+            if handlerAfterDismissal, let dismissAndHandle {
+                dismissAndHandle { handler?() }
             } else {
-                self.closeButton.sendActions(for: .touchUpInside)
-                action.handler?()
+                closeButton.sendActions(for: .touchUpInside)
+                handler?()
             }
         }
+
         return button
     }
 
