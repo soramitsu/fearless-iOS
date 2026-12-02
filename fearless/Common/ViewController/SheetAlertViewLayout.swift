@@ -135,14 +135,13 @@ final class SheetAlertViewLayout: UIView {
         let viewHeight = bounds.height - labelFullHeight
 
         if (labelFullHeight + viewHeight) >= Constants.popupWindowHeightRatio {
-            scrollableView.isHidden = false
-            descriptionLabel.removeFromSuperview()
-            scrollableView.stackView.addArrangedSubview(descriptionLabel)
-            scrollableView.snp.makeConstraints { make in
-                make.leading.trailing.equalToSuperview()
-                make.height.equalTo(labelFullHeight / 2)
+            if descriptionLabel.superview !== scrollableView.stackView {
+                scrollableView.isHidden = false
+                descriptionLabel.removeFromSuperview()
+                scrollableView.stackView.addArrangedSubview(descriptionLabel)
+                scrollableView.scrollView.flashScrollIndicators()
             }
-            scrollableView.scrollView.flashScrollIndicators()
+            setDescriptionScrollHeight(labelFullHeight / 2)
         }
     }
 
@@ -170,15 +169,7 @@ final class SheetAlertViewLayout: UIView {
                 descriptionLabel.removeFromSuperview()
                 scrollableView.stackView.addArrangedSubview(descriptionLabel)
             }
-            if let constraint = descriptionHeightConstraint {
-                if abs(constraint.constant - messageHeight) > 0.5 {
-                    constraint.constant = messageHeight
-                }
-            } else {
-                let constraint = scrollableView.heightAnchor.constraint(equalToConstant: messageHeight)
-                constraint.isActive = true
-                descriptionHeightConstraint = constraint
-            }
+            setDescriptionScrollHeight(messageHeight)
         } else if descriptionLabel.superview !== contentStackView {
             descriptionHeightConstraint?.isActive = false
             descriptionHeightConstraint = nil
@@ -188,6 +179,16 @@ final class SheetAlertViewLayout: UIView {
             descriptionLabel.snp.makeConstraints { make in make.leading.trailing.equalToSuperview() }
             contentStackView.setCustomSpacing(24, after: descriptionLabel)
             scrollableView.isHidden = true
+        }
+    }
+
+    private func setDescriptionScrollHeight(_ height: CGFloat) {
+        if let constraint = descriptionHeightConstraint {
+            if constraint.constant != height { constraint.constant = height }
+        } else {
+            let constraint = scrollableView.heightAnchor.constraint(equalToConstant: height)
+            constraint.isActive = true
+            descriptionHeightConstraint = constraint
         }
     }
 
