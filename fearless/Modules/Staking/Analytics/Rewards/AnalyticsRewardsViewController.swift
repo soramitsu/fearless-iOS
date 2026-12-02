@@ -9,6 +9,16 @@ final class AnalyticsRewardsViewController:
         AnalyticsRewardsHeaderView,
         AnalyticsRewardsPresenter
     > {
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // Initial setup can request loading before UIKit attaches the refresh control.
+        if case .loading = viewState,
+           let refreshControl = rootView.tableView.refreshControl,
+           !refreshControl.isRefreshing {
+            refreshControl.programaticallyBeginRefreshing(in: rootView.tableView)
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -35,8 +45,8 @@ extension AnalyticsRewardsViewController: AnalyticsRewardsViewProtocol {
 
     func reload(viewState: AnalyticsViewState<AnalyticsRewardsViewModel>) {
         self.viewState = viewState
-        // Scrolling follows the chart selection alone (didSelectXValue / didUnselect): selecting a value reloads the
-        // view at once, and that reload must keep the table still while the selection is dragged along the chart.
+        rootView.tableView.nsuiIsScrollEnabled = true
+        animateChartOnReload = true
 
         switch viewState {
         case .loading:
@@ -44,6 +54,9 @@ extension AnalyticsRewardsViewController: AnalyticsRewardsViewProtocol {
                 refreshControl.programaticallyBeginRefreshing(in: rootView.tableView)
             }
         case let .loaded(viewModel):
+            let hasSelection = viewModel.chartData.amounts.contains(where: \.selected)
+            rootView.tableView.nsuiIsScrollEnabled = !hasSelection
+            animateChartOnReload = !hasSelection
             rootView.tableView.refreshControl?.endRefreshing()
             rootView.headerView.bind(
                 summaryViewModel: viewModel.summaryViewModel,
