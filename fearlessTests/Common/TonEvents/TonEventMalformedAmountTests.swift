@@ -3,8 +3,6 @@ import TonAPI
 import XCTest
 @testable import fearless
 
-// These cases require the separately retained guarded parser repair before execution:
-// the original BigUInt(stringLiteral:) initializer traps on invalid remote strings.
 final class TonEventMalformedAmountTests: XCTestCase {
     private typealias Fix = TonEventModelFixture
     private let invalidAmounts = ["", "-1", "+1", "1.5", "1e3", " 1", "1 ", "0x10", "abc", "１２"]
