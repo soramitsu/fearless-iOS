@@ -242,6 +242,39 @@ final class StakingResolverContractTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(f.resolver).received.isEmpty)
     }
 
+    func testOldConnectionCannotPublishUnderAReusedSubscriptionId() throws {
+        let f = try ResolverContractFixture(in: self)
+        let oldId = try f.subscribe()
+        let oldConnection = f.remote.replaceConnection()
+        XCTAssertEqual(try f.subscribe(), oldId)
+        let batches = f.remote.queue.batches.count
+        try oldConnection.emit([["0x1112", "0x0102"]], to: oldId)
+        XCTAssertTrue(try XCTUnwrap(f.resolver).received.isEmpty)
+        XCTAssertEqual(f.remote.queue.batches.count, batches)
+    }
+
+    func testQueuedMappingUpdateCannotWriteAfterReplacement() async throws {
+        let f = try ResolverContractFixture(in: self)
+        let old = try f.subscribe()
+        let item = StashItem(stash: "stable", controller: "stable-controller")
+        f.remote.stashRepository.seed([item])
+        f.remote.queue.isSuspended = true
+        defer { f.remote.queue.isSuspended = false }
+        try f.remote.engine.emit([["0x1112", "0x0102"]], to: old)
+        let pending = try XCTUnwrap(f.remote.queue.batches.last)
+        let current = try f.subscribe()
+        f.remote.queue.isSuspended = false
+        await fulfillment(of: [pending.finished], timeout: 3)
+        XCTAssertEqual(f.remote.stashRepository.values, [item])
+        XCTAssertEqual(f.remote.stashRepository.writeCount, 0)
+
+        let newController = Data(repeating: 5, count: 32)
+        try XCTUnwrap(f.resolver).decoded = .success(.init(controller: newController, ledger: nil))
+        try await f.update([["0x1112", "0x0304"]], id: current, in: self)
+        XCTAssertEqual(f.remote.stashRepository.values, [try f.remote.stash(f.remote.account, controller: newController)])
+        XCTAssertEqual(f.remote.stashRepository.writeCount, 1)
+    }
+
     func testSubscriptionErrorIsReportedWithoutInventingAMapping() throws {
         let f = try ResolverContractFixture(in: self)
         let id = try f.subscribe()

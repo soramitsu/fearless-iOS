@@ -65,6 +65,21 @@ final class StakingNetworkInfoFactoryTests: XCTestCase {
         XCTAssertEqual(model.minimalStake?.price, "€4.6")
     }
 
+    @MainActor
+    func testWalletCurrencyStillFollowsRequestedModelAfterAccountEvent() async {
+        let factory = NetworkInfoViewModelFactory()
+        _ = make(factory: factory, price: price())
+        let delivered = expectation(description: "Currency change reached the main queue")
+        let next = wallet.replacingCurrency(.euro())
+        let observer = WalletCurrencyObserver(accountId: wallet.metaId, delivered: delivered)
+        EventCenter.shared.add(observer: observer, dispatchIn: .main)
+        defer { EventCenter.shared.remove(observer: observer) }
+        EventCenter.shared.notify(with: MetaAccountModelChangedEvent(account: next))
+        await fulfillment(of: [delivered], timeout: 3)
+
+        XCTAssertEqual(make(factory: factory, price: price()).totalStake?.price, "$200")
+    }
+
     func testAssetReplacementRefreshesPrecisionAndSymbol() {
         let factory = NetworkInfoViewModelFactory()
         _ = make(factory: factory)
@@ -110,5 +125,19 @@ final class StakingNetworkInfoFactoryTests: XCTestCase {
             with: network, chainAsset: selectedAsset ?? asset, minNominatorBond: minimum,
             priceData: price, selectedMetaAccount: selectedWallet ?? wallet
         ).value(for: locale)
+    }
+}
+
+private final class WalletCurrencyObserver: EventVisitorProtocol {
+    let accountId: String
+    let delivered: XCTestExpectation
+
+    init(accountId: String, delivered: XCTestExpectation) {
+        self.accountId = accountId
+        self.delivered = delivered
+    }
+
+    func processMetaAccountChanged(event: MetaAccountModelChangedEvent) {
+        if event.account.metaId == accountId { delivered.fulfill() }
     }
 }

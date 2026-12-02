@@ -7,6 +7,7 @@ import SSFRuntimeCodingService
 
 class BaseStakingAccountResolver: StakingAccountResolver {
     struct Subscription {
+        let generation: UUID
         let controller: StorageChildSubscribing
         let ledger: StorageChildSubscribing
         let subscriptionId: UInt16
@@ -122,8 +123,9 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 ledgerKeys.remote.toHex(includePrefix: true)
             ]
 
+            let generation = UUID()
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
-                self?.handleUpdate(update.params.result)
+                self?.handleUpdate(update.params.result, generation: generation)
             }
 
             let failureClosure: (Error, Bool) -> Void = { [weak self] error, unsubscribed in
@@ -144,6 +146,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
             }
 
             subscription = Subscription(
+                generation: generation,
                 controller: controllerSubscription,
                 ledger: ledgerSubscription,
                 subscriptionId: subscriptionId,
@@ -154,7 +157,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         }
     }
 
-    func handleUpdate(_ update: StorageUpdate) {
+    func handleUpdate(_ update: StorageUpdate, generation: UUID? = nil) {
         mutex.lock()
 
         defer {
@@ -165,6 +168,8 @@ class BaseStakingAccountResolver: StakingAccountResolver {
             logger?.warning("Staking update received but subscription is missing")
             return
         }
+
+        if let generation, generation != subscription.generation { return }
 
         let updateData = StorageUpdateData(update: update)
         updateChild(subscription: subscription.controller, for: updateData)
@@ -177,7 +182,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
             chainFormat: chainFormat
         )
         processingOperation.addDependency(decodingWrapper.targetOperation)
-        let saveWrapper = createSaveWrapper(dependingOn: processingOperation)
+        let saveWrapper = createSaveWrapper(dependingOn: processingOperation, generation: subscription.generation)
         saveWrapper.allOperations.forEach { $0.addDependency(processingOperation) }
 
         let operations = decodingWrapper.allOperations + [processingOperation] + saveWrapper.allOperations
@@ -237,12 +242,25 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         }
     }
 
+    private func isCurrent(_ generation: UUID) -> Bool {
+        mutex.lock()
+        defer { mutex.unlock() }
+        return subscription?.generation == generation
+    }
+
     func createSaveWrapper(
-        dependingOn operation: BaseOperation<StashItem?>
+        dependingOn operation: BaseOperation<StashItem?>, generation: UUID? = nil
     ) -> CompoundOperationWrapper<Void> {
         let currentItemsOperation = repository.fetchAllOperation(with: RepositoryFetchOptions())
 
+        let requireCurrentSubscription = { [weak self] in
+            if let generation, self?.isCurrent(generation) != true {
+                throw BaseOperationError.parentOperationCancelled
+            }
+        }
+
         let saveOperation = repository.saveOperation({
+            try requireCurrentSubscription()
             let currentItem = try currentItemsOperation.extractNoCancellableResultData()
                 .first
 
@@ -253,6 +271,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 return []
             }
         }, {
+            try requireCurrentSubscription()
             let newStashItem = try operation.extractNoCancellableResultData()
 
             guard let currentId = try currentItemsOperation.extractNoCancellableResultData()
