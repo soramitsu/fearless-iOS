@@ -37,6 +37,20 @@ final class BondMoreConfirmationPresenterTests: XCTestCase {
         XCTAssertEqual(builder.calls, ["poolBondMore"]); XCTAssertEqual(f.data.calls.amounts, [1234])
     }
 
+    func testDeniedAuthorizationAllowsAnExplicitRetry() async throws {
+        let fixture = try BondMoreConfirmationPresentationFixture()
+        fixture.ready()
+        await fixture.flush()
+        fixture.authorizer.granted = false
+        fixture.presenter.confirm()
+        XCTAssertTrue(fixture.input.submissions.isEmpty)
+        XCTAssertEqual(fixture.view.starts, 0)
+        fixture.authorizer.granted = true
+        fixture.presenter.confirm()
+        XCTAssertEqual(fixture.authorizer.requests, 2)
+        XCTAssertEqual(fixture.input.submissions.count, 1)
+    }
+
     func testRepeatedConfirmCannotSubmitTwiceWhilePending() async throws {
         let f = try BondMoreConfirmationPresentationFixture(); f.ready(); await f.flush()
         f.presenter.confirm(); f.presenter.confirm()

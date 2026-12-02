@@ -6,6 +6,7 @@ import XCTest
 
 @MainActor
 final class BondMoreConfirmationPresentationFixture {
+    let authorizer = CovHSendConfirmAuthorizer()
     let data = BondMoreConfirmationFixture()
     let view = BondMoreConfirmationPresentationView()
     let input = BondMoreConfirmationPresentationInput()
@@ -20,7 +21,7 @@ final class BondMoreConfirmationPresentationFixture {
             balanceViewModelFactory: data.balanceFactory, viewModelState: state,
             dataValidatingFactory: data.data.validation.factory,
             chainAsset: ChainAsset(chain: presentationChain ?? data.data.asset.chain, asset: data.data.asset.asset),
-            wallet: data.data.wallet
+            wallet: data.data.wallet, submissionAuthorizer: authorizer
         )
         view.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
         presenter.view = view; presenter.setup()
