@@ -102,9 +102,14 @@ final class CovEDesignSystemTests: XCTestCase {
         XCTAssertEqual(full.accessibilityLabel, "$1,234.50", "VoiceOver reads the final value while counting")
         full.setText("$2,000.00", animated: true)
         XCTAssertTrue(full.isCounting, "A new value while counting carries the count on")
+        XCTAssertEqual(full.accessibilityLabel, "$2,000.00")
         XCTAssertTrue(CovEHost.spin(until: { !full.isCounting }, timeout: 3))
         XCTAssertEqual(full.text, "$2,000.00")
-        XCTAssertNil(full.accessibilityLabel)
+        full.text = "$2,000.01"
+        XCTAssertEqual(
+            full.accessibilityLabel ?? full.text, "$2,000.01",
+            "After counting, VoiceOver follows the label's current text"
+        )
         full.countUp(to: "not a number")
         XCTAssertEqual(full.text, "not a number")
         XCTAssertFalse(full.isCounting)
