@@ -47,7 +47,9 @@ final class StakingMainLifecycleContractTests: XCTestCase {
     func testDestroyingInteractorDetachesItsExactRemoteSubscription() throws {
         let fixture = try StakingMainFixture(); fixture.interactor.setup()
         let request = try XCTUnwrap(fixture.remote.attaches.first)
+        weak var interactor = fixture.interactor
         fixture.interactor = nil
+        XCTAssertNil(interactor)
         XCTAssertEqual(fixture.remote.detaches.map(\.id), [request.id])
         XCTAssertEqual(fixture.remote.detaches.map(\.chain), [fixture.asset.chain.chainId])
         XCTAssertEqual(fixture.updating.clears, 1)

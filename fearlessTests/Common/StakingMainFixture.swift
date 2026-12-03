@@ -24,7 +24,7 @@ final class StakingMainFixture {
     let catalog = StakingMainCatalog()
     let output = StakingMainOutput()
     let preferences = InMemorySettingsManager()
-    let eventCenter = EventCenter()
+    let eventCenter: EventCenter
     let selected: SelectedWalletSettings
     let settings: StakingAssetSettings
     let shared: StakingSharedState
@@ -34,6 +34,8 @@ final class StakingMainFixture {
     let failure = NSError(domain: "staking-main-contract", code: 71)
 
     init(hasRuntime: Bool = false, hasWallet: Bool = true, hasAsset: Bool = true) throws {
+        let eventQueue = DispatchQueue(label: "StakingMainFixture.EventCenter")
+        eventCenter = EventCenter(syncQueue: eventQueue)
         let facade = UserDataStorageTestFacade()
         controllers = StakingMainControllerFactory(storage: facade, manager: manager)
         selected = SelectedWalletSettings(storageFacade: facade, operationQueue: OperationQueue())
@@ -61,6 +63,9 @@ final class StakingMainFixture {
         interactor.setupSelectedAccountAndChainAsset()
         interactor.changeActiveState(true)
         interactor.eraInfoOperationFactory = network
+        // Registration temporarily retains the observer while updating the list.
+        // Finish that work before a test releases the fixture's interactor.
+        eventQueue.sync {}
     }
 
     static func makeAsset(
