@@ -1,5 +1,5 @@
 import Foundation
-import WalletConnectSign
+import FearlessWalletConnect
 import SoraFoundation
 import SSFModels
 
@@ -30,6 +30,8 @@ final class WalletConnectProposalPresenter {
     private var wallets: [MetaAccountModel] = []
     private var chains: [ChainModel] = []
     private var optionalChainsIds: [ChainModel.Id]?
+    private var hasSelectedOptionalChains = false
+    private let actionState = WalletConnectProposalActionState()
 
     // MARK: - Constructors
 
@@ -70,13 +72,15 @@ final class WalletConnectProposalPresenter {
             return
         }
         do {
-            let viewModel = try viewModelFactory.buildProposalSessionViewModel(
+            let rebuiltModel = try viewModelFactory.buildProposalSessionViewModel(
                 proposal: proposal,
                 chains: chains,
                 wallets: wallets,
                 locale: selectedLocale
             )
+            let viewModel = rebuiltModel.preservingWalletSelection(from: viewModel)
             DispatchQueue.main.async {
+                guard !self.actionState.isDismissed else { return }
                 self.view?.didReceive(viewModel: viewModel)
             }
             self.viewModel = viewModel
@@ -118,25 +122,43 @@ final class WalletConnectProposalPresenter {
         view?.didReceive(viewModel: updatedViewModel)
         viewModel = updatedViewModel
     }
+}
 
-    private func submitReject() {
-        Task {
+private extension WalletConnectProposalPresenter {
+    func submitReject(validationId: UUID? = nil) {
+        guard let proposal = status.proposal else { return }
+        let id: UUID
+        if let validationId = validationId {
+            guard actionState.claimValidation(validationId) else { return }
+            id = validationId
+        } else {
+            guard let reservedId = actionState.begin(validating: false) else { return }
+            id = reservedId
+        }
+        performReject(proposal: proposal, id: id)
+    }
+
+    func performReject(proposal: Session.Proposal, id: UUID) {
+        Task { @MainActor in
             do {
-                guard let proposal = status.proposal else { return }
                 try await interactor.submit(proposalDecision: .reject(proposal: proposal))
-                await showAllDone(description: R.string.localizable.commonRejected(preferredLanguages: selectedLocale.rLanguages))
+                await showAllDone(
+                    description: R.string.localizable.commonRejected(preferredLanguages: selectedLocale.rLanguages),
+                    id: id
+                )
             } catch {
-                logger.customError(error)
-                handle(error: error)
+                await handleSubmission(error: error, id: id)
             }
         }
     }
 
-    private func submitApprove() {
-        guard let proposal = status.proposal else { return }
+    func submitApprove() {
+        guard let proposal = status.proposal, let id = actionState.begin(validating: true) else { return }
         let selectedWallets = wallets.filter { wallet in
             viewModel?.selectedWalletIds?.contains(wallet.metaId) == true
         }
+        let selectedChains = chains
+        let selectedOptionalChains = optionalChainsIds
         let requiredNamespaces = proposal.requiredNamespaces.map { $0.value }
         let requiredMethods = requiredNamespaces.map { $0.methods }.reduce([], +)
         DataValidationRunner(validators: [
@@ -145,46 +167,63 @@ final class WalletConnectProposalPresenter {
                 view: view,
                 locale: selectedLocale,
                 onReject: { [weak self] in
-                    self?.submitReject()
+                    self?.submitReject(validationId: id)
                 }
             )
         ]).runValidation { [weak self] in
-            guard let strongSelf = self else { return }
-            Task {
+            guard let strongSelf = self, strongSelf.actionState.claimValidation(id) else { return }
+            Task { @MainActor in
                 do {
                     let namespaces = try strongSelf.walletConnectModelFactory.createSessionNamespaces(
                         from: proposal,
                         wallets: selectedWallets,
-                        chains: strongSelf.chains,
-                        optionalChainIds: strongSelf.optionalChainsIds
+                        chains: selectedChains,
+                        optionalChainIds: selectedOptionalChains
                     )
-                    try await strongSelf.interactor.submit(proposalDecision: .approve(proposal: proposal, namespaces: namespaces))
+                    try await strongSelf.interactor.submit(
+                        proposalDecision: .approve(proposal: proposal, namespaces: namespaces)
+                    )
                     let dApp = proposal.proposer.name
                     let description = R.string.localizable
                         .walletConnectConnectionComplete(dApp, preferredLanguages: strongSelf.selectedLocale.rLanguages)
-                    await strongSelf.showAllDone(description: description)
+                    await strongSelf.showAllDone(description: description, id: id)
                 } catch {
-                    strongSelf.logger.customError(error)
-                    strongSelf.handle(error: error)
+                    await strongSelf.handleSubmission(error: error, id: id)
                 }
             }
         }
     }
 
-    private func submitDisconnect(topic: String, name: String) {
-        Task {
+    func submitDisconnect(topic: String, name: String) {
+        guard let id = actionState.begin(validating: false) else { return }
+        view?.didStartLoading()
+        Task { @MainActor in
             do {
                 try await interactor.submitDisconnect(topic: topic)
-                let description = R.string.localizable.walletConnectConnectionDissconnected(name, preferredLanguages: selectedLocale.rLanguages)
-                await showAllDone(description: description)
+                let description = R.string.localizable.walletConnectConnectionDissconnected(
+                    name, preferredLanguages: selectedLocale.rLanguages
+                )
+                await showAllDone(description: description, id: id)
             } catch {
-                logger.customError(error)
-                handle(error: error)
+                await handleSubmission(error: error, id: id)
             }
         }
     }
 
-    private func showRequiredNetworks() {
+    func handleSubmission(error: Error, id: UUID) async {
+        await MainActor.run {
+            guard actionState.finish(id: id, succeeded: false) else { return }
+            logger.customError(error)
+            handle(error: error)
+        }
+    }
+
+    func dismissView() {
+        guard actionState.dismiss() else { return }
+        router.dismiss(view: view)
+    }
+
+    func showRequiredNetworks() {
         guard let proposal = status.proposal else { return }
         let blockchains = proposal.requiredNamespaces.map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
         let requiedChains = walletConnectModelFactory.resolveChains(for: Set(blockchains), chains: chains)
@@ -198,9 +237,10 @@ final class WalletConnectProposalPresenter {
         )
     }
 
-    private func showOptionalNetworks() {
+    func showOptionalNetworks() {
         guard let proposal = status.proposal else { return }
-        let blockchains = proposal.optionalNamespaces.or([:]).map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
+        let blockchains = proposal.optionalNamespaces.or([:])
+            .map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
         let сhains = walletConnectModelFactory.resolveChains(for: Set(blockchains), chains: chains)
 
         router.showMultiSelect(
@@ -212,20 +252,21 @@ final class WalletConnectProposalPresenter {
         )
     }
 
-    private func showAllDone(description: String) async {
+    func showAllDone(description: String, id: UUID) async {
         await MainActor.run {
+            guard actionState.finish(id: id, succeeded: true) else { return }
             view?.didStopLoading()
             router.showAllDone(
                 title: R.string.localizable.allDoneAlertAllDoneStub(preferredLanguages: selectedLocale.rLanguages),
                 description: description,
                 view: view
             ) { [weak self] in
-                self?.router.dismiss(view: self?.view)
+                self?.dismissView()
             }
         }
     }
 
-    private func handle(error: Error) {
+    func handle(error: Error) {
         var message = error.localizedDescription
         if let error = error as? JSONRPCError {
             message = error.message
@@ -236,19 +277,26 @@ final class WalletConnectProposalPresenter {
             actions: [],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages)
         ) { [weak self] in
-            self?.router.dismiss(view: self?.view)
+            self?.dismissView()
         }
         DispatchQueue.main.async {
+            guard !self.actionState.isDismissed else { return }
             self.view?.didStopLoading()
             self.router.present(viewModel: viewModel, from: self.view)
         }
     }
 
-    private func setOptionalChains() {
+    func setOptionalChains() {
         guard let proposal = status.proposal else { return }
-        let optionalBlockchains = proposal.optionalNamespaces.or([:]).map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
+        let optionalBlockchains = proposal.optionalNamespaces.or([:])
+            .map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
         let optionalChains = walletConnectModelFactory.resolveChains(for: Set(optionalBlockchains), chains: chains)
-        optionalChainsIds = optionalChains.map { $0.chainId }
+        let availableIds = optionalChains.map { $0.chainId }
+        if hasSelectedOptionalChains {
+            optionalChainsIds = optionalChainsIds?.filter { availableIds.contains($0) }
+        } else {
+            optionalChainsIds = availableIds
+        }
     }
 }
 
@@ -256,15 +304,15 @@ final class WalletConnectProposalPresenter {
 
 extension WalletConnectProposalPresenter: WalletConnectProposalViewOutput {
     func viewDidDisappear() {
+        let rejectionId = actionState.disappear(rejectProposal: status.proposal != nil)
         view?.controller.onInteractionDismiss()
-        Task {
-            guard let proposal = status.proposal else { return }
-            try? await interactor.submit(proposalDecision: .reject(proposal: proposal))
+        if let proposal = status.proposal, let id = rejectionId {
+            performReject(proposal: proposal, id: id)
         }
     }
 
     func backButtonDidTapped() {
-        router.dismiss(view: view)
+        dismissView()
     }
 
     func mainActionButtonDidTapped() {
@@ -272,7 +320,6 @@ extension WalletConnectProposalPresenter: WalletConnectProposalViewOutput {
         case .proposal:
             submitApprove()
         case let .active(session):
-            view?.didStartLoading()
             submitDisconnect(topic: session.topic, name: session.peer.name)
         }
     }
@@ -340,31 +387,7 @@ extension WalletConnectProposalPresenter: WalletConnectProposalModuleInput {}
 
 extension WalletConnectProposalPresenter: MultiSelectNetworksModuleOutput {
     func selectedChain(ids: [SSFModels.ChainModel.Id]?) {
+        hasSelectedOptionalChains = true
         optionalChainsIds = ids
-    }
-}
-
-extension WalletConnectProposalPresenter {
-    enum SessionStatus {
-        case proposal(Session.Proposal)
-        case active(Session)
-
-        var proposal: Session.Proposal? {
-            switch self {
-            case let .proposal(proposal):
-                return proposal
-            case .active:
-                return nil
-            }
-        }
-
-        var session: Session? {
-            switch self {
-            case .proposal:
-                return nil
-            case let .active(session):
-                return session
-            }
-        }
     }
 }

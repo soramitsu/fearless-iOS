@@ -118,7 +118,12 @@ struct UniversalSendGate {
     }
 }
 
-final class SendDepencyContainer {
+protocol SendDependencyPreparing {
+    @MainActor
+    func prepareDepencies(chainAsset: ChainAsset) async throws -> SendDependencies
+}
+
+final class SendDepencyContainer: SendDependencyPreparing {
     private let wallet: MetaAccountModel
     private let operationManager: OperationManagerProtocol
     private let tonRemote: TonTransferRemoteProtocol?
@@ -352,12 +357,11 @@ final class SendDepencyContainer {
             let connection = try chainRegistryConcrete.getSubstrateConnection(for: chainAsset.chain)
             let operationManager = OperationManagerFacade.sharedManager
 
-            let extrinsicService = SSFExtrinsicKit.ExtrinsicService(
-                accountId: accountResponse.accountId,
-                chainFormat: chainAsset.chain.chainFormat.asSfCrypto(),
-                cryptoType: accountResponse.cryptoType,
-                runtimeRegistry: nativeRuntimeService,
-                engine: connection,
+            let extrinsicService = Self.makeSubstrateExtrinsicService(
+                accountResponse: accountResponse,
+                chain: chainAsset.chain,
+                runtimeService: nativeRuntimeService,
+                connection: connection,
                 operationManager: operationManager
             )
             let secretKey = try fetchSecretKey(for: chainAsset.chain, accountResponse: accountResponse)
@@ -392,6 +396,27 @@ final class SendDepencyContainer {
         throw UniversalWalletSendRoutingError.unsupported(chainId: chainAsset.chain.chainId)
     }
 
+    /// Substrate transfers are signed against the catalog id of the chain being sent on. The node
+    /// behind `connection` is only compared with it, so a node that serves another network (or the
+    /// same network after a re-genesis) cannot receive a signed transfer.
+    static func makeSubstrateExtrinsicService(
+        accountResponse: ChainAccountResponse,
+        chain: ChainModel,
+        runtimeService: RuntimeCodingServiceProtocol,
+        connection: JSONRPCEngine,
+        operationManager: OperationManagerProtocol
+    ) -> SSFExtrinsicKit.ExtrinsicServiceProtocol {
+        SSFExtrinsicKit.ExtrinsicService(
+            accountId: accountResponse.accountId,
+            chainFormat: chain.chainFormat.asSfCrypto(),
+            cryptoType: accountResponse.cryptoType,
+            runtimeRegistry: runtimeService,
+            engine: connection,
+            expectedGenesisHash: chain.chainId,
+            operationManager: operationManager
+        )
+    }
+
     private func requireUniversalSendEnabled(for chain: ChainModel) throws {
         if isUniversalWalletBitcoin(chain), !universalSendGate.isEnabled(.bitcoin) {
             throw UniversalWalletSendRoutingError.bitcoinSendPaused
@@ -415,7 +440,7 @@ final class SendDepencyContainer {
 
     private func isUniversalWalletIroha(_ chain: ChainModel) -> Bool {
         switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId,
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId,
              UniversalWalletRegistry.taira.id,
              UniversalWalletRegistry.nexus.chainId,
              UniversalWalletRegistry.nexus.id:

@@ -104,31 +104,43 @@ published XCFramework's provenance, and has not produced a reviewed release.
 
 ## Protocol and live-state blockers
 
-The registry label `iroha3-taira` currently also flows into the signing
-request's `chainId`. A route label must not be assumed to be the protocol
-transaction chain identifier; an authoritative mapping is required before any
-signer can be enabled.
+Taira transaction envelopes and public registry entries use the protocol UUID
+`fc56984b-2be7-431d-840e-21514d1883f0`. The ledger reset configuration pins this
+value in `crates/iroha_cli/src/taira_public_reset.rs` at Iroha commit
+`eea7925c0634f020d37b0db2d748c6a484ddeffb`. Local wallet accounts and balances
+retain their `iroha3-taira` storage key. The app accepts the UUID and `taira-testnet` as
+aliases for those records. Iroha Connect v1 uses the genesis block hash for its
+network ID. Torii returned the pinned hash
+`hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774`
+for block 1 on 2 December 2026 UTC. The canonical public XOR definition is
+`6TEAJqbb8oEPmLncoNiMRbLEK6tw`, alias `xor#universal`, with fixed scale `9`.
+The registry and canonical-XOR balance validation now agree with the read-only
+public catalogue response. Missing or different canonical XOR scales are
+rejected. The other definition `61CtjvNd9T3THAR65GsMVHr82Bjc` remains a distinct
+asset; the old tagged send fixture is not evidence for sending canonical XOR.
 
-The tagged send fixture uses asset definition
-`61CtjvNd9T3THAR65GsMVHr82Bjc`. The reviewed read-only wallet wire contract is
-instead grounded in the sibling Iroha repository's `optimizations` branch at
-commit `d8544f1d4d3a73c4a17873250a483208c9aafc16` and the canonical
-`https://taira.sora.org` Torii root. That source defines canonical Taira XOR as
-`6TEAJqbb8oEPmLncoNiMRbLEK6tw`, alias `xor#universal`, with unconstrained
-`NumericSpec`; the wallet adapter uses precision `28`. Definition
-`61CtjvNd9T3THAR65GsMVHr82Bjc`, alias `xor#sora.universal`, is a distinct
-scale-`9` asset. The tagged send fixture therefore must not be treated as the
-canonical wallet asset. The unreachable send seam still returns a hard-coded
-zero fee, so production Send must validate live asset identity and numeric
-schema at use and resolve an authoritative fee policy before enablement.
+Torii now requires stateless MCP `2026-07-28` metadata and mirrored request
+headers. The shared client sends those fields, validates JSON-RPC version and
+request identity, and rejects redirects or credential/query/fragment-bearing
+endpoint URLs. Tool discovery uses POST `tools/list` rather than the retired
+GET capabilities route.
 
-The deployed Taira node reported version `2.0.0-rc.2.0` at commit
-`039af2d65e10b773be5031ab8fc07cf27b40e30d`, while the SDK tag is commit
-`4f8cfbdd17aa6a3b049e619f23ec02501e5297b6`. Wire, registry, fee, and hash
-compatibility across that revision gap is not proven. Using the reviewed local
-`optimizations` revision for the read-only alias/schema adapter does not link
-the blocked send SDK, approve the published XCFramework, or establish
-transaction compatibility.
+The read-only catalogue was rechecked on 2026-10-28 through native Torii MCP
+`iroha.assets.definitions` at `https://taira.sora.org/v1/mcp`, filtering the exact
+canonical definition. It returned one item, `next_cursor: null`, alias
+`xor#universal` and `spec.scale: 9`. The complete JSON-RPC response SHA-256 is
+`42e299356c14e4621c5d940bb609ace2c43f6723ab0809fc1bd6461e09268913`.
+The manifest's `historicalReadOnlySDK*` and `historicalLiveTairaNodeCommit`
+fields retain the 2026-08-20 SDK/node assessment; they are not current deployment
+identity or approval. Live signing-chain compatibility remains unproven,
+regardless of the now-correct configured UUID and read-only asset scale.
+
+Production Send remains disabled. Wallet balance/history consumers still need
+cursor pagination, complete routed-response validation, and current transaction
+submission handling bound to the local signed hash and state-resolved global
+`Applied` status. The unreachable send seam also has a hard-coded zero fee;
+authoritative fee resolution and SDK transaction compatibility remain unproven.
+None of these transport fixes approves the blocked signing SDK or release.
 
 ## Secret and submission-integrity blockers
 
@@ -166,7 +178,7 @@ The audit fails if the manifest changes without review, Nexus becomes enabled
 by default, the unavailable signer is replaced or bypassed, the enforced iOS
 15 product minimum drifts, an IrohaSwift or NoritoBridge dependency/binary is
 added, the
-known route-label, secret, zero-fee, or receipt-integrity risks are obscured,
+configured canonical chain/asset contract, secret, zero-fee, or receipt-integrity risks are obscured,
 negative signer tests disappear, the exact four-field wallet-smoke metadata
 boundary weakens, or exact evidence markers drift.
 

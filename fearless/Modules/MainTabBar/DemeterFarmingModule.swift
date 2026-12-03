@@ -919,6 +919,7 @@ final class DemeterMutationSubmissionAuthorizer: DemeterMutationSubmissionAuthor
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         return Context(
@@ -1013,6 +1014,7 @@ final class DemeterMutationService {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         let callBuilder = DemeterMutationCallBuilder()
@@ -1067,7 +1069,7 @@ final class DemeterMutationService {
 
 enum DemeterFormatting {
     static func asset(for id: String, in chain: ChainModel) -> AssetModel? {
-        chain.assets.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+        chain.assets.first { $0.canonicalAssetId.caseInsensitiveCompare(id) == .orderedSame }
     }
 
     static func symbol(for id: String, in chain: ChainModel) -> String {
@@ -1079,7 +1081,7 @@ enum DemeterFormatting {
     }
 
     static func natural(_ planks: String, assetId: String, chain: ChainModel) -> Decimal? {
-        guard let value = BigUInt(planks, radix: 10) else { return nil }
+        guard !planks.isEmpty, let value = BigUInt(planks, radix: 10) else { return nil }
         return Decimal.fromSubstrateAmount(value, precision: Int16(precision(for: assetId, in: chain)))
     }
 
@@ -1138,15 +1140,20 @@ final class DemeterFarmingViewController: UIViewController {
 
     private let wallet: MetaAccountModel
     private let chain: ChainModel
-    private let service: DemeterRuntimeService?
+    private let service: DemeterRuntimeSnapshotProviding?
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let activity = UIActivityIndicatorView(style: .medium)
     private var snapshot: DemeterSnapshot?
+    private var reloadRequestId = UUID()
 
-    init(wallet: MetaAccountModel, chain: ChainModel) {
+    init(
+        wallet: MetaAccountModel,
+        chain: ChainModel,
+        service: DemeterRuntimeSnapshotProviding? = nil
+    ) {
         self.wallet = wallet
         self.chain = chain
-        service = DemeterRuntimeService(wallet: wallet, chain: chain)
+        self.service = service ?? DemeterRuntimeService(wallet: wallet, chain: chain)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -1182,12 +1189,14 @@ final class DemeterFarmingViewController: UIViewController {
             )
             return
         }
+        let requestId = UUID()
+        reloadRequestId = requestId
         activity.startAnimating()
         Task { [weak self] in
-            guard let self else { return }
             do {
                 let value = try await service.snapshot()
                 await MainActor.run {
+                    guard let self, self.reloadRequestId == requestId else { return }
                     self.snapshot = value
                     self.activity.stopAnimating()
                     self.tableView.refreshControl?.endRefreshing()
@@ -1195,6 +1204,7 @@ final class DemeterFarmingViewController: UIViewController {
                 }
             } catch {
                 await MainActor.run {
+                    guard let self, self.reloadRequestId == requestId else { return }
                     self.activity.stopAnimating()
                     self.tableView.refreshControl?.endRefreshing()
                     self.presentMessage(title: "Demeter unavailable", message: error.localizedDescription)
@@ -1246,6 +1256,17 @@ final class DemeterFarmingViewController: UIViewController {
         navigationController?.pushViewController(controller, animated: true)
     }
 
+    private func positionDescription(_ position: DemeterAccountPosition) -> String {
+        let deposited = DemeterFormatting.naturalString(
+            position.pooledTokens, assetId: position.identity.poolAssetId, chain: chain
+        )
+        let rewards = DemeterFormatting.naturalString(
+            position.rewards, assetId: position.identity.rewardAssetId, chain: chain
+        )
+        let rewardSymbol = DemeterFormatting.symbol(for: position.identity.rewardAssetId, in: chain)
+        return "Deposited \(deposited) · Rewards \(rewards) \(rewardSymbol)"
+    }
+
     private func presentMessage(title: String, message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
@@ -1288,9 +1309,8 @@ extension DemeterFarmingViewController: UITableViewDataSource, UITableViewDelega
                 break
             }
             let poolSymbol = DemeterFormatting.symbol(for: position.identity.poolAssetId, in: chain)
-            let rewardSymbol = DemeterFormatting.symbol(for: position.identity.rewardAssetId, in: chain)
             config.text = "\(pool.identity.isFarm ? "Farm" : "Stake") \(poolSymbol)"
-            config.secondaryText = "Deposited \(DemeterFormatting.naturalString(position.pooledTokens, assetId: position.identity.poolAssetId, chain: chain)) · Rewards \(DemeterFormatting.naturalString(position.rewards, assetId: position.identity.rewardAssetId, chain: chain)) \(rewardSymbol)"
+            config.secondaryText = positionDescription(position)
             cell.accessoryType = .disclosureIndicator
             cell.selectionStyle = .default
         case .pools:
@@ -1305,7 +1325,14 @@ extension DemeterFarmingViewController: UITableViewDataSource, UITableViewDelega
             let apr = DemeterFormatting.apr(pool: pool, token: token, wallet: wallet, chain: chain)
             let tvl = DemeterFormatting.tvl(pool: pool, wallet: wallet, chain: chain)
             config.text = "\(pool.identity.isFarm ? "Farm" : "Stake") \(poolSymbol) → \(rewardSymbol)"
-            config.secondaryText = "APR \(apr.map { "\(NSDecimalNumber(decimal: $0).rounding(accordingToBehavior: nil))%" } ?? "Price unavailable") · TVL \(tvl.map { "$\(NSDecimalNumber(decimal: $0).stringValue)" } ?? "\(DemeterFormatting.naturalString(pool.totalTokensInPool, assetId: pool.identity.poolAssetId, chain: chain)) \(poolSymbol)")"
+            let aprText = apr.map {
+                "\(NSDecimalNumber(decimal: $0).rounding(accordingToBehavior: nil))%"
+            } ?? "Price unavailable"
+            let poolAmount = DemeterFormatting.naturalString(
+                pool.totalTokensInPool, assetId: pool.identity.poolAssetId, chain: chain
+            )
+            let tvlText = tvl.map { "$\(NSDecimalNumber(decimal: $0).stringValue)" } ?? "\(poolAmount) \(poolSymbol)"
+            config.secondaryText = "APR \(aprText) · TVL \(tvlText)"
             cell.accessoryType = .disclosureIndicator
             cell.selectionStyle = .default
         case .none:
@@ -1318,11 +1345,14 @@ extension DemeterFarmingViewController: UITableViewDataSource, UITableViewDelega
     func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let pool: DemeterPool?
-        if Section(rawValue: indexPath.section) == .positions,
-           let position = activePositions()[safe: indexPath.row] {
+        switch Section(rawValue: indexPath.section) {
+        case .positions:
+            guard let position = activePositions()[safe: indexPath.row] else { return }
             pool = snapshot?.pools.first { $0.identity == position.identity }
-        } else {
+        case .pools:
             pool = visiblePools()[safe: indexPath.row]
+        case .none:
+            return
         }
         if let pool { open(pool: pool) }
     }
@@ -1336,6 +1366,7 @@ final class DemeterPoolDetailViewController: UITableViewController {
     private let position: DemeterAccountPosition?
     private let capabilities: DemeterRuntimeCapabilities
     private let onMutation: () -> Void
+    private let submissionAuthorizer: SubmissionAuthorizing
 
     init(
         wallet: MetaAccountModel,
@@ -1344,7 +1375,8 @@ final class DemeterPoolDetailViewController: UITableViewController {
         token: DemeterRewardToken?,
         position: DemeterAccountPosition?,
         capabilities: DemeterRuntimeCapabilities,
-        onMutation: @escaping () -> Void
+        onMutation: @escaping () -> Void,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
         self.wallet = wallet
         self.chain = chain
@@ -1353,6 +1385,7 @@ final class DemeterPoolDetailViewController: UITableViewController {
         self.position = position
         self.capabilities = capabilities
         self.onMutation = onMutation
+        self.submissionAuthorizer = submissionAuthorizer
         super.init(style: .insetGrouped)
     }
 
@@ -1499,21 +1532,29 @@ final class DemeterPoolDetailViewController: UITableViewController {
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.addAction(UIAlertAction(title: "Confirm", style: .default) { [weak self] _ in
-            Task {
-                do {
-                    let hash = try await service.submit(mutation)
-                    await MainActor.run {
-                        self?.onMutation()
-                        self?.presentMessage(title: "Submitted", message: "SORA extrinsic \(hash)")
-                    }
-                } catch {
-                    await MainActor.run {
-                        self?.presentMessage(title: "Transaction failed", message: error.localizedDescription)
-                    }
-                }
+            guard let self = self else { return }
+            // The PIN, or a trusted biometric, is asked right before the farming action is signed.
+            self.submissionAuthorizer.performAuthorized(from: self) { [weak self] in
+                self?.submit(mutation, service: service)
             }
         })
         present(alert, animated: true)
+    }
+
+    private func submit(_ mutation: DemeterMutation, service: DemeterMutationService) {
+        Task { [weak self] in
+            do {
+                let hash = try await service.submit(mutation)
+                await MainActor.run {
+                    self?.onMutation()
+                    self?.presentMessage(title: "Submitted", message: "SORA extrinsic \(hash)")
+                }
+            } catch {
+                await MainActor.run {
+                    self?.presentMessage(title: "Transaction failed", message: error.localizedDescription)
+                }
+            }
+        }
     }
 
     private func presentMessage(title: String, message: String) {
@@ -1522,3 +1563,5 @@ final class DemeterPoolDetailViewController: UITableViewController {
         present(alert, animated: true)
     }
 }
+
+extension DemeterPoolDetailViewController: ControllerBackedProtocol {}

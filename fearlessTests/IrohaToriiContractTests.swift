@@ -2,6 +2,17 @@ import XCTest
 @testable import fearless
 
 final class IrohaToriiContractTests: XCTestCase {
+    func testRejectsUnsafeBaseURLComponentsAndLoopbackSchemes() {
+        for url in [
+            "ftp://localhost:8080", "file://localhost/path", "https://user:secret@taira.sora.org",
+            "https://taira.sora.org?route=other", "https://taira.sora.org#fragment",
+            "http://localhost.evil.example", "http://127.0.0.1.evil.example"
+        ] {
+            XCTAssertThrowsError(try IrohaToriiRoutes.normalizeBaseURL(url), url)
+        }
+    }
+
+
     func testBuildsTairaToriiEndpointURLsWithValidatedParameters() throws {
         XCTAssertEqual(try IrohaToriiRoutes.healthURL().absoluteString, "https://taira.sora.org/health")
         XCTAssertEqual(

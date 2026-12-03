@@ -21,14 +21,12 @@ final class ChainAccountViewLayout: UIView {
         static let navigationBarSpacing: CGFloat = 32
     }
 
+    private var currentModel: ChainAccountViewModel?
+
     weak var delegate: ChainAccountViewDelegate?
 
-    private let backgroundImageView: UIImageView = {
-        let imageView = UIImageView()
-        imageView.contentMode = .scaleAspectFill
-        imageView.image = R.image.backgroundImage()
-        return imageView
-    }()
+    /// The sun-lit page (sun-lit redesign).
+    private let backgroundImageView = FWSunlitBackgroundView()
 
     private let contentView: UIStackView = {
         let view = UIFactory.default.createVerticalStackView()
@@ -40,13 +38,7 @@ final class ChainAccountViewLayout: UIView {
 
     private let navigationBar = UIView()
 
-    let backButton: UIButton = {
-        let button = UIButton()
-        button.setImage(R.image.iconBack(), for: .normal)
-        button.backgroundColor = R.color.colorWhite8()
-        button.layer.cornerRadius = LayoutConstants.accessoryButtonSize / 2
-        return button
-    }()
+    let backButton: UIButton = FWRoundIconButton.make(image: R.image.iconBack(), tint: FWSunlit.Palette.textPrimary)
 
     private let walletNameTitle: UILabel = {
         let label = UILabel()
@@ -102,22 +94,20 @@ final class ChainAccountViewLayout: UIView {
 
     let chainOptionsContentView = UIView()
 
+    /// The asset's actions on one Raised-2 card (sun-lit redesign).
     let actionsView: TriangularedView = {
         let view = TriangularedView()
-        view.fillColor = R.color.colorWhite4()!
-        view.highlightedFillColor = R.color.colorWhite4()!
+        view.fillColor = FWSunlit.Palette.background
+        view.highlightedFillColor = FWSunlit.Palette.background
         view.shadowOpacity = 0
+        view.fwElevation = .raised2
+        view.fwCornerRadius = FWSunlit.Radius.card
         return view
     }()
 
-    let optionsButton: UIButton = {
-        let button = UIButton(type: .custom)
-        button.setImage(R.image.iconHorMore(), for: .normal)
-        button.tintColor = R.color.colorWhite()
-        button.backgroundColor = R.color.colorWhite8()
-        button.layer.cornerRadius = LayoutConstants.accessoryButtonSize / 2
-        return button
-    }()
+    let optionsButton: UIButton = FWRoundIconButton.make(
+        image: R.image.iconHorMore(), tint: FWSunlit.Palette.textPrimary
+    )
 
     let selectNetworkButton = SelectedNetworkButton()
 
@@ -207,6 +197,7 @@ final class ChainAccountViewLayout: UIView {
     }
 
     func bind(viewModel: ChainAccountViewModel) {
+        currentModel = viewModel
         walletNameTitle.text = viewModel.walletName
         sendButton.isHidden = !viewModel.sendButtonVisible
         buyButton.isHidden = !viewModel.buyButtonVisible
@@ -216,7 +207,10 @@ final class ChainAccountViewLayout: UIView {
         optionsButton.isHidden = viewModel.mode == .simple || !viewModel.optionsButtonVisible
         switch viewModel.mode {
         case .simple:
-            selectNetworkButton.set(text: R.string.localizable.chainSelectionAllNetworks(preferredLanguages: locale.rLanguages), image: BundleImageViewModel(image: R.image.iconNetwotkManagmentAll()))
+            selectNetworkButton.set(
+                text: R.string.localizable.chainSelectionAllNetworks(preferredLanguages: locale.rLanguages),
+                image: BundleImageViewModel(image: R.image.iconNetwotkManagmentAll())
+            )
             addressCopyableLabel.isHidden = true
         case .extended:
             selectNetworkButton.set(text: viewModel.selectedChainName, image: viewModel.selectedChainIcon)
@@ -385,12 +379,24 @@ private extension ChainAccountViewLayout {
     }
 
     func applyLocalization() {
+        if let currentModel { bind(viewModel: currentModel) }
         sendButton.setTitle(R.string.localizable.walletSendTitle(preferredLanguages: locale.rLanguages), for: .normal)
-        receiveButton.setTitle(R.string.localizable.commonActionReceive(preferredLanguages: locale.rLanguages), for: .normal)
+        receiveButton.setTitle(
+            R.string.localizable.commonActionReceive(preferredLanguages: locale.rLanguages),
+            for: .normal
+        )
         buyButton.setTitle(R.string.localizable.walletAssetBuy(preferredLanguages: locale.rLanguages), for: .normal)
-        polkaswapButton.setTitle(R.string.localizable.polkaswapConfirmationSwapStub(preferredLanguages: locale.rLanguages), for: .normal)
-        transferableBalanceView.titleLabel.text = R.string.localizable.assetdetailsBalanceTransferable(preferredLanguages: locale.rLanguages)
-        balanceLocksView.titleLabel.text = R.string.localizable.walletBalanceLocked(preferredLanguages: locale.rLanguages)
-        crossChainButton.setTitle(R.string.localizable.xcmCrossChainButtonTitle(preferredLanguages: locale.rLanguages), for: .normal)
+        polkaswapButton.setTitle(
+            R.string.localizable.polkaswapConfirmationSwapStub(preferredLanguages: locale.rLanguages),
+            for: .normal
+        )
+        transferableBalanceView.titleLabel.text = R.string.localizable
+            .assetdetailsBalanceTransferable(preferredLanguages: locale.rLanguages)
+        balanceLocksView.titleLabel.text = R.string.localizable
+            .walletBalanceLocked(preferredLanguages: locale.rLanguages)
+        crossChainButton.setTitle(
+            R.string.localizable.xcmCrossChainButtonTitle(preferredLanguages: locale.rLanguages),
+            for: .normal
+        )
     }
 }

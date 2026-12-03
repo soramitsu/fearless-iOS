@@ -1,6 +1,5 @@
 import Foundation
 import BigInt
-
 import SSFModels
 
 final class StakingPayoutConfirmationPresenter {
@@ -15,6 +14,19 @@ final class StakingPayoutConfirmationPresenter {
     private let logger: LoggerProtocol?
     private let viewModelState: StakingPayoutConfirmationViewModelState
     private let wallet: MetaAccountModel
+    private let submissionAuthorizer: SubmissionAuthorizing
+
+    private enum SubmissionState {
+        case idle
+        case authorizing
+        case submitting
+        case closed
+    }
+
+    private var submissionState: SubmissionState = .idle
+    private weak var submittingView: StakingPayoutConfirmationViewProtocol?
+    private var loadingStarted = false
+    private var validationAttempt = UUID()
 
     init(
         balanceViewModelFactory: BalanceViewModelFactoryProtocol,
@@ -23,8 +35,10 @@ final class StakingPayoutConfirmationPresenter {
         chainAsset: ChainAsset,
         logger: LoggerProtocol? = nil,
         viewModelState: StakingPayoutConfirmationViewModelState,
-        wallet: MetaAccountModel
+        wallet: MetaAccountModel,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
+        self.submissionAuthorizer = submissionAuthorizer
         self.balanceViewModelFactory = balanceViewModelFactory
         self.payoutConfirmViewModelFactory = payoutConfirmViewModelFactory
         self.dataValidatingFactory = dataValidatingFactory
@@ -36,8 +50,27 @@ final class StakingPayoutConfirmationPresenter {
 
     // MARK: - Private functions
 
-    private func handle(error: Error) {
-        let locale = view?.localizationManager?.selectedLocale
+    private func finishSubmission(succeeded: Bool) -> StakingPayoutConfirmationViewProtocol? {
+        guard submissionState == .submitting else { return nil }
+        let originalView = submittingView
+        submittingView = nil
+        loadingStarted = false
+        guard let view = view, originalView === view else {
+            submissionState = .closed
+            return nil
+        }
+        let completedAttempt = validationAttempt
+        let completedState: SubmissionState = succeeded ? .closed : .idle
+        submissionState = completedState
+        view.didStopLoading()
+        guard self.view === view,
+              validationAttempt == completedAttempt,
+              submissionState == completedState else { return nil }
+        return view
+    }
+
+    private func handle(error: Error, from view: StakingPayoutConfirmationViewProtocol) {
+        let locale = view.localizationManager?.selectedLocale
 
         if !wireframe.present(error: error, from: view, locale: locale) {
             _ = wireframe.present(error: CommonError.undefined, from: view, locale: locale)
@@ -59,14 +92,36 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationPresenter
     }
 
     func proceed() {
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
+        guard let view = view, submissionState == .idle else { return }
+        let attempt = UUID()
+        validationAttempt = attempt
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
+        if viewModelState.fee == nil {
+            interactor.estimateFee(builderClosure: viewModelState.builderClosure)
+        }
 
-        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self] in
-            guard let strongSelf = self else {
+        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self, weak view] in
+            guard let strongSelf = self,
+                  let view = view,
+                  strongSelf.view === view,
+                  strongSelf.validationAttempt == attempt,
+                  strongSelf.submissionState == .idle else {
                 return
             }
 
-            strongSelf.interactor.submitPayout(builderClosure: strongSelf.viewModelState.builderClosure)
+            guard let fee = strongSelf.viewModelState.fee else { return }
+            // Relaychain payouts build their batch inside the strategy. Pool claims provide the call here.
+            let builder = strongSelf.viewModelState.builderClosure
+            strongSelf.submissionState = .authorizing
+            strongSelf.submissionAuthorizer.authorizeSubmission(from: view) { [weak self, weak view] granted in
+                guard let self, self.validationAttempt == attempt, self.submissionState == .authorizing else { return }
+                self.submissionState = .idle
+                guard granted, let view, self.view === view, self.viewModelState.fee == fee else { return }
+                self.submissionState = .submitting
+                self.submittingView = view
+                self.loadingStarted = false
+                self.interactor.submitPayout(builderClosure: builder)
+            }
         }
     }
 
@@ -84,6 +139,10 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationPresenter
     }
 
     func didTapBackButton() {
+        validationAttempt = UUID()
+        submissionState = .closed
+        submittingView = nil
+        loadingStarted = false
         wireframe.dismiss(view: view)
     }
 }
@@ -94,15 +153,19 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
     }
 
     func didStartPayout() {
-        view?.didStartLoading()
+        guard submissionState == .submitting, !loadingStarted,
+              let view = view, submittingView === view else { return }
+        loadingStarted = true
+        view.didStartLoading()
+        FWTransferEvents.report(.authorised, to: view)
     }
 
     func didCompletePayout(txHashes: [String]) {
-        txHashes.forEach { txHash in
+        guard let view = finishSubmission(succeeded: true) else { return }
+        FWTransferEvents.report(FWTransferEvents.payouts(txHashes), to: view)
+        for txHash in txHashes {
             logger?.info("Did send payouts: \(txHash)")
         }
-
-        view?.didStopLoading()
 
         wireframe.complete(from: view)
     }
@@ -110,22 +173,19 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
     func didCompletePayout(result: SubmitExtrinsicResult) {
         switch result {
         case let .success(txHash):
+            guard let view = finishSubmission(succeeded: true) else { return }
+            FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
             logger?.info("Did send payouts \(txHash)")
-
-            view?.didStopLoading()
-
             wireframe.complete(from: view)
         case let .failure(error):
-            view?.didStopLoading()
-
-            handle(error: error)
+            didFailPayout(error: error)
         }
     }
 
     func didFailPayout(error: Error) {
-        view?.didStopLoading()
-
-        handle(error: error)
+        guard let view = finishSubmission(succeeded: false) else { return }
+        FWTransferEvents.report(.definiteFailure, to: view)
+        handle(error: error, from: view)
     }
 
     func provideFee() {

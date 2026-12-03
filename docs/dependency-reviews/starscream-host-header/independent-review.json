@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "status": "reviewed-local-source",
+  "repository": "https://github.com/soramitsu/fearless-starscream",
+  "revision": "28f5a6250dfde86e55d894fe184c846820003e2b",
+  "tree": "075874cd38cf4ffa25df5f1355ea39f5681660f9",
+  "baseRevision": "c26d9665fc44fd55aa1170427b1aef007a944fd7",
+  "baseTree": "d4f521899950b579064ac188ee7901e0ad4b69a9",
+  "patchSha256": "189dcc01ac2637f34bd792a9f69b362e44dff13b74c04dbf44ffa31dbb86e7c7"
+}

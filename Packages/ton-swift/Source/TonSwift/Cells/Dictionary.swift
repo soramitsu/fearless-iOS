@@ -83,9 +83,9 @@ public class DictionaryCoder<K: TypeCoder, V: TypeCoder> where K.T: Hashable {
         if let cell, !cell.isExotic {
             return try loadRoot(cell.beginParse())
         } else {
-            // TODO: review this decision to return empty dicts from exotic cells
-            // Steve Korshakov says the reason for this is that
-            // pruned branches should yield empty dicts somewhere down the line.
+            // Match ton-core's HashmapE contract: an absent or exotic root has
+            // no readable entries. In particular, a pruned proof is not a leaf.
+            // This does not establish that the underlying on-chain map is empty.
             return [:]
         }
     }

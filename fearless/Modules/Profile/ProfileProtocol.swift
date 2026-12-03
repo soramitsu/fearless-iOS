@@ -11,7 +11,6 @@ protocol ProfilePresenterProtocol: AnyObject {
     func activateOption(_ option: ProfileOption)
     func logout()
     func switcherValueChanged(isOn: Bool, index: Int)
-    func didTapAccountScore(address: String?)
 }
 
 protocol ProfileInteractorInputProtocol: AnyObject {
@@ -34,7 +33,7 @@ protocol ProfileWireframeProtocol: ErrorPresentable,
     WebPresentable,
     ModalAlertPresenting,
     AddressOptionsPresentable,
-    AccountManagementPresentable, AccountScorePresentable {
+    AccountManagementPresentable {
     func showAccountDetails(
         from view: ProfileViewProtocol?,
         metaAccount: MetaAccountModel
@@ -45,6 +44,7 @@ protocol ProfileWireframeProtocol: ErrorPresentable,
     )
     func showLanguageSelection(from view: ProfileViewProtocol?)
     func showPincodeChange(from view: ProfileViewProtocol?)
+    func authorizeBiometryEnabling(from view: ProfileViewProtocol?, completion: @escaping (Bool) -> Void)
     func showAbout(from view: ProfileViewProtocol?)
     func logout(from view: ProfileViewProtocol?)
     func showCheckPincode(
@@ -58,6 +58,8 @@ protocol ProfileWireframeProtocol: ErrorPresentable,
     func showNetworkAssets(from view: ControllerBackedProtocol?, wallet: MetaAccountModel)
     func showTonConnectCapability(from view: ControllerBackedProtocol?, hasTonAccount: Bool)
     func showIrohaConnect(from view: ControllerBackedProtocol?)
+    func showPreviousData(from view: ControllerBackedProtocol?)
+    func showEmergencyMaterial(from view: ControllerBackedProtocol?)
 }
 
 protocol ProfileViewFactoryProtocol: AnyObject {
@@ -65,6 +67,14 @@ protocol ProfileViewFactoryProtocol: AnyObject {
 }
 
 extension ProfileWireframeProtocol {
+    func showPreviousData(from view: ControllerBackedProtocol?) {
+        RetainedDataRestoreRouter.shared.showPreviousData(from: view)
+    }
+
+    func showEmergencyMaterial(from view: ControllerBackedProtocol?) {
+        RetainedDataRestoreRouter.shared.showEmergencyMaterial(from: view)
+    }
+
     func showNetworkAssets(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel) {}
     func showTonConnectCapability(from _: ControllerBackedProtocol?, hasTonAccount _: Bool) {}
     func showIrohaConnect(from _: ControllerBackedProtocol?) {}

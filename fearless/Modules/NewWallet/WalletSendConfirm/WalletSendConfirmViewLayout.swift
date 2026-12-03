@@ -142,6 +142,7 @@ final class WalletSendConfirmViewLayout: UIView {
         setupLayout()
         configure()
         if FWAppearance.sendPresentationRestyled { setupAdaptiveLayout() }
+        applyLocalization()
         if #available(iOS 17.0, *) {
             registerForTraitChanges(
                 [UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]

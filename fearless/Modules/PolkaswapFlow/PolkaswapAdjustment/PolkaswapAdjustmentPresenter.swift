@@ -4,15 +4,31 @@ import BigInt
 import SSFModels
 
 enum PolkaswapQuoteResponsePolicy {
+    /// Shows a reply that answers the question on screen now, unless a newer reply to it is shown already.
+    ///
+    /// Every SORA block asks the same question again. Accepting only the newest request's reply (2026.11.5) threw
+    /// away every reply that took longer than a block, so a slow round trip kept the quote off screen indefinitely.
     static func shouldAccept(
         response: PolkaswapQuoteParams,
         latest: PolkaswapQuoteParams?,
+        lastAccepted: PolkaswapQuoteParams?,
         currentFromAssetId: String?,
         currentToAssetId: String?
     ) -> Bool {
-        response == latest &&
-            response.fromAssetId == currentFromAssetId &&
+        guard
+            let latest,
+            response.asksSameQuote(as: latest),
+            response.fromAssetId == currentFromAssetId,
             response.toAssetId == currentToAssetId
+        else {
+            return false
+        }
+
+        guard let lastAccepted, lastAccepted.asksSameQuote(as: response) else {
+            return true
+        }
+
+        return response.issueOrder > lastAccepted.issueOrder
     }
 }
 
@@ -25,7 +41,10 @@ final class PolkaswapAdjustmentPresenter {
 
     private enum Constants {
         static let slippadgeTolerance: Float = 0.5
-        static let quotesRequestDelay: CGFloat = 0.8
+        /// Waits for typing to pause; the quote itself takes a few hundred milliseconds.
+        static let quotesRequestDelay: CGFloat = 0.3
+        /// A block refresh adds no request while a reply this recent is still awaited.
+        static let quoteRefreshPatience: TimeInterval = 10
     }
 
     // MARK: Private properties
@@ -52,6 +71,9 @@ final class PolkaswapAdjustmentPresenter {
     private var detailsViewModel: PolkaswapAdjustmentDetailsViewModel?
     private var quotesWorkItem: DispatchWorkItem?
     private var latestQuoteParams: PolkaswapQuoteParams?
+    private var lastAcceptedQuoteParams: PolkaswapQuoteParams?
+    private var quoteIssueOrder: UInt64 = 0
+    private var awaitedQuoteSince: Date?
 
     private var slippadgeTolerance: Float = Constants.slippadgeTolerance
     private var selectedLiquiditySourceType: LiquiditySourceType {
@@ -215,24 +237,71 @@ final class PolkaswapAdjustmentPresenter {
         return balanceViewModelFactory
     }
 
+    /// A changed pair, amount, direction or market: the shown quote no longer applies, so ask again.
     private func fetchQuotes() {
         quotesWorkItem?.cancel()
         quotesWorkItem = nil
         latestQuoteParams = nil
+        awaitedQuoteSince = nil
         invalidateCalculatedQuote()
 
+        guard let quoteParams = makeCurrentQuoteParams() else {
+            return
+        }
+        latestQuoteParams = quoteParams
+
+        let task = DispatchWorkItem { [weak self] in
+            self?.sendQuoteRequest(quoteParams)
+        }
+        quotesWorkItem = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + Constants.quotesRequestDelay, execute: task)
+    }
+
+    /// A new SORA block may move prices. Ask the same question again, but keep the shown quote and any request
+    /// already on its way: cancelling them on every block is what kept quotes from ever arriving.
+    private func refreshQuotesForNewBlock() {
+        guard quotesWorkItem == nil else {
+            // The user is still typing; that request is about to go out.
+            return
+        }
+
+        if let awaitedQuoteSince, Date().timeIntervalSince(awaitedQuoteSince) < Constants.quoteRefreshPatience {
+            return
+        }
+
+        guard let quoteParams = makeCurrentQuoteParams() else {
+            return
+        }
+
+        if let latestQuoteParams, !latestQuoteParams.asksSameQuote(as: quoteParams) {
+            // The inputs changed without passing through fetchQuotes(); treat it as a new question.
+            fetchQuotes()
+            return
+        }
+
+        latestQuoteParams = quoteParams
+        sendQuoteRequest(quoteParams)
+    }
+
+    private func sendQuoteRequest(_ quoteParams: PolkaswapQuoteParams) {
+        quotesWorkItem = nil
+        awaitedQuoteSince = Date()
+        interactor.fetchQuotes(with: quoteParams)
+    }
+
+    private func makeCurrentQuoteParams() -> PolkaswapQuoteParams? {
         guard let swapFromChainAsset = swapFromChainAsset,
               let swapToChainAsset = swapToChainAsset,
               let marketSourcer = marketSource
         else {
-            return
+            return nil
         }
 
         guard
             let swapFromAssetId = swapFromChainAsset.asset.currencyId,
             let swapToAssetId = swapToChainAsset.asset.currencyId
         else {
-            return
+            return nil
         }
 
         let amount: String
@@ -242,7 +311,7 @@ final class PolkaswapAdjustmentPresenter {
                 balance = xorBalanceMinusFee
             }
             guard let fromAmountDecimal = swapFromInputResult?.absoluteValue(from: balance ?? .zero) else {
-                return
+                return nil
             }
             let bigUIntValue = fromAmountDecimal.toSubstrateAmount(
                 precision: Int16(swapFromChainAsset.asset.precision)
@@ -250,7 +319,7 @@ final class PolkaswapAdjustmentPresenter {
             amount = String(bigUIntValue)
         } else {
             guard let toAmountDecimal = swapToInputResult?.absoluteValue(from: swapToBalance ?? .zero) else {
-                return
+                return nil
             }
             let bigUIntValue = toAmountDecimal.toSubstrateAmount(
                 precision: Int16(swapToChainAsset.asset.precision)
@@ -258,23 +327,17 @@ final class PolkaswapAdjustmentPresenter {
             amount = String(bigUIntValue)
         }
 
-        let liquiditySources = marketSourcer.getRemoteMarketSources()
+        quoteIssueOrder &+= 1
 
-        let quoteParams = PolkaswapQuoteParams(
+        return PolkaswapQuoteParams(
+            issueOrder: quoteIssueOrder,
             fromAssetId: swapFromAssetId,
             toAssetId: swapToAssetId,
             amount: amount,
             swapVariant: swapVariant,
-            liquiditySources: liquiditySources,
+            liquiditySources: marketSourcer.getRemoteMarketSources(),
             filterMode: selectedLiquiditySourceType.filterMode
         )
-        latestQuoteParams = quoteParams
-
-        let task = DispatchWorkItem { [weak self] in
-            self?.interactor.fetchQuotes(with: quoteParams)
-        }
-        quotesWorkItem = task
-        DispatchQueue.main.asyncAfter(deadline: .now() + Constants.quotesRequestDelay, execute: task)
     }
 
     private func subscribeToPoolUpdates() {
@@ -298,13 +361,12 @@ final class PolkaswapAdjustmentPresenter {
         subscribeToPoolUpdates()
         fetchQuotes()
 
-        let slip = BigUInt(integerLiteral: UInt64(slippadgeTolerance))
         interactor.estimateFee(
             dexId: "0",
             fromAssetId: swapFromChainAsset.asset.currencyId ?? "",
             toAssetId: swapToChainAsset.asset.currencyId ?? "",
             swapVariant: swapVariant,
-            swapAmount: SwapAmount(type: swapVariant, desired: .zero, slip: slip),
+            swapAmount: SwapAmount(type: swapVariant, desired: .zero, slip: .zero),
             filter: selectedLiquiditySourceType.filterMode,
             liquiditySourceType: selectedLiquiditySourceType
         )
@@ -390,11 +452,14 @@ final class PolkaswapAdjustmentPresenter {
         }
         let fromAssetId = swapFromChainAsset?.asset.currencyId ?? polkaswapRemoteSettings.xstusdId
         let toAssetId = swapToChainAsset?.asset.currencyId ?? polkaswapRemoteSettings.xstusdId
-        let precision = swapToChainAsset?.asset.precision ?? 18
-
-        let desired = amounts.toAmount
-            .toSubstrateAmount(precision: Int16(precision)) ?? .zero
-        let slip = BigUInt(integerLiteral: UInt64(slippadgeTolerance))
+        let desiredAsset = swapVariant == .desiredInput ? swapFromChainAsset : swapToChainAsset
+        let quotedAsset = swapVariant == .desiredInput ? swapToChainAsset : swapFromChainAsset
+        let desired = amounts.fromAmount
+            .toSubstrateAmount(precision: Int16(desiredAsset?.asset.precision ?? 18)) ?? .zero
+        let slippage = (Decimal(string: String(slippadgeTolerance)) ?? .zero) / 100
+        let limit = amounts.toAmount * (swapVariant == .desiredInput ? 1 - slippage : 1 + slippage)
+        let slip = limit.toSubstrateAmount(precision: Int16(quotedAsset?.asset.precision ?? 18)) ?? .zero
+        invalidateFee()
         let swapAmount = SwapAmount(
             type: swapVariant,
             desired: desired,
@@ -410,6 +475,15 @@ final class PolkaswapAdjustmentPresenter {
             filter: selectedLiquiditySourceType.filterMode,
             liquiditySourceType: selectedLiquiditySourceType
         )
+    }
+
+    private func invalidateFee() {
+        networkFee = nil
+        networkFeeViewModel = nil
+        loadingCollector.feeReady = false
+        DispatchQueue.main.async { [weak self] in
+            self?.view?.didReceiveNetworkFee(fee: nil)
+        }
     }
 
     private func provideFeeViewModel() {
@@ -437,6 +511,7 @@ final class PolkaswapAdjustmentPresenter {
         quotesWorkItem?.cancel()
         quotesWorkItem = nil
         latestQuoteParams = nil
+        awaitedQuoteSince = nil
         invalidateCalculatedQuote()
         calcalatedAmounts = nil
         swapFromInputResult = nil
@@ -578,7 +653,6 @@ final class PolkaswapAdjustmentPresenter {
 extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
     func viewDidAppear() {
         interactor.fetchDisclaimerVisible()
-        disclaimerWasShown = true
 
         #if F_RELEASE
             bannersModuleInput?.update(banners: [.liquidityPools])
@@ -703,7 +777,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
         toggleSwapDirection()
         provideFromAssetVewModel()
         provideToAssetVewModel()
-        fetchQuotes()
+        activateCurrentPair()
     }
 
     func didTapMinReceiveInfo() {
@@ -741,6 +815,9 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
     }
 
     func didTapPreviewButton() {
+        guard confirmationScreenModuleInput == nil else {
+            return
+        }
         guard MultiChainFeaturePolicy.current.polkaswapMutationsEnabled else {
             router.presentInfo(
                 message: "Swaps are temporarily disabled by the remote safety switch. Your balances and market data remain available.",
@@ -803,11 +880,14 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
     }
 
     func didTapInput(variant: SwapVariant) {
-        swapVariant = variant
-        guard let amounts = calcalatedAmounts else {
+        guard swapVariant != variant else {
             return
         }
-        detailsViewModel = provideDetailsViewModel(with: amounts)
+        swapVariant = variant
+        runLoadingState()
+        provideFromAssetVewModel()
+        provideToAssetVewModel()
+        fetchQuotes()
     }
 }
 
@@ -863,21 +943,30 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
                       precision: Int16(xorChainAsset.asset.precision)
                   )
             else {
-                DispatchQueue.main.async {
-                    self.view?.didReceiveNetworkFee(fee: nil)
-                }
+                invalidateFee()
                 return
             }
 
             networkFee = fee
-
             provideFeeViewModel()
+            if swapFromChainAsset == xorChainAsset, swapVariant == .desiredInput,
+               case .rate? = swapFromInputResult,
+               let amounts = calcalatedAmounts,
+               swapFromInputResult?.absoluteValue(from: xorBalanceMinusFee) != amounts.fromAmount {
+                runLoadingState()
+                provideFromAssetVewModel()
+                fetchQuotes()
+                return
+            }
+            if let params = preparePreviewParams() {
+                confirmationScreenModuleInput?.updateModule(with: params)
+            }
         case let .failure(error):
+            invalidateFee()
             didReceive(error: error)
         }
     }
 
-    // TODO: - need think about this
     func didReceiveDex(infos: [PolkaswapDexInfo], fromAssetId: String, toAssetId: String) {
         let availableDexsInfos = infos
             .filter { $0.pathIsAvailable }
@@ -885,8 +974,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
 
         guard fromAssetId == swapFromChainAsset?.asset.currencyId,
               toAssetId == swapToChainAsset?.asset.currencyId,
-              let marketSourcer = marketSource,
-              let dexInfo = availableDexsInfos.first
+              let marketSourcer = marketSource
         else {
             return
         }
@@ -896,7 +984,8 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
         let alertMessage = R.string.localizable
             .polkaswapDexAlertMessage(preferredLanguages: selectedLocale.rLanguages)
 
-        if availableDexsInfos.isEmpty {
+        guard let dexInfo = availableDexsInfos.first else {
+            invalidateCalculatedQuote()
             DispatchQueue.main.async {
                 self.router.present(
                     message: alertMessage,
@@ -905,6 +994,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
                     from: self.view
                 )
             }
+            return
         }
 
         let sourcesLiquidity = dexInfo.markets.map { LiquiditySourceType(rawValue: $0) }
@@ -916,9 +1006,14 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
     }
 
     func didReceiveSwapValues(_ valuesMap: [SwapValues], params: PolkaswapQuoteParams, errors: [Error]) {
+        if let latestQuoteParams, params.issueOrder >= latestQuoteParams.issueOrder {
+            awaitedQuoteSince = nil
+        }
+
         guard PolkaswapQuoteResponsePolicy.shouldAccept(
             response: params,
             latest: latestQuoteParams,
+            lastAccepted: lastAcceptedQuoteParams,
             currentFromAssetId: swapFromChainAsset?.asset.currencyId,
             currentToAssetId: swapToChainAsset?.asset.currencyId
         ) else {
@@ -926,20 +1021,33 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
         }
 
         errors.forEach { logger.error("\($0)") }
-        provideAmount(params: params, quotes: valuesMap)
-        if valuesMap.isEmpty, errors.isNotEmpty {
-            invalidateParams()
-            let title = R.string.localizable
-                .polkaswapQuotesNotAvailable(preferredLanguages: selectedLocale.rLanguages)
-            router.present(message: nil, title: title, closeAction: nil, from: view)
+
+        guard valuesMap.isNotEmpty else {
+            // A failed block refresh keeps the quote on screen; the next block asks again.
+            if errors.isNotEmpty, calcalatedAmounts == nil {
+                invalidateParams()
+                let title = R.string.localizable
+                    .polkaswapQuotesNotAvailable(preferredLanguages: selectedLocale.rLanguages)
+                router.present(message: nil, title: title, closeAction: nil, from: view)
+            }
+            return
         }
+
+        lastAcceptedQuoteParams = params
+        provideAmount(params: params, quotes: valuesMap)
     }
 
     func didReceiveSettings(settings: PolkaswapRemoteSettings?) {
         let previousSettings = polkaswapRemoteSettings
         polkaswapRemoteSettings = settings
 
-        guard let settings, settings != previousSettings else {
+        guard let settings else {
+            marketSource = nil
+            invalidateParams()
+            invalidateFee()
+            return
+        }
+        guard settings != previousSettings else {
             return
         }
 
@@ -948,14 +1056,14 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
     }
 
     func updateQuotes() {
-        calcalatedAmounts = nil
-        fetchQuotes()
+        refreshQuotesForNewBlock()
     }
 
     func didReceiveDisclaimer(isRead: Bool) {
         guard !isRead, !disclaimerWasShown else {
             return
         }
+        disclaimerWasShown = true
         router.showDisclaimer(moduleOutput: nil, from: view)
     }
 }
@@ -1001,6 +1109,10 @@ extension PolkaswapAdjustmentPresenter: SelectAssetModuleOutput {
 
 extension PolkaswapAdjustmentPresenter: PolkaswapTransaktionSettingsModuleOutput {
     func didReceive(market: LiquiditySourceType, slippadgeTolerance: Float) {
+        guard slippadgeTolerance.isFinite, (0 ... 100).contains(slippadgeTolerance),
+              selectedLiquiditySourceType != market || self.slippadgeTolerance != slippadgeTolerance else {
+            return
+        }
         loadingCollector.detailsReady = false
 
         DispatchQueue.main.async { [weak self] in
@@ -1017,6 +1129,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapTransaktionSettingsModuleOutput
             guard let calcalatedAmounts = calcalatedAmounts else {
                 return
             }
+            fetchSwapFee(amounts: calcalatedAmounts)
             detailsViewModel = provideDetailsViewModel(with: calcalatedAmounts)
         }
     }

@@ -370,17 +370,16 @@ private extension VerifiedSeedExportReaderTests {
     /// Runs `ExportSeedInteractor.fetchExportDataForWallet` over one account per public key,
     /// with the reader's answer for each key fixed by `seeds`.
     func recordWalletExport(seeds: [Data: Result<VerifiedSeedExport, Error>]) -> RecordingExportSeedOutput {
-        let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 0)
-        let accounts = seeds.keys.sorted { $0.toHex() < $1.toHex() }.map { publicKey in
-            ChainAccountInfo(
-                chain: ChainAccountRecordsFixture.chain(id: publicKey.toHex()),
-                account: ChainAccountResponse(
-                    chainId: publicKey.toHex(), accountId: publicKey, publicKey: publicKey, name: wallet.name,
-                    cryptoType: .sr25519, addressPrefix: 0, isEthereumBased: false, isChainAccount: true,
-                    walletId: wallet.metaId
-                )
-            )
+        let generated = AccountGenerator.generateMetaAccount(generatingChainAccounts: 0)
+        let chainAccounts = seeds.keys.sorted { $0.toHex() < $1.toHex() }.map { key in
+            ChainAccountModel(chainId: key.toHex(), accountId: key, publicKey: key, cryptoType: CryptoType.sr25519.rawValue, ethereumBased: false)
         }
+        let wallet = generated.replacingChainAccounts(Set(chainAccounts))
+        let accounts: [ChainAccountInfo] = chainAccounts.compactMap { stored in
+            let chain = ChainAccountRecordsFixture.chain(id: stored.chainId)
+            return wallet.fetch(for: chain.accountRequest()).map { ChainAccountInfo(chain: chain, account: $0) }
+        }
+        XCTAssertEqual(accounts.count, chainAccounts.count)
         return recordWalletExport(reader: StubSeedReader(results: seeds), wallet: wallet, accounts: accounts)
     }
 

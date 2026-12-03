@@ -115,6 +115,14 @@ extension OnboardingMainPresenter: OnboardingMainPresenterProtocol {
             self.wireframe.showAccountRestore(defaultSource: .keystore, from: self.view)
         }
 
+        let fileAction = SheetAlertPresentableAction(
+            title: NSLocalizedString("Encrypted iOS backup file", comment: ""),
+            button: UIFactory.default.createDisabledButton(),
+            handlerAfterDismissal: true
+        ) { [weak self] in
+            self?.wireframe.showEncryptedBackup(from: self?.view)
+        }
+
         let googleButton = TriangularedButton()
         googleButton.imageWithTitleView?.iconImage = R.image.googleBackup()
         googleButton.applyDisabledStyle()
@@ -139,9 +147,9 @@ extension OnboardingMainPresenter: OnboardingMainPresenterProtocol {
         let viewModel = SheetAlertPresentableViewModel(
             title: title,
             message: nil,
-            actions: [mnemonicAction, rawAction, jsonAction, googleAction, cancelAction],
+            actions: [mnemonicAction, rawAction, jsonAction, googleAction, fileAction, cancelAction],
             closeAction: nil,
-            icon: nil
+            icon: nil, scrollableContent: true
         )
 
         wireframe.present(viewModel: viewModel, from: view)

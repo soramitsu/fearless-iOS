@@ -148,7 +148,10 @@ enum IrohaAddressCodec {
         }
 
         let publicKeyHex = try decodeCanonicalSingleEd25519(decoded.canonicalBytes)
-        let i105 = try encodeI105Literal(chainDiscriminant: decoded.chainDiscriminant, canonicalBytes: decoded.canonicalBytes)
+        let i105 = try encodeI105Literal(
+            chainDiscriminant: decoded.chainDiscriminant,
+            canonicalBytes: decoded.canonicalBytes
+        )
 
         if i105 != address {
             throw IrohaAddressError(code: .unsupportedAddressFormat)
@@ -181,9 +184,9 @@ enum IrohaAddressCodec {
 
     private static func networkFromDiscriminant(_ discriminant: Int) -> IrohaNetworkKind {
         switch discriminant {
-        case UniversalWalletRegistry.taira.chainDiscriminant:
+        case tairaDiscriminant:
             return .taira
-        case UniversalWalletRegistry.nexus.chainDiscriminant:
+        case nexusDiscriminant:
             return .nexus
         case devDiscriminant:
             return .dev
@@ -194,9 +197,9 @@ enum IrohaAddressCodec {
 
     private static func sentinelForDiscriminant(_ discriminant: Int) -> String {
         switch discriminant {
-        case UniversalWalletRegistry.nexus.chainDiscriminant:
+        case nexusDiscriminant:
             return i105SentinelSora
-        case UniversalWalletRegistry.taira.chainDiscriminant:
+        case tairaDiscriminant:
             return i105SentinelTest
         case devDiscriminant:
             return i105SentinelDev
@@ -207,10 +210,10 @@ enum IrohaAddressCodec {
 
     private static func discriminantFromSentinel(_ input: String) -> Int? {
         if input.hasPrefix(i105SentinelSora) {
-            return UniversalWalletRegistry.nexus.chainDiscriminant
+            return nexusDiscriminant
         }
         if input.hasPrefix(i105SentinelTest) {
-            return UniversalWalletRegistry.taira.chainDiscriminant
+            return tairaDiscriminant
         }
         if input.hasPrefix(i105SentinelDev) {
             return devDiscriminant
@@ -231,8 +234,11 @@ enum IrohaAddressCodec {
         let digits = try encodeBaseN(bytes: canonicalBytes, base: i105Base)
         let checksum = i105ChecksumDigits(canonicalBytes)
 
-        return try ([sentinelForDiscriminant(chainDiscriminant)] + (digits + checksum).map { String(try i105DigitSymbol($0)) })
-            .joined()
+        return try (
+            [sentinelForDiscriminant(chainDiscriminant)] + (digits + checksum)
+                .map { String(try i105DigitSymbol($0)) }
+        )
+        .joined()
     }
 
     private static func decodeI105Literal(_ input: String) throws -> (chainDiscriminant: Int, canonicalBytes: [UInt8]) {
@@ -281,6 +287,96 @@ enum IrohaAddressCodec {
         return i105Alphabet[digit]
     }
 
+    private static func decodeCanonicalSingleEd25519(_ canonicalBytes: [UInt8]) throws -> String {
+        guard let header = canonicalBytes.first else {
+            throw IrohaAddressError(code: .invalidLength)
+        }
+
+        let version = header >> 5
+        let classBits = (header >> 3) & 0b11
+        let normVersion = (header >> 1) & 0b11
+        let extFlag = (header & 1) == 1
+
+        if extFlag {
+            throw IrohaAddressError(code: .unexpectedExtensionFlag)
+        }
+        if version != 0 {
+            throw IrohaAddressError(code: .invalidHeaderVersion)
+        }
+        if normVersion != 1 {
+            throw IrohaAddressError(code: .invalidNormVersion)
+        }
+        if classBits != 0 {
+            throw IrohaAddressError(code: .unknownAddressClass)
+        }
+        guard canonicalBytes.count >= 4 else {
+            throw IrohaAddressError(code: .invalidLength)
+        }
+
+        let tag = canonicalBytes[1]
+        let curve = canonicalBytes[2]
+        let length = Int(canonicalBytes[3])
+
+        if tag != controllerSingleKeyTag {
+            throw IrohaAddressError(code: .unknownControllerTag)
+        }
+        if curve != curveEd25519 {
+            throw IrohaAddressError(code: .unknownCurve)
+        }
+        if length != ed25519PublicKeyLength {
+            throw IrohaAddressError(code: .invalidLength)
+        }
+        if canonicalBytes.count < 4 + length {
+            throw IrohaAddressError(code: .invalidLength)
+        }
+        if canonicalBytes.count != 4 + length {
+            throw IrohaAddressError(code: .unexpectedTrailingBytes)
+        }
+
+        return String(Array(canonicalBytes[4 ..< (4 + length)]).hexString().dropFirst(2))
+    }
+
+    private static func publicKeyToCanonicalBytes(publicKeyHex: String) throws -> [UInt8] {
+        let publicKey = try normalizeHexBytes(publicKeyHex, expectedBytes: ed25519PublicKeyLength)
+        return [0x02, controllerSingleKeyTag, curveEd25519, UInt8(publicKey.count)] + publicKey
+    }
+
+    private static func normalizeHexBytes(_ value: String, expectedBytes: Int? = nil) throws -> [UInt8] {
+        let hex = value.hasPrefix("0x") || value.hasPrefix("0X") ? String(value.dropFirst(2)) : value
+
+        guard !hex.isEmpty, hex.count % 2 == 0,
+              hex.range(of: "^[0-9a-fA-F]+$", options: .regularExpression) != nil else {
+            throw IrohaAddressError(code: .invalidHexAddress)
+        }
+        if let expectedBytes, hex.count != expectedBytes * 2 {
+            throw IrohaAddressError(code: .invalidLength)
+        }
+
+        var result: [UInt8] = []
+        var index = hex.startIndex
+
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(String(hex[index ..< next]), radix: 16) else {
+                throw IrohaAddressError(code: .invalidHexAddress)
+            }
+
+            result.append(byte)
+            index = next
+        }
+
+        return result
+    }
+
+    private static func isAsciiDigit(_ character: Character) -> Bool {
+        character.unicodeScalars.count == 1 && character.unicodeScalars.first
+            .map { (48 ... 57).contains(Int($0.value)) } == true
+    }
+}
+
+// MARK: - Base conversion and checksum primitives
+
+extension IrohaAddressCodec {
     private static func encodeBaseN(bytes: [UInt8], base: Int) throws -> [Int] {
         guard base >= 2 else {
             throw IrohaAddressError(code: .invalidI105Base)
@@ -405,90 +501,6 @@ enum IrohaAddressCodec {
 
     private static func expandHrp(_ hrp: String) -> [Int] {
         hrp.utf8.map { Int($0 >> 5) } + [0] + hrp.utf8.map { Int($0 & 31) }
-    }
-
-    private static func decodeCanonicalSingleEd25519(_ canonicalBytes: [UInt8]) throws -> String {
-        guard let header = canonicalBytes.first else {
-            throw IrohaAddressError(code: .invalidLength)
-        }
-
-        let version = header >> 5
-        let classBits = (header >> 3) & 0b11
-        let normVersion = (header >> 1) & 0b11
-        let extFlag = (header & 1) == 1
-
-        if extFlag {
-            throw IrohaAddressError(code: .unexpectedExtensionFlag)
-        }
-        if version != 0 {
-            throw IrohaAddressError(code: .invalidHeaderVersion)
-        }
-        if normVersion != 1 {
-            throw IrohaAddressError(code: .invalidNormVersion)
-        }
-        if classBits != 0 {
-            throw IrohaAddressError(code: .unknownAddressClass)
-        }
-        guard canonicalBytes.count >= 4 else {
-            throw IrohaAddressError(code: .invalidLength)
-        }
-
-        let tag = canonicalBytes[1]
-        let curve = canonicalBytes[2]
-        let length = Int(canonicalBytes[3])
-
-        if tag != controllerSingleKeyTag {
-            throw IrohaAddressError(code: .unknownControllerTag)
-        }
-        if curve != curveEd25519 {
-            throw IrohaAddressError(code: .unknownCurve)
-        }
-        if length != ed25519PublicKeyLength {
-            throw IrohaAddressError(code: .invalidLength)
-        }
-        if canonicalBytes.count < 4 + length {
-            throw IrohaAddressError(code: .invalidLength)
-        }
-        if canonicalBytes.count != 4 + length {
-            throw IrohaAddressError(code: .unexpectedTrailingBytes)
-        }
-
-        return String(Array(canonicalBytes[4 ..< (4 + length)]).hexString().dropFirst(2))
-    }
-
-    private static func publicKeyToCanonicalBytes(publicKeyHex: String) throws -> [UInt8] {
-        let publicKey = try normalizeHexBytes(publicKeyHex, expectedBytes: ed25519PublicKeyLength)
-        return [0x02, controllerSingleKeyTag, curveEd25519, UInt8(publicKey.count)] + publicKey
-    }
-
-    private static func normalizeHexBytes(_ value: String, expectedBytes: Int? = nil) throws -> [UInt8] {
-        let hex = value.hasPrefix("0x") || value.hasPrefix("0X") ? String(value.dropFirst(2)) : value
-
-        guard !hex.isEmpty, hex.count % 2 == 0, hex.range(of: "^[0-9a-fA-F]+$", options: .regularExpression) != nil else {
-            throw IrohaAddressError(code: .invalidHexAddress)
-        }
-        if let expectedBytes, hex.count != expectedBytes * 2 {
-            throw IrohaAddressError(code: .invalidLength)
-        }
-
-        var result: [UInt8] = []
-        var index = hex.startIndex
-
-        while index < hex.endIndex {
-            let next = hex.index(index, offsetBy: 2)
-            guard let byte = UInt8(String(hex[index ..< next]), radix: 16) else {
-                throw IrohaAddressError(code: .invalidHexAddress)
-            }
-
-            result.append(byte)
-            index = next
-        }
-
-        return result
-    }
-
-    private static func isAsciiDigit(_ character: Character) -> Bool {
-        character.unicodeScalars.count == 1 && character.unicodeScalars.first.map { (48 ... 57).contains(Int($0.value)) } == true
     }
 }
 

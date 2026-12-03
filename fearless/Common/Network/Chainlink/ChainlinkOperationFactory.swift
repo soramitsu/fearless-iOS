@@ -52,6 +52,7 @@ final class ChainlinkOperationFactoryImpl: ChainlinkOperationFactory {
                     let decoded = ABIDecoder.decode(types: outputs, data: resultData)
                     guard
                         let price = decoded?[safe: 1] as? BigInt,
+                        price >= 0,
                         let precision = chainAsset.asset.priceProvider?.precision,
                         let priceDecimal = Decimal.fromSubstrateAmount(BigUInt(price), precision: precision)
                     else {

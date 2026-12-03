@@ -29,7 +29,7 @@ final class AnalyticsStakeInteractor {
 
 extension AnalyticsStakeInteractor: AnalyticsStakeInteractorInputProtocol {
     func setup() {
-        stashItemProvider = subscribeStashItemProvider(for: selectedAccountAddress)
+        stashItemProvider = subscribeStashItemProvider(for: selectedAccountAddress, chainId: chainAsset.chain.chainId)
     }
 
     func fetchStakeHistory(stashAddress: AccountAddress) {

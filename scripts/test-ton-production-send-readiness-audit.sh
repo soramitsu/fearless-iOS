@@ -42,6 +42,7 @@ make_fixture() {
   cp "$ROOT_DIR/fearless/Common/Services/ChainRegistry/ChainRegistry.swift" "$fixture/fearless/Common/Services/ChainRegistry/"
   cp "$ROOT_DIR/fearless/Common/Model/TonTransferTransactionBuilder.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearless/Common/Model/TonSendService.swift" "$fixture/fearless/Common/Model/"
+  cp "$ROOT_DIR/fearless/Common/Model/TonAPIRemoteClient.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearless/Common/Model/TonKeyDerivation.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/scripts/ci/run-pr.sh" "$fixture/scripts/ci/"
   cp "$ROOT_DIR/.github/workflows/codecov.yml" "$fixture/.github/workflows/"
@@ -474,11 +475,11 @@ perl -0pi -e 's/usesAuthorization && Self\.isReviewedProductionSendServerURL\(to
 expect_failure "missing credential/origin binding" "$fixture" "TonAPI signed-operation credential/origin binding drifted"
 
 fixture="$(new_fixture unsigned-signature-check)"
-perl -0pi -e 's/ignore_signature_check: true/ignore_signature_check: false/' "$fixture/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/ignore_signature_check: true/ignore_signature_check: false/' "$fixture/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "unsigned emulation signature-bypass drift" "$fixture" "TonAPI unsigned signature-bypass emulation seam drifted"
 
 fixture="$(new_fixture signed-endpoint-guard)"
-perl -0pi -e 's/(func emulateSigned\([\s\S]{0,300}?)try requireTrustedSignedOperationEndpoint\(\)/$1/' "$fixture/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/(func emulateSigned\([\s\S]{0,300}?)try requireTrustedSignedOperationEndpoint\(\)/$1/' "$fixture/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "removed signed-emulation endpoint guard" "$fixture" "TonAPI signed Wallet V4R2 emulation seam drifted"
 
 fixture="$(new_fixture signed-fee-drift)"

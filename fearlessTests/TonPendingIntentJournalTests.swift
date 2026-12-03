@@ -13,6 +13,46 @@ final class TonPendingIntentJournalTests: XCTestCase {
         "EQAimhPwOYc5Z1JP_pddxo82SHOl67T0Lklw91pKtSX2Q094"
     ).toRaw()
 
+    func testExtractedJournalValidationAcceptsEveryPersistedPhase() throws {
+        for emulated in [false, true] {
+            for confirmed in [false, true] {
+                var pending = try makePending(emulated: emulated)
+                pending.confirmed = confirmed
+                let data = try TonPendingIntentJournalCodec.encode(pending)
+                let decoded = try TonPendingIntentJournalCodec.decode(data, expectedSenderRaw: Self.senderRaw)
+                XCTAssertEqual(decoded, pending)
+                XCTAssertEqual(try TonPendingIntentJournalCodec.encode(decoded), data)
+            }
+        }
+    }
+
+    func testExtractedJournalPayloadValidationRejectsForeignSenderWithoutChangingBytes() throws {
+        let original = try TonPendingIntentJournalCodec.encode(makePending(emulated: false))
+        let before = original
+        XCTAssertThrowsError(try TonPendingIntentJournalCodec.decode(original, expectedSenderRaw: Self.recipientRaw)) {
+            XCTAssertEqual($0 as? TonPendingIntentJournalError, .corrupted)
+        }
+        XCTAssertEqual(original, before)
+        XCTAssertNoThrow(try TonPendingIntentJournalCodec.decode(original, expectedSenderRaw: Self.senderRaw))
+    }
+
+    func testExtractedJournalRequestValidationRejectsForeignAssetTag() throws {
+        let text = String(decoding: try TonPendingIntentJournalCodec.encode(makePending(emulated: false)), as: UTF8.self)
+        let corrupted = replacing(text, "\"asset\":\"native-ton\"", with: "\"asset\":\"jetton\"")
+        XCTAssertThrowsError(try TonPendingIntentJournalCodec.decode(corrupted, expectedSenderRaw: Self.senderRaw)) {
+            XCTAssertEqual($0 as? TonPendingIntentJournalError, .corrupted)
+        }
+    }
+
+    func testExtractedJournalSignatureValidationRejectsStructurallyValidUnsignedBearer() throws {
+        let pending = try makePending(emulated: false)
+        let text = String(decoding: try TonPendingIntentJournalCodec.encode(pending), as: UTF8.self)
+        let corrupted = try replacingWithStructurallyValidInvalidSignature(text, pending: pending)
+        XCTAssertThrowsError(try TonPendingIntentJournalCodec.decode(corrupted, expectedSenderRaw: Self.senderRaw)) {
+            XCTAssertEqual($0 as? TonPendingIntentJournalError, .corrupted)
+        }
+    }
+
     func testVersionedJournalRoundTripRebuildsExactBearerWithoutSecrets() throws {
         let pending = try makePending(emulated: true)
         let inspection = try TonTransferTransactionBuilder.inspectSignedMessage(

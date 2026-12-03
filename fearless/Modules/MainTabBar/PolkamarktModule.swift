@@ -485,7 +485,7 @@ enum PolkamarktCatalog {
         states: [String: PolkamarktMarketState] = [:],
         currentBlock: String
     ) -> [PolkamarktMarket] {
-        var indexedById = Dictionary(uniqueKeysWithValues: indexed.map { ($0.marketId, $0) })
+        var indexedById = Dictionary(indexed.map { ($0.marketId, $0) }, uniquingKeysWith: { first, _ in first })
 
         runtime.forEach { entry in
             if var market = indexedById[entry.marketId] {
@@ -505,7 +505,7 @@ enum PolkamarktCatalog {
                     marketDescription: "Read directly from the SORA runtime while the indexer catches up.",
                     category: entry.category ?? "Other",
                     closeBlock: entry.closeBlock,
-                    liquidityUSD: states[entry.marketId]?.dpmCollateral ?? "0",
+                    liquidityUSD: "0",
                     volumeUSD: "0",
                     yesProbability: states[entry.marketId].map {
                         decimalProbability(fromBasisPoints: $0.impliedYesProbabilityBps)
@@ -521,7 +521,6 @@ enum PolkamarktCatalog {
             guard var market = indexedById[marketId] else { return }
             market.runtimeState = state
             market.mechanism = state.mechanism.isEmpty ? market.mechanism : state.mechanism
-            market.liquidityUSD = state.dpmCollateral
             market.yesProbability = decimalProbability(fromBasisPoints: state.impliedYesProbabilityBps)
             indexedById[marketId] = market
         }
@@ -534,6 +533,9 @@ enum PolkamarktCatalog {
             let lhsLiquidity = Decimal(string: lhs.liquidityUSD, locale: Locale(identifier: "en_US_POSIX")) ?? .zero
             let rhsLiquidity = Decimal(string: rhs.liquidityUSD, locale: Locale(identifier: "en_US_POSIX")) ?? .zero
             if lhsLiquidity != rhsLiquidity { return lhsLiquidity > rhsLiquidity }
+            let lhsCollateral = lhs.runtimeState.flatMap { BigUInt($0.dpmCollateral, radix: 10) } ?? .zero
+            let rhsCollateral = rhs.runtimeState.flatMap { BigUInt($0.dpmCollateral, radix: 10) } ?? .zero
+            if lhsCollateral != rhsCollateral { return lhsCollateral > rhsCollateral }
 
             let lhsId = BigUInt(lhs.marketId, radix: 10) ?? .zero
             let rhsId = BigUInt(rhs.marketId, radix: 10) ?? .zero
@@ -817,6 +819,10 @@ final class PolkamarktIndexerClient {
         do {
             return try await requestMarkets(query: Self.latestMarketsQuery, limit: limit)
         } catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw error
+            }
+            try Task.checkCancellation()
             // The deployed indexer schema can lag the UI branch. The legacy
             // retry intentionally omits orderBy as well as new fields, then the
             // shared catalog sorter establishes deterministic client order.
@@ -1442,6 +1448,7 @@ final class PolkamarktMutationSubmissionAuthorizer: PolkamarktMutationSubmission
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         return Context(
@@ -1665,6 +1672,7 @@ final class PolkamarktMutationService {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         let callBuilder = PolkamarktMutationCallBuilder()
@@ -1976,27 +1984,53 @@ final class PolkamarktLiveService {
     }
 
     func snapshot() async throws -> PolkamarktSnapshot {
-        let currentBlock: String
-        if let rpcClient {
-            currentBlock = (try? await rpcClient.currentBlock()) ?? "0"
-        } else {
-            currentBlock = "0"
+        let headerResult = try await readSnapshotValue { try await rpcClient?.currentBlock() ?? "0" }
+        let currentBlock = (try? headerResult.get()) ?? "0"
+        let capabilities = await PolkamarktCapabilityNegotiator.negotiate(chain: chain, rpcClient: rpcClient)
+        try Task.checkCancellation()
+
+        let indexedResult = try await readSnapshotValue { try await indexerClient?.markets() ?? [] }
+        let runtimeResult = try await readSnapshotValue { try await runtimeCatalog.markets() }
+        let indexed = (try? indexedResult.get()) ?? []
+        let runtime = (try? runtimeResult.get()) ?? []
+
+        let states = await snapshotStates(indexed: indexed, runtime: runtime, capabilities: capabilities)
+        try Task.checkCancellation()
+        if indexed.isEmpty, runtime.isEmpty {
+            if case let .failure(error) = indexedResult { throw error }
+            if case let .failure(error) = runtimeResult { throw error }
         }
-        let capabilities = await PolkamarktCapabilityNegotiator.negotiate(
-            chain: chain,
-            rpcClient: rpcClient
+
+        return PolkamarktSnapshot(
+            markets: PolkamarktCatalog.merge(
+                indexed: indexed,
+                runtime: runtime,
+                states: states,
+                currentBlock: currentBlock
+            ),
+            currentBlock: currentBlock,
+            capabilities: capabilities
         )
+    }
 
-        var indexerFailure: Error?
-        let indexed: [PolkamarktMarket]
+    private func readSnapshotValue<T>(_ read: () async throws -> T) async throws -> Result<T, Error> {
+        try Task.checkCancellation()
         do {
-            indexed = try await indexerClient?.markets() ?? []
+            let value = try await read()
+            try Task.checkCancellation()
+            return .success(value)
         } catch {
-            indexerFailure = error
-            indexed = []
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+            try Task.checkCancellation()
+            return .failure(error)
         }
-        let runtime = (try? await runtimeCatalog.markets()) ?? []
+    }
 
+    private func snapshotStates(
+        indexed: [PolkamarktMarket],
+        runtime: [PolkamarktRuntimeMarketEntry],
+        capabilities: PolkamarktRuntimeCapabilities
+    ) async -> [String: PolkamarktMarketState] {
         var states = [String: PolkamarktMarketState]()
         if capabilities.hasRPC("marketState"), let rpcClient {
             let ids = Set(indexed.map(\.marketId) + runtime.map(\.marketId))
@@ -2012,21 +2046,7 @@ final class PolkamarktLiveService {
                 }
             }
         }
-
-        if indexed.isEmpty, runtime.isEmpty, let indexerFailure {
-            throw indexerFailure
-        }
-
-        return PolkamarktSnapshot(
-            markets: PolkamarktCatalog.merge(
-                indexed: indexed,
-                runtime: runtime,
-                states: states,
-                currentBlock: currentBlock
-            ),
-            currentBlock: currentBlock,
-            capabilities: capabilities
-        )
+        return states
     }
 
     func history(marketId: String) async -> [PolkamarktHistoryPoint] {
@@ -2079,8 +2099,12 @@ final class PolkamarktMarketListViewController: UIViewController, UISearchResult
     private var query = ""
     private var openedInitialMarket = false
 
-    init(wallet: MetaAccountModel, chain: ChainModel, marketId: String? = nil) {
-        service = PolkamarktLiveService(wallet: wallet, chain: chain)
+    convenience init(wallet: MetaAccountModel, chain: ChainModel, marketId: String? = nil) {
+        self.init(service: PolkamarktLiveService(wallet: wallet, chain: chain), marketId: marketId)
+    }
+
+    init(service: PolkamarktLiveService, marketId: String? = nil) {
+        self.service = service
         initialMarketId = marketId
         super.init(nibName: nil, bundle: nil)
     }
@@ -2226,8 +2250,8 @@ extension PolkamarktMarketListViewController: UITableViewDataSource, UITableView
             return cell
         }
 
-        let probability = market.yesProbability.flatMap { Decimal(string: $0) }.map {
-            "YES \(NSDecimalNumber(decimal: $0 * 100).stringValue)%"
+        let probability = PolkamarktDisplayFormatting.probability(market.yesProbability).map {
+            "YES \($0)"
         } ?? "Probability unavailable"
         config.text = market.title
         config.secondaryText = "#\(market.marketId) · \(market.category) · \(probability) · KUSD"
@@ -2258,17 +2282,20 @@ final class PolkamarktMarketDetailViewController: UIViewController {
     private var history: [PolkamarktHistoryPoint] = []
     private var claimable: PolkamarktClaimable?
     private var accountCapability: PolkamarktAccountCapability?
+    private let submissionAuthorizer: SubmissionAuthorizing
 
     init(
         market: PolkamarktMarket,
         currentBlock: String,
         capabilities: PolkamarktRuntimeCapabilities,
-        service: PolkamarktLiveService
+        service: PolkamarktLiveService,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
         self.market = market
         self.currentBlock = currentBlock
         self.capabilities = capabilities
         self.service = service
+        self.submissionAuthorizer = submissionAuthorizer
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -2361,6 +2388,13 @@ final class PolkamarktMarketDetailViewController: UIViewController {
             return
         }
 
+        presentTradeInput(isBuy: isBuy, outcome: outcome, rpc: rpc, mutationService: mutationService)
+    }
+
+    private func presentTradeInput(
+        isBuy: Bool, outcome: PolkamarktOutcome,
+        rpc: PolkamarktRPCClient, mutationService: PolkamarktMutationService
+    ) {
         let alert = UIAlertController(
             title: isBuy ? "Buy \(outcome.rawValue)" : "Sell \(outcome.rawValue)",
             message: isBuy ? "Enter KUSD collateral." : "Enter outcome shares.",
@@ -2372,64 +2406,95 @@ final class PolkamarktMarketDetailViewController: UIViewController {
         }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.addAction(UIAlertAction(title: "Get quote", style: .default) { [weak self, weak alert] _ in
-            guard let self,
-                  let text = alert?.textFields?.first?.text,
-                  let decimal = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")),
-                  decimal > .zero,
-                  let planks = decimal.toSubstrateAmount(precision: Int16(PolkamarktConstants.precision)) else {
-                self?.presentMessage(title: "Invalid amount", message: "Enter a positive decimal amount.")
-                return
-            }
-            Task {
-                do {
-                    let mutation: PolkamarktMutation
-                    let quoteSummary: String
-                    if isBuy {
-                        let quote = try await rpc.quoteBuy(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            collateralIn: planks.description
-                        )
-                        let minimum = ((BigUInt(quote.sharesOut, radix: 10) ?? .zero) * 99 / 100).description
-                        mutation = .buy(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            collateralIn: quote.collateralIn,
-                            minSharesOut: minimum
-                        )
-                        quoteSummary = "Receive about \(Self.natural(quote.sharesOut)) shares\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
-                    } else {
-                        let quote = try await rpc.quoteSell(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            sharesIn: planks.description
-                        )
-                        let minimum = ((BigUInt(quote.collateralOut, radix: 10) ?? .zero) * 99 / 100).description
-                        mutation = .sell(
-                            marketId: self.market.marketId,
-                            outcome: outcome,
-                            sharesIn: quote.sharesIn,
-                            minCollateralOut: minimum
-                        )
-                        quoteSummary = "Receive about \(Self.natural(quote.collateralOut)) KUSD\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
-                    }
-                    let fee = try await mutationService.estimateFee(for: mutation)
-                    await MainActor.run {
-                        self.confirm(
-                            mutation: mutation,
-                            mutationService: mutationService,
-                            requiredFee: BigUInt(fee.fee, radix: 10) ?? .zero,
-                            summary: "\(quoteSummary)\nSORA network fee: \(Self.natural(fee.fee)) XOR"
-                        )
-                    }
-                } catch {
-                    await MainActor.run {
-                        self.presentMessage(title: "Quote unavailable", message: error.localizedDescription)
-                    }
-                }
-            }
+            guard let self else { return }
+            self.quoteTrade(
+                text: alert?.textFields?.first?.text,
+                isBuy: isBuy,
+                outcome: outcome,
+                rpc: rpc,
+                mutationService: mutationService
+            )
         })
         present(alert, animated: true)
+    }
+
+    func quoteTrade(
+        text: String?, isBuy: Bool, outcome: PolkamarktOutcome,
+        rpc: PolkamarktRPCClient, mutationService: PolkamarktMutationService
+    ) {
+        guard let text,
+              let decimal = PolkamarktDisplayFormatting.decimal(text),
+              decimal > .zero,
+              let planks = decimal.toSubstrateAmount(precision: Int16(PolkamarktConstants.precision)),
+              planks > .zero else {
+            presentMessage(title: "Invalid amount", message: "Enter a positive decimal amount.")
+            return
+        }
+        Task {
+            do {
+                let (mutation, quoteSummary) = try await Self.tradeQuote(
+                    isBuy: isBuy, marketId: self.market.marketId, outcome: outcome, planks: planks, rpc: rpc
+                )
+                let fee = try await mutationService.estimateFee(for: mutation)
+                await MainActor.run {
+                    self.confirm(
+                        mutation: mutation,
+                        mutationService: mutationService,
+                        requiredFee: BigUInt(fee.fee, radix: 10) ?? .zero,
+                        summary: "\(quoteSummary)\nSORA network fee: \(Self.natural(fee.fee)) XOR"
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.presentMessage(title: "Quote unavailable", message: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    static func tradeQuote(
+        isBuy: Bool,
+        marketId: String,
+        outcome: PolkamarktOutcome,
+        planks: BigUInt,
+        rpc: PolkamarktRPCClient
+    ) async throws -> (mutation: PolkamarktMutation, summary: String) {
+        let mutation: PolkamarktMutation
+        let quoteSummary: String
+        if isBuy {
+            let quote = try await rpc.quoteBuy(
+                marketId: marketId,
+                outcome: outcome,
+                collateralIn: planks.description
+            )
+            let minimum = ((BigUInt(quote.sharesOut, radix: 10) ?? .zero) * 99 / 100).description
+            mutation = .buy(
+                marketId: marketId,
+                outcome: outcome,
+                collateralIn: quote.collateralIn,
+                minSharesOut: minimum
+            )
+            quoteSummary =
+                "Receive about \(Self.natural(quote.sharesOut)) shares" +
+                "\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
+        } else {
+            let quote = try await rpc.quoteSell(
+                marketId: marketId,
+                outcome: outcome,
+                sharesIn: planks.description
+            )
+            let minimum = ((BigUInt(quote.collateralOut, radix: 10) ?? .zero) * 99 / 100).description
+            mutation = .sell(
+                marketId: marketId,
+                outcome: outcome,
+                sharesIn: quote.sharesIn,
+                minCollateralOut: minimum
+            )
+            quoteSummary =
+                "Receive about \(Self.natural(quote.collateralOut)) KUSD" +
+                "\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
+        }
+        return (mutation, quoteSummary)
     }
 
     private func confirm(
@@ -2445,31 +2510,43 @@ final class PolkamarktMarketDetailViewController: UIViewController {
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.addAction(UIAlertAction(title: "Confirm", style: .default) { [weak self] _ in
-            Task {
-                do {
-                    guard MultiChainFeaturePolicy.current.polkamarktMutationsEnabled else {
-                        throw PolkamarktServiceError.actionsPaused
-                    }
-                    guard let self else { return }
-                    let capability = await self.service.accountCapability()
-                    if let reason = capability.failureReason(
-                        requiredCollateral: mutation.requiredCollateral,
-                        requiredFee: requiredFee
-                    ) {
-                        throw PolkamarktServiceError.unavailable(reason)
-                    }
-                    let hash = try await mutationService.submit(mutation)
-                    await MainActor.run {
-                        self.presentMessage(title: "Submitted", message: "SORA extrinsic \(hash)")
-                    }
-                } catch {
-                    await MainActor.run {
-                        self?.presentMessage(title: "Transaction failed", message: error.localizedDescription)
-                    }
-                }
+            guard let self else { return }
+            // The PIN, or a trusted biometric, is asked right before the trade is signed.
+            self.submissionAuthorizer.performAuthorized(from: self) { [weak self] in
+                self?.submit(mutation: mutation, mutationService: mutationService, requiredFee: requiredFee)
             }
         })
         present(alert, animated: true)
+    }
+
+    private func submit(
+        mutation: PolkamarktMutation,
+        mutationService: PolkamarktMutationService,
+        requiredFee: BigUInt
+    ) {
+        Task { [weak self] in
+            do {
+                guard MultiChainFeaturePolicy.current.polkamarktMutationsEnabled else {
+                    throw PolkamarktServiceError.actionsPaused
+                }
+                guard let self else { return }
+                let capability = await self.service.accountCapability()
+                if let reason = capability.failureReason(
+                    requiredCollateral: mutation.requiredCollateral,
+                    requiredFee: requiredFee
+                ) {
+                    throw PolkamarktServiceError.unavailable(reason)
+                }
+                let hash = try await mutationService.submit(mutation)
+                await MainActor.run {
+                    self.presentMessage(title: "Submitted", message: "SORA extrinsic \(hash)")
+                }
+            } catch {
+                await MainActor.run {
+                    self?.presentMessage(title: "Transaction failed", message: error.localizedDescription)
+                }
+            }
+        }
     }
 
     private func requestClaim(creator: Bool) {
@@ -2547,6 +2624,8 @@ final class PolkamarktMarketDetailViewController: UIViewController {
     }
 }
 
+extension PolkamarktMarketDetailViewController: ControllerBackedProtocol {}
+
 extension PolkamarktMarketDetailViewController: UITableViewDataSource, UITableViewDelegate {
     func numberOfSections(in _: UITableView) -> Int { Section.allCases.count }
 
@@ -2594,11 +2673,13 @@ extension PolkamarktMarketDetailViewController: UITableViewDataSource, UITableVi
                 config.secondaryText = capabilities.tradingUnavailableReason ?? "Loading authoritative SORA balances…"
             }
         case .details:
+            let liquidity = market.runtimeState.map { "\(Self.natural($0.dpmCollateral)) KUSD" }
+                ?? "\(market.liquidityUSD) USD"
             let rows: [(String, String)] = [
                 ("Status", market.displayStatus(currentBlock: currentBlock).rawValue.capitalized),
                 ("Category", market.category),
-                ("YES probability", market.yesProbability.map { "\((Decimal(string: $0) ?? .zero) * 100)%" } ?? "Unavailable"),
-                ("Liquidity", "\(market.liquidityUSD) KUSD")
+                ("YES probability", PolkamarktDisplayFormatting.probability(market.yesProbability) ?? "Unavailable"),
+                ("Liquidity", liquidity)
             ]
             config.text = rows[indexPath.row].0
             config.secondaryText = rows[indexPath.row].1
@@ -2609,7 +2690,9 @@ extension PolkamarktMarketDetailViewController: UITableViewDataSource, UITableVi
                 break
             }
             config.text = "Block \(point.blockHeight ?? "—")"
-            config.secondaryText = "YES \((Decimal(string: point.probability) ?? .zero) * 100)%"
+            config.secondaryText = PolkamarktDisplayFormatting.probability(point.probability).map {
+                "YES \($0)"
+            } ?? "Probability unavailable"
         case .trade:
             let rows = ["Buy YES with KUSD", "Buy NO with KUSD", "Sell YES for KUSD", "Sell NO for KUSD"]
             config.text = rows[indexPath.row]

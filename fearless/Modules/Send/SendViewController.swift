@@ -189,19 +189,15 @@ extension SendViewController: SendViewInput {
     }
 
     func didReceive(assetBalanceViewModel: AssetBalanceViewModelProtocol?) {
-        if let assetViewModel = assetBalanceViewModel {
-            rootView.bind(assetViewModel: assetViewModel)
-        }
+        rootView.bind(assetViewModel: assetBalanceViewModel)
     }
 
     func didReceive(amountInputViewModel: IAmountInputViewModel?) {
         cancelPendingAmountUpdate()
         self.amountInputViewModel?.observable.remove(observer: self)
         self.amountInputViewModel = amountInputViewModel
-        if let amountViewModel = amountInputViewModel {
-            amountViewModel.observable.add(observer: self)
-            rootView.amountView.inputFieldText = amountViewModel.displayAmount
-        }
+        amountInputViewModel?.observable.add(observer: self)
+        rootView.amountView.inputFieldText = amountInputViewModel?.displayAmount
         updateActionButton()
     }
 
@@ -239,8 +235,8 @@ extension SendViewController: SendViewInput {
         updateActionButton()
     }
 
-    func didReceive(accountScoreViewModel: AccountScoreViewModel?) {
-        rootView.bind(accountScoreViewModel: accountScoreViewModel)
+    func didReceive(recipientAddress: String) {
+        rootView.bind(recipientAddress: recipientAddress)
         updateActionButton()
     }
 

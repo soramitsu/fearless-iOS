@@ -14,12 +14,15 @@ final class StakingPoolCreateConfirmPresenter {
     private let balanceViewModelFactory: BalanceViewModelFactoryProtocol
     private let viewModelFactory: StakingPoolCreateConfirmViewModelFactoryProtocol
     private let logger: LoggerProtocol
+    private let submissionAuthorizer: SubmissionAuthorizing
 
     private var fee: Decimal?
     private var extrinsicHash: String?
+    private var currentPoolMember: StakingPoolMember?
+    private var completionPresented = false
 
     private var priceData: PriceData? {
-        createData.chainAsset.asset.getPrice(for: createData.root.selectedCurrency)
+        createData.chainAsset.asset.getPrice(for: createData.depositor.selectedCurrency)
     }
 
     // MARK: - Constructors
@@ -31,8 +34,10 @@ final class StakingPoolCreateConfirmPresenter {
         viewModelFactory: StakingPoolCreateConfirmViewModelFactoryProtocol,
         createData: StakingPoolCreateData,
         balanceViewModelFactory: BalanceViewModelFactoryProtocol,
-        logger: LoggerProtocol
+        logger: LoggerProtocol,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
+        self.submissionAuthorizer = submissionAuthorizer
         self.interactor = interactor
         self.router = router
         self.createData = createData
@@ -48,7 +53,7 @@ final class StakingPoolCreateConfirmPresenter {
         let data = CreatePoolConfirmData(
             amount: createData.amount,
             price: priceData,
-            currency: createData.root.selectedCurrency,
+            currency: createData.depositor.selectedCurrency,
             rootName: createData.root.name,
             poolId: "\(createData.poolId)",
             nominatorName: createData.nominator.name,
@@ -70,14 +75,52 @@ final class StakingPoolCreateConfirmPresenter {
 
         view?.didReceive(feeViewModel: feeViewModel)
     }
+
+    private func completeCreationIfReady() {
+        guard !completionPresented,
+              currentPoolMember?.poolId.value == createData.poolId,
+              let extrinsicHash = extrinsicHash else { return }
+        let accountRequest = createData.chainAsset.chain.accountRequest()
+        guard let payoutAccount = createData.depositor.fetch(for: accountRequest) else {
+            return
+        }
+
+        let state = InitiatedBonding(
+            amount: createData.amount,
+            rewardDestination: .payout(account: payoutAccount)
+        )
+
+        completionPresented = true
+        view?.didStopLoading()
+        router.complete(
+            on: view,
+            chainAsset: createData.chainAsset,
+            extrinsicHash: extrinsicHash,
+            text: R.string.localizable.alertPoolCreatedText(preferredLanguages: selectedLocale.rLanguages)
+        ) { [weak self] in
+            guard let strongSelf = self else {
+                return
+            }
+
+            strongSelf.router.proceedToSelectValidatorsStart(
+                from: strongSelf.view,
+                poolId: strongSelf.createData.poolId,
+                state: state,
+                chainAsset: strongSelf.createData.chainAsset,
+                wallet: strongSelf.createData.nominator
+            )
+        }
+    }
 }
 
 // MARK: - StakingPoolCreateConfirmViewOutput
 
 extension StakingPoolCreateConfirmPresenter: StakingPoolCreateConfirmViewOutput {
     func didTapConfirmButton() {
-        view?.didStartLoading()
-        interactor.submit()
+        submissionAuthorizer.performAuthorized(from: view) { [weak self] in
+            self?.view?.didStartLoading()
+            self?.interactor.submit()
+        }
     }
 
     func didTapBackButton() {
@@ -113,12 +156,14 @@ extension StakingPoolCreateConfirmPresenter: StakingPoolCreateConfirmInteractorO
     }
 
     func didReceive(extrinsicResult: SubmitExtrinsicResult) {
+        guard !completionPresented else { return }
         view?.didStopLoading()
 
         switch extrinsicResult {
         case let .success(hash):
             extrinsicHash = hash
             view?.didStartLoading()
+            completeCreationIfReady()
         case let .failure(error):
             guard let view = view else {
                 return
@@ -131,47 +176,11 @@ extension StakingPoolCreateConfirmPresenter: StakingPoolCreateConfirmInteractorO
     }
 
     func didReceive(stakingPoolMembers: Result<StakingPoolMember?, Error>) {
+        guard !completionPresented else { return }
         switch stakingPoolMembers {
         case let .success(poolMember):
-            guard poolMember != nil else {
-                return
-            }
-
-            view?.didStopLoading()
-
-            let accountRequest = createData.chainAsset.chain.accountRequest()
-            guard let payoutAccount = createData.root.fetch(for: accountRequest) else {
-                return
-            }
-
-            let state = InitiatedBonding(
-                amount: createData.amount,
-                rewardDestination: .payout(account: payoutAccount)
-            )
-
-            guard let extrinsicHash = extrinsicHash else {
-                return
-            }
-
-            router.complete(
-                on: view,
-                chainAsset: createData.chainAsset,
-                extrinsicHash: extrinsicHash,
-                text: R.string.localizable.alertPoolCreatedText(preferredLanguages: selectedLocale.rLanguages)
-            ) { [weak self] in
-                guard let strongSelf = self else {
-                    return
-                }
-
-                strongSelf.router.proceedToSelectValidatorsStart(
-                    from: strongSelf.view,
-                    poolId: strongSelf.createData.poolId,
-                    state: state,
-                    chainAsset: strongSelf.createData.chainAsset,
-                    wallet: strongSelf.createData.root
-                )
-            }
-
+            currentPoolMember = poolMember
+            completeCreationIfReady()
         case let .failure(error):
             router.present(error: error, from: view, locale: selectedLocale)
         }

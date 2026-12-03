@@ -7,9 +7,14 @@ import SSFRuntimeCodingService
 
 class BaseStakingAccountResolver: StakingAccountResolver {
     struct Subscription {
+        let generation: UUID
         let controller: StorageChildSubscribing
         let ledger: StorageChildSubscribing
         let subscriptionId: UInt16
+        /// The connection that opened the subscription. The registry replaces a chain's
+        /// connection when the chain's nodes change, and the identifier may belong to
+        /// another subscription there.
+        let connection: ChainConnection
     }
 
     struct DecodedChanges {
@@ -77,8 +82,18 @@ class BaseStakingAccountResolver: StakingAccountResolver {
             return
         }
 
-        chainRegistry.getConnection(for: chainAsset.chain.chainId)?.cancelForIdentifier(subscription.subscriptionId)
+        endRemoteSubscription(subscription)
         self.subscription = nil
+    }
+
+    /// cancelForIdentifier only withdraws an unanswered request; an established
+    /// subscription keeps running on the node until it is unsubscribed.
+    private func endRemoteSubscription(_ subscription: Subscription) {
+        do {
+            try subscription.connection.unsubsribe(subscription.subscriptionId)
+        } catch {
+            logger?.error("Can't unsubscribe from staking storage: \(error)")
+        }
     }
 
     func subscribe(
@@ -108,8 +123,9 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 ledgerKeys.remote.toHex(includePrefix: true)
             ]
 
+            let generation = UUID()
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
-                self?.handleUpdate(update.params.result)
+                self?.handleUpdate(update.params.result, generation: generation)
             }
 
             let failureClosure: (Error, Bool) -> Void = { [weak self] error, unsubscribed in
@@ -123,17 +139,24 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 failureClosure: failureClosure
             )
 
+            // Release the previous node handle after the new subscription succeeds.
+            if let replaced = subscription {
+                endRemoteSubscription(replaced)
+            }
+
             subscription = Subscription(
+                generation: generation,
                 controller: controllerSubscription,
                 ledger: ledgerSubscription,
-                subscriptionId: subscriptionId
+                subscriptionId: subscriptionId,
+                connection: connection
             )
         } catch {
             logger?.error("Did receive error: \(error)")
         }
     }
 
-    func handleUpdate(_ update: StorageUpdate) {
+    func handleUpdate(_ update: StorageUpdate, generation: UUID? = nil) {
         mutex.lock()
 
         defer {
@@ -144,6 +167,8 @@ class BaseStakingAccountResolver: StakingAccountResolver {
             logger?.warning("Staking update received but subscription is missing")
             return
         }
+
+        if let generation, generation != subscription.generation { return }
 
         let updateData = StorageUpdateData(update: update)
         updateChild(subscription: subscription.controller, for: updateData)
@@ -156,7 +181,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
             chainFormat: chainFormat
         )
         processingOperation.addDependency(decodingWrapper.targetOperation)
-        let saveWrapper = createSaveWrapper(dependingOn: processingOperation)
+        let saveWrapper = createSaveWrapper(dependingOn: processingOperation, generation: subscription.generation)
         saveWrapper.allOperations.forEach { $0.addDependency(processingOperation) }
 
         let operations = decodingWrapper.allOperations + [processingOperation] + saveWrapper.allOperations
@@ -198,29 +223,43 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         initAccountId: AccountId,
         chainFormat: ChainFormat
     ) -> BaseOperation<StashItem?> {
-        ClosureOperation<StashItem?> {
+        let chainId = chainAsset.chain.chainId
+        return ClosureOperation<StashItem?> {
             let initAddress = try initAccountId.toAddress(using: chainFormat)
             let changes = try decodinigOperation.extractNoCancellableResultData()
             if let controller = changes.controller {
                 let controllerAddress = try controller.toAddress(using: chainFormat)
-                return StashItem(stash: initAddress, controller: controllerAddress)
+                return StashItem(stash: initAddress, controller: controllerAddress, chainId: chainId)
             }
 
             if let stash = changes.ledger?.stash {
                 let stashAddress = try stash.toAddress(using: chainFormat)
-                return StashItem(stash: stashAddress, controller: initAddress)
+                return StashItem(stash: stashAddress, controller: initAddress, chainId: chainId)
             }
 
             return nil
         }
     }
 
+    private func isCurrent(_ generation: UUID) -> Bool {
+        mutex.lock()
+        defer { mutex.unlock() }
+        return subscription?.generation == generation
+    }
+
     func createSaveWrapper(
-        dependingOn operation: BaseOperation<StashItem?>
+        dependingOn operation: BaseOperation<StashItem?>, generation: UUID? = nil
     ) -> CompoundOperationWrapper<Void> {
         let currentItemsOperation = repository.fetchAllOperation(with: RepositoryFetchOptions())
 
+        let requireCurrentSubscription = { [weak self] in
+            if let generation, self?.isCurrent(generation) != true {
+                throw BaseOperationError.parentOperationCancelled
+            }
+        }
+
         let saveOperation = repository.saveOperation({
+            try requireCurrentSubscription()
             let currentItem = try currentItemsOperation.extractNoCancellableResultData()
                 .first
 
@@ -231,6 +270,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 return []
             }
         }, {
+            try requireCurrentSubscription()
             let newStashItem = try operation.extractNoCancellableResultData()
 
             guard let currentId = try currentItemsOperation.extractNoCancellableResultData()
@@ -239,7 +279,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 return []
             }
 
-            if newStashItem == nil || newStashItem?.stash != currentId {
+            if newStashItem == nil || newStashItem?.identifier != currentId {
                 return [currentId]
             } else {
                 return []

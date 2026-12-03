@@ -71,7 +71,11 @@ final class SwapMarketSource: SwapMarketSourceProtocol {
     }
 
     private func setMarketSources(from remoteMarketSources: [LiquiditySourceType]) {
-        marketSources = remoteMarketSources
+        marketSources = remoteMarketSources.reduce(into: []) { sources, source in
+            if !sources.contains(source) {
+                sources.append(source)
+            }
+        }
     }
 
     private func forceAddSmartMarketSourceIfNecessary() {
@@ -94,9 +98,10 @@ final class SwapMarketSource: SwapMarketSourceProtocol {
     }
 
     private func add(_ marketSource: LiquiditySourceType) {
-        DispatchQueue.global().sync {
-            marketSources?.append(marketSource)
+        guard marketSources?.contains(marketSource) == false else {
+            return
         }
+        marketSources?.append(marketSource)
     }
 
     private func addSmartIfNotEmpty() {

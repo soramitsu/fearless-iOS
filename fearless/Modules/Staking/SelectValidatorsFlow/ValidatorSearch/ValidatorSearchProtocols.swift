@@ -25,6 +25,7 @@ protocol ValidatorSearchViewProtocol: ControllerBackedProtocol, Localizable {
 
 protocol ValidatorSearchInteractorInputProtocol {
     func performValidatorSearch(accountId: AccountId)
+    func cancelSearch()
 }
 
 protocol ValidatorSearchInteractorOutputProtocol: AnyObject {}

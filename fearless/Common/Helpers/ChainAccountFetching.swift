@@ -86,18 +86,16 @@ extension MetaAccountModel {
                 isChainAccount: false, walletId: metaId, legacyTonAddress: legacyTonAccount.address
             )
         }
+        if UniversalWalletChainAccountSupport.chainId(request.chainId, matches: UniversalWalletRegistry.taira.chainId) {
+            guard let account = UniversalWalletSlot.taira.storedAccount(in: self) else { return nil }
+            return response(for: account, request: request)
+        }
         if let chainAccount = chainAccounts.first(where: {
             guard UniversalWalletChainAccountSupport.chainId(
                 $0.chainId,
                 matches: request.chainId
             ) else {
                 return false
-            }
-            if UniversalWalletChainAccountSupport.chainId(
-                request.chainId,
-                matches: UniversalWalletRegistry.taira.chainId
-            ) {
-                return UniversalWalletChainAccountSupport.isValidTairaAccount($0)
             }
             if UniversalWalletRegistry.solanaNetwork(for: request.chainId) != nil {
                 return UniversalWalletChainAccountSupport.isValidSolanaAccount($0, chainId: request.chainId)

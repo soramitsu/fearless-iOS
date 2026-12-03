@@ -20,6 +20,7 @@ final class BackupSelectWalletPresenter {
     private let interactor: BackupSelectWalletInteractorInput
 
     private var accounts: [OpenBackupAccount]?
+    private var isFetching = false
 
     // MARK: - Constructors
 
@@ -39,11 +40,18 @@ final class BackupSelectWalletPresenter {
 
     private func provideViewModels() {
         guard let accounts = accounts else {
-            interactor.fetchBackupAccounts()
+            fetchAccountsIfNeeded()
             return
         }
-        let names = accounts.compactMap { $0.name }
+        let names = accounts.map { $0.name ?? $0.address }
         view?.didReceive(viewModels: names)
+    }
+
+    private func fetchAccountsIfNeeded() {
+        guard !isFetching else { return }
+        isFetching = true
+        view?.didStartLoading()
+        interactor.fetchBackupAccounts()
     }
 
     private func showGoogleIssueAlert() {
@@ -56,7 +64,7 @@ final class BackupSelectWalletPresenter {
             style: .pinkBackgroundWhiteText,
             button: UIFactory.default.createMainActionButton()
         ) { [weak self] in
-            self?.interactor.fetchBackupAccounts()
+            self?.fetchAccountsIfNeeded()
         }
         router.present(
             message: nil,
@@ -78,7 +86,6 @@ struct BackupAccount {
 extension BackupSelectWalletPresenter: BackupSelectWalletViewOutput {
     func viewDidAppear() {
         if accounts == nil {
-            view?.didStartLoading()
             provideViewModels()
         }
     }
@@ -90,7 +97,9 @@ extension BackupSelectWalletPresenter: BackupSelectWalletViewOutput {
     }
 
     func didTap(on indexPath: IndexPath) {
-        guard let accounts = accounts else {
+        guard let accounts = accounts,
+              indexPath.section == 0,
+              accounts.indices.contains(indexPath.row) else {
             return
         }
         let backupAccounts = accounts.enumerated().map {
@@ -119,6 +128,7 @@ extension BackupSelectWalletPresenter: BackupSelectWalletViewOutput {
 
 extension BackupSelectWalletPresenter: BackupSelectWalletInteractorOutput {
     func didReceiveBackupAccounts(result: Result<[SSFCloudStorage.OpenBackupAccount], Error>) {
+        isFetching = false
         view?.didStopLoading()
         switch result {
         case let .success(accounts):

@@ -110,6 +110,42 @@ enum RemoteLastKnownBalanceStore {
     }
 }
 
+/// Which Bitcoin account the last saved total of a wallet and network belongs to. A password
+/// wallet can switch accounts under one wallet id; a total of one account never stands in for another.
+enum BitcoinLastKnownAccountStore {
+    static let storageKey = "bitcoin.lastKnownAccount.v1"
+    private static let lock = NSLock()
+
+    static func record(_ address: String, walletId: MetaAccountId, chain: ChainModel, userDefaults: UserDefaults = .standard) {
+        lock.lock()
+        defer { lock.unlock() }
+        var stored = (userDefaults.dictionary(forKey: storageKey) as? [String: String]) ?? [:]
+        stored[key(walletId, chain)] = address.lowercased()
+        userDefaults.set(stored, forKey: storageKey)
+    }
+
+    /// True when the saved total is this account's, or was saved by a release that did not record
+    /// the account (it scanned the account the wallet showed then).
+    static func mayBelong(
+        to address: String,
+        walletId: MetaAccountId,
+        chain: ChainModel,
+        userDefaults: UserDefaults = .standard
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let stored = (userDefaults.dictionary(forKey: storageKey) as? [String: String]) ?? [:]
+        guard let account = stored[key(walletId, chain)] else {
+            return true
+        }
+        return account == address.lowercased()
+    }
+
+    private static func key(_ walletId: MetaAccountId, _ chain: ChainModel) -> String {
+        "\(walletId)|\(chain.chainId)"
+    }
+}
+
 protocol SolanaBalanceSyncing {
     func balances(
         wallet: String,
@@ -172,6 +208,14 @@ protocol BitcoinBalanceSyncing {
         network: BitcoinKeyDerivation.Network,
         baseURL: String?
     ) async throws -> BitcoinAddressBalanceResult
+
+    /// Every address of the account, from its public descriptor.
+    func balance(
+        descriptor: BitcoinKeyDerivation.AccountDescriptor,
+        baseURL: String?,
+        gapLimit: Int?,
+        maxLookahead: Int
+    ) async throws -> BitcoinBalanceSyncResult
 }
 
 extension BitcoinBalanceSync: BitcoinBalanceSyncing {}
@@ -183,6 +227,15 @@ extension BitcoinBalanceSyncing {
         baseURL _: String?
     ) async throws -> BitcoinAddressBalanceResult {
         throw ConvenienceError(error: "Direct Bitcoin address discovery is unavailable")
+    }
+
+    func balance(
+        descriptor _: BitcoinKeyDerivation.AccountDescriptor,
+        baseURL _: String?,
+        gapLimit _: Int?,
+        maxLookahead _: Int
+    ) async throws -> BitcoinBalanceSyncResult {
+        throw ConvenienceError(error: "Bitcoin descriptor discovery is unavailable")
     }
 }
 
@@ -283,6 +336,31 @@ final class KeychainUniversalWalletMnemonicProvider:
 
         // A root read/format failure stays an error unless independently verified
         // historical child material above was available for this exact account.
+        if case let .failure(error) = rootResult {
+            throw error
+        }
+        return nil
+    }
+
+    /// The words and passphrase that derive the account `wallet` stores for `slot`, checked against
+    /// that account's key: the root (with or without the wallet password), or the chain-specific
+    /// phrase an older release wrote for it. Nil when nothing stored derives it.
+    func secret(for wallet: MetaAccountModel, slot: UniversalWalletSlot) throws -> UniversalWalletSecret? {
+        guard let account = slot.storedAccount(in: wallet) else {
+            return nil
+        }
+        let rootResult = Result { try rootSecret(for: wallet) }
+        if let root = try? rootResult.get(),
+           let match = slot.matchingSecret(root, publicKey: account.publicKey) {
+            return match
+        }
+        if let accountMnemonic = try mnemonicIfPresent(metaId: wallet.metaId, accountId: account.accountId),
+           let match = slot.matchingSecret(
+               UniversalWalletSecret(mnemonic: accountMnemonic, passphrase: ""),
+               publicKey: account.publicKey
+           ) {
+            return match
+        }
         if case let .failure(error) = rootResult {
             throw error
         }
@@ -397,7 +475,8 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
     private let ethereumRemoteBalanceFetching: AccountInfoFetchingProtocol?
     private let tonRemoteBalanceFetching: AccountInfoRemoteService?
     private let bitcoinBalanceSync: BitcoinBalanceSyncing?
-    private let bitcoinMnemonicProvider: BitcoinMnemonicProviding
+    /// Refresh reads public descriptors only: it never holds a wallet secret.
+    private let bitcoinDescriptorProvider: BitcoinAccountDescriptorProviding
     private let solanaBalanceSync: SolanaBalanceSyncing?
     private let irohaToriiClient: IrohaToriiClientProtocol?
     private let dynamicAssetCatalogInjector: DynamicAssetCatalogInjecting?
@@ -407,7 +486,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         ethereumRemoteBalanceFetching: AccountInfoFetchingProtocol? = nil,
         tonRemoteBalanceFetching: AccountInfoRemoteService? = nil,
         bitcoinBalanceSync: BitcoinBalanceSyncing? = nil,
-        bitcoinMnemonicProvider: BitcoinMnemonicProviding = KeychainBitcoinMnemonicProvider(),
+        bitcoinDescriptorProvider: BitcoinAccountDescriptorProviding = BitcoinAccountDescriptorStore.shared,
         solanaBalanceSync: SolanaBalanceSyncing? = nil,
         irohaToriiClient: IrohaToriiClientProtocol? = IrohaToriiClient(),
         dynamicAssetCatalogInjector: DynamicAssetCatalogInjecting? = nil,
@@ -416,7 +495,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         self.ethereumRemoteBalanceFetching = ethereumRemoteBalanceFetching
         self.tonRemoteBalanceFetching = tonRemoteBalanceFetching
         self.bitcoinBalanceSync = bitcoinBalanceSync
-        self.bitcoinMnemonicProvider = bitcoinMnemonicProvider
+        self.bitcoinDescriptorProvider = bitcoinDescriptorProvider
         self.solanaBalanceSync = solanaBalanceSync
         self.irohaToriiClient = irohaToriiClient
         self.dynamicAssetCatalogInjector = dynamicAssetCatalogInjector
@@ -545,7 +624,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
 
     private func irohaNetwork(for chain: ChainModel) -> UniversalWalletRegistry.IrohaNetwork? {
         switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return UniversalWalletRegistry.taira
         case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
             return UniversalWalletRegistry.nexus
@@ -731,9 +810,31 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         guard let bitcoinBalanceSync else {
             throw ConvenienceError(error: "Bitcoin discovery is unavailable")
         }
-        guard let secret = try bitcoinMnemonicProvider.secret(for: wallet, chain: chain) else {
+        // A descriptor made at an authorized moment covers every address. Until one exists the
+        // stored address alone is read and the scan says its coverage is limited.
+        guard let descriptor = bitcoinDescriptorProvider.descriptor(for: wallet, chain: chain),
+              descriptor.network == bitcoinKeyDerivationNetwork(for: network) else {
+            // Until the first authorized unlock makes the descriptor, one address would undercount
+            // change and later receive addresses: the total a full scan saved stays as it is.
             guard let address = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) else {
                 throw ConvenienceError(error: "Bitcoin account address is unavailable")
+            }
+            // Shown, never offered for sending: it is the last full scan's total of this same
+            // account, kept until a real scan replaces it.
+            if bitcoinDescriptorProvider.isDescriptorPending(for: wallet, chain: chain),
+               BitcoinLastKnownAccountStore.mayBelong(to: address, walletId: wallet.metaId, chain: chain) {
+                let retained = RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId)
+                if !retained.isEmpty {
+                    NetworkScanStateStore.markSuccess(for: chain, coverage: .limited, walletId: wallet.metaId)
+                    retained.forEach { key, info in
+                        let total = info?.data.total ?? .zero
+                        accountInfos[key] = AccountInfo(
+                            nonce: 0, consumers: 0, providers: 0,
+                            data: AccountData(free: total, reserved: .zero, frozen: total)
+                        )
+                    }
+                    return accountInfos
+                }
             }
             let result = try await bitcoinBalanceSync.balance(
                 address: address,
@@ -751,8 +852,17 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                       result.totalSats >= 0 else {
                     return
                 }
+                // Only confirmed coins nothing in the mempool spends can be sent; unknown is none.
+                let spendable = max(0, min(result.confirmedSpendableSats ?? 0, result.totalSats))
                 accountInfos[chainAsset.chainAssetId] = AccountInfo(
-                    ethBalance: BigUInt(UInt64(result.totalSats))
+                    nonce: 0,
+                    consumers: 0,
+                    providers: 0,
+                    data: AccountData(
+                        free: BigUInt(UInt64(result.totalSats)),
+                        reserved: .zero,
+                        frozen: BigUInt(UInt64(result.totalSats - spendable))
+                    )
                 )
             }
             RemoteLastKnownBalanceStore.save(
@@ -760,6 +870,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 chain: chain,
                 walletId: wallet.metaId
             )
+            BitcoinLastKnownAccountStore.record(address, walletId: wallet.metaId, chain: chain)
             return accountInfos
         }
 
@@ -774,15 +885,14 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 network: indexerNetwork,
                 baseURL: baseURL,
                 gapLimit: network.defaultGapLimit,
-                maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead
+                maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead,
+                account: try descriptor.address(change: 0, index: 0)
             )
             let result = try await BitcoinWalletBalanceCache.shared.value(
                 for: cacheKey
             ) {
                 try await bitcoinBalanceSync.balance(
-                    mnemonic: secret.mnemonic,
-                    passphrase: secret.passphrase,
-                    network: keyNetwork,
+                    descriptor: descriptor,
                     baseURL: baseURL,
                     gapLimit: network.defaultGapLimit,
                     maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead
@@ -806,6 +916,9 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 chain: chain,
                 walletId: wallet.metaId
             )
+            if let address = try? descriptor.address(change: 0, index: 0) {
+                BitcoinLastKnownAccountStore.record(address, walletId: wallet.metaId, chain: chain)
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -1108,8 +1221,8 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         do {
-            let baseURL = irohaBalanceBaseURL(for: chain, network: network)
-            let validatesCanonicalTairaXor = shouldValidateCanonicalTairaXor(network: network)
+            let baseURL = IrohaAccountInfoMapping.irohaBalanceBaseURL(for: chain, network: network)
+            let validatesCanonicalTairaXor = IrohaAccountInfoMapping.shouldValidateCanonicalTairaXor(network: network)
             let tairaXorAliasResolution: IrohaAssetAliasResolution?
             let tairaXorDefinition: IrohaAssetDefinitionListItem?
             if validatesCanonicalTairaXor {
@@ -1155,11 +1268,11 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 pageCount += 1
             } while cursor != nil
 
+            items = items.filter { IrohaAccountInfoMapping.irohaAccountAsset($0, matchesAddress: address) }
             let registryIds = Set(chain.assets.map(\.id))
             let requiredDefinitionIds = Set(items.compactMap { item -> String? in
-                let assetId = sanitizedAssetText(item.assetID) ?? item.asset
-                guard !registryIds.contains(assetId),
-                      (Decimal(string: item.quantity) ?? .zero) > .zero else {
+                let assetId = IrohaAccountInfoMapping.sanitizedAssetText(item.assetID) ?? item.asset
+                guard !registryIds.contains(assetId) else {
                     return nil
                 }
                 return assetId
@@ -1173,29 +1286,42 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 $0.id != tairaXorDefinition?.id
             }
             if let tairaXorAliasResolution, let tairaXorDefinition {
-                try validateCanonicalTairaXor(
+                try IrohaAccountInfoMapping.validateCanonicalTairaXor(
                     chain: chain,
                     aliasResolution: tairaXorAliasResolution,
                     definition: tairaXorDefinition
                 )
             }
-            let discoveredAssets = discoveredIrohaAssets(
+            let discoveries = try IrohaAccountInfoMapping.discoveredIrohaAssets(
                 from: items,
                 definitions: definitions,
                 chain: chain
             )
-            await dynamicAssetCatalogInjector?.inject(assetModels: discoveredAssets, into: chain)
+            let discoveredAssets = discoveries.map(\.asset)
             let effectiveChainAssets = chain.chainAssets + discoveredAssets.map {
                 ChainAsset(chain: chain, asset: $0)
             }
 
-            effectiveChainAssets.forEach { chainAsset in
-                accountInfos[chainAsset.chainAssetId] = irohaAccountInfo(
+            for chainAsset in effectiveChainAssets {
+                accountInfos[chainAsset.chainAssetId] = try IrohaAccountInfoMapping.irohaAccountInfo(
                     for: chainAsset,
                     address: address,
                     items: items
                 )
             }
+            // A response is atomic: never publish discovery metadata or replace
+            // last-known balances until every applicable quantity is valid.
+            try Task.checkCancellation()
+            for discovery in discoveries {
+                let chainAsset = ChainAsset(chain: chain, asset: discovery.asset)
+                DynamicAssetPrecisionStore.remember(discovery.asset.precision, for: chainAsset.assetKey)
+                if discovery.isMetadataMissing {
+                    AssetTrustResolver.markMissing(chainAsset)
+                } else {
+                    AssetTrustResolver.markUnverified(chainAsset)
+                }
+            }
+            await dynamicAssetCatalogInjector?.inject(assetModels: discoveredAssets, into: chain)
             RemoteLastKnownBalanceStore.save(
                 accountInfos,
                 chain: chain,
@@ -1270,246 +1396,6 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         return cursor
-    }
-
-    private func discoveredIrohaAssets(
-        from items: [IrohaAccountAssetListItem],
-        definitions: [IrohaAssetDefinitionListItem],
-        chain: ChainModel
-    ) -> [AssetModel] {
-        let registryIds = Set(chain.assets.map(\.id))
-        let groupedItems = Dictionary(grouping: items) { item in
-            sanitizedAssetText(item.assetID) ?? item.asset
-        }
-
-        return groupedItems.compactMap { assetId, heldItems in
-            guard !assetId.isEmpty,
-                  !registryIds.contains(assetId),
-                  heldItems.contains(where: { (Decimal(string: $0.quantity) ?? .zero) > .zero }) else {
-                return nil
-            }
-
-            let definition = definitions.first { $0.id == assetId }
-            let precisionResult = irohaPrecision(
-                assetId: assetId,
-                definition: definition,
-                quantities: heldItems.map(\.quantity),
-                chain: chain
-            )
-            let alias = sanitizedAssetText(definition?.alias) ??
-                heldItems.compactMap { sanitizedAssetText($0.assetAlias) }.first
-            let name = sanitizedAssetText(definition?.name) ??
-                heldItems.compactMap { sanitizedAssetText($0.assetName) }.first ??
-                alias ?? shortenedAssetIdentifier(assetId)
-            let symbol = alias ?? name
-            let asset = AssetModel(
-                id: assetId,
-                name: name,
-                symbol: symbol,
-                precision: precisionResult.precision,
-                icon: nil,
-                price: nil,
-                fiatDayChange: nil,
-                currencyId: assetId,
-                existentialDeposit: nil,
-                color: nil,
-                isUtility: false,
-                isNative: false,
-                staking: nil,
-                purchaseProviders: nil,
-                type: nil,
-                ethereumType: nil,
-                priceProvider: nil,
-                coingeckoPriceId: nil
-            )
-            let chainAsset = ChainAsset(chain: chain, asset: asset)
-            if precisionResult.isMetadataMissing {
-                AssetTrustResolver.markMissing(chainAsset)
-            } else {
-                AssetTrustResolver.markUnverified(chainAsset)
-            }
-            return asset
-        }
-    }
-
-    private func irohaPrecision(
-        assetId: String,
-        definition: IrohaAssetDefinitionListItem?,
-        quantities: [String],
-        chain: ChainModel
-    ) -> (precision: UInt16, isMetadataMissing: Bool) {
-        let key = AssetKey(ecosystem: "iroha", chainId: chain.chainId, assetId: assetId)
-        if let spec = definition?.spec {
-            if let precision = spec.fixedPointAdapterPrecision {
-                DynamicAssetPrecisionStore.remember(precision, for: key)
-                return (precision, false)
-            }
-
-            return (UInt16(IrohaAssetDefinitionSpec.maximumScale), true)
-        }
-
-        let metadataPrecision = definition?.metadata.flatMap { metadata in
-            ["precision", "decimals", "scale"].compactMap { key in
-                metadata[key].flatMap(irohaIntegerValue)
-            }.first
-        }
-        if let metadataPrecision,
-           metadataPrecision >= 0,
-           let precision = UInt16(exactly: metadataPrecision) {
-            DynamicAssetPrecisionStore.remember(precision, for: key)
-            return (precision, false)
-        }
-        if let catalogPrecision = chain.assets.first(where: { $0.id == assetId })?.precision {
-            DynamicAssetPrecisionStore.remember(catalogPrecision, for: key)
-            return (catalogPrecision, false)
-        }
-        if let storedPrecision = DynamicAssetPrecisionStore.precision(for: key) {
-            return (storedPrecision, true)
-        }
-
-        let fractionalDigits = quantities.map { quantity in
-            quantity.split(separator: ".", omittingEmptySubsequences: false)[safe: 1]?.count ?? 0
-        }.max() ?? 0
-        // Iroha account balances are decimal strings. When the definition does
-        // not declare a scale, keep an exact fixed-point representation at a
-        // conservative scale and mark metadata missing instead of claiming the
-        // currently observed fractional length is authoritative.
-        let fallbackPrecision = UInt16(clamping: max(18, fractionalDigits))
-        DynamicAssetPrecisionStore.remember(fallbackPrecision, for: key)
-        return (fallbackPrecision, true)
-    }
-
-    private func irohaIntegerValue(_ value: IrohaJSONValue) -> Int? {
-        switch value {
-        case let .int(value):
-            return Int(exactly: value)
-        case let .double(value):
-            return value.rounded() == value ? Int(exactly: value) : nil
-        case let .string(value):
-            return Int(value)
-        case .bool, .object, .array, .null:
-            return nil
-        }
-    }
-
-    private func irohaBalanceBaseURL(
-        for chain: ChainModel,
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> String? {
-        if network == UniversalWalletRegistry.taira {
-            return network.toriiBaseURL?.absoluteString
-        }
-
-        return chain.externalApi?.history?.url.absoluteString ?? network.toriiBaseURL?.absoluteString
-    }
-
-    private func shouldValidateCanonicalTairaXor(
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> Bool {
-        network == UniversalWalletRegistry.taira
-    }
-
-    private func validateCanonicalTairaXor(
-        chain: ChainModel,
-        aliasResolution: IrohaAssetAliasResolution,
-        definition: IrohaAssetDefinitionListItem
-    ) throws {
-        let assetId = UniversalWalletRegistry.tairaNativeXorAssetDefinitionId
-        let alias = UniversalWalletRegistry.tairaNativeXorAlias
-        guard aliasResolution.alias == alias,
-              aliasResolution.assetDefinitionID == assetId,
-              aliasResolution.assetName.lowercased() == "xor",
-              aliasResolution.aliasBinding?.alias == alias,
-              aliasResolution.aliasBinding?.status == "permanent",
-              definition.id == assetId,
-              definition.alias == alias,
-              definition.name?.lowercased() == "xor",
-              definition.spec != nil,
-              definition.spec?.scale == nil,
-              let chainAsset = chain.assets.first(where: { $0.id == assetId }),
-              chainAsset.currencyId == alias,
-              chainAsset.precision == UniversalWalletRegistry.tairaNativeXorPrecision,
-              chainAsset.isUtility,
-              chainAsset.isNative else {
-            throw ConvenienceError(
-                error: "Taira XOR does not match the reviewed IrohaSwift/Torii contract"
-            )
-        }
-    }
-
-    private func irohaAccountInfo(
-        for chainAsset: ChainAsset,
-        address: String,
-        items: [IrohaAccountAssetListItem]
-    ) -> AccountInfo? {
-        let amounts = items
-            .filter { irohaAccountAsset($0, matchesAddress: address) && irohaAccountAsset($0, matchesAsset: chainAsset.asset) }
-            .compactMap { irohaPlanks(from: $0.quantity, precision: chainAsset.asset.precision) }
-
-        guard !amounts.isEmpty else {
-            return AccountInfo(ethBalance: .zero)
-        }
-
-        let amount = amounts.reduce(BigUInt.zero, +)
-        return AccountInfo(ethBalance: amount)
-    }
-
-    private func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAddress address: String
-    ) -> Bool {
-        guard let accountId = item.accountID, !accountId.isEmpty else {
-            return true
-        }
-
-        return accountId == address
-    }
-
-    private func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAsset asset: AssetModel
-    ) -> Bool {
-        let chainAssetIds = [
-            asset.id,
-            asset.currencyId
-        ].compactMap { $0 }
-
-        let itemAssetIds = [
-            item.asset,
-            item.assetID,
-            item.assetName,
-            item.assetAlias
-        ].compactMap { $0 }
-
-        return itemAssetIds.contains { itemId in
-            chainAssetIds.contains(itemId)
-        }
-    }
-
-    private func irohaPlanks(from quantity: String, precision: UInt16) -> BigUInt? {
-        let normalized = quantity.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"^(0|[1-9][0-9]*)(\.[0-9]+)?$"#
-        guard normalized.range(of: pattern, options: .regularExpression) != nil else {
-            return nil
-        }
-
-        let parts = normalized.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count <= 2 else {
-            return nil
-        }
-
-        let integerPart = String(parts[0])
-        let fractionPart = parts.count == 2 ? String(parts[1]) : ""
-        guard fractionPart.count <= Int(precision) else {
-            return nil
-        }
-
-        let paddedFraction = fractionPart.padding(
-            toLength: Int(precision),
-            withPad: "0",
-            startingAt: 0
-        )
-        return BigUInt(integerPart + paddedFraction)
     }
 }
 

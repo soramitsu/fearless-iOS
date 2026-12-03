@@ -3575,28 +3575,44 @@ extension AccountImportTests {
         defer { queue.isSuspended = false }
         let events = MockEventCenterProtocol()
         stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let importQueue = OperationQueue()
+        defer { importQueue.isSuspended = false }
         var callbacks = 0
-        let output = GenericImportCallbackRecorder { _ in callbacks += 1 }
+        var acknowledgement = expectation(description: "First wallet acknowledged")
+        let output = GenericImportCallbackRecorder { _ in
+            callbacks += 1
+            acknowledgement.fulfill()
+        }
         let owner = try genericCaller(caller, keys: keys, storage: storage, settings: settings,
-            manager: OperationManager(), events: events, output: output)
+            manager: OperationManager(operationQueue: importQueue), events: events, output: output)
         let first = try genericImportOperation(.mnemonic, keys: keys)
         let second = try genericImportOperation(.seed, keys: keys)
         genericIssue(first, to: owner)
-        await tonWait { settings.value?.metaId != original.metaId && queue.operationCount > 0 }
+        let pendingSave = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in queue.operationCount > 0 },
+            object: nil
+        )
+        await fulfillment(of: [pendingSave], timeout: 30)
+        XCTAssertNotEqual(try XCTUnwrap(settings.value).metaId, original.metaId)
         let pendingKeys = keys.snapshot
+        importQueue.isSuspended = true
         genericIssue(second, to: owner)
+        XCTAssertFalse(importQueue.operations.contains { $0 === second })
         XCTAssertFalse(second.isExecuting)
         XCTAssertFalse(second.isFinished)
         XCTAssertEqual(keys.snapshot, pendingKeys)
         XCTAssertEqual(callbacks, 0)
         queue.isSuspended = false
-        await tonWait { callbacks == 1 }
+        await fulfillment(of: [acknowledgement], timeout: 30)
         XCTAssertEqual(callbacks, 1)
         XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 2)
         try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
         XCTAssertEqual(keys.snapshot, pendingKeys)
+        acknowledgement = expectation(description: "Retried wallet acknowledged")
         genericIssue(second, to: owner)
-        await tonWait { callbacks == 2 }
+        XCTAssertTrue(importQueue.operations.contains { $0 === second })
+        importQueue.isSuspended = false
+        await fulfillment(of: [acknowledgement], timeout: 30)
         XCTAssertEqual(callbacks, 2)
         XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 3)
         withExtendedLifetime((owner, output)) {}
@@ -3684,5 +3700,82 @@ extension AccountImportTests {
             message: message,
             signature: signed.signature
         ))
+    }
+}
+
+/// Checks the keyboard settings `SecretTextEntry` gives a field that takes a wallet secret.
+func assertSecretTextAssistanceOff(
+    _ traits: UITextInputTraits,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) {
+    XCTAssertEqual(traits.autocapitalizationType, UITextAutocapitalizationType.none, file: file, line: line)
+    XCTAssertEqual(traits.autocorrectionType, .no, file: file, line: line)
+    XCTAssertEqual(traits.spellCheckingType, .no, file: file, line: line)
+    XCTAssertEqual(traits.smartQuotesType, .no, file: file, line: line)
+    XCTAssertEqual(traits.smartDashesType, .no, file: file, line: line)
+    XCTAssertEqual(traits.smartInsertDeleteType, .no, file: file, line: line)
+    if #available(iOS 17.0, *) {
+        XCTAssertEqual(traits.inlinePredictionType, .no, file: file, line: line)
+    }
+    #if compiler(>=6.0)
+        if #available(iOS 18.0, *) {
+            XCTAssertEqual(traits.writingToolsBehavior, UIWritingToolsBehavior.none, file: file, line: line)
+            XCTAssertEqual(traits.mathExpressionCompletionType, .no, file: file, line: line)
+        }
+    #endif
+    #if compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            XCTAssertEqual(traits.grammarCheckingType, .no, file: file, line: line)
+        }
+    #endif
+}
+
+/// A password field keeps the full keyboard, suggests no content and has assistance off,
+/// whether its eye button masks it or shows it.
+func assertSecretPasswordTraits(
+    _ field: UITextField,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) {
+    XCTAssertNil(field.textContentType, file: file, line: line)
+    XCTAssertEqual(field.keyboardType, .default, file: file, line: line)
+    assertSecretTextAssistanceOff(field, file: file, line: line)
+}
+
+final class AccountImportSecretEntryTraitsTests: XCTestCase {
+    @MainActor
+    func testImportTextViewConfiguresSecretEntryTraits() {
+        let field = AccountImportViewLayout(frame: .zero).textView
+
+        XCTAssertEqual(field.keyboardType, .asciiCapable)
+        assertSecretTextAssistanceOff(field)
+    }
+
+    @MainActor
+    func testDerivationPathAndPasswordFieldsConfigureSecretEntryTraits() {
+        let importLayout = AccountImportViewLayout(frame: .zero)
+        let createLayout = AccountCreateViewLayout(flow: .wallet)
+        let passwordFields: [UITextField] = [
+            importLayout.passwordTextField.animatedInputField.textField,
+            BackupCreatePasswordViewLayout().passwordTextField.animatedInputField.textField,
+            BackupCreatePasswordViewLayout().confirmPasswordTextField.animatedInputField.textField,
+            BackupPasswordViewLayout().passwordTextField.animatedInputField.textField
+        ]
+        let pathFields: [UITextField] = [
+            importLayout.substrateDerivationPathField,
+            importLayout.ethereumDerivationPathField,
+            createLayout.substrateDerivationPathField,
+            createLayout.ethereumDerivationPathField
+        ]
+
+        for field in pathFields {
+            XCTAssertEqual(field.keyboardType, .default)
+            assertSecretTextAssistanceOff(field)
+        }
+        for field in passwordFields {
+            XCTAssertTrue(field.isSecureTextEntry)
+            assertSecretPasswordTraits(field)
+        }
     }
 }

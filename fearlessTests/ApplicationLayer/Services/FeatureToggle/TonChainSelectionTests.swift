@@ -307,7 +307,8 @@ final class TonRemoteBalanceFetchingParsingTests: XCTestCase {
             known: [modern, legacy], master: master, wallet: ownerWallet
         ))
         let result = TonRemoteBalanceFetchingImpl.reconcileKnownJettons(
-            known: [modern, legacy], fetched: [(preferred, AccountInfo(ethBalance: BigUInt(42)))])
+            known: [modern, legacy], fetched: [(preferred, AccountInfo(ethBalance: BigUInt(42)))]
+        )
         XCTAssertEqual(preferred.assetKey, legacy.assetKey)
         XCTAssertEqual(result.first { $0.0.assetKey == modern.assetKey }?.1.data.sendAvailable, .zero)
         XCTAssertEqual(result.reduce(BigUInt.zero) { $0 + $1.1.data.sendAvailable }, BigUInt(42))
@@ -322,7 +323,8 @@ final class TonRemoteBalanceFetchingParsingTests: XCTestCase {
         let modern = makeJetton(id: master.toRaw(), chain: chain)
         XCTAssertNil(TonRemoteBalanceFetchingImpl.preferredKnownJetton(known: [legacy], master: master, wallet: newWallet))
         XCTAssertEqual(TonRemoteBalanceFetchingImpl.preferredKnownJetton(
-            known: [legacy, modern], master: master, wallet: newWallet)?.assetKey, modern.assetKey)
+            known: [legacy, modern], master: master, wallet: newWallet
+        )?.assetKey, modern.assetKey)
     }
 
     func testFriendlyAddressAliasesRetainExistingIdentifierAndSelectionIsStable() throws {
@@ -332,7 +334,8 @@ final class TonRemoteBalanceFetchingParsingTests: XCTestCase {
         let friendly = makeJetton(id: wallet.toFriendly().toString(), chain: chain)
         let raw = makeJetton(id: wallet.toRaw(), chain: chain)
         XCTAssertEqual(TonRemoteBalanceFetchingImpl.preferredKnownJetton(
-            known: [friendly], master: master, wallet: wallet)?.assetKey, friendly.assetKey)
+            known: [friendly], master: master, wallet: wallet
+        )?.assetKey, friendly.assetKey)
         let first = TonRemoteBalanceFetchingImpl.preferredKnownJetton(known: [friendly, raw], master: master, wallet: wallet)
         let second = TonRemoteBalanceFetchingImpl.preferredKnownJetton(known: [raw, friendly], master: master, wallet: wallet)
         XCTAssertEqual(first?.assetKey, second?.assetKey)
@@ -532,24 +535,29 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let chain = makeBitcoinChain(historyBaseURL: "https://blockstream.info/api/")
         let wallet = try walletWithBitcoinAccount(chainId: chain.chainId)
         let bitcoinSync = BitcoinBalanceSyncStub(result: bitcoinBalanceResult(totalSats: 125_000))
-        let mnemonicProvider = BitcoinMnemonicProviderStub(mnemonic: Self.mnemonic)
+        let descriptor = try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: Self.mnemonic, network: .mainnet)
         let storagePerformer = StorageRequestPerformerStub()
         let service = makeAccountInfoRemoteService(
             bitcoinBalanceSync: bitcoinSync,
-            bitcoinMnemonicProvider: mnemonicProvider,
+            bitcoinDescriptor: descriptor,
             storagePerformer: storagePerformer
         )
 
         let result = try await service.fetchAccountInfos(for: chain, wallet: wallet)
 
-        XCTAssertEqual(bitcoinSync.invocations.count, 1)
-        XCTAssertEqual(bitcoinSync.invocations.first?.mnemonic, Self.mnemonic)
-        XCTAssertEqual(bitcoinSync.invocations.first?.network, .mainnet)
+        // Refresh scans from the public descriptor and never asks for the phrase.
+        XCTAssertEqual(bitcoinSync.invocations.count, 0)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.count, 1)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.first?.descriptor, descriptor)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.first?.descriptor.network, .mainnet)
         XCTAssertEqual(
-            bitcoinSync.invocations.first?.baseURL,
+            bitcoinSync.descriptorInvocations.first?.baseURL,
             UniversalWalletRegistry.bitcoinMainnetIndexerBaseURL.absoluteString
         )
-        XCTAssertEqual(bitcoinSync.invocations.first?.gapLimit, UniversalWalletRegistry.bitcoinMainnet.defaultGapLimit)
+        XCTAssertEqual(
+            bitcoinSync.descriptorInvocations.first?.gapLimit,
+            UniversalWalletRegistry.bitcoinMainnet.defaultGapLimit
+        )
         XCTAssertEqual(storagePerformer.performMixInvocations, 0)
 
         let nativeInfo = try XCTUnwrap(result[Self.btcAsset.chainAssetId(chainId: chain.chainId)] ?? nil)
@@ -560,15 +568,15 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let chain = makeBitcoinChain()
         let chainAsset = ChainAsset(chain: chain, asset: Self.btcAsset)
         let wallet = try walletWithBitcoinAccount(chainId: chain.chainId)
-        let bitcoinSync = BitcoinBalanceSyncStub(result: bitcoinBalanceResult(totalSats: 50_001))
+        let bitcoinSync = BitcoinBalanceSyncStub(result: bitcoinBalanceResult(totalSats: 50001))
         let service = makeAccountInfoRemoteService(
             bitcoinBalanceSync: bitcoinSync,
-            bitcoinMnemonicProvider: BitcoinMnemonicProviderStub(mnemonic: Self.mnemonic)
+            bitcoinDescriptor: try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: Self.mnemonic)
         )
 
         let result = try await service.fetchAccountInfo(for: chainAsset, wallet: wallet)
 
-        XCTAssertEqual(bitcoinSync.invocations.count, 1)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.count, 1)
         XCTAssertEqual(result?.data.free, BigUInt(50_001))
     }
 
@@ -578,23 +586,29 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let bitcoinSync = BitcoinBalanceSyncStub(result: bitcoinBalanceResult(totalSats: 7))
         let service = makeAccountInfoRemoteService(
             bitcoinBalanceSync: bitcoinSync,
-            bitcoinMnemonicProvider: BitcoinMnemonicProviderStub(mnemonic: Self.mnemonic)
+            bitcoinDescriptor: try BitcoinKeyDerivation.deriveAccountDescriptor(
+                mnemonic: Self.mnemonic,
+                network: .testnet
+            )
         )
 
         _ = try await service.fetchAccountInfos(for: chain, wallet: wallet)
 
-        XCTAssertEqual(bitcoinSync.invocations.first?.network, .testnet)
-        XCTAssertEqual(bitcoinSync.invocations.first?.gapLimit, UniversalWalletRegistry.bitcoinTestnet.defaultGapLimit)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.first?.descriptor.network, .testnet)
+        XCTAssertEqual(
+            bitcoinSync.descriptorInvocations.first?.gapLimit,
+            UniversalWalletRegistry.bitcoinTestnet.defaultGapLimit
+        )
     }
 
-    func testFetchAccountInfosUsesLimitedDirectAddressCoverageWithoutMnemonic() async throws {
+    func testFetchAccountInfosUsesLimitedDirectAddressCoverageWithoutDescriptor() async throws {
         let chain = makeBitcoinChain()
         let wallet = try walletWithBitcoinAccount(chainId: chain.chainId)
         let bitcoinSync = BitcoinBalanceSyncStub(result: bitcoinBalanceResult(totalSats: 1))
         let storagePerformer = StorageRequestPerformerStub()
         let service = makeAccountInfoRemoteService(
             bitcoinBalanceSync: bitcoinSync,
-            bitcoinMnemonicProvider: BitcoinMnemonicProviderStub(mnemonic: nil),
+            bitcoinDescriptor: nil,
             storagePerformer: storagePerformer
         )
 
@@ -603,6 +617,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let nativeInfo = try XCTUnwrap(result[Self.btcAsset.chainAssetId(chainId: chain.chainId)] ?? nil)
         XCTAssertEqual(nativeInfo.data.free, BigUInt(1))
         XCTAssertEqual(bitcoinSync.invocations.count, 0)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.count, 0)
         XCTAssertEqual(bitcoinSync.addressInvocations.count, 1)
         XCTAssertEqual(bitcoinSync.addressInvocations.first?.network, .mainnet)
         XCTAssertEqual(storagePerformer.performMixInvocations, 0)
@@ -615,7 +630,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let storagePerformer = StorageRequestPerformerStub()
         let service = makeAccountInfoRemoteService(
             bitcoinBalanceSync: bitcoinSync,
-            bitcoinMnemonicProvider: BitcoinMnemonicProviderStub(mnemonic: Self.mnemonic),
+            bitcoinDescriptor: try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: Self.mnemonic),
             storagePerformer: storagePerformer
         )
 
@@ -627,7 +642,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         } catch {
             XCTFail("Unexpected Bitcoin indexer error: \(error)")
         }
-        XCTAssertEqual(bitcoinSync.invocations.count, 1)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.count, 1)
         XCTAssertEqual(storagePerformer.performMixInvocations, 0)
     }
 
@@ -637,13 +652,13 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let bitcoinSync = BitcoinBalanceSyncStub(result: bitcoinBalanceResult(totalSats: -1))
         let service = makeAccountInfoRemoteService(
             bitcoinBalanceSync: bitcoinSync,
-            bitcoinMnemonicProvider: BitcoinMnemonicProviderStub(mnemonic: Self.mnemonic)
+            bitcoinDescriptor: try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: Self.mnemonic)
         )
 
         let result = try await service.fetchAccountInfos(for: chain, wallet: wallet)
 
         XCTAssertTrue(result.values.allSatisfy { $0 == nil })
-        XCTAssertEqual(bitcoinSync.invocations.count, 1)
+        XCTAssertEqual(bitcoinSync.descriptorInvocations.count, 1)
     }
 
     func testFetchAccountInfosMapsSolanaNativeAndTokenBalancesWithoutSubstrateStorage() async throws {
@@ -953,8 +968,167 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(storagePerformer.performMixInvocations, 0)
 
         let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
-        let expectedBalance = try XCTUnwrap(BigUInt("17500000000000000000000000000"))
+        let expectedBalance = try XCTUnwrap(BigUInt("1750000000"))
         XCTAssertEqual(balance.data.free, expectedBalance)
+    }
+
+    func testIrohaMalformedResponsePreservesBalancesAndDiscoveryState() async throws {
+        let invalidQuantities = ["invalid", "-1", "1e2", "1.12345678901234567890123456789"]
+        for quantity in invalidQuantities {
+            for includeValidNativeRow in [false, true] {
+                let chain = UniversalWalletRegistry.tairaChainModel
+                let asset = try XCTUnwrap(chain.assets.first)
+                let chainAsset = ChainAsset(chain: chain, asset: asset)
+                let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+                let address = try XCTUnwrap(
+                    UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+                )
+                let discoveryId = UUID().uuidString
+                let discoveryKey = AssetKey(ecosystem: "iroha", chainId: chain.chainId, assetId: discoveryId)
+                let quantities = includeValidNativeRow ? ["2", quantity] : [quantity]
+                var items = quantities.map {
+                    IrohaAccountAssetListItem(
+                        accountID: address, asset: asset.id, assetID: asset.id,
+                        assetName: nil, assetAlias: nil, quantity: $0, scope: "global"
+                    )
+                }
+                items.append(IrohaAccountAssetListItem(
+                    accountID: address, asset: discoveryId, assetID: discoveryId,
+                    assetName: nil, assetAlias: nil, quantity: "1", scope: "global"
+                ))
+                let client = IrohaToriiClientStub(
+                    accountAssetsResponse: IrohaAccountAssetListResponse(
+                        items: items, nextCursor: nil, total: Int64(items.count)
+                    ),
+                    aliasResolution: Self.tairaXORAliasResolution,
+                    assetDefinitionResponse: Self.tairaXORDefinition,
+                    assetDefinitionsResponse: IrohaAssetDefinitionListResponse(
+                        items: [], nextCursor: nil, total: 0
+                    )
+                )
+                let injector = RecordingIrohaCatalogInjector()
+                let service = makeAccountInfoRemoteService(
+                    irohaToriiClient: client,
+                    dynamicAssetCatalogInjector: injector
+                )
+                RemoteLastKnownBalanceStore.save(
+                    [chainAsset.chainAssetId: AccountInfo(ethBalance: BigUInt(99))],
+                    chain: chain, walletId: wallet.metaId
+                )
+                NetworkScanStateStore.markFailure(for: chain, walletId: wallet.metaId)
+                let previousScan = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId)
+
+                do {
+                    _ = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+                    XCTFail("Malformed quantity must reject the complete response: \(quantity)")
+                } catch {
+                    XCTAssertTrue(error.localizedDescription.contains("Iroha balance quantity"))
+                }
+
+                let cached = try XCTUnwrap(service.lastKnownAccountInfos(for: chain, wallet: wallet)[chainAsset.chainAssetId] ?? nil)
+                XCTAssertEqual(cached.data.free, BigUInt(99))
+                XCTAssertEqual(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId), previousScan)
+                XCTAssertEqual(injector.injectionCount, 0)
+                XCTAssertNil(DynamicAssetPrecisionStore.precision(for: discoveryKey))
+            }
+        }
+    }
+
+    func testIrohaRejectsMalformedAndOverprecisionDiscoveredHoldings() async throws {
+        for quantity in ["not-a-number", "0.0000000001", "1.0000000001"] {
+            let chain = UniversalWalletRegistry.tairaChainModel
+            let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+            let address = try XCTUnwrap(
+                UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            )
+            let assetId = Self.soraXORDefinition.id
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: [IrohaAccountAssetListItem(
+                        accountID: address, asset: assetId, assetID: assetId,
+                        assetName: nil, assetAlias: nil, quantity: quantity, scope: "global"
+                    )], nextCursor: nil, total: 1
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: Self.tairaXORDefinition,
+                assetDefinitionsResponse: IrohaAssetDefinitionListResponse(
+                    items: [Self.soraXORDefinition], nextCursor: nil, total: 1
+                )
+            )
+            let injector = RecordingIrohaCatalogInjector()
+            let service = makeAccountInfoRemoteService(
+                irohaToriiClient: client, dynamicAssetCatalogInjector: injector
+            )
+            do {
+                _ = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+                XCTFail("Invalid discovered holding must reject the complete response")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("Iroha balance quantity"))
+            }
+            XCTAssertEqual(injector.injectionCount, 0)
+        }
+    }
+
+    func testIrohaAcceptsZeroAndEmptyHoldingsAndIgnoresOtherAccounts() async throws {
+        for quantities in [[], ["0", "0.0000000000000000000000000000"]] {
+            let chain = UniversalWalletRegistry.tairaChainModel
+            let asset = try XCTUnwrap(chain.assets.first)
+            let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+            let address = try XCTUnwrap(
+                UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            )
+            var items = quantities.map {
+                IrohaAccountAssetListItem(
+                    accountID: address, asset: asset.id, assetID: asset.id,
+                    assetName: nil, assetAlias: nil, quantity: $0, scope: "global"
+                )
+            }
+            items.append(IrohaAccountAssetListItem(
+                accountID: "another-account", asset: "unknown", assetID: "unknown",
+                assetName: nil, assetAlias: nil, quantity: "invalid", scope: "global"
+            ))
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: items, nextCursor: nil, total: Int64(items.count)
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: Self.tairaXORDefinition
+            )
+            let service = makeAccountInfoRemoteService(irohaToriiClient: client)
+            let result = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+            let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
+            XCTAssertEqual(balance.data.free, .zero)
+            XCTAssertNotNil(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).lastSuccess)
+        }
+    }
+
+    func testIrohaPaddedQuantitiesPreserveExactPlankAmounts() async throws {
+        for (quantity, expected) in [
+            ("1.2300000000000000000000000000", "1230000000"),
+            ("0.0000000010000000000000000000", "1"),
+            ("100.00000000000000000000000000", "100000000000")
+        ] {
+            let chain = UniversalWalletRegistry.tairaChainModel
+            let asset = try XCTUnwrap(chain.assets.first)
+            let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+            let address = try XCTUnwrap(
+                UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            )
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: [IrohaAccountAssetListItem(
+                        accountID: address, asset: asset.id, assetID: asset.id,
+                        assetName: nil, assetAlias: nil, quantity: quantity, scope: "global"
+                    )], nextCursor: nil, total: 1
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: Self.tairaXORDefinition
+            )
+            let result = try await makeAccountInfoRemoteService(irohaToriiClient: client)
+                .fetchAccountInfos(for: chain, wallet: wallet)
+            let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
+            XCTAssertEqual(balance.data.free, try XCTUnwrap(BigUInt(expected)), quantity)
+        }
     }
 
     func testProductionTairaCatalogMapsCanonicalXORAtLivePrecision() async throws {
@@ -973,7 +1147,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                         assetID: UniversalWalletRegistry.tairaNativeXorAssetDefinitionId,
                         assetName: "xor",
                         assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
-                        quantity: "1.1234567890123456789012345678",
+                        quantity: "1.123456789",
                         scope: "global"
                     )
                 ],
@@ -990,15 +1164,41 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
         XCTAssertEqual(asset.id, "6TEAJqbb8oEPmLncoNiMRbLEK6tw")
         XCTAssertEqual(asset.currencyId, "xor#universal")
-        XCTAssertEqual(asset.precision, 28)
+        XCTAssertEqual(asset.precision, 9)
         XCTAssertEqual(
             balance.data.free,
-            try XCTUnwrap(BigUInt("11234567890123456789012345678"))
+            try XCTUnwrap(BigUInt("1123456789"))
         )
         XCTAssertEqual(client.aliasResolutionInvocations, ["https://taira.sora.org"])
         XCTAssertEqual(client.assetDefinitionInvocations.count, 1)
         XCTAssertEqual(client.assetDefinitionInvocations.first?.selector, "xor#universal")
         XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://taira.sora.org")
+    }
+
+    func testProductionTairaRejectsMissingOrWrongCanonicalXORScale() async throws {
+        let chain = UniversalWalletRegistry.tairaChainModel
+        let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+        for scale in [nil, 8, 28] as [Int?] {
+            let definition = IrohaAssetDefinitionListItem(
+                id: UniversalWalletRegistry.tairaNativeXorAssetDefinitionId,
+                name: "xor", alias: "xor#universal", ownedBy: nil,
+                metadata: [:], aliasBinding: nil, spec: IrohaAssetDefinitionSpec(scale: scale)
+            )
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: [], nextCursor: nil, total: 0
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: definition
+            )
+            do {
+                _ = try await makeAccountInfoRemoteService(irohaToriiClient: client)
+                    .fetchAccountInfos(for: chain, wallet: wallet)
+                XCTFail("Accepted canonical XOR scale \(String(describing: scale))")
+            } catch {
+                XCTAssertEqual(client.assetDefinitionInvocations.count, 1)
+            }
+        }
     }
 
     func testProductionTairaRejectsXORWhenAliasDoesNotResolveToReviewedDefinition() async throws {
@@ -1156,7 +1356,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         )
         XCTAssertEqual(
             nativeBalance.data.free,
-            try XCTUnwrap(BigUInt("10000000000000000000000000000"))
+            try XCTUnwrap(BigUInt("1000000000"))
         )
         XCTAssertEqual(soraBalance.data.free, BigUInt(2_500_000_000))
     }
@@ -1193,8 +1393,37 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let result = try await service.fetchAccountInfo(for: chainAsset, wallet: wallet)
 
         XCTAssertEqual(client.accountAssetsInvocations.count, 1)
-        let expectedBalance = try XCTUnwrap(BigUInt("20000000000000000000000000000"))
+        let expectedBalance = try XCTUnwrap(BigUInt("2000000000"))
         XCTAssertEqual(result?.data.free, expectedBalance)
+    }
+
+    func testExtractedIrohaPaginationRejectsRepeatedPageBeforePublishingBalance() async throws {
+        let chain = UniversalWalletRegistry.tairaChainModel
+        let asset = try XCTUnwrap(chain.assets.first)
+        let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+        let address = try XCTUnwrap(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+        let item = IrohaAccountAssetListItem(
+            accountID: address,
+            asset: asset.id,
+            assetID: asset.id,
+            assetName: "xor",
+            assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
+            quantity: "1",
+            scope: "global"
+        )
+        let repeated = IrohaAccountAssetListResponse(items: [item], nextCursor: "repeated", total: 2)
+        let client = IrohaToriiClientStub(
+            accountAssetsResponses: [repeated, repeated],
+            aliasResolution: Self.tairaXORAliasResolution,
+            assetDefinitionResponse: Self.tairaXORDefinition
+        )
+        do {
+            _ = try await makeAccountInfoRemoteService(irohaToriiClient: client).fetchAccountInfos(for: chain, wallet: wallet)
+            XCTFail("Repeated account-asset page must fail")
+        } catch {
+            XCTAssertTrue(String(describing: error).contains("repeated a page"))
+        }
+        XCTAssertEqual(client.accountAssetsInvocations.map(\.cursor), [nil, "repeated"])
     }
 
     func testFetchAccountInfosPaginatesIrohaHoldingsBeyondFiveHundredItems() async throws {
@@ -1247,7 +1476,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(client.accountAssetsInvocations.map(\.cursor), [nil, "assets-cursor-1"])
         XCTAssertEqual(client.accountAssetsInvocations.map(\.limit), [500, 500])
         let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
-        XCTAssertEqual(balance.data.free, BigUInt("15000000000000000000000000000"))
+        XCTAssertEqual(balance.data.free, BigUInt("1500000000"))
     }
 
     func testFetchAccountInfosFailsClosedWhenIrohaAssetPagingRepeats() async throws {
@@ -1346,6 +1575,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
     func testFetchAccountInfosFailsClosedForIrohaChainsWithoutSubstrateStorage() async {
         let chainIds = [
             UniversalWalletRegistry.taira.chainId,
+            UniversalWalletRegistry.taira.protocolChainId,
             UniversalWalletRegistry.taira.id,
             UniversalWalletRegistry.nexus.chainId,
             UniversalWalletRegistry.nexus.id
@@ -1545,18 +1775,20 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
 
     private func makeAccountInfoRemoteService(
         bitcoinBalanceSync: BitcoinBalanceSyncing? = nil,
-        bitcoinMnemonicProvider: BitcoinMnemonicProviding = BitcoinMnemonicProviderStub(mnemonic: nil),
+        bitcoinDescriptor: BitcoinKeyDerivation.AccountDescriptor? = nil,
         solanaBalanceSync: SolanaBalanceSyncing? = nil,
         irohaToriiClient: IrohaToriiClientProtocol? = nil,
+        dynamicAssetCatalogInjector: DynamicAssetCatalogInjecting? = nil,
         storagePerformer: StorageRequestPerformerStub = StorageRequestPerformerStub()
     ) -> AccountInfoRemoteServiceDefault {
         AccountInfoRemoteServiceDefault(
             ethereumRemoteBalanceFetching: AccountInfoFetchingStub(),
             tonRemoteBalanceFetching: AccountInfoRemoteServiceStub(),
             bitcoinBalanceSync: bitcoinBalanceSync,
-            bitcoinMnemonicProvider: bitcoinMnemonicProvider,
+            bitcoinDescriptorProvider: BitcoinDescriptorProviderStub(descriptor: bitcoinDescriptor),
             solanaBalanceSync: solanaBalanceSync,
             irohaToriiClient: irohaToriiClient,
+            dynamicAssetCatalogInjector: dynamicAssetCatalogInjector,
             storagePerformer: storagePerformer
         )
     }
@@ -1853,7 +2085,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         ownedBy: nil,
         metadata: [:],
         aliasBinding: nil,
-        spec: IrohaAssetDefinitionSpec(scale: nil)
+        spec: IrohaAssetDefinitionSpec(scale: 9)
     )
     private static let soraXORDefinition = IrohaAssetDefinitionListItem(
         id: "61CtjvNd9T3THAR65GsMVHr82Bjc",
@@ -1912,75 +2144,75 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     }
 
     #if DEBUG
-    func testPrepareDependenciesRoutesNativeTonMainnetToTonTransferService() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let remote = TonTransferRemoteStub()
-        let container = SendDepencyContainer(
-            wallet: wallet,
-            operationManager: fearless.OperationManagerFacade.sharedManager,
-            tonRemote: remote,
-            tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            tonSendReleasePolicy: .enabledForTests
-        )
+        func testPrepareDependenciesRoutesNativeTonMainnetToTonTransferService() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let remote = TonTransferRemoteStub()
+            let container = SendDepencyContainer(
+                wallet: wallet,
+                operationManager: fearless.OperationManagerFacade.sharedManager,
+                tonRemote: remote,
+                tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                tonSendReleasePolicy: .enabledForTests
+            )
 
-        let dependencies = try await container.prepareDepencies(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset)
-        )
+            let dependencies = try await container.prepareDepencies(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset)
+            )
 
-        XCTAssertTrue(dependencies.transferService is TonTransferService)
-        XCTAssertEqual(remote.walletStateCallCount, 0)
-        XCTAssertEqual(remote.emulateCallCount, 0)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-    }
+            XCTAssertTrue(dependencies.transferService is TonTransferService)
+            XCTAssertEqual(remote.walletStateCallCount, 0)
+            XCTAssertEqual(remote.emulateCallCount, 0)
+            XCTAssertEqual(remote.broadcastCallCount, 0)
+        }
 
-    func testPrepareDependenciesCachesOneTonServiceAcrossConcurrentEstimateAndSubmit() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let remote = TonTransferRemoteStub()
-        let container = SendDepencyContainer(
-            wallet: wallet,
-            operationManager: fearless.OperationManagerFacade.sharedManager,
-            tonRemote: remote,
-            tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            tonSendReleasePolicy: .enabledForTests
-        )
-        let chainAsset = ChainAsset(chain: chain, asset: Self.tonAsset)
-        async let first = container.prepareDepencies(chainAsset: chainAsset)
-        async let second = container.prepareDepencies(chainAsset: chainAsset)
-        let (firstDependencies, secondDependencies) = try await (first, second)
+        func testPrepareDependenciesCachesOneTonServiceAcrossConcurrentEstimateAndSubmit() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let remote = TonTransferRemoteStub()
+            let container = SendDepencyContainer(
+                wallet: wallet,
+                operationManager: fearless.OperationManagerFacade.sharedManager,
+                tonRemote: remote,
+                tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                tonSendReleasePolicy: .enabledForTests
+            )
+            let chainAsset = ChainAsset(chain: chain, asset: Self.tonAsset)
+            async let first = container.prepareDepencies(chainAsset: chainAsset)
+            async let second = container.prepareDepencies(chainAsset: chainAsset)
+            let (firstDependencies, secondDependencies) = try await(first, second)
 
-        XCTAssertTrue(
-            (firstDependencies.transferService as AnyObject) ===
-                (secondDependencies.transferService as AnyObject)
-        )
+            XCTAssertTrue(
+                (firstDependencies.transferService as AnyObject) ===
+                    (secondDependencies.transferService as AnyObject)
+            )
 
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let transfer = Transfer(
-            chainAsset: chainAsset,
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-        _ = try await prepareDisplayedTonFee(
-            service: firstDependencies.transferService,
-            transfer: transfer
-        )
-        let hash = try await secondDependencies.transferService.submit(transfer: transfer)
-        let acknowledged = await secondDependencies.transferService.acknowledgeSubmittedTransfer(
-            hash: hash,
-            transfer: transfer
-        )
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let transfer = Transfer(
+                chainAsset: chainAsset,
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
+            _ = try await prepareDisplayedTonFee(
+                service: firstDependencies.transferService,
+                transfer: transfer
+            )
+            let hash = try await secondDependencies.transferService.submit(transfer: transfer)
+            let acknowledged = await secondDependencies.transferService.acknowledgeSubmittedTransfer(
+                hash: hash,
+                transfer: transfer
+            )
 
-        XCTAssertTrue(acknowledged)
-        XCTAssertEqual(hash.count, 64)
-        XCTAssertEqual(remote.unsignedEmulateCallCount, 1)
-        XCTAssertEqual(remote.signedEmulateCallCount, 1)
-        XCTAssertEqual(remote.broadcastCallCount, 1)
-    }
+            XCTAssertTrue(acknowledged)
+            XCTAssertEqual(hash.count, 64)
+            XCTAssertEqual(remote.unsignedEmulateCallCount, 1)
+            XCTAssertEqual(remote.signedEmulateCallCount, 1)
+            XCTAssertEqual(remote.broadcastCallCount, 1)
+        }
     #endif
 
     func testProductionTonSendPolicyIsImmutableDisabledAndCannotBeBypassedByInjection() async throws {
@@ -2038,354 +2270,354 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     }
 
     #if DEBUG
-    func testPrepareDependenciesRejectsJettonBeforeAnyTonRemoteCall() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let remote = TonTransferRemoteStub()
-        let jetton = AssetModel(
-            id: "jetton-master",
-            name: "Jetton",
-            symbol: "JET",
-            precision: 9,
-            isUtility: false,
-            isNative: false,
-            type: .ormlAsset
-        )
-        let container = SendDepencyContainer(
-            wallet: wallet,
-            operationManager: fearless.OperationManagerFacade.sharedManager,
-            tonRemote: remote,
-            tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            tonSendReleasePolicy: .enabledForTests
-        )
-
-        do {
-            _ = try await container.prepareDepencies(
-                chainAsset: ChainAsset(chain: chain, asset: jetton)
+        func testPrepareDependenciesRejectsJettonBeforeAnyTonRemoteCall() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let remote = TonTransferRemoteStub()
+            let jetton = AssetModel(
+                id: "jetton-master",
+                name: "Jetton",
+                symbol: "JET",
+                precision: 9,
+                isUtility: false,
+                isNative: false,
+                type: .ormlAsset
             )
-            XCTFail("Expected unsupported Jetton routing to fail closed")
-        } catch let error as UniversalWalletSendRoutingError {
-            XCTAssertEqual(error, .unsupported(chainId: "-239/jetton-master"))
-        } catch {
-            XCTFail("Unexpected error: \(error)")
-        }
-        XCTAssertEqual(remote.walletStateCallCount, 0)
-        XCTAssertEqual(remote.emulateCallCount, 0)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-    }
-
-    func testPrepareDependenciesRejectsTonTestnetBeforeAnyRemoteCall() async throws {
-        let chain = makeTonTransferChain(chainId: TonChainSelection.testnetChainId)
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let remote = TonTransferRemoteStub()
-        let container = SendDepencyContainer(
-            wallet: wallet,
-            operationManager: fearless.OperationManagerFacade.sharedManager,
-            tonRemote: remote,
-            tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            tonSendReleasePolicy: .enabledForTests
-        )
-
-        do {
-            _ = try await container.prepareDepencies(
-                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset)
+            let container = SendDepencyContainer(
+                wallet: wallet,
+                operationManager: fearless.OperationManagerFacade.sharedManager,
+                tonRemote: remote,
+                tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                tonSendReleasePolicy: .enabledForTests
             )
-            XCTFail("Expected TON testnet routing to fail closed")
-        } catch let error as UniversalWalletSendRoutingError {
-            XCTAssertEqual(error, .unsupported(chainId: TonChainSelection.testnetChainId))
-        } catch {
-            XCTFail("Unexpected error: \(error)")
+
+            do {
+                _ = try await container.prepareDepencies(
+                    chainAsset: ChainAsset(chain: chain, asset: jetton)
+                )
+                XCTFail("Expected unsupported Jetton routing to fail closed")
+            } catch let error as UniversalWalletSendRoutingError {
+                XCTAssertEqual(error, .unsupported(chainId: "-239/jetton-master"))
+            } catch {
+                XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertEqual(remote.walletStateCallCount, 0)
+            XCTAssertEqual(remote.emulateCallCount, 0)
+            XCTAssertEqual(remote.broadcastCallCount, 0)
         }
-        XCTAssertEqual(remote.walletStateCallCount, 0)
-        XCTAssertEqual(remote.emulateCallCount, 0)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-    }
 
-    func testTonTransferServiceBindsMnemonicSenderAndBroadcastsEmulatedBoc() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let remote = TonTransferRemoteStub()
-        let service = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: remote,
-            mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            pendingCoordinator: TonPendingIntentCoordinator(),
-            clock: { 1_700_000_000 }
-        )
-        let transfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
+        func testPrepareDependenciesRejectsTonTestnetBeforeAnyRemoteCall() async throws {
+            let chain = makeTonTransferChain(chainId: TonChainSelection.testnetChainId)
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let remote = TonTransferRemoteStub()
+            let container = SendDepencyContainer(
+                wallet: wallet,
+                operationManager: fearless.OperationManagerFacade.sharedManager,
+                tonRemote: remote,
+                tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                tonSendReleasePolicy: .enabledForTests
+            )
 
-        let fee = try await prepareDisplayedTonFee(service: service, transfer: transfer)
-        let hash = try await service.submit(transfer: transfer)
+            do {
+                _ = try await container.prepareDepencies(
+                    chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset)
+                )
+                XCTFail("Expected TON testnet routing to fail closed")
+            } catch let error as UniversalWalletSendRoutingError {
+                XCTAssertEqual(error, .unsupported(chainId: TonChainSelection.testnetChainId))
+            } catch {
+                XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertEqual(remote.walletStateCallCount, 0)
+            XCTAssertEqual(remote.emulateCallCount, 0)
+            XCTAssertEqual(remote.broadcastCallCount, 0)
+        }
 
-        XCTAssertEqual(fee, BigUInt(1))
-        XCTAssertEqual(hash.count, 64)
-        XCTAssertEqual(remote.walletStateCallCount, 2)
-        XCTAssertEqual(remote.emulateCallCount, 2)
-        XCTAssertEqual(remote.broadcastCallCount, 1)
-        XCTAssertEqual(remote.broadcastBocs, [try XCTUnwrap(remote.emulatedBocs.last)])
-    }
+        func testTonTransferServiceBindsMnemonicSenderAndBroadcastsEmulatedBoc() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let remote = TonTransferRemoteStub()
+            let service = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: remote,
+                mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                pendingCoordinator: TonPendingIntentCoordinator(),
+                clock: { 1_700_000_000 }
+            )
+            let transfer = Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
 
-    func testTonQuoteCannotSubmitUntilExactPresentationIsAcknowledged() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let remote = TonTransferRemoteStub()
-        let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
-        let service = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: remote,
-            mnemonicProvider: mnemonicProvider,
-            pendingCoordinator: TonPendingIntentCoordinator(),
-            clock: { 1_700_000_000 }
-        )
-        let transfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-        let received = expectation(description: "staged TON quote")
-        let listener = TonFeePresentationListenerStub(expectation: received)
-        service.subscribeForFee(transfer: transfer, listener: listener)
-        await fulfillment(of: [received], timeout: 2)
-        let walletCallsAfterQuote = remote.walletStateCallCount
-        let emulationCallsAfterQuote = remote.emulateCallCount
+            let fee = try await prepareDisplayedTonFee(service: service, transfer: transfer)
+            let hash = try await service.submit(transfer: transfer)
 
-        do {
+            XCTAssertEqual(fee, BigUInt(1))
+            XCTAssertEqual(hash.count, 64)
+            XCTAssertEqual(remote.walletStateCallCount, 2)
+            XCTAssertEqual(remote.emulateCallCount, 2)
+            XCTAssertEqual(remote.broadcastCallCount, 1)
+            XCTAssertEqual(remote.broadcastBocs, [try XCTUnwrap(remote.emulatedBocs.last)])
+        }
+
+        func testTonQuoteCannotSubmitUntilExactPresentationIsAcknowledged() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let remote = TonTransferRemoteStub()
+            let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+            let service = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: remote,
+                mnemonicProvider: mnemonicProvider,
+                pendingCoordinator: TonPendingIntentCoordinator(),
+                clock: { 1_700_000_000 }
+            )
+            let transfer = Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
+            let received = expectation(description: "staged TON quote")
+            let listener = TonFeePresentationListenerStub(expectation: received)
+            service.subscribeForFee(transfer: transfer, listener: listener)
+            await fulfillment(of: [received], timeout: 2)
+            let walletCallsAfterQuote = remote.walletStateCallCount
+            let emulationCallsAfterQuote = remote.emulateCallCount
+
+            do {
+                _ = try await service.submit(transfer: transfer)
+                XCTFail("A staged but undisplayed TON quote was submitted")
+            } catch TransferServiceError.transferFailed {}
+            XCTAssertEqual(mnemonicProvider.callCount, 0)
+            XCTAssertEqual(remote.walletStateCallCount, walletCallsAfterQuote)
+            XCTAssertEqual(remote.emulateCallCount, emulationCallsAfterQuote)
+            XCTAssertEqual(remote.broadcastCallCount, 0)
+
+            let presentationAccepted = await service.confirmFeePresentation(
+                id: try XCTUnwrap(listener.presentationID),
+                fee: try XCTUnwrap(listener.fee)
+            )
+            XCTAssertTrue(presentationAccepted)
             _ = try await service.submit(transfer: transfer)
-            XCTFail("A staged but undisplayed TON quote was submitted")
-        } catch TransferServiceError.transferFailed {}
-        XCTAssertEqual(mnemonicProvider.callCount, 0)
-        XCTAssertEqual(remote.walletStateCallCount, walletCallsAfterQuote)
-        XCTAssertEqual(remote.emulateCallCount, emulationCallsAfterQuote)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-
-        let presentationAccepted = await service.confirmFeePresentation(
-            id: try XCTUnwrap(listener.presentationID),
-            fee: try XCTUnwrap(listener.fee)
-        )
-        XCTAssertTrue(presentationAccepted)
-        _ = try await service.submit(transfer: transfer)
-        XCTAssertEqual(mnemonicProvider.callCount, 1)
-        XCTAssertEqual(remote.signedEmulateCallCount, 1)
-        XCTAssertEqual(remote.broadcastCallCount, 1)
-    }
-
-    func testTonDirectEstimateNeverAuthorizesSubmission() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let remote = TonTransferRemoteStub()
-        let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
-        let service = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: remote,
-            mnemonicProvider: mnemonicProvider,
-            pendingCoordinator: TonPendingIntentCoordinator(),
-            clock: { 1_700_000_000 }
-        )
-        let transfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-
-        _ = try await service.estimateFee(for: transfer)
-        do {
-            _ = try await service.submit(transfer: transfer)
-            XCTFail("A fee calculated without an opaque presentation ID authorized submission")
-        } catch TransferServiceError.transferFailed {}
-
-        XCTAssertEqual(mnemonicProvider.callCount, 0)
-        XCTAssertEqual(remote.signedEmulateCallCount, 0)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-    }
-
-    func testTonUnsubscribeSynchronouslyRevokesQuoteBeforeImmediateSubmit() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let remote = TonTransferRemoteStub()
-        let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
-        let service = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: remote,
-            mnemonicProvider: mnemonicProvider,
-            pendingCoordinator: TonPendingIntentCoordinator(),
-            clock: { 1_700_000_000 }
-        )
-        let transfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-        _ = try await prepareDisplayedTonFee(service: service, transfer: transfer)
-        let walletCallsAfterQuote = remote.walletStateCallCount
-        let emulationCallsAfterQuote = remote.emulateCallCount
-
-        service.unsubscribe()
-        do {
-            _ = try await service.submit(transfer: transfer)
-            XCTFail("An unsubscribed TON quote was submitted")
-        } catch TransferServiceError.transferFailed {}
-
-        XCTAssertEqual(mnemonicProvider.callCount, 0)
-        XCTAssertEqual(remote.walletStateCallCount, walletCallsAfterQuote)
-        XCTAssertEqual(remote.emulateCallCount, emulationCallsAfterQuote)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-    }
-
-    func testTonRestartRecoverySucceedsWithoutMnemonicAndWithoutNewBearer() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let transfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-        let journal = TonInMemoryPendingIntentJournal()
-        let firstRemote = TonTransferRemoteStub()
-        firstRemote.reconciliationResult = .notFound
-        let firstService = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: firstRemote,
-            mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
-            clock: { 1_700_000_000 }
-        )
-        _ = try await prepareDisplayedTonFee(service: firstService, transfer: transfer)
-        let oldHash: String
-        do {
-            _ = try await firstService.submit(transfer: transfer)
-            return XCTFail("Expected first outcome to remain unknown")
-        } catch let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) {
-            oldHash = messageHashHex
+            XCTAssertEqual(mnemonicProvider.callCount, 1)
+            XCTAssertEqual(remote.signedEmulateCallCount, 1)
+            XCTAssertEqual(remote.broadcastCallCount, 1)
         }
 
-        let missingMnemonic = CountingUniversalWalletMnemonicProvider(mnemonic: nil)
-        let recoveryRemote = TonTransferRemoteStub()
-        recoveryRemote.reconciliationResult = .confirmed
-        let recoveryService = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: recoveryRemote,
-            mnemonicProvider: missingMnemonic,
-            pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
-            clock: { 1_700_000_000 }
-        )
-        let recoveredHash = try await recoveryService.submit(transfer: transfer)
+        func testTonDirectEstimateNeverAuthorizesSubmission() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let remote = TonTransferRemoteStub()
+            let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+            let service = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: remote,
+                mnemonicProvider: mnemonicProvider,
+                pendingCoordinator: TonPendingIntentCoordinator(),
+                clock: { 1_700_000_000 }
+            )
+            let transfer = Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
 
-        XCTAssertEqual(recoveredHash, oldHash)
-        XCTAssertEqual(missingMnemonic.callCount, 0)
-        XCTAssertEqual(recoveryRemote.reconcileCallCount, 1)
-        XCTAssertEqual(recoveryRemote.walletStateCallCount, 0)
-        XCTAssertEqual(recoveryRemote.emulateCallCount, 0)
-        XCTAssertEqual(recoveryRemote.broadcastCallCount, 0)
-    }
+            _ = try await service.estimateFee(for: transfer)
+            do {
+                _ = try await service.submit(transfer: transfer)
+                XCTFail("A fee calculated without an opaque presentation ID authorized submission")
+            } catch TransferServiceError.transferFailed {}
 
-    func testTonDifferentIntentRecoveryNeverReturnsThePriorHashAsNewSuccess() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let chainAsset = ChainAsset(chain: chain, asset: Self.tonAsset)
-        let priorTransfer = Transfer(
-            chainAsset: chainAsset,
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-        let newTransfer = Transfer(
-            chainAsset: chainAsset,
-            amount: BigUInt(100_000_001),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-        let journal = TonInMemoryPendingIntentJournal()
-        let firstRemote = TonTransferRemoteStub()
-        firstRemote.reconciliationResult = .notFound
-        let firstService = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: firstRemote,
-            mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
-            clock: { 1_700_000_000 }
-        )
-        _ = try await prepareDisplayedTonFee(service: firstService, transfer: priorTransfer)
-        let priorHash: String
-        do {
-            _ = try await firstService.submit(transfer: priorTransfer)
-            return XCTFail("Expected the prior transfer outcome to remain unknown")
-        } catch let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) {
-            priorHash = messageHashHex
+            XCTAssertEqual(mnemonicProvider.callCount, 0)
+            XCTAssertEqual(remote.signedEmulateCallCount, 0)
+            XCTAssertEqual(remote.broadcastCallCount, 0)
         }
 
-        let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: nil)
-        let recoveryRemote = TonTransferRemoteStub()
-        recoveryRemote.reconciliationResult = .confirmed
-        let recoveryService = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: recoveryRemote,
-            mnemonicProvider: mnemonicProvider,
-            pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
-            clock: { 1_700_000_000 }
-        )
-        let recoveredIdentity: TonTransferIntentIdentity
-        do {
-            _ = try await recoveryService.submit(transfer: newTransfer)
-            return XCTFail("The prior transfer hash was reported as the new transfer's success")
-        } catch let TransferServiceError.tonPriorTransferConfirmed(identity, messageHashHex) {
-            recoveredIdentity = identity
-            XCTAssertEqual(messageHashHex, priorHash)
-            XCTAssertEqual(identity.amountNanotons, priorTransfer.amount.description)
+        func testTonUnsubscribeSynchronouslyRevokesQuoteBeforeImmediateSubmit() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let remote = TonTransferRemoteStub()
+            let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+            let service = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: remote,
+                mnemonicProvider: mnemonicProvider,
+                pendingCoordinator: TonPendingIntentCoordinator(),
+                clock: { 1_700_000_000 }
+            )
+            let transfer = Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
+            _ = try await prepareDisplayedTonFee(service: service, transfer: transfer)
+            let walletCallsAfterQuote = remote.walletStateCallCount
+            let emulationCallsAfterQuote = remote.emulateCallCount
+
+            service.unsubscribe()
+            do {
+                _ = try await service.submit(transfer: transfer)
+                XCTFail("An unsubscribed TON quote was submitted")
+            } catch TransferServiceError.transferFailed {}
+
+            XCTAssertEqual(mnemonicProvider.callCount, 0)
+            XCTAssertEqual(remote.walletStateCallCount, walletCallsAfterQuote)
+            XCTAssertEqual(remote.emulateCallCount, emulationCallsAfterQuote)
+            XCTAssertEqual(remote.broadcastCallCount, 0)
         }
 
-        XCTAssertEqual(mnemonicProvider.callCount, 0)
-        XCTAssertEqual(recoveryRemote.reconcileCallCount, 1)
-        XCTAssertEqual(recoveryRemote.walletStateCallCount, 0)
-        XCTAssertEqual(recoveryRemote.emulateCallCount, 0)
-        XCTAssertEqual(recoveryRemote.broadcastCallCount, 0)
-        let acknowledged = await recoveryService.acknowledgeRecoveredTransfer(
-            hash: priorHash,
-            identity: recoveredIdentity
-        )
-        XCTAssertTrue(acknowledged)
-    }
+        func testTonRestartRecoverySucceedsWithoutMnemonicAndWithoutNewBearer() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let transfer = Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
+            let journal = TonInMemoryPendingIntentJournal()
+            let firstRemote = TonTransferRemoteStub()
+            firstRemote.reconciliationResult = .notFound
+            let firstService = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: firstRemote,
+                mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
+                clock: { 1_700_000_000 }
+            )
+            _ = try await prepareDisplayedTonFee(service: firstService, transfer: transfer)
+            let oldHash: String
+            do {
+                _ = try await firstService.submit(transfer: transfer)
+                return XCTFail("Expected first outcome to remain unknown")
+            } catch let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) {
+                oldHash = messageHashHex
+            }
+
+            let missingMnemonic = CountingUniversalWalletMnemonicProvider(mnemonic: nil)
+            let recoveryRemote = TonTransferRemoteStub()
+            recoveryRemote.reconciliationResult = .confirmed
+            let recoveryService = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: recoveryRemote,
+                mnemonicProvider: missingMnemonic,
+                pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
+                clock: { 1_700_000_000 }
+            )
+            let recoveredHash = try await recoveryService.submit(transfer: transfer)
+
+            XCTAssertEqual(recoveredHash, oldHash)
+            XCTAssertEqual(missingMnemonic.callCount, 0)
+            XCTAssertEqual(recoveryRemote.reconcileCallCount, 1)
+            XCTAssertEqual(recoveryRemote.walletStateCallCount, 0)
+            XCTAssertEqual(recoveryRemote.emulateCallCount, 0)
+            XCTAssertEqual(recoveryRemote.broadcastCallCount, 0)
+        }
+
+        func testTonDifferentIntentRecoveryNeverReturnsThePriorHashAsNewSuccess() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let chainAsset = ChainAsset(chain: chain, asset: Self.tonAsset)
+            let priorTransfer = Transfer(
+                chainAsset: chainAsset,
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
+            let newTransfer = Transfer(
+                chainAsset: chainAsset,
+                amount: BigUInt(100_000_001),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
+            let journal = TonInMemoryPendingIntentJournal()
+            let firstRemote = TonTransferRemoteStub()
+            firstRemote.reconciliationResult = .notFound
+            let firstService = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: firstRemote,
+                mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
+                clock: { 1_700_000_000 }
+            )
+            _ = try await prepareDisplayedTonFee(service: firstService, transfer: priorTransfer)
+            let priorHash: String
+            do {
+                _ = try await firstService.submit(transfer: priorTransfer)
+                return XCTFail("Expected the prior transfer outcome to remain unknown")
+            } catch let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) {
+                priorHash = messageHashHex
+            }
+
+            let mnemonicProvider = CountingUniversalWalletMnemonicProvider(mnemonic: nil)
+            let recoveryRemote = TonTransferRemoteStub()
+            recoveryRemote.reconciliationResult = .confirmed
+            let recoveryService = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: recoveryRemote,
+                mnemonicProvider: mnemonicProvider,
+                pendingCoordinator: TonPendingIntentCoordinator(journal: journal),
+                clock: { 1_700_000_000 }
+            )
+            let recoveredIdentity: TonTransferIntentIdentity
+            do {
+                _ = try await recoveryService.submit(transfer: newTransfer)
+                return XCTFail("The prior transfer hash was reported as the new transfer's success")
+            } catch let TransferServiceError.tonPriorTransferConfirmed(identity, messageHashHex) {
+                recoveredIdentity = identity
+                XCTAssertEqual(messageHashHex, priorHash)
+                XCTAssertEqual(identity.amountNanotons, priorTransfer.amount.description)
+            }
+
+            XCTAssertEqual(mnemonicProvider.callCount, 0)
+            XCTAssertEqual(recoveryRemote.reconcileCallCount, 1)
+            XCTAssertEqual(recoveryRemote.walletStateCallCount, 0)
+            XCTAssertEqual(recoveryRemote.emulateCallCount, 0)
+            XCTAssertEqual(recoveryRemote.broadcastCallCount, 0)
+            let acknowledged = await recoveryService.acknowledgeRecoveredTransfer(
+                hash: priorHash,
+                identity: recoveredIdentity
+            )
+            XCTAssertTrue(acknowledged)
+        }
     #endif
 
     func testTonFeeEstimateNeverRequestsMnemonicOrProducesSignedEmulation() async throws {
@@ -2445,135 +2677,52 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     }
 
     #if !DEBUG
-    func testReleaseTonTransferSubmitFailsBeforeMnemonicOrRemoteWork() async {
-        let chain = makeChain(chainId: TonChainSelection.mainnetChainId)
-        let mnemonicProvider = CountingUniversalWalletMnemonicProvider(
-            mnemonic: Self.mnemonic
-        )
-        let remote = TonTransferRemoteStub()
-        let service = TonTransferService(
-            wallet: AccountGenerator.generateMetaAccount(),
-            chain: chain,
-            remote: remote,
-            mnemonicProvider: mnemonicProvider,
-            clock: { 1_700_000_000 }
-        )
-        let invalidTransfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.asset),
-            amount: 0,
-            receiver: "intentionally invalid",
-            tip: nil,
-            appId: nil
-        )
-
-        do {
-            _ = try await service.submit(transfer: invalidTransfer)
-            XCTFail("Expected Release TON submit to remain disabled")
-        } catch TransferServiceError.tonProductionSendDisabled {
-            // Expected before transfer resolution, mnemonic lookup, or remote work.
-        } catch {
-            XCTFail("Unexpected Release TON submit error: \(error)")
-        }
-
-        XCTAssertEqual(mnemonicProvider.callCount, 0)
-        XCTAssertEqual(remote.walletStateCallCount, 0)
-        XCTAssertEqual(remote.emulateCallCount, 0)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-    }
-    #endif
-
-    #if DEBUG
-    func testTonTransferServicePreservesExactUnknownOutcomeHash() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let remote = TonTransferRemoteStub()
-        remote.reconciliationResult = .notFound
-        let service = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: remote,
-            mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
-            pendingCoordinator: TonPendingIntentCoordinator(),
-            clock: { 1_700_000_000 }
-        )
-        let transfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-
-        _ = try await prepareDisplayedTonFee(service: service, transfer: transfer)
-        do {
-            _ = try await service.submit(transfer: transfer)
-            XCTFail("Expected an explicitly unknown broadcast outcome")
-        } catch let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) {
-            XCTAssertEqual(messageHashHex, remote.broadcastMessageHashes.first)
-            XCTAssertEqual(messageHashHex.count, 64)
-        } catch {
-            XCTFail("Unexpected TON submit error: \(error)")
-        }
-        XCTAssertEqual(remote.broadcastCallCount, 1)
-    }
-
-    func testTonTransferServiceRejectsMnemonicMismatchBeforeRemoteCalls() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-        let remote = TonTransferRemoteStub()
-        let service = TonTransferService(
-            wallet: wallet,
-            chain: chain,
-            remote: remote,
-            mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.otherMnemonic),
-            pendingCoordinator: TonPendingIntentCoordinator(),
-            clock: { 1_700_000_000 }
-        )
-        let transfer = Transfer(
-            chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
-            amount: BigUInt(100_000_000),
-            receiver: recipient,
-            tip: nil,
-            appId: nil
-        )
-
-        _ = try await prepareDisplayedTonFee(service: service, transfer: transfer)
-        let walletCallsBeforeSubmit = remote.walletStateCallCount
-        let emulationCallsBeforeSubmit = remote.emulateCallCount
-        do {
-            _ = try await service.submit(transfer: transfer)
-            XCTFail("Expected mismatched TON mnemonic to fail closed")
-        } catch TransferServiceError.transferFailed {}
-
-        XCTAssertEqual(remote.walletStateCallCount, walletCallsBeforeSubmit)
-        XCTAssertEqual(remote.emulateCallCount, emulationCallsBeforeSubmit)
-        XCTAssertEqual(remote.unsignedEmulateCallCount, 1)
-        XCTAssertEqual(remote.signedEmulateCallCount, 0)
-        XCTAssertEqual(remote.broadcastCallCount, 0)
-    }
-    #endif
-
-    #if DEBUG
-    func testTonTransferServiceRejectsUnsupportedTipAndAppIdBeforeRemoteCalls() async throws {
-        let chain = makeTonTransferChain()
-        let wallet = try walletWithTonAccount(chainId: chain.chainId)
-        let recipient = try TonKeyDerivation.deriveAccount(
-            mnemonic: Self.otherMnemonic
-        ).addressBounceable
-
-        let unsupportedFields: [(tip: BigUInt?, appId: BigUInt?)] = [
-            (BigUInt(1), nil),
-            (nil, BigUInt(1)),
-            (BigUInt(1), BigUInt(1))
-        ]
-        for (tip, appId) in unsupportedFields {
+        func testReleaseTonTransferSubmitFailsBeforeMnemonicOrRemoteWork() async {
+            let chain = makeChain(chainId: TonChainSelection.mainnetChainId)
+            let mnemonicProvider = CountingUniversalWalletMnemonicProvider(
+                mnemonic: Self.mnemonic
+            )
             let remote = TonTransferRemoteStub()
+            let service = TonTransferService(
+                wallet: AccountGenerator.generateMetaAccount(),
+                chain: chain,
+                remote: remote,
+                mnemonicProvider: mnemonicProvider,
+                clock: { 1_700_000_000 }
+            )
+            let invalidTransfer = Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.asset),
+                amount: 0,
+                receiver: "intentionally invalid",
+                tip: nil,
+                appId: nil
+            )
+
+            do {
+                _ = try await service.submit(transfer: invalidTransfer)
+                XCTFail("Expected Release TON submit to remain disabled")
+            } catch TransferServiceError.tonProductionSendDisabled {
+                // Expected before transfer resolution, mnemonic lookup, or remote work.
+            } catch {
+                XCTFail("Unexpected Release TON submit error: \(error)")
+            }
+
+            XCTAssertEqual(mnemonicProvider.callCount, 0)
+            XCTAssertEqual(remote.walletStateCallCount, 0)
+            XCTAssertEqual(remote.emulateCallCount, 0)
+            XCTAssertEqual(remote.broadcastCallCount, 0)
+        }
+    #endif
+
+    #if DEBUG
+        func testTonTransferServicePreservesExactUnknownOutcomeHash() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let remote = TonTransferRemoteStub()
+            remote.reconciliationResult = .notFound
             let service = TonTransferService(
                 wallet: wallet,
                 chain: chain,
@@ -2586,20 +2735,103 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
                 chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
                 amount: BigUInt(100_000_000),
                 receiver: recipient,
-                tip: tip,
-                appId: appId
+                tip: nil,
+                appId: nil
             )
 
+            _ = try await prepareDisplayedTonFee(service: service, transfer: transfer)
             do {
                 _ = try await service.submit(transfer: transfer)
-                XCTFail("Expected unsupported TON fields to fail closed")
+                XCTFail("Expected an explicitly unknown broadcast outcome")
+            } catch let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) {
+                XCTAssertEqual(messageHashHex, remote.broadcastMessageHashes.first)
+                XCTAssertEqual(messageHashHex.count, 64)
+            } catch {
+                XCTFail("Unexpected TON submit error: \(error)")
+            }
+            XCTAssertEqual(remote.broadcastCallCount, 1)
+        }
+
+        func testTonTransferServiceRejectsMnemonicMismatchBeforeRemoteCalls() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+            let remote = TonTransferRemoteStub()
+            let service = TonTransferService(
+                wallet: wallet,
+                chain: chain,
+                remote: remote,
+                mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.otherMnemonic),
+                pendingCoordinator: TonPendingIntentCoordinator(),
+                clock: { 1_700_000_000 }
+            )
+            let transfer = Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                amount: BigUInt(100_000_000),
+                receiver: recipient,
+                tip: nil,
+                appId: nil
+            )
+
+            _ = try await prepareDisplayedTonFee(service: service, transfer: transfer)
+            let walletCallsBeforeSubmit = remote.walletStateCallCount
+            let emulationCallsBeforeSubmit = remote.emulateCallCount
+            do {
+                _ = try await service.submit(transfer: transfer)
+                XCTFail("Expected mismatched TON mnemonic to fail closed")
             } catch TransferServiceError.transferFailed {}
 
-            XCTAssertEqual(remote.walletStateCallCount, 0)
-            XCTAssertEqual(remote.emulateCallCount, 0)
+            XCTAssertEqual(remote.walletStateCallCount, walletCallsBeforeSubmit)
+            XCTAssertEqual(remote.emulateCallCount, emulationCallsBeforeSubmit)
+            XCTAssertEqual(remote.unsignedEmulateCallCount, 1)
+            XCTAssertEqual(remote.signedEmulateCallCount, 0)
             XCTAssertEqual(remote.broadcastCallCount, 0)
         }
-    }
+    #endif
+
+    #if DEBUG
+        func testTonTransferServiceRejectsUnsupportedTipAndAppIdBeforeRemoteCalls() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let recipient = try TonKeyDerivation.deriveAccount(
+                mnemonic: Self.otherMnemonic
+            ).addressBounceable
+
+            let unsupportedFields: [(tip: BigUInt?, appId: BigUInt?)] = [
+                (BigUInt(1), nil),
+                (nil, BigUInt(1)),
+                (BigUInt(1), BigUInt(1))
+            ]
+            for (tip, appId) in unsupportedFields {
+                let remote = TonTransferRemoteStub()
+                let service = TonTransferService(
+                    wallet: wallet,
+                    chain: chain,
+                    remote: remote,
+                    mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                    pendingCoordinator: TonPendingIntentCoordinator(),
+                    clock: { 1_700_000_000 }
+                )
+                let transfer = Transfer(
+                    chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                    amount: BigUInt(100_000_000),
+                    receiver: recipient,
+                    tip: tip,
+                    appId: appId
+                )
+
+                do {
+                    _ = try await service.submit(transfer: transfer)
+                    XCTFail("Expected unsupported TON fields to fail closed")
+                } catch TransferServiceError.transferFailed {}
+
+                XCTAssertEqual(remote.walletStateCallCount, 0)
+                XCTAssertEqual(remote.emulateCallCount, 0)
+                XCTAssertEqual(remote.broadcastCallCount, 0)
+            }
+        }
     #endif
 
     func testProductionSendDependenciesRejectIrohaBeforeServiceConstruction() async throws {
@@ -2668,7 +2900,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(signer.lastRequest?.amount, "1.25")
         XCTAssertEqual(signer.lastRequest?.assetDefinitionId, Self.irohaAsset.id)
         XCTAssertEqual(signer.lastRequest?.authority, sourceAddress)
-        XCTAssertEqual(signer.lastRequest?.chainId, UniversalWalletRegistry.taira.chainId)
+        XCTAssertEqual(signer.lastRequest?.chainId, UniversalWalletRegistry.taira.protocolChainId)
         XCTAssertEqual(signer.lastRequest?.derivationPath, UniversalWalletDerivationPaths.irohaDefault)
         XCTAssertEqual(signer.lastRequest?.destinationAccountId, recipientAddress)
         XCTAssertEqual(signer.lastRequest?.metadata, IrohaTransactionMetadata.none)
@@ -2772,7 +3004,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         do {
             _ = try await service.submit(transfer: transfer)
             XCTFail("Expected unavailable Iroha signer to fail closed")
-        } catch TransferServiceError.transferFailed(let reason) {
+        } catch let TransferServiceError.transferFailed(reason) {
             XCTAssertTrue(reason.contains("signing codec"))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -2806,7 +3038,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         do {
             _ = try await service.submit(transfer: transfer)
             XCTFail("Expected Iroha transfer service to reject mismatched mnemonic material")
-        } catch TransferServiceError.transferFailed(let reason) {
+        } catch let TransferServiceError.transferFailed(reason) {
             XCTAssertTrue(reason.contains("does not match selected wallet"))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -3097,7 +3329,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
                     untrustedMetadata: Self.validIrohaWalletSmokeMetadata
                 )
                 XCTFail("Untrusted evidence route unexpectedly reached signing: \(configuration.label)")
-            } catch TransferServiceError.transferFailed(let reason) {
+            } catch let TransferServiceError.transferFailed(reason) {
                 XCTAssertTrue(
                     reason.contains(configuration.expectedReason),
                     "\(configuration.label): \(reason)"
@@ -3142,7 +3374,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
                 untrustedMetadata: Self.validIrohaWalletSmokeMetadata
             )
             XCTFail("Wallet-smoke metadata unexpectedly enabled production signing")
-        } catch TransferServiceError.transferFailed(let reason) {
+        } catch let TransferServiceError.transferFailed(reason) {
             XCTAssertTrue(reason.contains("signing codec"), reason)
         } catch {
             XCTFail("Unexpected unavailable-signer error: \(error)")
@@ -3348,6 +3580,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
             IrohaWalletSmokeTransactionMetadata.walletCommitKey: irohaWalletCommit
         ]
     }
+
     private static let receiptTxHash = "receipt-tx-hash"
     private static let receiptEntrypointHash = "receipt-entrypoint-hash"
     private static let receiptSignedTransactionHash = "receipt-signed-transaction-hash"
@@ -3766,8 +3999,8 @@ final class ChainRegistryTonNodeSelectionTests: XCTestCase {
         XCTAssertGreaterThan(TonAPITransportPolicy.resourceTimeout, 0)
         XCTAssertLessThanOrEqual(TonAPITransportPolicy.requestTimeout, 30)
         XCTAssertLessThanOrEqual(TonAPITransportPolicy.resourceTimeout, 60)
-        XCTAssertEqual(TonAPITransportPolicy.maximumResponseBytes, 2 * 1_024 * 1_024)
-        XCTAssertEqual(TonAPITransportPolicy.maximumRequestBodyBytes, 1 * 1_024 * 1_024)
+        XCTAssertEqual(TonAPITransportPolicy.maximumResponseBytes, 2 * 1024 * 1024)
+        XCTAssertEqual(TonAPITransportPolicy.maximumRequestBodyBytes, 1 * 1024 * 1024)
     }
 
     func testTonApiTransportCancelsOversizedStreamingResponse() async throws {
@@ -3784,7 +4017,7 @@ final class ChainRegistryTonNodeSelectionTests: XCTestCase {
                 didReceive: response,
                 cacheStoragePolicy: .notAllowed
             )
-            let chunk = Data(repeating: 0x41, count: 512 * 1_024)
+            let chunk = Data(repeating: 0x41, count: 512 * 1024)
             for _ in 0 ..< 5 {
                 protocolInstance.client?.urlProtocol(protocolInstance, didLoad: chunk)
             }
@@ -4278,7 +4511,7 @@ private final class AccountInfoFetchingStub: AccountInfoFetchingProtocol {
     func fetch(
         for _: ChainAsset,
         accountId _: AccountId,
-        completionBlock: @escaping (ChainAsset, AccountInfo?) -> Void
+        completionBlock _: @escaping (ChainAsset, AccountInfo?) -> Void
     ) {
         fatalError("Not used in this test")
     }
@@ -4350,11 +4583,19 @@ private final class BitcoinBalanceSyncStub: BitcoinBalanceSyncing {
         let baseURL: String?
     }
 
+    struct DescriptorInvocation: Equatable {
+        let descriptor: BitcoinKeyDerivation.AccountDescriptor
+        let baseURL: String?
+        let gapLimit: Int?
+        let maxLookahead: Int
+    }
+
     private let result: BitcoinBalanceSyncResult
     private let addressResult: BitcoinAddressBalanceResult
     private let error: Error?
     private(set) var invocations: [Invocation] = []
     private(set) var addressInvocations: [AddressInvocation] = []
+    private(set) var descriptorInvocations: [DescriptorInvocation] = []
 
     init(
         result: BitcoinBalanceSyncResult = BitcoinBalanceSyncResult(
@@ -4420,13 +4661,26 @@ private final class BitcoinBalanceSyncStub: BitcoinBalanceSyncing {
         if let error { throw error }
         return addressResult
     }
+
+    func balance(
+        descriptor: BitcoinKeyDerivation.AccountDescriptor,
+        baseURL: String?,
+        gapLimit: Int?,
+        maxLookahead: Int
+    ) async throws -> BitcoinBalanceSyncResult {
+        descriptorInvocations.append(
+            DescriptorInvocation(descriptor: descriptor, baseURL: baseURL, gapLimit: gapLimit, maxLookahead: maxLookahead)
+        )
+        if let error { throw error }
+        return result
+    }
 }
 
-private struct BitcoinMnemonicProviderStub: BitcoinMnemonicProviding {
-    let mnemonic: String?
+private struct BitcoinDescriptorProviderStub: BitcoinAccountDescriptorProviding {
+    let descriptor: BitcoinKeyDerivation.AccountDescriptor?
 
-    func mnemonic(for _: MetaAccountModel, chain _: ChainModel) throws -> String? {
-        mnemonic
+    func descriptor(for _: MetaAccountModel, chain _: ChainModel) -> BitcoinKeyDerivation.AccountDescriptor? {
+        descriptor
     }
 }
 
@@ -4703,8 +4957,16 @@ final class LegacyTonJettonCatalogTests: XCTestCase {
     private let ownerWallet = "0:" + String(repeating: "22", count: 32)
 
     func testExistingOwnerWalletAssetRetainsItsIdWithoutNewMasterDuplicate() async throws {
-        let legacy = AssetModel(id: ownerWallet, name: "Legacy token", symbol: "JET", precision: 6,
-                                currencyId: ownerWallet, isUtility: false, isNative: false, type: .xcm)
+        let legacy = AssetModel(
+            id: ownerWallet,
+            name: "Legacy token",
+            symbol: "JET",
+            precision: 6,
+            currencyId: ownerWallet,
+            isUtility: false,
+            isNative: false,
+            type: .xcm
+        )
         let chain = makeChain(id: "-239", assets: [legacy])
         let repository = LegacyTonCatalogRepository(models: [chain])
         let injector = TonJettonInjectorImpl(chainModelRepository: AsyncAnyRepository(repository), eventCenter: EventCenterProtocolStub(), logger: Logger.shared)
@@ -4714,8 +4976,16 @@ final class LegacyTonJettonCatalogTests: XCTestCase {
     }
 
     func testNewOwnerDiscoversMasterWithoutPublishingItsPrivateWalletAlias() async throws {
-        let legacy = AssetModel(id: ownerWallet, name: "Legacy token", symbol: "JET", precision: 6,
-                                currencyId: ownerWallet, isUtility: false, isNative: false, type: .xcm)
+        let legacy = AssetModel(
+            id: ownerWallet,
+            name: "Legacy token",
+            symbol: "JET",
+            precision: 6,
+            currencyId: ownerWallet,
+            isUtility: false,
+            isNative: false,
+            type: .xcm
+        )
         let chain = makeChain(id: "-239", assets: [legacy])
         let repository = LegacyTonCatalogRepository(models: [chain])
         let injector = TonJettonInjectorImpl(chainModelRepository: AsyncAnyRepository(repository), eventCenter: EventCenterProtocolStub(), logger: Logger.shared)
@@ -4739,8 +5009,15 @@ final class LegacyTonJettonCatalogTests: XCTestCase {
     }
 
     func testNativePriceInjectionUsesExplicitOriginalNetwork() async throws {
-        let ton = AssetModel(id: "ton", name: "TON", symbol: "TON", precision: 9,
-                             isUtility: true, isNative: true, coingeckoPriceId: "legacy-ton-" + UUID().uuidString)
+        let ton = AssetModel(
+            id: "ton",
+            name: "TON",
+            symbol: "TON",
+            precision: 9,
+            isUtility: true,
+            isNative: true,
+            coingeckoPriceId: "legacy-ton-" + UUID().uuidString
+        )
         let mainnet = makeChain(id: "-239", assets: [ton])
         let testnet = makeChain(id: "-3", assets: [ton])
         let repository = LegacyTonCatalogRepository(models: [mainnet, testnet])
@@ -4754,9 +5031,24 @@ final class LegacyTonJettonCatalogTests: XCTestCase {
     }
 
     private func makeChain(id: String, assets: Set<AssetModel>) -> ChainModel {
-        ChainModel(rank: nil, disabled: false, chainId: id, parentId: nil, paraId: nil, name: "TON",
-                   assets: assets, xcm: nil, nodes: [], addressPrefix: 0, icon: nil, options: nil,
-                   externalApi: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil)
+        ChainModel(
+            rank: nil,
+            disabled: false,
+            chainId: id,
+            parentId: nil,
+            paraId: nil,
+            name: "TON",
+            assets: assets,
+            xcm: nil,
+            nodes: [],
+            addressPrefix: 0,
+            icon: nil,
+            options: nil,
+            externalApi: nil,
+            customNodes: nil,
+            iosMinAppVersion: nil,
+            identityChain: nil
+        )
     }
 
     private func balance(wallet: String) throws -> TonJettonBalance {
@@ -4764,9 +5056,14 @@ final class LegacyTonJettonCatalogTests: XCTestCase {
             "address": master, "name": "Token", "symbol": "JET", "decimals": 6,
             "image": "https://example.org/token.png", "verification": "whitelist"
         ]))
-        return TonJettonBalance(item: TonJettonItem(jettonInfo: try TonJettonInfo(jettonPreview: preview),
-                                                    walletAddress: try TonSwift.Address.parse(wallet)),
-                                quantity: BigUInt(42), priceData: [])
+        return TonJettonBalance(
+            item: TonJettonItem(
+                jettonInfo: try TonJettonInfo(jettonPreview: preview),
+                walletAddress: try TonSwift.Address.parse(wallet)
+            ),
+            quantity: BigUInt(42),
+            priceData: []
+        )
     }
 }
 
@@ -4780,5 +5077,13 @@ private actor LegacyTonCatalogRepository: AsyncCoreDataRepository {
     func save(models values: [ChainModel], deleteIds: [String]) async {
         deleteIds.forEach { models.removeValue(forKey: $0) }
         values.forEach { models[$0.chainId] = $0 }
+    }
+}
+
+private final class RecordingIrohaCatalogInjector: DynamicAssetCatalogInjecting {
+    private(set) var injectionCount = 0
+
+    func inject(assetModels _: [AssetModel], into _: ChainModel) async {
+        injectionCount += 1
     }
 }

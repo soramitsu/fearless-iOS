@@ -188,7 +188,7 @@ extension YourValidatorListRelaychainStrategy: RelaychainStakingLocalStorageSubs
         clear(streamableProvider: &stashControllerProvider)
 
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashControllerProvider = subscribeStashItemProvider(for: address)
+            stashControllerProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         } else {
             output?.didReceiveValidators(result: .success(nil))
         }

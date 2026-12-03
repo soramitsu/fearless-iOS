@@ -13,10 +13,11 @@ final class AnalyticsStakeViewModelFactory: AnalyticsViewModelFactoryBase<Subque
             return date >= dateRange.0 && date <= dateRange.1
         }
         // add last stake change that is out of current dateRange
-        if filtered.isEmpty, let last = items.last {
-            filtered.append(last)
+        if filtered.isEmpty,
+           let latestPrior = items.filter({ $0.date < dateRange.0 }).max(by: { $0.timestamp < $1.timestamp }) {
+            filtered.append(latestPrior)
         }
-        return filtered
+        return filtered.sorted { $0.timestamp < $1.timestamp }
     }
 
     override func getHistoryItemTitle(data: SubqueryStakeChangeData, locale: Locale) -> String {
@@ -30,7 +31,7 @@ final class AnalyticsStakeViewModelFactory: AnalyticsViewModelFactoryBase<Subque
     ) -> [AnalyticsSelectedChartData] {
         let formatter = dateFormatter(period: period, for: locale)
 
-        return data.map { stakeChange in
+        return data.sorted { $0.timestamp < $1.timestamp }.map { stakeChange in
             let amount = Decimal.fromSubstrateAmount(
                 stakeChange.amountInChart,
                 precision: assetInfo.assetPrecision
@@ -47,19 +48,17 @@ final class AnalyticsStakeViewModelFactory: AnalyticsViewModelFactoryBase<Subque
         priceData: PriceData?,
         locale: Locale
     ) -> BalanceViewModelProtocol {
-        let amounts = historyItems.map(\.amountInChart)
+        let latestAmount = historyItems.max(by: { $0.timestamp < $1.timestamp })?.amountInChart
         let totalReceived = Decimal.fromSubstrateAmount(
-            amounts.last ?? 0,
+            latestAmount ?? 0,
             precision: assetInfo.assetPrecision
         ) ?? 0
 
-        let totalReceivedTokens = balanceViewModelFactory.balanceFromPrice(
+        return balanceViewModelFactory.balanceFromPrice(
             totalReceived,
             priceData: priceData,
             usageCase: .listCrypto
         ).value(for: locale)
-
-        return totalReceivedTokens
     }
 
     override func calculateChartAmounts(chartDoubles: [Double]) -> [ChartAmount] {

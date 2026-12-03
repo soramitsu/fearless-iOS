@@ -545,7 +545,7 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertEqual(asset.id, UniversalWalletRegistry.tairaNativeXorAssetDefinitionId)
         XCTAssertEqual(asset.currencyId, UniversalWalletRegistry.tairaNativeXorAlias)
         XCTAssertEqual(asset.symbol, "XOR")
-        XCTAssertEqual(asset.precision, 28)
+        XCTAssertEqual(asset.precision, 9)
         XCTAssertTrue(asset.isUtility)
         XCTAssertTrue(asset.isNative)
         XCTAssertEqual(node.url, UniversalWalletRegistry.taira.toriiBaseURL)
@@ -1420,6 +1420,40 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             ).publicKeyHex,
             account.publicKeyHex
         )
+    }
+
+    func testTairaStorageAndProtocolIdentitiesResolveTheSameAccount() throws {
+        let network = UniversalWalletRegistry.taira
+        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
+        for storedId in [network.chainId, network.protocolChainId, network.id] {
+            let wallet = walletWithChainAccount(chainId: storedId, publicKey: key, cryptoType: CryptoType.ed25519.rawValue)
+            for requestedId in [network.chainId, network.protocolChainId, network.id] {
+                let chain = Self.chain(requestedId)
+                XCTAssertEqual(wallet.fetch(for: chain.accountRequest())?.publicKey, key)
+                XCTAssertEqual(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet),
+                               UniversalWalletChainAccountSupport.address(for: network.chainId, publicKey: key))
+            }
+        }
+    }
+
+    func testConflictingTairaAccountsAcrossProtocolAndStorageAliasesAreUnavailable() throws {
+        let network = UniversalWalletRegistry.taira
+        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
+        let otherKey = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic, passphrase: "other").publicKey
+        let accounts = [
+            ChainAccountModel(chainId: network.chainId, accountId: key, publicKey: key,
+                              cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false),
+            ChainAccountModel(chainId: network.protocolChainId, accountId: otherKey, publicKey: otherKey,
+                              cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false)
+        ]
+        let wallet = AccountGenerator.generateMetaAccount(with: Set(accounts))
+        for id in [network.chainId, network.protocolChainId, network.id] {
+            let chain = Self.chain(id)
+            XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+            XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
+            XCTAssertFalse(UniversalWalletChainAccountSupport.hasValidDedicatedAccount(in: wallet, for: id))
+        }
+        XCTAssertNil(UniversalWalletSlot.taira.storedAccount(in: wallet))
     }
 
     func testResolvesNexusI105AddressFromSamePublicKeyWithNexusDiscriminant() throws {

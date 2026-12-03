@@ -1,10 +1,10 @@
 import UIKit
 
-/// IrohaConnect stays off until the safe signing design in
-/// `docs/irohaconnect-safe-signing.md` ships and passes a security review.
-/// Today the wallet would sign opaque dApp bytes with the same Ed25519 key that
-/// controls SORA Nexus mainnet funds. There is intentionally no
-/// environment-variable, remote-config, or runtime-toggle override.
+/// The wallet implements the current Iroha Connect v1, signs only wallet-built approval
+/// preimages and the hashes of Taira transactions it decoded and showed the person, and refuses raw requests
+/// (`docs/irohaconnect-safe-signing.md`). The constant stays the single switch for the coordinator, the
+/// Profile row and the account provider. There is intentionally no environment-variable, remote-config, or
+/// runtime-toggle override. Production pairing stays disabled pending release review.
 struct IrohaConnectReleasePolicy: Equatable {
     let isEnabled: Bool
 
@@ -15,6 +15,7 @@ struct IrohaConnectReleasePolicy: Equatable {
     static let production = IrohaConnectReleasePolicy(isEnabled: false)
     #if DEBUG
         static let enabledForTests = IrohaConnectReleasePolicy(isEnabled: true)
+        static let disabledForTests = IrohaConnectReleasePolicy(isEnabled: false)
     #endif
 }
 
@@ -56,46 +57,71 @@ final class IrohaConnectURLHandler: URLHandlingServiceProtocol {
     }
 }
 
+struct IrohaConnectCoordinatorEnvironment {
+    var isApplicationActive: () -> Bool = { UIApplication.shared.applicationState == .active }
+    var activeWindow: () -> UIWindow? = { SceneWindowFinder.activeWindow() }
+    var requestAuthorization: ((IrohaConnectPromptViewController, @escaping AuthorizationCompletionBlock) -> Void)?
+    var showError: ((String, UIViewController?) -> Void)?
+}
+
 final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     static let shared = IrohaConnectCoordinator()
 
     private enum PendingApproval {
-        case connection(IrohaConnectAccountDescriptor)
-        case signature(IrohaConnectAccountDescriptor, IrohaConnectSignRawRequest)
+        case connection(IrohaConnectAccountDescriptor, IrohaConnectPermissions?)
+        case signature(IrohaConnectPendingSignature)
     }
 
+    private let environment: IrohaConnectCoordinatorEnvironment
     private let policy: IrohaConnectReleasePolicy
     private let sessionFactory: (IrohaConnectWalletURI) throws -> IrohaConnectSessionService
     private let unavailableNotice: IrohaConnectUnavailableNoticePresenting
     private let notificationCenter: NotificationCenter
+    private let pasteboard: PasteboardStringAccessing
 
     private var session: IrohaConnectSessionService?
-    private var pendingApproval: PendingApproval?
+    private var pendingApproval: PendingApproval? {
+        didSet { pendingApprovalID = UUID() }
+    }
+
+    private var pendingApprovalID = UUID()
     private var coveringWindow: UIWindow?
     private weak var previousKeyWindow: UIWindow?
     private weak var promptViewController: IrohaConnectPromptViewController?
-    private var appName = "SORA dApp"
+    private var appName = IrohaConnectCoordinator.defaultAppName
     private var appURL: URL?
+    private static let defaultAppName = "Iroha dApp"
     private var isWalletInterfaceReady = false
     private var isUnavailableNoticePending = false
 
     init(
         policy: IrohaConnectReleasePolicy = .production,
         sessionFactory: @escaping (IrohaConnectWalletURI) throws -> IrohaConnectSessionService = { handoff in
-            try IrohaConnectSessionService(handoff: handoff)
+            IrohaConnectSessionService(handoff: handoff)
         },
         unavailableNotice: IrohaConnectUnavailableNoticePresenting = IrohaConnectUnavailableNoticePresenter(),
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        pasteboard: PasteboardStringAccessing = UIPasteboard.general,
+        environment: IrohaConnectCoordinatorEnvironment = .init()
     ) {
+        self.environment = environment
         self.policy = policy
         self.sessionFactory = sessionFactory
         self.unavailableNotice = unavailableNotice
         self.notificationCenter = notificationCenter
+        self.pasteboard = pasteboard
         super.init()
         notificationCenter.addObserver(
             self,
             selector: #selector(applicationDidBecomeActive),
             name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
+        // What waited behind the PIN screen or the re-lock cover is shown once the app is unlocked.
+        notificationCenter.addObserver(
+            self,
+            selector: #selector(applicationDidBecomeActive),
+            name: ApplicationLockState.didChangeNotification,
             object: nil
         )
     }
@@ -136,18 +162,17 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
             session?.close()
             dismissPrompt()
             pendingApproval = nil
-            appName = "SORA dApp"
+            appName = Self.defaultAppName
             appURL = nil
 
             let service = try sessionFactory(handoff)
             service.delegate = self
             session = service
             service.start()
+        } catch let error as IrohaConnectError {
+            presentError(message: error.localizedDescription)
         } catch {
-            presentError(
-                message: "This link is not a canonical Taira IrohaConnect request. " +
-                    "Create a fresh pairing request in Uranai and try again."
-            )
+            presentError(message: IrohaConnectError.invalidLink("").localizedDescription)
         }
     }
 
@@ -189,13 +214,15 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func handlePaste(from viewController: UIViewController) {
-        guard let literal = UIPasteboard.general.string,
-              let url = URL(string: literal),
-              (try? IrohaConnectWalletURI.parse(url)) != nil else {
-            presentError(
-                message: "The clipboard does not contain a valid Taira IrohaConnect pairing link.",
-                from: viewController
-            )
+        guard let literal = pasteboard.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let url = URL(string: literal) else {
+            presentError(message: "The clipboard doesn't contain an IrohaConnect link.", from: viewController)
+            return
+        }
+        do {
+            _ = try IrohaConnectWalletURI.parse(literal)
+        } catch {
+            presentError(message: error.localizedDescription, from: viewController)
             return
         }
 
@@ -203,29 +230,31 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func presentPendingApprovalIfPossible() {
-        guard UIApplication.shared.applicationState == .active,
+        guard environment.isApplicationActive(),
+              !ApplicationLockState.shared.isLocked,
               coveringWindow == nil,
               let pendingApproval else {
             return
         }
 
+        let networkName = session?.handoff.profile.displayName ?? IrohaConnectProfile.taira.displayName
         let prompt: IrohaConnectPrompt
         switch pendingApproval {
-        case let .connection(account):
+        case let .connection(account, permissions):
             prompt = IrohaConnectPrompt(
-                kind: .connection,
+                kind: .connection(permissions: permissions),
                 appName: appName,
                 appURL: appURL,
-                networkName: "Taira Testnet",
+                networkName: networkName,
                 accountID: account.accountID
             )
-        case let .signature(account, request):
+        case let .signature(request):
             prompt = IrohaConnectPrompt(
-                kind: .signature(payload: request.message),
+                kind: .transaction(request.review),
                 appName: appName,
                 appURL: appURL,
-                networkName: "Taira Testnet",
-                accountID: account.accountID
+                networkName: networkName,
+                accountID: request.account.accountID
             )
         }
 
@@ -242,44 +271,59 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func authorizePendingApproval(from controller: IrohaConnectPromptViewController) {
-        authorize(animated: true, cancellable: true, from: controller) { [weak self, weak controller] approved in
-            guard let self else { return }
-            guard approved else {
-                controller?.setActionsEnabled(true)
+        guard let session, let pendingApproval, controller === promptViewController else {
+            return
+        }
+        let approvalID = pendingApprovalID
+        let completion: AuthorizationCompletionBlock = { [weak self, weak controller, weak session] approved in
+            guard let self, let controller, let session,
+                  self.session === session,
+                  self.promptViewController === controller,
+                  self.pendingApprovalID == approvalID else {
                 return
             }
-            guard let session else {
-                dismissPrompt()
+            guard approved else {
+                controller.setActionsEnabled(true)
                 return
             }
 
             switch pendingApproval {
-            case let .connection(account):
+            case let .connection(account, _):
                 session.approveConnection(for: account)
-            case let .signature(account, _):
-                session.approveSignature(for: account)
-            case .none:
-                dismissPrompt()
+            case let .signature(request):
+                session.approveSignature(requestID: request.requestID)
             }
+        }
+        if let requestAuthorization = environment.requestAuthorization {
+            requestAuthorization(controller, completion)
+        } else {
+            authorize(animated: true, cancellable: true, from: controller, with: completion)
         }
     }
 
     private func rejectPendingApproval() {
+        let rejected = pendingApproval
         pendingApproval = nil
-        let rejectedSession = session
-        session = nil
-        rejectedSession?.delegate = nil
-        rejectedSession?.close()
+        switch rejected {
+        case let .signature(request):
+            // Declining one transaction keeps the session; the dApp gets USER_REJECTED.
+            session?.rejectSignature(requestID: request.requestID)
+        case .connection, .none:
+            let rejectedSession = session
+            session = nil
+            rejectedSession?.delegate = nil
+            rejectedSession?.rejectConnection()
+        }
         dismissPrompt()
     }
 
     private func showCoveringWindow(controller: UIViewController) {
         guard coveringWindow == nil,
-              let scene = SceneWindowFinder.activeWindow()?.windowScene else {
+              let scene = environment.activeWindow()?.windowScene else {
             return
         }
 
-        previousKeyWindow = SceneWindowFinder.activeWindow()
+        previousKeyWindow = environment.activeWindow()
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.backgroundColor = .black
@@ -309,10 +353,16 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
             self?.promptViewController = nil
             self?.previousKeyWindow?.makeKeyAndVisible()
             completion?()
+            // A request that arrived while the previous prompt was fading out is shown now.
+            self?.presentPendingApprovalIfPossible()
         })
     }
 
     private func presentError(message: String, from viewController: UIViewController? = nil) {
+        if let showError = environment.showError {
+            showError(message, viewController)
+            return
+        }
         let presenter = viewController ?? UIApplication.topViewController()
         guard let presenter else {
             return
@@ -357,10 +407,23 @@ extension IrohaConnectCoordinator: IrohaConnectSessionServiceDelegate {
         account: IrohaConnectAccountDescriptor
     ) {
         guard session === self.session else { return }
-        appName = open.appMetadata?.name ?? "SORA dApp"
-        appURL = open.appMetadata?.url
-        pendingApproval = .connection(account)
+        appName = irohaConnectSanitizedReviewText(open.appMetadata?.name ?? Self.defaultAppName, maximum: 128)
+        appURL = Self.normalizedAppURL(open.appMetadata?.url)
+        pendingApproval = .connection(account, open.permissions)
         presentPendingApprovalIfPossible()
+    }
+
+    /// The app's claimed origin, shown only when it is an https URL (or http on loopback) without credentials.
+    static func normalizedAppURL(_ value: String?) -> URL? {
+        guard let value, let components = URLComponents(string: value), let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil else {
+            return nil
+        }
+        let isLoopback = host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host == "::1"
+        guard components.scheme == "https" || (components.scheme == "http" && isLoopback) else {
+            return nil
+        }
+        return components.url
     }
 
     func irohaConnectSessionDidApprove(_ session: IrohaConnectSessionService) {
@@ -369,14 +432,42 @@ extension IrohaConnectCoordinator: IrohaConnectSessionServiceDelegate {
         dismissPrompt()
     }
 
-    func irohaConnectSession(
-        _ session: IrohaConnectSessionService,
-        requestsSignature request: IrohaConnectSignRawRequest,
-        account: IrohaConnectAccountDescriptor
-    ) {
+    func irohaConnectSession(_ session: IrohaConnectSessionService, requestsSignature request: IrohaConnectPendingSignature) {
         guard session === self.session else { return }
-        pendingApproval = .signature(account, request)
+        pendingApproval = .signature(request)
         presentPendingApprovalIfPossible()
+    }
+
+    func irohaConnectSession(_ session: IrohaConnectSessionService, didRefuse notice: IrohaConnectNotice) {
+        guard session === self.session else { return }
+        if notice == .requestExpired, case .signature = pendingApproval {
+            pendingApproval = nil
+            dismissPrompt { [weak self] in
+                self?.presentError(message: Self.message(for: notice))
+            }
+            return
+        }
+        presentError(message: Self.message(for: notice))
+    }
+
+    /// One short sentence: what happened and that nothing was signed.
+    static func message(for notice: IrohaConnectNotice) -> String {
+        switch notice {
+        case .rawSigningUnavailable:
+            return "The app asked Fearless to sign raw data. Fearless only signs transactions it can show you, so nothing was signed."
+        case .requestInProgress:
+            return "The app sent another request while one was waiting, so Fearless declined it."
+        case .permissionDenied:
+            return "The app didn't ask permission to sign transactions when it connected, so nothing was signed."
+        case .transactionInvalid:
+            return "Fearless couldn't read this transaction, so it wasn't signed."
+        case .transactionUnsupported:
+            return "Fearless can't show this kind of transaction yet, so it wasn't signed."
+        case .transactionWrongAccount:
+            return "This transaction is for a different account, so it wasn't signed."
+        case .requestExpired:
+            return "The signature request expired, so nothing was signed."
+        }
     }
 
     func irohaConnectSessionDidCompleteSignature(_ session: IrohaConnectSessionService) {
@@ -390,7 +481,7 @@ extension IrohaConnectCoordinator: IrohaConnectSessionServiceDelegate {
         self.session = nil
         pendingApproval = nil
 
-        let message = error?.localizedDescription
+        let message = error.flatMap { ($0 as? LocalizedError)?.errorDescription ?? $0.localizedDescription }
         dismissPrompt { [weak self] in
             if let message {
                 self?.presentError(message: message)
@@ -409,7 +500,7 @@ extension IrohaConnectCoordinator: ScanQRRawCodeOutput {
 
     func didFinishWith(rawCode: String) {
         guard let url = URL(string: rawCode) else {
-            presentError(message: "The scanned pairing request is invalid.")
+            presentError(message: IrohaConnectError.invalidLink("").localizedDescription)
             return
         }
         start(with: url)

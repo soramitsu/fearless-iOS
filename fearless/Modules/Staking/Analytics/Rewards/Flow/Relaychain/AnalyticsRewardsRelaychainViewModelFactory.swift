@@ -48,13 +48,11 @@ final class AnalyticsRewardsRelaychainViewModelFactory: AnalyticsViewModelFactor
             .compactMap { Decimal.fromSubstrateAmount($0, precision: assetInfo.assetPrecision) }
             .reduce(0.0, +)
 
-        let totalReceivedTokens = balanceViewModelFactory.balanceFromPrice(
+        return balanceViewModelFactory.balanceFromPrice(
             totalReceived,
             priceData: priceData,
             usageCase: .listCrypto
         ).value(for: locale)
-
-        return totalReceivedTokens
     }
 
     override func getHistoryItemTitle(data _: SubqueryRewardItemData, locale: Locale) -> String {
@@ -67,7 +65,7 @@ final class AnalyticsRewardsRelaychainViewModelFactory: AnalyticsViewModelFactor
         locale: Locale
     ) -> [AnalyticsSelectedChartData] {
         let dates = data.map(\.date)
-        guard let startDate = dates.first, let endDate = dates.last else { return [] }
+        guard let startDate = dates.min(), let endDate = dates.max() else { return [] }
 
         let dateComponents: Set<Calendar.Component> = {
             switch period {
@@ -91,7 +89,11 @@ final class AnalyticsRewardsRelaychainViewModelFactory: AnalyticsViewModelFactor
             .groupedBy(dateComponents: dateComponents, calendar: calendar)
 
         let timestampInterval = period.dateRangeTillNow(startDate: startDate, endDate: endDate, calendar: calendar)
-        let chartBarsCount = period.chartBarsCount(startDate: startDate, endDate: endDate, calendar: calendar)
+        let chartBarsCount = period.chartBarsCount(
+            startDate: timestampInterval.0,
+            endDate: timestampInterval.1,
+            calendar: calendar
+        )
         let formatter = dateFormatter(period: period, for: locale)
 
         return (0 ..< chartBarsCount).map { index in
@@ -146,7 +148,7 @@ final class AnalyticsRewardsRelaychainViewModelFactory: AnalyticsViewModelFactor
 
     override func calculateChartAmounts(chartDoubles: [Double]) -> [ChartAmount] {
         let minValue = chartDoubles.min() ?? 0.0
-        let amounts: [ChartAmount] = chartDoubles.map { value in
+        return chartDoubles.map { value in
             if value < .leastNonzeroMagnitude {
                 let minBarHeight: Double = {
                     if minValue < .leastNonzeroMagnitude {
@@ -158,6 +160,5 @@ final class AnalyticsRewardsRelaychainViewModelFactory: AnalyticsViewModelFactor
             }
             return ChartAmount(value: value, selected: false, filled: true)
         }
-        return amounts
     }
 }

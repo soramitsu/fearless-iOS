@@ -132,6 +132,7 @@ final class KeychainIrohaConnectAccountProvider: IrohaConnectAccountProviding {
 
         let registry = ChainRegistryFacade.sharedRegistry
         guard let chain = registry.getChain(for: UniversalWalletRegistry.taira.chainId)
+            ?? registry.getChain(for: UniversalWalletRegistry.taira.protocolChainId)
             ?? registry.getChain(for: UniversalWalletRegistry.taira.id) else {
             throw IrohaConnectAccountProviderError.networkUnavailable
         }
@@ -178,6 +179,7 @@ final class KeychainIrohaConnectAccountProvider: IrohaConnectAccountProviding {
 
         let registry = ChainRegistryFacade.sharedRegistry
         guard let chain = registry.getChain(for: UniversalWalletRegistry.taira.chainId)
+            ?? registry.getChain(for: UniversalWalletRegistry.taira.protocolChainId)
             ?? registry.getChain(for: UniversalWalletRegistry.taira.id) else {
             throw IrohaConnectAccountProviderError.networkUnavailable
         }
@@ -196,26 +198,5 @@ final class KeychainIrohaConnectAccountProvider: IrohaConnectAccountProviding {
             accountID: details.i105,
             publicKey: publicKey
         )
-    }
-}
-
-private extension Data {
-    init?(irohaConnectHex value: String) {
-        guard value.count == 64 else {
-            return nil
-        }
-
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(32)
-        var index = value.startIndex
-        while index < value.endIndex {
-            let next = value.index(index, offsetBy: 2)
-            guard let byte = UInt8(value[index ..< next], radix: 16) else {
-                return nil
-            }
-            bytes.append(byte)
-            index = next
-        }
-        self.init(bytes)
     }
 }

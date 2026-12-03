@@ -9,7 +9,7 @@ extension AssetTransactionData {
         chain _: ChainModel,
         asset: AssetModel
     ) -> AssetTransactionData {
-        let peerAddress = item.from?.lowercased() == address.lowercased() ? item.to : item.from
+        let peerAddress = item.from?.lowercased() == address.lowercased() ? (item.to ?? item.contractAddress) : item.from
         let type = item.from?.lowercased() == address.lowercased() ? TransactionType.outgoing :
             TransactionType.incoming
 
@@ -25,15 +25,15 @@ extension AssetTransactionData {
         let fee = AssetTransactionFee(
             identifier: asset.id,
             assetId: asset.id,
-            amount: AmountDecimal(value: item.fee),
+            amount: AmountDecimal(value: item.fee / pow(Decimal(10), Int(asset.precision))),
             context: nil
         )
         let amount = Decimal.fromSubstrateAmount(item.value, precision: Int16(asset.precision)) ?? .zero
 
         return AssetTransactionData(
-            transactionId: item.hash ?? "",
-            status: .commited,
-            assetId: item.contractAddress ?? "",
+            transactionId: item.hash,
+            status: item.status == .success ? .commited : .rejected,
+            assetId: asset.id,
             peerId: "",
             peerFirstName: nil,
             peerLastName: nil,

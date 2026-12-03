@@ -25,7 +25,11 @@ final class EraValidatorService {
     )
 
     private(set) var activeEra: UInt32?
-    private var isActive: Bool = false
+    private enum Lifecycle: Equatable {
+        case idle, observing(UUID), throttled
+    }
+
+    private var lifecycle: Lifecycle = .idle
 
     private var snapshot: EraStakersInfo?
     private var failure: Error?
@@ -36,7 +40,7 @@ final class EraValidatorService {
     /// discard the newer read's data.
     private var readGeneration = 0
     private let requestTimeout: TimeInterval
-    private var eraDataProvider: StreamableProvider<ChainStorageItem>?
+    private var eraDataProvider: ChainStorageProviderProtocol?
     private var pendingRequests: [PendingRequest] = []
 
     let chain: ChainModel
@@ -109,6 +113,11 @@ final class EraValidatorService {
         generation == readGeneration
     }
 
+    func didFailStakersFetch(_ error: Error, for era: UInt32, read generation: Int) {
+        guard snapshot == nil, activeEra == nil || activeEra == era else { return }
+        didFail(error, read: generation)
+    }
+
     func didFail(_ error: Error, read generation: Int) {
         guard isCurrentRead(generation) else {
             logger?.warning("Ignoring the failure of a replaced era read: \(error)")
@@ -131,6 +140,10 @@ final class EraValidatorService {
         executing closure: @escaping (Result<EraStakersInfo, Error>) -> Void
     ) {
         let request = PendingRequest(id: UUID(), resultClosure: closure, queue: queue)
+        guard lifecycle != .throttled else {
+            deliver(result: .failure(BaseOperationError.parentOperationCancelled), to: request)
+            return
+        }
 
         if let snapshot = snapshot {
             deliver(result: .success(snapshot), to: request)
@@ -155,7 +168,7 @@ final class EraValidatorService {
     /// Reads the last active era item again after a failure or a request that timed out, at most once per request
     /// timeout, so a lost read is retried without stacking parallel validator downloads.
     private func readActiveEraAgain() {
-        guard isActive, let item = lastActiveEraItem else { return }
+        guard case .observing = lifecycle, let item = lastActiveEraItem else { return }
         let now = Date()
         if let last = lastRecoveryRead, now.timeIntervalSince(last) < requestTimeout { return }
         lastRecoveryRead = now
@@ -168,12 +181,13 @@ final class EraValidatorService {
         }
     }
 
-    private func subscribe() {
+    private func subscribe(observation: UUID) {
         do {
             let localKey = try LocalStorageKeyFactory().createFromStoragePath(.activeEra, chainId: chainId)
             let eraDataProvider = providerFactory.createStorageProvider(for: localKey)
 
             let updateClosure: ([DataProviderChange<ChainStorageItem>]) -> Void = { [weak self] changes in
+                guard self?.lifecycle == .observing(observation) else { return }
                 let finalValue: ChainStorageItem? = changes.reduce(nil) { _, item in
                     switch item {
                     case let .insert(newItem), let .update(newItem):
@@ -187,6 +201,7 @@ final class EraValidatorService {
             }
 
             let failureClosure: (Error) -> Void = { [weak self] error in
+                guard self?.lifecycle == .observing(observation) else { return }
                 self?.logger?.error("Did receive error: \(error)")
                 self?.didFail(error)
             }
@@ -195,8 +210,7 @@ final class EraValidatorService {
                 self,
                 deliverOn: syncQueue,
                 executing: updateClosure,
-                failing: failureClosure,
-                options: StreamableProviderObserverOptions.substrateSource()
+                failing: failureClosure
             )
 
             self.eraDataProvider = eraDataProvider
@@ -215,26 +229,28 @@ final class EraValidatorService {
 extension EraValidatorService: EraValidatorServiceProtocol {
     func setup() {
         syncQueue.async {
-            guard !self.isActive else {
-                return
-            }
-
-            self.isActive = true
+            if case .observing = self.lifecycle { return }
+            let observation = UUID()
+            self.lifecycle = .observing(observation)
             self.failure = nil
 
-            self.subscribe()
+            self.subscribe(observation: observation)
         }
     }
 
     func throttle() {
         syncQueue.async {
-            guard !self.isActive else {
+            guard case .observing = self.lifecycle else {
                 return
             }
 
-            self.isActive = false
-
+            self.lifecycle = .throttled
+            self.readGeneration += 1
+            self.activeEra = nil
+            self.lastActiveEraItem = nil
+            self.lastRecoveryRead = nil
             self.unsubscribe()
+            self.didFail(BaseOperationError.parentOperationCancelled)
         }
     }
 

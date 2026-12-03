@@ -85,7 +85,7 @@ final class ControllerAccountConfirmationInteractor {
 extension ControllerAccountConfirmationInteractor: ControllerAccountConfirmationInteractorInputProtocol {
     func setup() {
         if let address = selectedAccount.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         estimateFee()
@@ -196,6 +196,7 @@ extension ControllerAccountConfirmationInteractor: ControllerAccountConfirmation
                         cryptoType: accountItem.cryptoType,
                         runtimeRegistry: self.runtimeService,
                         engine: self.engine,
+                        expectedGenesisHash: self.chainAsset.chain.chainId,
                         operationManager: self.operationManager
                     )
 

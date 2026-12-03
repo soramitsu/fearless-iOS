@@ -77,6 +77,7 @@ final class StakingRedeemRelaychainStrategy: RuntimeConstantFetching, AccountFet
             cryptoType: accountItem.cryptoType,
             runtimeRegistry: runtimeService,
             engine: engine,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 
@@ -117,7 +118,7 @@ final class StakingRedeemRelaychainStrategy: RuntimeConstantFetching, AccountFet
 extension StakingRedeemRelaychainStrategy: StakingRedeemStrategy {
     func setup() {
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         activeEraProvider = subscribeActiveEra(for: chainAsset.chain.chainId)

@@ -1,0 +1,163 @@
+import CryptoKit
+import IrohaCrypto
+import WalletCore
+import XCTest
+@testable import WalletEngine
+
+final class IrohaConnectionSigningTests: XCTestCase {
+    private let words = Array(repeating: "abandon", count: 11) + ["about"]
+
+    private func challenge(network: IrohaConnectNetwork = .taira, sessionBytes: Int = 32) -> IrohaConnectionChallenge {
+        let field = Data(repeating: 1, count: 32)
+        let networkID = Data(repeating: network == .minamoto ? 3 : 4, count: 32)
+        return IrohaConnectionChallenge(network: network, networkID: networkID, constraintsHash: field,
+            sessionID: Data(repeating: 2, count: sessionBytes), appPublicKey: field, walletPublicKey: field,
+            permissionsHash: field, relayHash: field)
+    }
+
+    func testPhraseWalletProvesControlOfEachNetworksAccountAfterApproval() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let config = WalletEngineConfiguration(storageDirectory: folder, keychainService: folder.lastPathComponent, urlSession: .shared)
+        let services = WalletEngineFactory.makeLiveServices(configuration: config)
+        let signer = try XCTUnwrap(services.irohaConnect)
+        let password = "Example-Connect-Password"
+        try await services.vault.initialize(password: password)
+        let wallet = try await services.wallets.addWallet(name: "Fixture", source: .mnemonic(words: words, options: .standard))
+        let taira = challenge(network: .taira)
+        do {
+            _ = try await signer.approveConnection(walletID: wallet.id, approval: .password("incorrect"), challenge: taira)
+            XCTFail("An incorrect password approved the account")
+        } catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
+
+        let proof = try await signer.approveConnection(walletID: wallet.id, approval: .password(password), challenge: taira)
+        // Universal Wallet V2, import12 fixture. Confirm that the proof binds the address and session.
+        XCTAssertEqual(proof.accountID, "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
+        XCTAssertEqual(proof.publicKey.map { String(format: "%02x", $0) }.joined(),
+                       "8dea60946dd00558e61254c7aadeccabd1e39d5b9a12a45b678e22209f19426f")
+        let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: proof.publicKey)
+        XCTAssertTrue(publicKey.isValidSignature(proof.signature, for: try taira.preimage(accountID: proof.accountID)))
+        XCTAssertFalse(publicKey.isValidSignature(proof.signature, for: try taira.preimage(accountID: "other")))
+        let minamoto = challenge(network: .minamoto)
+        let mainnetProof = try await signer.approveConnection(walletID: wallet.id, approval: .password(password), challenge: minamoto)
+        XCTAssertEqual(mainnetProof.accountID, "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
+        XCTAssertEqual(mainnetProof.publicKey, proof.publicKey)
+        XCTAssertTrue(publicKey.isValidSignature(mainnetProof.signature, for: try minamoto.preimage(accountID: mainnetProof.accountID)))
+        XCTAssertFalse(publicKey.isValidSignature(mainnetProof.signature, for: try taira.preimage(accountID: mainnetProof.accountID)))
+        XCTAssertFalse(publicKey.isValidSignature(proof.signature, for: try minamoto.preimage(accountID: proof.accountID)))
+
+        let rawWallet = try await services.wallets.addWallet(name: "Raw key", source: .seed(
+            hex: String(repeating: "01", count: 32), ecosystem: .solana, options: .standard
+        ))
+        do {
+            _ = try await signer.approveConnection(walletID: rawWallet.id, approval: .password(password), challenge: taira)
+            XCTFail("Approved a wallet that cannot derive an Iroha account")
+        } catch { XCTAssertEqual(error as? IrohaConnectionApprovalError, .requiresRecoveryPhrase) }
+
+        await services.vault.lock()
+        do {
+            _ = try await signer.approveConnection(walletID: wallet.id, approval: .password(password), challenge: taira)
+            XCTFail("A locked vault approved the account")
+        } catch { XCTAssertEqual(error as? WalletError, .vaultLocked) }
+    }
+
+    func testSwapRequiresFreshVaultApprovalAndTheReviewedWallet() async throws {
+        struct Vector: Decodable { let payload, publicKey: Data; let accountID: String; let created: UInt64 }
+        let packages = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let url = packages.appendingPathComponent("FearlessMacConnect/Tests/IrohaConnectTests/Fixtures/route-swap.json")
+        let vector = try JSONDecoder().decode(Vector.self, from: Data(contentsOf: url))
+        let hash: (Data) throws -> Data = { bytes in
+            var digest = try (bytes as NSData).blake2b(32)
+            digest[31] |= 1
+            return digest
+        }
+
+        // Renew only the public fixture's creation time so that the production vault checks real expiry.
+        var payload = vector.payload
+        let original = withUnsafeBytes(of: vector.created.littleEndian) { Data($0) }
+        let range = try XCTUnwrap(payload.range(of: original))
+        let millis = UInt64(Date().timeIntervalSince1970 * 1000)
+        payload.replaceSubrange(range, with: withUnsafeBytes(of: millis.littleEndian) { Data($0) })
+        let transaction = try IrohaReviewedTransaction(payload: payload, network: .taira,
+                                                     networkID: vector.payload.subdata(in: 6..<38), publicKey: vector.publicKey,
+                                                     account: vector.accountID, irohaHash: hash)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let config = WalletEngineConfiguration(storageDirectory: folder, keychainService: folder.lastPathComponent, urlSession: .shared)
+        let services = WalletEngineFactory.makeLiveServices(configuration: config)
+        let signer = try XCTUnwrap(services.irohaConnect)
+        let password = "Example-Connect-Password"
+        try await services.vault.initialize(password: password)
+        let wallet = try await services.wallets.addWallet(name: "Fixture", source: .mnemonic(words: words, options: .standard))
+        let second = try await services.wallets.addWallet(name: "Other fixture",
+            source: .mnemonic(words: words, options: DerivationOptions(substrateDerivationPath: "///another-fixture")))
+        do {
+            _ = try await signer.signTransaction(walletID: wallet.id, approval: .password("incorrect"), transaction: transaction)
+            XCTFail("Incorrect approval signed a transaction")
+        } catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
+        do {
+            _ = try await signer.signTransaction(walletID: second.id, approval: .password(password), transaction: transaction)
+            XCTFail("A different wallet signed the reviewed authority")
+        } catch { XCTAssertEqual(error as? IrohaTransactionReviewError, .accountMismatch) }
+        let signature = try await signer.signTransaction(walletID: wallet.id, approval: .password(password), transaction: transaction)
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: vector.publicKey)
+        XCTAssertTrue(try key.isValidSignature(signature, for: hash(payload)))
+        XCTAssertFalse(key.isValidSignature(signature, for: payload))
+        await services.vault.lock()
+        do {
+            _ = try await signer.signTransaction(walletID: wallet.id, approval: .password(password), transaction: transaction)
+            XCTFail("A locked wallet signed a transaction")
+        } catch { XCTAssertEqual(error as? WalletError, .vaultLocked) }
+    }
+
+    func testSignsOnlyTheReviewedTransferForItsExactNetwork() throws {
+        struct Vector: Decodable {
+            let payload, publicKey: Data
+            let network, from, to, asset, amount: String
+            let created: UInt64
+        }
+        let packages = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let file = packages.appendingPathComponent("FearlessMacConnect/Tests/IrohaConnectTests/Fixtures/asset-transfers.json")
+        let vectors = try JSONDecoder().decode([Vector].self, from: Data(contentsOf: file))
+        let wallet = try XCTUnwrap(WalletKeys.importSource(.mnemonic(words: words, options: .standard)).secret)
+        let hash: (Data) throws -> Data = { bytes in
+            var digest = try (bytes as NSData).blake2b(32)
+            digest[31] |= 1
+            return digest
+        }
+        for vector in vectors {
+            let network: IrohaConnectNetwork = vector.network == "taira" ? .taira : .minamoto
+            let oldTime = withUnsafeBytes(of: vector.created.littleEndian) { Data($0) }
+            let now = UInt64(Date().timeIntervalSince1970 * 1000)
+            var payload = vector.payload
+            let range = try XCTUnwrap(payload.range(of: oldTime))
+            payload.replaceSubrange(range, with: withUnsafeBytes(of: now.littleEndian) { Data($0) })
+            let tx = try IrohaReviewedTransaction(payload: payload, network: network,
+                                                 networkID: payload.subdata(in: 6..<38), publicKey: vector.publicKey,
+                                                 account: vector.from, irohaHash: hash)
+            guard case let .transfer(transfer) = tx.operation else { return XCTFail("Expected a transfer") }
+            XCTAssertEqual(transfer.recipient, vector.to)
+            XCTAssertEqual(transfer.assetID, vector.asset)
+            XCTAssertEqual(transfer.amount, vector.amount)
+            let signature = try wallet.signIrohaTransaction(tx)
+            let key = try Curve25519.Signing.PublicKey(rawRepresentation: vector.publicKey)
+            XCTAssertTrue(try key.isValidSignature(signature, for: hash(payload)))
+            XCTAssertFalse(try key.isValidSignature(signature, for: hash(vector.payload)))
+        }
+    }
+
+    func testPassphraseChoosesTheSameUniversalRootForExistingWallets() throws {
+        let options = DerivationOptions(substrateDerivationPath: "///TREZOR", evmDerivationPath: "m///other")
+        let fallback = DerivationOptions(evmDerivationPath: DerivationOptions.defaultEVMPath + "///TREZOR")
+        func account(_ options: DerivationOptions) throws -> String {
+            let restored = try WalletKeys.importSource(.mnemonic(words: words, options: options))
+            return try XCTUnwrap(restored.secret).proveIrohaConnection(challenge()).accountID
+        }
+        XCTAssertEqual(try account(options), try account(fallback))
+        XCTAssertNotEqual(try account(options), try account(.standard))
+        XCTAssertThrowsError(try challenge(sessionBytes: 31).preimage(accountID: "test"))
+        XCTAssertThrowsError(try challenge().preimage(accountID: ""))
+    }
+}

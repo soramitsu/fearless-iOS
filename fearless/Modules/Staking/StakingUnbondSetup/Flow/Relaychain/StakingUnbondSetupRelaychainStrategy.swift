@@ -81,6 +81,7 @@ final class StakingUnbondSetupRelaychainStrategy: RuntimeConstantFetching, Accou
             cryptoType: accountItem.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 
@@ -126,7 +127,7 @@ extension StakingUnbondSetupRelaychainStrategy: StakingUnbondSetupStrategy {
 
     func setup() {
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         if AssetHubStakingRoute.staking(on: chainAsset.chain.chainId) == nil {

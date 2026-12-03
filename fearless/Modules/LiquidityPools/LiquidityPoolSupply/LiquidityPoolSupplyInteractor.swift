@@ -21,6 +21,8 @@ final class LiquidityPoolSupplyInteractor {
     // MARK: - Private properties
 
     private weak var output: LiquidityPoolSupplyInteractorOutput?
+    private var feeRequestId = UUID()
+    private var feeTask: Task<Void, Never>?
     private let lpOperationService: PoolsOperationService
     private let lpDataService: PolkaswapLiquidityPoolService
     private let liquidityPair: LiquidityPair
@@ -61,13 +63,30 @@ extension LiquidityPoolSupplyInteractor: LiquidityPoolSupplyInteractorInput {
         fetchReserves()
     }
 
+    func cancelFeeEstimate() {
+        feeRequestId = UUID()
+        feeTask?.cancel()
+        feeTask = nil
+    }
+
     func estimateFee(supplyLiquidityInfo: SupplyLiquidityInfo) {
-        Task {
+        cancelFeeEstimate()
+        let requestId = feeRequestId
+        feeTask = Task { [weak self, lpOperationService] in
             do {
-                let fee = try await lpOperationService.estimateFee(liquidityOperation: .substrateSupplyLiquidity(supplyLiquidityInfo))
-                output?.didReceiveFee(fee)
+                let fee = try await lpOperationService.estimateFee(
+                    liquidityOperation: .substrateSupplyLiquidity(supplyLiquidityInfo)
+                )
+                await MainActor.run {
+                    guard let self, self.feeRequestId == requestId, !Task.isCancelled else { return }
+                    self.output?.didReceiveFee(fee)
+                }
             } catch {
-                output?.didReceiveFeeError(error)
+                await MainActor.run {
+                    guard let self, self.feeRequestId == requestId,
+                          !Task.isCancelled, !(error is CancellationError) else { return }
+                    self.output?.didReceiveFeeError(error)
+                }
             }
         }
     }
@@ -97,7 +116,7 @@ extension LiquidityPoolSupplyInteractor: LiquidityPoolSupplyInteractorInput {
 
         Task {
             do {
-                let address = try AddressFactory.address(for: Data(hexStringSSF: reservesId), chain: chain)
+                let address = try LiquidityPoolReservesId.address(from: reservesId, chain: chain)
                 let apyStream = try await lpDataService.subscribePoolsAPY(poolIds: [address])
 
                 for await apy in apyStream {

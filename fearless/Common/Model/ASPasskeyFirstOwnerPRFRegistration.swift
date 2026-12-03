@@ -41,7 +41,7 @@ enum PasskeyFirstOwnerPRFRequestFactory {
         context: PasskeyFirstOwnerPRFRequestContext
     ) -> ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest {
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-            relyingPartyIdentifier: PasskeyBackupContract.PASSKEY_RP_ID
+            relyingPartyIdentifier: PasskeyBackupContract.passkeyRelyingPartyId
         )
         let request = provider.createCredentialRegistrationRequest(
             challenge: context.challenge.challenge,

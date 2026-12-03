@@ -177,7 +177,7 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         Self.publications = Self.publications.filter { $0.key.domain == .system || $0.value.store != nil }
     }
 
-    private static func secretTags(for wallet: MetaAccountModel) -> Set<String> {
+    static func secretTags(for wallet: MetaAccountModel) -> Set<String> {
         Set(secretTagGroups(for: wallet).values.flatMap { $0 })
     }
 

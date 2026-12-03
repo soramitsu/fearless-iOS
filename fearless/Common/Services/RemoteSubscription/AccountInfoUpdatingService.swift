@@ -6,232 +6,242 @@ protocol AccountInfoUpdatingServiceProtocol: ApplicationServiceProtocol {
     func update(selectedMetaAccount: MetaAccountModel)
 }
 
+struct AccountInfoUpdatingEnvironment {
+    var launch: (@escaping () async -> Void) -> Void = { operation in
+        Task { await operation() }
+    }
+}
+
 final class AccountInfoUpdatingService {
-    struct SubscriptionInfo {
-        let subscriptionId: String
+    private struct SubscriptionInfo {
+        let token: UUID
+        let chainAsset: ChainAsset
         let accountId: AccountId
+        var subscriptionId: String?
+
+        var key: ChainAssetKey { chainAsset.uniqueKey(accountId: accountId) }
     }
 
-    private(set) var selectedMetaAccount: MetaAccountModel
+    private let stateLock = NSRecursiveLock()
+    private var selectedAccount: MetaAccountModel
+    var selectedMetaAccount: MetaAccountModel {
+        withStateLock { selectedAccount }
+    }
+
     private let chainRegistry: ChainRegistryProtocol
     private let substrateRemoteSubscriptionService: WalletRemoteSubscriptionServiceProtocol
-    private let ethereumRemoteSubscriptionService: WalletRemoteSubscriptionServiceProtocol
     private let logger: LoggerProtocol?
     private let eventCenter: EventCenterProtocol
+    private let environment: AccountInfoUpdatingEnvironment
+    private let chainConnectionVisibilityHelper = ChainConnectionVisibilityHelper()
     private var chains: [ChainModel.Id: ChainModel] = [:]
-
     private var subscribedChains: [ChainAssetKey: SubscriptionInfo] = [:]
-
-    private lazy var readLock = ReaderWriterLock()
-
-    private lazy var chainConnectionVisibilityHelper = {
-        ChainConnectionVisibilityHelper()
-    }()
+    private var isActive = false
+    private var lifecycleToken = UUID()
 
     deinit {
-        removeAllSubscriptions()
+        throttle()
     }
 
     init(
         selectedAccount: MetaAccountModel,
         chainRegistry: ChainRegistryProtocol,
         remoteSubscriptionService: WalletRemoteSubscriptionServiceProtocol,
-        ethereumRemoteSubscriptionService: WalletRemoteSubscriptionServiceProtocol,
+        ethereumRemoteSubscriptionService _: WalletRemoteSubscriptionServiceProtocol,
         logger: LoggerProtocol?,
-        eventCenter: EventCenterProtocol
+        eventCenter: EventCenterProtocol,
+        environment: AccountInfoUpdatingEnvironment = AccountInfoUpdatingEnvironment()
     ) {
-        selectedMetaAccount = selectedAccount
+        self.selectedAccount = selectedAccount
         self.chainRegistry = chainRegistry
         substrateRemoteSubscriptionService = remoteSubscriptionService
-        self.ethereumRemoteSubscriptionService = ethereumRemoteSubscriptionService
         self.logger = logger
         self.eventCenter = eventCenter
+        self.environment = environment
     }
 
-    private func removeAllSubscriptions() {
-        for chainAssetKey in subscribedChains.keys {
-            removeSubscription(for: chainAssetKey)
-        }
+    private func withStateLock<T>(_ operation: () -> T) -> T {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return operation()
     }
 
-    private func getRemoteSubscriptionService(for chainAsset: ChainAsset) -> WalletRemoteSubscriptionServiceProtocol {
-        if chainAsset.chain.isEthereum {
-            return ethereumRemoteSubscriptionService
-        } else {
-            return substrateRemoteSubscriptionService
-        }
-    }
-
-    private func handle(changes: [DataProviderChange<ChainModel>]) {
-        for change in changes {
-            switch change {
-            case let .insert(newItem):
-                if chainRegistry.availableChainIds.or([]).contains(newItem.chainId) {
-                    if chainConnectionVisibilityHelper.shouldHaveConnetion(newItem, wallet: selectedMetaAccount) {
-                        newItem.chainAssets.forEach {
-                            addSubscriptionIfNeeded(for: $0)
-                        }
-                    }
-                    readLock.exclusivelyWrite { [weak self] in
-                        guard let self else { return }
-                        self.chains[newItem.chainId] = newItem
-                    }
-                } else {
-                    readLock.exclusivelyWrite { [weak self] in
-                        guard let self else { return }
-                        self.chains[newItem.chainId] = newItem
-                    }
+    private func handle(changes: [DataProviderChange<ChainModel>], lifecycle: UUID) {
+        withStateLock {
+            guard isActive, lifecycleToken == lifecycle else { return }
+            for change in changes {
+                switch change {
+                case let .insert(chain), let .update(chain):
+                    chains[chain.chainId] = chain
+                case let .delete(identifier):
+                    chains[identifier] = nil
                 }
-            case let .update(chain):
-                chain.chainAssets.forEach {
-                    addSubscriptionIfNeeded(for: $0)
-                }
-            case let .delete(deletedIdentifier):
-                removeSubscription(for: deletedIdentifier)
             }
+            reconcileSubscriptions()
         }
     }
 
-    private func addSubscriptionIfNeeded(for chainAsset: ChainAsset, closure: RemoteSubscriptionClosure? = nil) {
-        Task {
-            guard let accountId = selectedMetaAccount.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
-                logger?.error("Couldn't create account for chain \(chainAsset.chain.chainId)")
-                return
+    // State transitions reserve ownership before launching asynchronous work.
+    // The token also prevents a late result from replacing a newer subscription.
+    private func reconcileSubscriptions() {
+        guard isActive else { return }
+        let available = chainRegistry.availableChainIds ?? []
+        var desired: [ChainAssetKey: (ChainAsset, AccountId)] = [:]
+        for chain in chains.values where available.contains(chain.chainId) && !chain.isEthereum {
+            guard chainConnectionVisibilityHelper.shouldHaveConnetion(chain, wallet: selectedAccount),
+                  let accountId = selectedAccount.fetch(for: chain.accountRequest())?.accountId else { continue }
+            for asset in chain.chainAssets {
+                desired[asset.uniqueKey(accountId: accountId)] = (asset, accountId)
             }
+        }
 
-            guard !chainAsset.chain.isEthereum else {
-                return
-            }
-
-            let maybeSubscriptionId = await getRemoteSubscriptionService(for: chainAsset).attachToAccountInfo(
-                of: accountId,
-                chainAsset: chainAsset,
-                queue: nil,
-                closure: closure
-            )
-
-            if let subsciptionId = maybeSubscriptionId {
-                let subscription = SubscriptionInfo(
-                    subscriptionId: subsciptionId,
-                    accountId: accountId
-                )
-
-                setSubscription(subscription, for: chainAsset.uniqueKey(accountId: accountId))
-            }
+        for key in Array(subscribedChains.keys) where desired[key] == nil {
+            removeSubscription(for: key)
+        }
+        for (key, value) in desired where subscribedChains[key] == nil {
+            let subscription = SubscriptionInfo(token: UUID(), chainAsset: value.0, accountId: value.1)
+            subscribedChains[key] = subscription
+            launchAttachment(subscription, publishUpdate: false)
         }
     }
 
-    private func setSubscription(_ subscription: SubscriptionInfo?, for key: String) {
-        readLock.exclusivelyWrite { [weak self] in
-            self?.subscribedChains[key] = subscription
-        }
-    }
-
-    private func getSubscription(for key: ChainAssetKey) -> SubscriptionInfo? {
-        readLock.concurrentlyRead { subscribedChains[key] }
-    }
-
-    private func updateSubscription(for chainAsset: ChainAsset) {
-        guard let accountId = selectedMetaAccount.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
-            return
-        }
-        let key = chainAsset.uniqueKey(accountId: accountId)
-
-        guard let subscriptionInfo = getSubscription(for: key) else {
-            logger?.error("Expected to update subscription but not found for \(key)")
-            return
-        }
-
-        getRemoteSubscriptionService(for: chainAsset).detachFromAccountInfo(
-            for: subscriptionInfo.subscriptionId,
-            chainAssetKey: key,
-            queue: nil
-        ) { [weak self] _ in
-            self?.setSubscription(nil, for: key)
-            self?.addSubscriptionIfNeeded(for: chainAsset) { result in
+    private func launchAttachment(_ subscription: SubscriptionInfo, publishUpdate: Bool) {
+        let remote = substrateRemoteSubscriptionService
+        let callback: RemoteSubscriptionClosure? = publishUpdate ? { [weak self] result in
+            self?.withStateLock {
+                guard let self, self.isActive,
+                      self.subscribedChains[subscription.key]?.token == subscription.token else { return }
                 switch result {
                 case .success:
-                    let event = WalletRemoteSubscriptionWasUpdatedEvent(chainAsset: chainAsset)
-                    self?.eventCenter.notify(with: event)
+                    self.eventCenter.notify(with: WalletRemoteSubscriptionWasUpdatedEvent(chainAsset: subscription.chainAsset))
                 case let .failure(error):
-                    self?.logger?.error("Can't add subscription if nedded error: \(error)")
+                    self.logger?.error("Can't update account subscription: \(error)")
                 }
+            }
+        } : nil
+
+        environment.launch { [weak self] in
+            let identifier = await remote.attachToAccountInfo(
+                of: subscription.accountId,
+                chainAsset: subscription.chainAsset,
+                queue: nil,
+                closure: callback
+            )
+            let accepted = self?.withStateLock {
+                guard let self, self.isActive,
+                      self.subscribedChains[subscription.key]?.token == subscription.token else { return false }
+                if let identifier {
+                    var attached = subscription
+                    attached.subscriptionId = identifier
+                    self.subscribedChains[subscription.key] = attached
+                } else {
+                    self.subscribedChains[subscription.key] = nil
+                }
+                return true
+            } ?? false
+            if !accepted, let identifier {
+                remote.detachFromAccountInfo(for: identifier, chainAssetKey: subscription.key, queue: nil, closure: nil)
             }
         }
     }
 
     private func removeSubscription(for key: ChainAssetKey) {
-        guard let subscriptionInfo = getSubscription(for: key) else {
-            logger?.error("Expected to remove subscription but not found for \(key)")
-            return
-        }
-
-        setSubscription(nil, for: key)
-
+        guard let subscription = subscribedChains.removeValue(forKey: key),
+              let identifier = subscription.subscriptionId else { return }
+        let chainId = subscription.chainAsset.chain.chainId
         substrateRemoteSubscriptionService.detachFromAccountInfo(
-            for: subscriptionInfo.subscriptionId,
-            chainAssetKey: key,
-            queue: nil,
-            closure: { [weak self] result in
-                switch result {
-                case .success:
-                    self?.logger?.info("removed subscription for \(key)")
-                case let .failure(error):
-                    self?.logger?.error("Faced with error: \(error) when detach subscription")
+            for: identifier, chainAssetKey: key, queue: nil
+        ) { [logger] result in
+            switch result {
+            case .success:
+                logger?.info("Detached account subscription for chain \(chainId)")
+            case let .failure(error):
+                logger?.error("Could not detach account subscription for chain \(chainId): \(error)")
+            }
+        }
+    }
+
+    private func removeAllSubscriptions() {
+        for key in Array(subscribedChains.keys) {
+            removeSubscription(for: key)
+        }
+    }
+
+    private func refreshSubscriptions(for chain: ChainModel) {
+        guard isActive else { return }
+        for asset in chain.chainAssets {
+            guard let accountId = selectedAccount.fetch(for: chain.accountRequest())?.accountId else { continue }
+            let key = asset.uniqueKey(accountId: accountId)
+            guard let previous = subscribedChains[key], let identifier = previous.subscriptionId else { continue }
+            let replacement = SubscriptionInfo(token: UUID(), chainAsset: asset, accountId: accountId)
+            subscribedChains[key] = replacement
+            substrateRemoteSubscriptionService.detachFromAccountInfo(
+                for: identifier, chainAssetKey: key, queue: nil
+            ) { [weak self] result in
+                self?.withStateLock {
+                    guard let self, self.isActive,
+                          self.subscribedChains[key]?.token == replacement.token else { return }
+                    switch result {
+                    case .success:
+                        self.launchAttachment(replacement, publishUpdate: true)
+                    case let .failure(error):
+                        self.subscribedChains[key] = previous
+                        self.logger?.error("Could not refresh account subscription for chain \(chain.chainId): \(error)")
+                    }
                 }
             }
-        )
-    }
-
-    private func subscribeToChains() {
-        chainRegistry.chainsSubscribe(
-            self,
-            runningInQueue: .global()
-        ) { [weak self] changes in
-            self?.handle(changes: changes)
         }
-    }
-
-    private func unsubscribeFromChains() {
-        subscribedChains = [:]
-        chainRegistry.chainsUnsubscribe(self)
     }
 }
 
 extension AccountInfoUpdatingService: AccountInfoUpdatingServiceProtocol {
     func setup() {
-        subscribeToChains()
-
-        eventCenter.add(observer: self)
+        withStateLock {
+            guard !isActive else { return }
+            isActive = true
+            lifecycleToken = UUID()
+            let lifecycle = lifecycleToken
+            chainRegistry.chainsSubscribe(self, runningInQueue: .global()) { [weak self] changes in
+                self?.handle(changes: changes, lifecycle: lifecycle)
+            }
+            eventCenter.add(observer: self)
+        }
     }
 
     func throttle() {
-        unsubscribeFromChains()
+        withStateLock {
+            guard isActive else { return }
+            isActive = false
+            lifecycleToken = UUID()
+            removeAllSubscriptions()
+            chains.removeAll()
+            chainRegistry.chainsUnsubscribe(self)
+            eventCenter.remove(observer: self)
+        }
     }
 
     func update(selectedMetaAccount: MetaAccountModel) {
-        removeAllSubscriptions()
-        self.selectedMetaAccount = selectedMetaAccount
-
-        chains.values.compactMap { $0.chainAssets }.reduce([], +).forEach {
-            addSubscriptionIfNeeded(for: $0)
+        withStateLock {
+            removeAllSubscriptions()
+            selectedAccount = selectedMetaAccount
+            reconcileSubscriptions()
         }
     }
 }
 
 extension AccountInfoUpdatingService: EventVisitorProtocol {
     func processChainsUpdated(event: ChainsUpdatedEvent) {
-        event.updatedChains.forEach { chain in
-            chain.chainAssets.forEach {
-                updateSubscription(for: $0)
+        withStateLock {
+            guard isActive else { return }
+            for chain in event.updatedChains where chains[chain.chainId] != nil {
+                chains[chain.chainId] = chain
             }
+            reconcileSubscriptions()
+            event.updatedChains.forEach { refreshSubscriptions(for: $0) }
         }
     }
 
     func processRuntimeSnapshorReady(event: RuntimeSnapshotReady) {
-        let chainAssets = event.chainModel.chainAssets
-        chainAssets.forEach {
-            updateSubscription(for: $0)
-        }
+        withStateLock { refreshSubscriptions(for: event.chainModel) }
     }
 }

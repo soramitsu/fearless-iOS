@@ -21,6 +21,7 @@ final class WalletMainContainerPresenter {
     // MARK: - State
 
     private var selectedChains: [ChainModel]?
+    private var availableChains: [ChainModel]?
     private var selectedNetworkManagmentFilter: NetworkManagmentFilter?
     private var pendingStoredRecordsNotices: [StoredWalletRecordsNotice] = []
     /// Universal accounts the selected wallet's password does not protect yet, until the
@@ -28,6 +29,8 @@ final class WalletMainContainerPresenter {
     private var pendingPasswordNoticeAccounts: [UniversalWalletNoPasswordAccount] = []
     /// Funds that reached watched old addresses, shown after the other notices.
     private var pendingOldAddressArrivals: [UniversalWalletOldAddressArrival] = []
+    /// The selected wallet may take the recovery-phrase check (offered once, last in the queue).
+    private var pendingRecoveryCheckWallet: MetaAccountModel?
     /// Switch is checking balances; its outcome shows before the arrivals that wait meanwhile.
     private var isSwitchingNoPasswordAccounts = false
     private var pendingSwitchOutcome: (
@@ -35,6 +38,8 @@ final class WalletMainContainerPresenter {
         accounts: [UniversalWalletNoPasswordAccount]
     )?
     private let updateSecurityNotice: UpdateSecurityNoticeTracking
+    private let operatingSystemSecurityNotice: OperatingSystemSecurityNoticeTracking
+    /// The update or iOS notice is showing; the other notices wait until it is closed.
     private var isUpdateSecurityNoticeActive = false
 
     // MARK: - Constructors
@@ -48,6 +53,7 @@ final class WalletMainContainerPresenter {
         interactor: WalletMainContainerInteractorInput,
         router: WalletMainContainerRouterInput,
         updateSecurityNotice: UpdateSecurityNoticeTracking,
+        operatingSystemSecurityNotice: OperatingSystemSecurityNoticeTracking,
         localizationManager: LocalizationManagerProtocol
     ) {
         self.balanceInfoModuleInput = balanceInfoModuleInput
@@ -58,21 +64,27 @@ final class WalletMainContainerPresenter {
         self.interactor = interactor
         self.router = router
         self.updateSecurityNotice = updateSecurityNotice
+        self.operatingSystemSecurityNotice = operatingSystemSecurityNotice
 
         self.localizationManager = localizationManager
     }
 
     // MARK: - Private methods
 
+    private var walletRevision = 0
+
     private func provideViewModel() {
+        guard let owner = view else { return }
+        let revision = walletRevision
         let viewModel = viewModelFactory.buildViewModel(
             selectedFilter: selectedNetworkManagmentFilter ?? .all,
             selectedChains: selectedChains ?? [],
             selectedMetaAccount: wallet,
             locale: selectedLocale
         )
-        DispatchQueue.main.async {
-            self.view?.didReceiveViewModel(viewModel)
+        DispatchQueue.main.async { [weak self, weak owner] in
+            guard let self, let owner, self.view === owner, self.walletRevision == revision else { return }
+            owner.didReceiveViewModel(viewModel)
         }
     }
 
@@ -107,6 +119,9 @@ extension WalletMainContainerPresenter: WalletMainContainerViewOutput {
         if updateSecurityNotice.isPending {
             isUpdateSecurityNoticeActive = true
             presentUpdateSecurityNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
+        } else if operatingSystemSecurityNotice.isPending {
+            isUpdateSecurityNoticeActive = true
+            presentOperatingSystemSecurityNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
         }
     }
 
@@ -137,18 +152,48 @@ extension WalletMainContainerPresenter: WalletMainContainerViewOutput {
         )
     }
 
-    func didTapAccountScore() {
-        let address = wallet.ethereumAddress?.toHex(includePrefix: true)
-        router.presentAccountScore(address: address, from: view)
+    func didTapHomeAction(_ action: WalletHomeAction) {
+        switch action {
+        case .send, .receive, .buy:
+            router.showAssetPicker(from: view, wallet: wallet, action: action, output: self)
+        case .swap:
+            router.showSwap(from: view)
+        }
+    }
+}
+
+// MARK: - SelectAssetModuleOutput
+
+extension WalletMainContainerPresenter: SelectAssetModuleOutput {
+    func assetSelection(didCompleteWith chainAsset: ChainAsset?, contextTag: Int?) {
+        guard let chainAsset = chainAsset, let action = contextTag.flatMap(WalletHomeAction.init(rawValue:)) else {
+            return
+        }
+        // The picker dismisses itself right after answering; the next screen opens once it has gone.
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            switch action {
+            case .send:
+                self.router.showSendFlow(from: self.view, wallet: self.wallet, initialData: .chainAsset(chainAsset))
+            case .receive:
+                self.router.showReceive(from: self.view, wallet: self.wallet, chainAsset: chainAsset)
+            case .buy:
+                self.router.showAssetDetails(from: self.view, chainAsset: chainAsset)
+            case .swap:
+                break
+            }
+        }
     }
 }
 
 // MARK: - WalletMainContainerInteractorOutput
 
 extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
-    func didReceiveSelected(tuple: (select: NetworkManagmentFilter, chains: [SSFModels.ChainModel])) {
-        selectedNetworkManagmentFilter = tuple.select
+    func didReceive(syncUpdate: WalletSyncUpdate) {
+        view?.didReceive(syncUpdate: syncUpdate)
+    }
 
+    func didReceiveSelected(tuple: (select: NetworkManagmentFilter, chains: [SSFModels.ChainModel])) {
         let chains = tuple.chains
         var selectedChains: [ChainModel] = []
         var filters: [ChainAssetsFetching.Filter] = []
@@ -169,6 +214,8 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
             selectedChains = chains.filter { wallet.favouriteChainIds.contains($0.chainId) == true }
             filters.append(.chainIds(selectedChains.map { $0.chainId }))
         }
+        selectedNetworkManagmentFilter = tuple.select
+        availableChains = chains
         self.selectedChains = selectedChains
 
         provideViewModel()
@@ -186,27 +233,34 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
     }
 
     func didReceiveAccount(_ account: MetaAccountModel) {
+        walletRevision &+= 1
         wallet = account
-        provideViewModel()
+        if selectedNetworkManagmentFilter?.isFavouriteFilter == true, let chains = availableChains {
+            didReceiveSelected(tuple: (.favourite, chains))
+        } else {
+            provideViewModel()
+        }
 
         balanceInfoModuleInput?.replace(infoType: .networkManagement(wallet: account))
     }
 
     func didReceiveControllerAccountIssue(issue: ControllerAccountIssue, hasStashItem: Bool) {
+        guard let owner = view else { return }
         let action = SheetAlertPresentableAction(
             title: R.string.localizable.controllerAccountIssueAction(preferredLanguages: selectedLocale.rLanguages),
             style: .pinkBackgroundWhiteText
-        ) { [weak self] in
-            guard let strongSelf = self else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        ) { [weak self, weak owner] in
+            guard let strongSelf = self, let owner = owner, strongSelf.view === owner else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak strongSelf, weak owner] in
+                guard let strongSelf = strongSelf, let owner = owner, strongSelf.view === owner else { return }
                 if hasStashItem {
                     strongSelf.router.showControllerAccountFlow(
-                        from: strongSelf.view,
+                        from: owner,
                         chainAsset: issue.chainAsset,
                         wallet: issue.wallet
                     )
                 } else {
-                    strongSelf.router.showMainStaking(from: strongSelf.view)
+                    strongSelf.router.showMainStaking(from: owner)
                 }
             }
         }
@@ -218,20 +272,21 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
             ),
             title: R.string.localizable.commonImportant(preferredLanguages: selectedLocale.rLanguages),
             closeAction: nil,
-            from: view,
+            from: owner,
             actions: [action]
         )
     }
 
     func didReceiveStashAccountIssue(address: String) {
+        guard let owner = view else { return }
         let action = SheetAlertPresentableAction(
             title: R.string.localizable.stashAccountIssueAction(
                 preferredLanguages: selectedLocale.rLanguages
             ),
             style: .pinkBackgroundWhiteText
-        ) { [weak self] in
-            guard let strongSelf = self else { return }
-            strongSelf.router.showImportWallet(defaultSource: .mnemonic, from: strongSelf.view)
+        ) { [weak self, weak owner] in
+            guard let strongSelf = self, let owner = owner, strongSelf.view === owner else { return }
+            strongSelf.router.showImportWallet(defaultSource: .mnemonic, from: owner)
         }
 
         router.present(
@@ -241,7 +296,7 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
             ),
             title: R.string.localizable.commonImportant(preferredLanguages: selectedLocale.rLanguages),
             closeAction: nil,
-            from: view,
+            from: owner,
             actions: [action]
         )
     }
@@ -262,6 +317,14 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
 
     func didReceiveUniversalWalletOldAddressArrivals(_ arrivals: [UniversalWalletOldAddressArrival]) {
         pendingOldAddressArrivals = arrivals
+        presentNextStoredRecordsNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
+    }
+
+    func didReceiveRecoveryCheckOffer(for wallet: MetaAccountModel) {
+        guard wallet.metaId == self.wallet.metaId else {
+            return
+        }
+        pendingRecoveryCheckWallet = wallet
         presentNextStoredRecordsNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
     }
 
@@ -286,6 +349,13 @@ private struct StoredRecordsNoticeContent {
 private enum StoredRecordsNoticeConstants {
     static let presentationRetries = 5
     static let retryDelay: TimeInterval = 1
+}
+
+/// How a startup notice ended.
+enum StartupNoticeOutcome {
+    case closed
+    case interrupted
+    case notPresented
 }
 
 private extension WalletMainContainerPresenter {
@@ -350,7 +420,7 @@ private extension WalletMainContainerPresenter {
             controller.presentedViewController == nil
         else {
             guard retriesLeft > 0 else {
-                finishUpdateSecurityNotice(acknowledged: false)
+                finishUpdateSecurityNotice(.notPresented)
                 return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + StoredRecordsNoticeConstants.retryDelay) { [weak self] in
@@ -360,10 +430,14 @@ private extension WalletMainContainerPresenter {
         }
 
         let viewModel = SheetAlertPresentableViewModel.updateSecurityNotice(locale: selectedLocale) { [weak self] in
-            self?.finishUpdateSecurityNotice(acknowledged: true)
+            self?.finishUpdateSecurityNotice(.closed)
         }
 
-        router.present(viewModel: viewModel, from: view)
+        router.presentNotice(
+            viewModel: viewModel,
+            onInterrupted: { [weak self] in self?.finishUpdateSecurityNotice(.interrupted) },
+            from: view
+        )
     }
 
     /// The last notices: Switch's outcome, then universal accounts the wallet's password does not
@@ -454,11 +528,63 @@ private extension WalletMainContainerPresenter {
         router.present(viewModel: viewModel, from: view)
     }
 
+    /// Step 1 of the recovery-phrase check, after every other notice: one action, one warning.
+    /// Showing it records the one offer for this wallet, so a sheet the app lock or anything else
+    /// closes is never shown again; "Not now" leaves the wallet as it is.
+    func presentRecoveryCheckOffer(retriesLeft: Int) {
+        guard let candidate = pendingRecoveryCheckWallet else {
+            return
+        }
+        guard candidate.metaId == wallet.metaId else {
+            pendingRecoveryCheckWallet = nil
+            return
+        }
+        guard
+            let controller = view?.controller,
+            controller.viewIfLoaded?.window != nil,
+            controller.presentedViewController == nil
+        else {
+            guard retriesLeft > 0 else {
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + StoredRecordsNoticeConstants.retryDelay) { [weak self] in
+                self?.presentRecoveryCheckOffer(retriesLeft: retriesLeft - 1)
+            }
+            return
+        }
+
+        pendingRecoveryCheckWallet = nil
+        // Checked again as it is shown (the flag may have gone off, or a second queued check may
+        // already have shown it) and recorded as the one offer.
+        guard interactor.claimRecoveryCheckOffer(for: candidate) else {
+            return
+        }
+        var followUp: (() -> Void)?
+        let locale = selectedLocale
+        let viewModel = SheetAlertPresentableViewModel.protectedRecoveryCheckOffer(
+            locale: locale,
+            onCheck: { [weak self] in
+                followUp = {
+                    guard let self else { return }
+                    self.router.showProtectedRecoveryCheck(wallet: candidate, locale: locale, from: self.view)
+                }
+            },
+            onClose: {
+                followUp?()
+            }
+        )
+        router.present(viewModel: viewModel, from: view)
+    }
+
     /// Funds at an old address the wallet left; its password-protected account stays because it
     /// holds funds too or could not be checked.
     func presentOldAddressArrivals(retriesLeft: Int) {
         // A retry scheduled earlier waits for Switch's outcome, which goes first.
-        guard !pendingOldAddressArrivals.isEmpty, !isSwitchingNoPasswordAccounts, pendingSwitchOutcome == nil else {
+        guard !isSwitchingNoPasswordAccounts, pendingSwitchOutcome == nil else {
+            return
+        }
+        guard !pendingOldAddressArrivals.isEmpty else {
+            presentRecoveryCheckOffer(retriesLeft: retriesLeft)
             return
         }
         guard
@@ -488,9 +614,55 @@ private extension WalletMainContainerPresenter {
         router.present(viewModel: viewModel, from: view)
     }
 
-    func finishUpdateSecurityNotice(acknowledged: Bool) {
-        if acknowledged {
+    /// Only a notice the user closed counts as shown. One the lock screen closed, or one that
+    /// could not be presented, stays pending for the next launch and releases the notices after it.
+    func finishUpdateSecurityNotice(_ outcome: StartupNoticeOutcome) {
+        if outcome == .closed {
             updateSecurityNotice.acknowledge()
+            if operatingSystemSecurityNotice.isPending {
+                presentOperatingSystemSecurityNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
+                return
+            }
+        }
+        isUpdateSecurityNoticeActive = false
+        presentNextStoredRecordsNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
+    }
+
+    /// Follows the update notice and, like it, counts as shown only once the user has closed it.
+    func presentOperatingSystemSecurityNotice(retriesLeft: Int) {
+        guard
+            let controller = view?.controller,
+            controller.viewIfLoaded?.window != nil,
+            controller.presentedViewController == nil
+        else {
+            guard retriesLeft > 0 else {
+                finishOperatingSystemSecurityNotice(.notPresented)
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + StoredRecordsNoticeConstants.retryDelay) { [weak self] in
+                self?.presentOperatingSystemSecurityNotice(retriesLeft: retriesLeft - 1)
+            }
+            return
+        }
+
+        let onClose: () -> Void = { [weak self] in
+            self?.finishOperatingSystemSecurityNotice(.closed)
+        }
+        let viewModel = SheetAlertPresentableViewModel.operatingSystemSecurityNotice(
+            locale: selectedLocale,
+            onClose: onClose
+        )
+
+        router.presentNotice(
+            viewModel: viewModel,
+            onInterrupted: { [weak self] in self?.finishOperatingSystemSecurityNotice(.interrupted) },
+            from: view
+        )
+    }
+
+    func finishOperatingSystemSecurityNotice(_ outcome: StartupNoticeOutcome) {
+        if outcome == .closed {
+            operatingSystemSecurityNotice.acknowledge()
         }
         isUpdateSecurityNoticeActive = false
         presentNextStoredRecordsNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)

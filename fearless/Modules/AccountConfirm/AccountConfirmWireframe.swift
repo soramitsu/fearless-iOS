@@ -1,4 +1,5 @@
-import Foundation
+import SoraKeystore
+import UIKit
 
 final class AccountConfirmWireframe: AccountConfirmWireframeProtocol {
     lazy var rootAnimator: RootControllerAnimationCoordinatorProtocol = RootControllerAnimationCoordinator()
@@ -6,11 +7,7 @@ final class AccountConfirmWireframe: AccountConfirmWireframeProtocol {
     func proceed(from view: AccountConfirmViewProtocol?, flow: AccountConfirmFlow?) {
         switch flow {
         case .wallet, .none:
-            guard let pincodeViewController = PinViewFactory.createPinSetupView()?.controller else {
-                return
-            }
-
-            rootAnimator.animateTransition(to: pincodeViewController)
+            showPin(from: view, backupWallet: nil)
         case .chain:
             guard let navigationController = view?.controller.navigationController else {
                 return
@@ -20,6 +17,17 @@ final class AccountConfirmWireframe: AccountConfirmWireframeProtocol {
                 closing: navigationController,
                 animated: true
             )
+        }
+    }
+
+    func showPin(from view: AccountConfirmViewProtocol?, backupWallet: MetaAccountModel?) {
+        guard let pin = PinViewFactory.createPinSetupView(
+            keystore: Keychain(), backupWallet: backupWallet
+        )?.controller else { return }
+        if let window = view?.controller.viewIfLoaded?.window {
+            rootAnimator.animateTransition(to: pin, in: window)
+        } else {
+            rootAnimator.animateTransition(to: pin)
         }
     }
 }

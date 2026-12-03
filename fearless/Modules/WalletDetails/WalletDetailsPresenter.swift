@@ -8,6 +8,7 @@ final class WalletDetailsPresenter {
     private let interactor: WalletDetailsInteractorInputProtocol
     private let wireframe: WalletDetailsWireframeProtocol
     private let viewModelFactory: WalletDetailsViewModelFactoryProtocol
+    private var flowIdentifier = UUID()
     private var flow: WalletDetailsFlow
     private let availableExportOptionsProvider = AvailableExportOptionsProvider()
 
@@ -77,6 +78,7 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
     }
 
     func showActions(for chain: ChainModel, account: ChainAccountResponse?) {
+        let flowIdentifier = self.flowIdentifier
         let unused = (flow.wallet.unusedChainIds ?? []).contains(chain.chainId)
         let options: [MissingAccountOption?] = [.create, .import, unused ? nil : .skip]
 
@@ -93,7 +95,8 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
                     chain: chain
                 )
             ) { [weak self] chain in
-                self?.interactor.markUnused(chain: chain)
+                guard let self, self.flowIdentifier == flowIdentifier, self.view != nil else { return }
+                self.interactor.markUnused(chain: chain)
             }
             return
         }
@@ -117,7 +120,8 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
 
 extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
     func didReceiveExportOptions(options: [ExportOption], for chainAccount: ChainAccountInfo) {
-        guard let address = chainAccount.account.toAddress() else {
+        let flowIdentifier = self.flowIdentifier
+        guard chainAccount.matchesWallet(flow.wallet), let address = chainAccount.account.toAddress() else {
             return
         }
         let storedAccounts = storedAccountsByAddress(for: chainAccount.chain)
@@ -126,7 +130,7 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
             + accountSelectionActions(for: chainAccount, storedAddresses: storedAccounts.keys.sorted())
             + (noPasswordAccount == nil ? [] : [.switchToPasswordAccount])
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
-            guard let self = self,
+            guard let self, self.flowIdentifier == flowIdentifier, items.indices.contains(selectedIndex),
                   let view = self.view
             else { return }
             let action = items[selectedIndex]
@@ -164,12 +168,13 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
                     from: view,
                     items: options,
                     callback: { [weak self] selectedIndex in
-                        let option = options[selectedIndex]
+                        guard let self, self.flowIdentifier == flowIdentifier, self.view != nil,
+                              let option = options[safe: selectedIndex] else { return }
                         switch option {
                         case .create:
-                            self?.wireframe.showCreate(uniqueChainModel: model, from: view)
+                            self.wireframe.showCreate(uniqueChainModel: model, from: view)
                         case .import:
-                            self?.wireframe.showImport(uniqueChainModel: model, from: view)
+                            self.wireframe.showImport(uniqueChainModel: model, from: view)
                         }
                     }
                 )
@@ -197,6 +202,7 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
     }
 
     func didReceive(updatedFlow: WalletDetailsFlow) {
+        flowIdentifier = UUID()
         flow = updatedFlow
         provideViewModel(chains: chains)
     }
@@ -317,11 +323,13 @@ private extension WalletDetailsPresenter {
     /// Switching changes the address shown and used on the chain, so it is never done on one tap.
     func confirmAccountSelection(_ selection: ChainAccountSelection, address: String, chain: ChainModel) {
         let languages = selectedLocale.rLanguages
+        let flowIdentifier = self.flowIdentifier
         let confirmAction = SheetAlertPresentableAction(
             title: R.string.localizable.walletChainAccountsSwitchConfirm(preferredLanguages: languages),
             style: .pinkBackgroundWhiteText
         ) { [weak self] in
-            self?.interactor.selectChainAccount(selection, chain: chain)
+            guard let self, self.flowIdentifier == flowIdentifier, self.view != nil else { return }
+            self.interactor.selectChainAccount(selection, chain: chain)
         }
         let viewModel = SheetAlertPresentableViewModel(
             title: R.string.localizable.walletChainAccountsSwitchTitle(chain.name, preferredLanguages: languages),

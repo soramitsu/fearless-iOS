@@ -15,7 +15,7 @@ enum PasskeyOwnerAuthRequestFactory {
         _ challenge: PasskeyOwnerAuthChallenge
     ) -> ASAuthorizationPlatformPublicKeyCredentialAssertionRequest {
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-            relyingPartyIdentifier: PasskeyBackupContract.PASSKEY_RP_ID
+            relyingPartyIdentifier: PasskeyBackupContract.passkeyRelyingPartyId
         )
         let request = provider.createCredentialAssertionRequest(challenge: challenge.challenge)
         request.allowedCredentials = []

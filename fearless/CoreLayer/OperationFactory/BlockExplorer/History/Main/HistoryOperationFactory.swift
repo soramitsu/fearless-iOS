@@ -37,7 +37,7 @@ enum HistoryOperationFactoriesAssembly {
         }
 
         if let historyURL = chain.externalApi?.history?.url,
-           KaiaHistoryOperationFactory.supports(url: historyURL) {
+           KaiaHistoryOperationFactory.supports(url: historyURL, chainId: chain.chainId) {
             return KaiaHistoryOperationFactory()
         }
 
@@ -68,6 +68,8 @@ enum HistoryOperationFactoriesAssembly {
             return SoraSubsquidHistoryOperationFactory(txStorage: AnyDataProviderRepository(txStorage), chainRegistry: ChainRegistryFacade.sharedRegistry)
         // Alchemy history type removed in SSFModels; use Etherscan when present via explorer
         // or handle via giantsquid/subsquid based on chain configuration.
+        case .vicscan:
+            return ViscanHistoryOperationFactory()
         case .etherscan:
             return EtherscanHistoryOperationFactory()
         // .oklink case was removed in newer SSFModels; fallback to giantsquid/subsquid routing elsewhere

@@ -110,7 +110,7 @@ enum UniversalWalletSlot: String, CaseIterable, Hashable {
             self = .solana
         case UniversalWalletRegistry.tonMainnetRegistryEntry.chainId:
             self = .ton
-        case UniversalWalletRegistry.taira.chainId,
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId,
              UniversalWalletRegistry.nexus.chainId:
             self = .taira
         default:
@@ -145,7 +145,7 @@ enum UniversalWalletSlot: String, CaseIterable, Hashable {
 
     /// The account this slot holds in `wallet`, when it is a well-formed derived account.
     func storedAccount(in wallet: MetaAccountModel) -> ChainAccountModel? {
-        wallet.chainAccounts.first { account in
+        let accounts = wallet.chainAccounts.filter { account in
             guard UniversalWalletChainAccountSupport.chainId(account.chainId, matches: chainId) else {
                 return false
             }
@@ -160,6 +160,8 @@ enum UniversalWalletSlot: String, CaseIterable, Hashable {
                 return account.publicKey.count == 32 && account.accountId == account.publicKey
             }
         }
+        guard self != .taira || accounts.count == 1 else { return nil }
+        return accounts.first
     }
 
     /// The candidate of `secret` whose key this slot stores, if any.

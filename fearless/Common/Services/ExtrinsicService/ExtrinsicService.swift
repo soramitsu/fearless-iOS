@@ -64,6 +64,7 @@ final class ExtrinsicService {
         cryptoType: CryptoType,
         runtimeRegistry: RuntimeCodingServiceProtocol,
         engine: JSONRPCEngine,
+        expectedGenesisHash: String? = nil,
         operationManager: OperationManagerProtocol,
         genesisHash: String? = nil
     ) {
@@ -73,6 +74,7 @@ final class ExtrinsicService {
             cryptoType: cryptoType,
             runtimeRegistry: runtimeRegistry,
             engine: engine,
+            expectedGenesisHash: expectedGenesisHash,
             pinnedGenesisHash: genesisHash
         )
 

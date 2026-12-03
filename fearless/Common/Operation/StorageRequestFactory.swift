@@ -210,47 +210,23 @@ final class StorageRequestFactory: StorageRequestFactoryProtocol {
 
     private func createQueryByPrefixOperation(
         for keys: @escaping () throws -> [Data],
+        at blockHash: Data?,
         engine: JSONRPCEngine
     ) -> BaseOperation<[[String]]> {
-        OperationCombiningService<[String]>(
-            operationManager: operationManager
-        ) {
-            let keys = try keys()
-
-            let itemsPerPage = 1000
-            let pageCount = (keys.count % itemsPerPage == 0) ?
-                keys.count / itemsPerPage : (keys.count / itemsPerPage + 1)
-
-            let wrappers: [CompoundOperationWrapper<[String]>] = try (0 ..< pageCount).map { pageIndex in
-                let pageStart = pageIndex * itemsPerPage
-                let pageEnd = pageStart + itemsPerPage
-                let subkeys = (pageEnd < keys.count)
-                    ? Array(keys[pageStart ..< pageEnd])
-                    : Array(keys.suffix(from: pageStart))
-
-                guard let key = subkeys.first?.toHex(includePrefix: true) else {
-                    throw BaseOperationError.unexpectedDependentResult
-                }
-
-                let request = PagedKeysRequest(key: key)
-
-                let queryOperation = JSONRPCOperation<PagedKeysRequest, [String]>(
-                    engine: engine,
-                    method: RPCMethod.getStorageKeysPaged,
-                    parameters: request
+        // Keep pagination coordinators off the RPC queue: the outer operation
+        // already occupies one slot, and each service must enqueue its RPC work.
+        let coordinatorManager = OperationManager()
+        return OperationCombiningService<[String]>(operationManager: coordinatorManager) {
+            try keys().map { prefix in
+                let service = StorageKeysQueryService(
+                    connection: engine,
+                    operationManager: self.operationManager,
+                    prefixKeyClosure: { prefix },
+                    mapper: AnyMapper(mapper: StorageRequestHexKeyMapper()),
+                    blockHash: blockHash
                 )
-
-                return CompoundOperationWrapper(targetOperation: queryOperation)
+                return CompoundOperationWrapper(targetOperation: service.longrunOperation())
             }
-
-            if wrappers.isNotEmpty {
-                for index in 1 ..< wrappers.count {
-                    wrappers[index].allOperations
-                        .forEach { $0.addDependency(wrappers[0].targetOperation) }
-                }
-            }
-
-            return wrappers
         }.longrunOperation()
     }
 
@@ -414,15 +390,20 @@ final class StorageRequestFactory: StorageRequestFactoryProtocol {
         childKeyParam: @escaping () throws -> Data,
         factory: @escaping () throws -> RuntimeCoderFactoryProtocol,
         mapper: DynamicScaleDecodable,
-        at _: Data?
+        at blockHash: Data?
     ) -> CompoundOperationWrapper<ChildStorageResponse<T>> where T: Decodable {
+        let keysOperation = ClosureOperation<(child: Data, storage: Data)> {
+            (child: try childKeyParam(), storage: try storageKeyParam())
+        }
         let queryOperation = JSONRPCListOperation<String?>(engine: engine, method: RPCMethod.getChildStorageAt)
         queryOperation.configurationBlock = {
             do {
-                let childKey = try childKeyParam().toHex(includePrefix: true)
-                let storageKey = try storageKeyParam().toHex(includePrefix: true)
-
-                queryOperation.parameters = [childKey, storageKey]
+                let keys = try keysOperation.extractNoCancellableResultData()
+                var parameters = [keys.child.toHex(includePrefix: true), keys.storage.toHex(includePrefix: true)]
+                if let blockHash = blockHash {
+                    parameters.append(blockHash.toHex(includePrefix: true))
+                }
+                queryOperation.parameters = parameters
             } catch {
                 queryOperation.result = .failure(error)
             }
@@ -431,8 +412,9 @@ final class StorageRequestFactory: StorageRequestFactoryProtocol {
         let decodingOperation = ClosureOperation<ChildStorageResponse<T>> {
             let maybeResult = try queryOperation.extractNoCancellableResultData()
 
-            let childKey = try childKeyParam()
-            let storageKey = try storageKeyParam()
+            let keys = try keysOperation.extractNoCancellableResultData()
+            let childKey = keys.child
+            let storageKey = keys.storage
 
             if let hexData = maybeResult {
                 let data = try Data(hexStringSSF: hexData)
@@ -449,9 +431,10 @@ final class StorageRequestFactory: StorageRequestFactoryProtocol {
             }
         }
 
+        queryOperation.addDependency(keysOperation)
         decodingOperation.addDependency(queryOperation)
 
-        return CompoundOperationWrapper(targetOperation: decodingOperation, dependencies: [queryOperation])
+        return CompoundOperationWrapper(targetOperation: decodingOperation, dependencies: [keysOperation, queryOperation])
     }
 
     func queryItemsByPrefix<T>(
@@ -461,7 +444,7 @@ final class StorageRequestFactory: StorageRequestFactoryProtocol {
         storagePath: StorageCodingPath,
         at blockHash: Data?
     ) -> CompoundOperationWrapper<[StorageResponse<T>]> where T: Decodable {
-        let queryKeysOperation = createQueryByPrefixOperation(for: keys, engine: engine)
+        let queryKeysOperation = createQueryByPrefixOperation(for: keys, at: blockHash, engine: engine)
 
         let fetchedKeys: () throws -> [Data] = {
             try queryKeysOperation.extractNoCancellableResultData()
@@ -492,7 +475,7 @@ final class StorageRequestFactory: StorageRequestFactoryProtocol {
         let mergeOperation = createMergeOperation(
             dependingOn: queryOperation,
             decodingOperation: decodingOperation,
-            keys: keys
+            keys: fetchedKeys
         )
 
         mergeOperation.addDependency(decodingOperation)
@@ -503,6 +486,12 @@ final class StorageRequestFactory: StorageRequestFactoryProtocol {
             targetOperation: mergeOperation,
             dependencies: dependencies
         )
+    }
+}
+
+private struct StorageRequestHexKeyMapper: Mapping {
+    func map(input: Data) -> String {
+        input.toHex(includePrefix: true)
     }
 }
 

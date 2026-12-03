@@ -23,9 +23,24 @@ struct FeeDetails: Codable {
         let lenFeeHex = try container.decode(String.self, forKey: .lenFee)
         let adjustedWeightFeeHex = try container.decode(String.self, forKey: .adjustedWeightFee)
 
-        baseFee = BigUInt.fromHexString(baseFeeHex) ?? BigUInt.zero
-        lenFee = BigUInt.fromHexString(lenFeeHex) ?? BigUInt.zero
-        adjustedWeightFee = BigUInt.fromHexString(adjustedWeightFeeHex) ?? BigUInt.zero
+        guard let baseFeeValue = BigUInt.fromHexString(baseFeeHex) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .baseFee, in: container, debugDescription: "Invalid hexadecimal fee amount"
+            )
+        }
+        baseFee = baseFeeValue
+        guard let lenFeeValue = BigUInt.fromHexString(lenFeeHex) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .lenFee, in: container, debugDescription: "Invalid hexadecimal fee amount"
+            )
+        }
+        lenFee = lenFeeValue
+        guard let adjustedWeightFeeValue = BigUInt.fromHexString(adjustedWeightFeeHex) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .adjustedWeightFee, in: container, debugDescription: "Invalid hexadecimal fee amount"
+            )
+        }
+        adjustedWeightFee = adjustedWeightFeeValue
     }
 }
 

@@ -55,15 +55,22 @@ final class AssetHubNetworkInfoTests: XCTestCase {
         XCTAssertNil(view.networkModels.last ?? nil)
     }
 
-    func testWalletSwitchKeepsNetworkInfoOutsideAssetHub() throws {
+    func testWalletSwitchRendersTheSameChainWideFiguresOutsideAssetHub() throws {
         let view = RecordingView()
         let presenter = makePresenter(view: view)
         presenter.didReceive(newChainAsset: AssetHubTestSupport.makeAsset(chainId: "legacy"))
         presenter.didReceive(networkStakingInfo: Self.network)
+        let locale = Locale(identifier: "en_US")
+        let previous = try XCTUnwrap(view.networkModels.last ?? nil).value(for: locale)
         let shown = view.networkModels.count
-        presenter.didReceive(selectedWallet: AccountGenerator.generateMetaAccount())
-        XCTAssertEqual(view.networkModels.count, shown)
-        XCTAssertNotNil(view.networkModels.last ?? nil)
+        presenter.didReceive(selectedWallet: AccountGenerator.generateMetaAccount().replacingCurrency(.euro()))
+        let updates = Array(view.networkModels.dropFirst(shown))
+        XCTAssertEqual(updates.count, 1)
+        let current = try XCTUnwrap(updates.first ?? nil).value(for: locale)
+        XCTAssertEqual(current.lockUpPeriod, previous.lockUpPeriod)
+        XCTAssertEqual(current.totalStake?.amount, previous.totalStake?.amount)
+        XCTAssertEqual(current.minimalStake?.amount, previous.minimalStake?.amount)
+        XCTAssertEqual(current.activeNominators, previous.activeNominators)
     }
 
     func testManageStakingOffersPendingRewardsOnAHubWithoutAnIndexer() throws {

@@ -13,13 +13,20 @@ final class Scheduler: NSObject, SchedulerProtocol {
     weak var delegate: SchedulerDelegate?
 
     let callbackQueue: DispatchQueue?
+    private let callbackDispatcher: ((@escaping () -> Void) -> Void)?
 
     private var lock = NSLock()
     private var timer: DispatchSourceTimer?
+    private var notification: UUID?
 
-    init(with delegate: SchedulerDelegate, callbackQueue: DispatchQueue? = nil) {
+    init(
+        with delegate: SchedulerDelegate,
+        callbackQueue: DispatchQueue? = nil,
+        callbackDispatcher: ((@escaping () -> Void) -> Void)? = nil
+    ) {
         self.delegate = delegate
         self.callbackQueue = callbackQueue
+        self.callbackDispatcher = callbackDispatcher
 
         super.init()
     }
@@ -36,6 +43,8 @@ final class Scheduler: NSObject, SchedulerProtocol {
         }
 
         clearTimer()
+        let notification = UUID()
+        self.notification = notification
 
         timer = DispatchSource.makeTimerSource()
         timer?.schedule(
@@ -43,7 +52,7 @@ final class Scheduler: NSObject, SchedulerProtocol {
             repeating: DispatchTimeInterval.never
         )
         timer?.setEventHandler { [weak self] in
-            self?.handleTrigger()
+            self?.handleTrigger(notification: notification)
         }
 
         timer?.resume()
@@ -56,6 +65,7 @@ final class Scheduler: NSObject, SchedulerProtocol {
             lock.unlock()
         }
 
+        notification = nil
         clearTimer()
     }
 
@@ -65,21 +75,36 @@ final class Scheduler: NSObject, SchedulerProtocol {
         timer = nil
     }
 
-    @objc private func handleTrigger() {
+    private func handleTrigger(notification: UUID) {
         lock.lock()
-
-        defer {
+        guard self.notification == notification else {
             lock.unlock()
+            return
         }
-
         timer = nil
+        lock.unlock()
 
-        if let callbackQueue = callbackQueue {
-            callbackQueue.async {
-                self.delegate?.didTrigger(scheduler: self)
-            }
+        let deliver = { [weak self] in self?.deliver(notification: notification) }
+        if let callbackDispatcher = callbackDispatcher {
+            callbackDispatcher { deliver() }
+        } else if let callbackQueue = callbackQueue {
+            callbackQueue.async { deliver() }
         } else {
-            delegate?.didTrigger(scheduler: self)
+            deliver()
         }
+    }
+
+    private func deliver(notification: UUID) {
+        lock.lock()
+        guard self.notification == notification else {
+            lock.unlock()
+            return
+        }
+        self.notification = nil
+        let delegate = delegate
+        lock.unlock()
+
+        // Delegate work can cancel or schedule another notification synchronously.
+        delegate?.didTrigger(scheduler: self)
     }
 }

@@ -393,6 +393,22 @@ final class EtherscanHistoryOperationFactoryTests: XCTestCase {
         XCTAssertFalse(controller.rootView.explorerButton.isHidden)
     }
 
+    func testVicscanMapsZeroValueFailuresAndRejectsUnknownStatus() throws {
+        XCTAssertEqual(BlockExplorerType(rawValue: "vicscan"), .vicscan)
+        let chain = try avalancheChain()
+        let fixture = #"{"hash":"0xabc","from":"0x01","to":"0x02","value":"0","fee":5250000000000,"timestamp":1659979377,"status":"STATUS"}"#
+        for (raw, expected) in [("fail", AssetTransactionStatus.rejected), ("error", .rejected), ("success", .commited)] {
+            let data = Data(fixture.replacingOccurrences(of: "STATUS", with: raw).utf8)
+            let item = try GithubJSONDecoder().decode(ViscanHistoryElement.self, from: data)
+            let tx = AssetTransactionData.createTransaction(from: item, address: "0x01", chain: chain, asset: native)
+            XCTAssertEqual(tx.status, expected)
+            XCTAssertEqual(tx.transactionId, "0xabc")
+            XCTAssertEqual(tx.amount.decimalValue, .zero)
+            XCTAssertEqual(tx.fees.first?.amount.decimalValue, Decimal(string: "0.00000525"))
+        }
+        XCTAssertThrowsError(try GithubJSONDecoder().decode(ViscanHistoryElement.self, from: Data(fixture.utf8)))
+    }
+
     private func makeFactory() -> (EtherscanHistoryOperationFactory, URLSession) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [EtherscanURLProtocol.self]
@@ -475,6 +491,74 @@ final class KaiaScanHistoryOperationFactoryTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(KaiaHistoryResponse.self, from: Data(json.utf8))
+    }
+
+    func testCurrentCatalogueKaiaRoutesUseNativeProviderWithoutForwardingLegacySelector() throws {
+        let routes = [
+            ("8217", "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=KAIA", "mainnet-oapi.kaiascan.io"),
+            ("1001", "https://api-baobab.klaytnscope.com/v2/", "kairos-oapi.kaiascan.io")
+        ]
+        for (chainId, source, expectedHost) in routes {
+            let url = try XCTUnwrap(URL(string: source))
+            let request = try KaiaHistoryOperationFactory.historyRequest(
+                address: address, route: .init(configuredURL: url, chainId: chainId),
+                tokenContract: nil, pagination: Pagination(count: 20), apiKey: "synthetic-kaia-key"
+            ).request
+            XCTAssertEqual(request.url?.host, expectedHost)
+            XCTAssertEqual(request.url?.path, "/api/v1/accounts/\(address)/transactions")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer synthetic-kaia-key")
+            XCTAssertFalse(try XCTUnwrap(request.url).absoluteString.contains("chainShortName"))
+            XCTAssertFalse(try XCTUnwrap(request.url).absoluteString.contains("synthetic-kaia-key"))
+        }
+    }
+
+    func testCurrentCatalogueRoutesSelectKaiaFactoryBeforeGenericProviders() throws {
+        let storage: CoreDataRepository<TransactionHistoryItem, CDTransactionHistoryItem> =
+            SubstrateDataStorageFacade.shared.createRepository()
+        let cases = [
+            ("8217", "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=KAIA", true),
+            ("1001", "https://api-baobab.klaytnscope.com/v2/", true),
+            ("56", "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=BSC", false)
+        ]
+        for (chainId, source, isKaia) in cases {
+            let chain = ChainModel(
+                rank: nil, disabled: false, chainId: chainId, parentId: nil, paraId: nil,
+                name: "Fixture", assets: [], xcm: nil, nodes: [], addressPrefix: 0, icon: nil,
+                options: nil, externalApi: .init(
+                    staking: nil,
+                    history: .init(type: "subsquid", url: try XCTUnwrap(URL(string: source))),
+                    crowdloans: nil, explorers: nil
+                ), customNodes: nil, iosMinAppVersion: nil, identityChain: nil
+            )
+            let factory = HistoryOperationFactoriesAssembly.createOperationFactory(
+                chain: chain, txStorage: AnyDataProviderRepository(storage)
+            )
+            XCTAssertEqual(factory is KaiaHistoryOperationFactory, isKaia)
+            if !isKaia { XCTAssertTrue(factory is OklinkHistoryOperationFactory) }
+        }
+    }
+
+    func testLegacyCatalogueSelectorCannotChangeNetworkHostOrCredentialDestination() throws {
+        let invalidRoutes = [
+            ("56", "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=KAIA"),
+            ("8217", "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=BSC"),
+            ("8217", "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=KAIA&chainShortName=BSC"),
+            ("8217", "https://www.oklink.com/other?chainShortName=KAIA"),
+            ("8217", "https://www.oklink.com.evil.example/api/v5/explorer/address/transaction-list?chainShortName=KAIA"),
+            ("8217", "http://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=KAIA"),
+            ("1001", "https://api-baobab.klaytnscope.com/v2/?token=unexpected"),
+            ("8217", "https://api-baobab.klaytnscope.com/v2/"),
+            ("1001", "https://api-baobab.klaytnscope.com.evil.example/v2/"),
+            ("1001", "https://user@api-baobab.klaytnscope.com/v2/"),
+            ("1001", "https://api-baobab.klaytnscope.com/v2/#fragment")
+        ]
+        for (chainId, source) in invalidRoutes {
+            let url = try XCTUnwrap(URL(string: source))
+            XCTAssertThrowsError(try KaiaHistoryOperationFactory.historyRequest(
+                address: address, route: .init(configuredURL: url, chainId: chainId),
+                tokenContract: nil, pagination: Pagination(count: 20), apiKey: "synthetic-kaia-key"
+            )) { XCTAssertEqual($0 as? KaiaHistoryError, .invalidEndpoint) }
+        }
     }
 
     func testLegacyScopeMainnetRoutesToNativeKaiaScanWithBearerKey() throws {
@@ -676,4 +760,11 @@ private final class EtherscanURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+}
+
+private struct ReefRewardFixture: RewardOrSlashData {
+    let identifier: String
+    var timestamp: String { "0" }
+    var address: String { "address" }
+    var rewardInfo: RewardOrSlash? { nil }
 }

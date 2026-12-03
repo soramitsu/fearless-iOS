@@ -133,32 +133,8 @@ final class SolanaSendService {
             commitment: request.commitment,
             rpcURL: request.rpcURL
         )
-        let destinationAssociatedTokenAccount: String?
-        if let destinationWalletAddress = request.destinationWalletAddress {
-            let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-                walletAddress: destinationWalletAddress,
-                mintAddress: request.mintAddress,
-                tokenProgram: request.tokenProgram
-            )
-            if let requestedDestination = request.destinationTokenAccount?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !requestedDestination.isEmpty,
-               requestedDestination != associated {
-                throw SolanaTransferTransactionError.invalidAssociatedTokenAccount
-            }
-            destinationAssociatedTokenAccount = associated
-        } else {
-            destinationAssociatedTokenAccount = nil
-        }
-        let destinationAssociatedTokenAccountExists: Bool
-        if let destinationAssociatedTokenAccount {
-            destinationAssociatedTokenAccountExists = try await rpcClient.accountExists(
-                address: destinationAssociatedTokenAccount,
-                commitment: request.commitment,
-                rpcURL: request.rpcURL
-            )
-        } else {
-            destinationAssociatedTokenAccountExists = false
-        }
+        let (destinationAssociatedTokenAccount, destinationAssociatedTokenAccountExists) =
+            try await resolveDestinationAssociatedTokenAccount(request)
         let unsigned = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
             ownerAddress: account.address,
             sourceTokenAccount: request.sourceTokenAccount,
@@ -237,6 +213,38 @@ final class SolanaSendService {
             simulation: simulation,
             unsigned: unsigned
         )
+    }
+
+    private func resolveDestinationAssociatedTokenAccount(
+        _ request: SolanaTokenSendRequest
+    ) async throws -> (String?, Bool) {
+        let destinationAssociatedTokenAccount: String?
+        if let destinationWalletAddress = request.destinationWalletAddress {
+            let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+                walletAddress: destinationWalletAddress,
+                mintAddress: request.mintAddress,
+                tokenProgram: request.tokenProgram
+            )
+            if let requestedDestination = request.destinationTokenAccount?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !requestedDestination.isEmpty,
+               requestedDestination != associated {
+                throw SolanaTransferTransactionError.invalidAssociatedTokenAccount
+            }
+            destinationAssociatedTokenAccount = associated
+        } else {
+            destinationAssociatedTokenAccount = nil
+        }
+        let destinationAssociatedTokenAccountExists: Bool
+        if let destinationAssociatedTokenAccount {
+            destinationAssociatedTokenAccountExists = try await rpcClient.accountExists(
+                address: destinationAssociatedTokenAccount,
+                commitment: request.commitment,
+                rpcURL: request.rpcURL
+            )
+        } else {
+            destinationAssociatedTokenAccountExists = false
+        }
+        return (destinationAssociatedTokenAccount, destinationAssociatedTokenAccountExists)
     }
 
     func sendTokenTransfer(_ request: SolanaTokenSendRequest) async throws -> SolanaSentTokenTransferTransaction {
@@ -847,7 +855,13 @@ final class SolanaTransactionBroadcaster {
         } catch { return .recoveryRecordUnreadable }
         let record = snapshot.record
         guard record.signature == signature else { return nil }
-        guard isBound(record, to: scope) else { return .recoveryUnavailable(signature: record.signature) }
+        guard isBound(record, to: scope) else {
+            // Swift 6.4.2 at -O otherwise destroys the snapshot before copying the signature out of it,
+            // and the caller receives a freed string. Keep the snapshot alive past the copy.
+            return withExtendedLifetime(snapshot) {
+                SolanaTransferOutcome.recoveryUnavailable(signature: record.signature)
+            }
+        }
         return await send(snapshot, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)
     }
 

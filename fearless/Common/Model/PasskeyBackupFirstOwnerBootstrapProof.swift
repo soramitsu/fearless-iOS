@@ -255,7 +255,7 @@ enum PasskeyBackupFirstOwnerProofFormat {
         var message = Data("FP_OWNER_BOOTSTRAP_WALLET_V1\0".utf8)
         for field in try [
             Data(challenge.ceremonyID.utf8), challenge.challenge,
-            Data(PasskeyBackupContract.PASSKEY_RP_ID.utf8), Data("ios".utf8),
+            Data(PasskeyBackupContract.passkeyRelyingPartyId.utf8), Data("ios".utf8),
             Data(challenge.ownerSubject.utf8), Data(challenge.backupNamespace.utf8),
             challenge.userHandle, registration.commitmentSHA256()
         ] {

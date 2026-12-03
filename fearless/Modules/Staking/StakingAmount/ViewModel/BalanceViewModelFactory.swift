@@ -57,6 +57,10 @@ final class BalanceViewModelFactory: BalanceViewModelFactoryProtocol {
         eventCenter.add(observer: self, dispatchIn: .main)
     }
 
+    func isConfigured(for wallet: MetaAccountModel) -> Bool {
+        selectedMetaAccount.metaId == wallet.metaId && selectedMetaAccount.selectedCurrency == wallet.selectedCurrency
+    }
+
     func priceFromAmount(_ amount: Decimal, priceData: PriceData) -> LocalizableResource<String> {
         guard let rate = Decimal(string: priceData.price) else {
             return LocalizableResource { _ in "" }

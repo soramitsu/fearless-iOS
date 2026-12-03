@@ -94,10 +94,11 @@ final class StakingPoolJoinConfigViewLayout: UIView {
             preferredLanguages: locale.rLanguages
         ))
 
+        // The footer resets its button to "Confirm" when its locale changes, so set the locale first.
+        feeView.locale = locale
         feeView.actionButton.imageWithTitleView?.title = R.string.localizable.poolStakingJoinButtonTitle(
             preferredLanguages: locale.rLanguages
         )
-        feeView.locale = locale
         amountView.locale = locale
     }
 
@@ -117,7 +118,7 @@ final class StakingPoolJoinConfigViewLayout: UIView {
         contentView.snp.makeConstraints { make in
             make.leading.trailing.equalTo(safeAreaLayoutGuide)
             make.top.equalTo(navigationBar.snp.bottom)
-            make.bottom.equalTo(feeView.snp.bottom).offset(UIConstants.bigOffset)
+            make.bottom.equalTo(feeView.snp.top).offset(-UIConstants.bigOffset)
         }
 
         feeView.snp.makeConstraints { make in

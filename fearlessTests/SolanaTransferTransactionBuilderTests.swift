@@ -2,6 +2,47 @@
 import XCTest
 
 final class SolanaTransferTransactionBuilderTests: XCTestCase {
+    func testCompositeTokenCompilerMatchesEstablishedSingleTransferWireBytes() throws {
+        let direct = try SolanaTransferTransactionBuilder.buildTokenTransferChecked(
+            ownerAddress: Self.owner, sourceTokenAccount: Self.sourceTokenAccount,
+            destinationTokenAccount: Self.destinationTokenAccount, mintAddress: Self.mint,
+            rawAmount: 9_876_543, decimals: 6, recentBlockhash: Self.blockhash,
+            extraAccounts: [.init(address: Self.extraReadonlyAccount), .init(address: Self.extraWritableAccount, isWritable: true)]
+        )
+        let composite = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
+            ownerAddress: Self.owner, sourceTokenAccount: Self.sourceTokenAccount,
+            destinationTokenAccount: Self.destinationTokenAccount, mintAddress: Self.mint,
+            rawAmount: 9_876_543, decimals: 6, recentBlockhash: Self.blockhash,
+            extraAccounts: [.init(address: Self.extraReadonlyAccount), .init(address: Self.extraWritableAccount, isWritable: true)]
+        )
+        XCTAssertEqual(composite.message, direct.message)
+        XCTAssertEqual(composite.transaction, direct.transaction)
+    }
+
+    func testCompositeTokenAccountLayoutRejectsDuplicateExtraBeforeSerialization() {
+        assertTransferError(.duplicateAccount) {
+            _ = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
+                ownerAddress: Self.owner, sourceTokenAccount: Self.sourceTokenAccount,
+                destinationTokenAccount: Self.destinationTokenAccount, mintAddress: Self.mint,
+                rawAmount: 1, decimals: 6, recentBlockhash: Self.blockhash,
+                extraAccounts: [.init(address: Self.owner)]
+            )
+        }
+    }
+
+    func testCompositeTokenInstructionsKeepAssociatedCreationBeforeTransfer() throws {
+        let value = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
+            ownerAddress: Self.owner, sourceTokenAccount: Self.sourceTokenAccount,
+            mintAddress: Self.mint, rawAmount: 42, decimals: 6, recentBlockhash: Self.blockhash,
+            destinationWalletAddress: Self.destinationWallet
+        )
+        let parsed = try SolanaTransactionSigner.parseSerializedTransaction(value.transaction)
+        XCTAssertEqual(parsed.instructionCount, 2)
+        XCTAssertEqual(value.destinationTokenAccount, Self.destinationWalletSPLAssociatedTokenAccount)
+        XCTAssertEqual(parsed.accountKeys.prefix(3), [Self.owner, Self.sourceTokenAccount, Self.destinationWalletSPLAssociatedTokenAccount])
+        XCTAssertTrue(value.createsDestinationAssociatedTokenAccount)
+    }
+
     func testBuildsCanonicalLegacySystemTransferTransactionEnvelope() throws {
         let sender = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).address
         let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(

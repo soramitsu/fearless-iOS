@@ -1,0 +1,11 @@
+{
+  "exitCode": 0,
+  "finishedAt": "2026-10-29T18:57:57.006855+00:00",
+  "files": {
+    "probe-result.json": "f078ca13a32b1d22af01135255b614e073047ed659a28472150408e432f957dd",
+    "run.log": "5281d3b38480ec5cca927f8d8cae9c39c177f38589393279e61d4e6643d88833",
+    "command.json": "896a8dd24dab214d557fb6a28348ef9b3d1ff4d774f2591aebf431ff4577402b",
+    "Package.swift": "ff987237de4b7cb3da83699a3fb2198f6c4f4d07fbd9dfe74c54d91d4a2515f8",
+    "Sources/Probe/main.swift": "9d50ffbdb9f90e64cad2bbe96ab1ea43c5d6e98122c9d2a43d1298ddd035c3f2"
+  }
+}

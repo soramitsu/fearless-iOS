@@ -14,6 +14,19 @@ final class StakingRebondConfirmationPresenter {
     let logger: LoggerProtocol?
     private let wallet: MetaAccountModel
 
+    private let submissionAuthorizer: SubmissionAuthorizing
+    private var validationAttempt = UUID()
+
+    private enum SubmissionState {
+        case idle
+        case authorizing
+        case submitting
+        case closed
+    }
+
+    private var submissionState: SubmissionState = .idle
+    private weak var submittingView: StakingRebondConfirmationViewProtocol?
+
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
@@ -26,8 +39,10 @@ final class StakingRebondConfirmationPresenter {
         chainAsset: ChainAsset,
         viewModelState: StakingRebondConfirmationViewModelState,
         wallet: MetaAccountModel,
-        logger: LoggerProtocol? = nil
+        logger: LoggerProtocol? = nil,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
+        self.submissionAuthorizer = submissionAuthorizer
         self.interactor = interactor
         self.wireframe = wireframe
         self.confirmViewModelFactory = confirmViewModelFactory
@@ -60,15 +75,31 @@ extension StakingRebondConfirmationPresenter: StakingRebondConfirmationPresenter
     }
 
     func confirm() {
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
-        DataValidationRunner(validators: viewModelState.dataValidators(locale: locale)).runValidation { [weak self] in
-            guard let strongSelf = self else {
-                return
+        guard let view = view, submissionState == .idle else { return }
+        let attempt = UUID()
+        validationAttempt = attempt
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
+        DataValidationRunner(validators: viewModelState.dataValidators(locale: locale)).runValidation { [weak self, weak view] in
+            guard let self, let view, self.view === view, self.validationAttempt == attempt,
+                  self.submissionState == .idle, let builder = self.viewModelState.builderClosure else { return }
+            let reviewedValue = self.viewModelState.reuseIdentifier
+            self.submissionState = .authorizing
+            self.submissionAuthorizer.authorizeSubmission(from: view) { [weak self, weak view] granted in
+                guard let self, self.validationAttempt == attempt, self.submissionState == .authorizing else { return }
+                self.submissionState = .idle
+                guard granted, let view, self.view === view, self.viewModelState.reuseIdentifier == reviewedValue else { return }
+                self.submissionState = .submitting
+                self.submittingView = view
+                view.didStartLoading()
+                guard self.submissionState == .submitting, self.validationAttempt == attempt else { return }
+                guard self.view === view else {
+                    self.submissionState = .idle
+                    self.submittingView = nil
+                    return
+                }
+                FWTransferEvents.report(.authorised, to: view)
+                self.interactor.submit(builderClosure: builder)
             }
-
-            strongSelf.view?.didStartLoading()
-
-            strongSelf.interactor.submit(builderClosure: strongSelf.viewModelState.builderClosure)
         }
     }
 
@@ -82,11 +113,24 @@ extension StakingRebondConfirmationPresenter: StakingRebondConfirmationPresenter
 
 extension StakingRebondConfirmationPresenter: StakingRebondConfirmationInteractorOutputProtocol {
     func didSubmitRebonding(result: Result<String, Error>) {
-        view?.didStopLoading()
-
-        guard let view = view else {
+        guard submissionState == .submitting else { return }
+        let originalView = submittingView
+        submittingView = nil
+        guard let view = view, originalView === view else {
+            submissionState = .closed
             return
         }
+        switch result {
+        case .success:
+            submissionState = .closed
+        case .failure:
+            submissionState = .idle
+        }
+        let attempt = validationAttempt
+        let completedState = submissionState
+        view.didStopLoading()
+        guard self.view === view, validationAttempt == attempt, submissionState == completedState else { return }
+        FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
 
         switch result {
         case .success:

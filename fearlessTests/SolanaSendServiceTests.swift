@@ -6,11 +6,19 @@ import SSFModels
 import SSFUtils
 
 final class SolanaSendServiceTests: XCTestCase {
+    func testExtractedDestinationLookupSkipsAccountRPCForExplicitTokenAccount() async throws {
+        let rpc = FakeSolanaRpcClient()
+        let value = try await SolanaSendService(rpcClient: rpc).prepareTokenTransfer(Self.tokenRequest())
+        XCTAssertTrue(rpc.accountExistsRequests.isEmpty)
+        XCTAssertFalse(value.unsigned.createsDestinationAssociatedTokenAccount)
+        XCTAssertEqual(value.unsigned.destinationTokenAccount, Self.destinationTokenAccount)
+    }
+
     func testPreparesSignedTransferWithFeeAndSimulationWithoutBroadcasting() async throws {
         let rpc = FakeSolanaRpcClient()
         let prepared = try await SolanaSendService(rpcClient: rpc).prepare(Self.request(rpcURL: Self.devnetRPC))
 
-        XCTAssertEqual(prepared.feeLamports, 5_000)
+        XCTAssertEqual(prepared.feeLamports, 5000)
         XCTAssertEqual(prepared.unsigned.senderAddress, Self.sender)
         XCTAssertEqual(prepared.unsigned.recipientAddress, Self.recipient)
         XCTAssertEqual(prepared.unsigned.recentBlockhash, Self.blockhash)
@@ -50,7 +58,7 @@ final class SolanaSendServiceTests: XCTestCase {
         let fee = try await service.estimateFee(for: transfer)
         let signature = try await service.submit(transfer: transfer)
 
-        XCTAssertEqual(fee, BigUInt(5_000))
+        XCTAssertEqual(fee, BigUInt(5000))
         XCTAssertEqual(signature, rpc.sentSignature)
         XCTAssertEqual(Set(rpc.urls), [Self.mainnetRPC])
         // Quote: recipient check, priority fee, blockhash, fee. Submit: recipient and rent
@@ -414,7 +422,7 @@ final class SolanaSendServiceTests: XCTestCase {
         let prepared = try await SolanaSendService(rpcClient: rpc).prepareTokenTransfer(Self.tokenRequest(rpcURL: Self.devnetRPC))
         let parsed = try SolanaTransactionSigner.parseSerializedTransaction(prepared.unsigned.transaction)
 
-        XCTAssertEqual(prepared.feeLamports, 5_000)
+        XCTAssertEqual(prepared.feeLamports, 5000)
         XCTAssertEqual(prepared.unsigned.ownerAddress, Self.sender)
         XCTAssertEqual(prepared.unsigned.sourceTokenAccount, Self.sourceTokenAccount)
         XCTAssertEqual(prepared.unsigned.destinationTokenAccount, Self.destinationTokenAccount)
@@ -647,7 +655,7 @@ final class SolanaSendServiceTests: XCTestCase {
         let rent: Int64 = 2_039_280
         let rpc = FakeSolanaRpcClient(rentLamports: rent)
         let balances = FakeSolanaSendBalanceProvider(
-            nativeLamports: String(5_000 + rent - 1),
+            nativeLamports: String(5000 + rent - 1),
             tokenBalances: [Self.tokenIndexedBalance(amount: "1000000")]
         )
 
@@ -725,7 +733,7 @@ final class SolanaSendServiceTests: XCTestCase {
         private(set) var sentSignature: String?
 
         init(
-            fee: Int64? = 5_000,
+            fee: Int64? = 5000,
             simulationError: String? = nil,
             signatureOverride: String? = nil,
             rentLamports: Int64 = 2_039_280,
@@ -743,7 +751,7 @@ final class SolanaSendServiceTests: XCTestCase {
         }
 
         func latestBlockhash(
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> SolanaLatestBlockhashResponse {
             calls += 1
@@ -757,7 +765,7 @@ final class SolanaSendServiceTests: XCTestCase {
 
         func feeForMessage(
             _ messageBase64: String,
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> SolanaFeeForMessageResponse {
             calls += 1
@@ -772,7 +780,7 @@ final class SolanaSendServiceTests: XCTestCase {
 
         func minimumBalanceForRentExemption(
             dataLength: Int,
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> Int64 {
             calls += 1
@@ -785,7 +793,7 @@ final class SolanaSendServiceTests: XCTestCase {
 
         func accountExists(
             address: String,
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> Bool {
             calls += 1
@@ -797,7 +805,7 @@ final class SolanaSendServiceTests: XCTestCase {
 
         func simulateTransaction(
             _ transactionBase64: String,
-            options: SolanaSimulationOptions,
+            options _: SolanaSimulationOptions,
             rpcURL: String?
         ) async throws -> SolanaSimulationResponse {
             calls += 1

@@ -42,12 +42,13 @@ final class LiquidityPoolSupplyConfirmPresenter {
     private let chain: ChainModel
     private let inputData: LiquidityPoolSupplyConfirmInputData
     private let viewModelFactory: LiquidityPoolSupplyConfirmViewModelFactory
+    private let submissionAuthorizer: SubmissionAuthorizing
     private var didSubmitTransactionClosure: (String) -> Void
 
     private var apyInfo: PoolApyInfo?
     private let wallet: MetaAccountModel
-    private var swapFromChainAsset: ChainAsset?
-    private var swapToChainAsset: ChainAsset?
+    private let swapFromChainAsset: ChainAsset?
+    private let swapToChainAsset: ChainAsset?
     private var networkFeeViewModel: BalanceViewModelProtocol?
     private var networkFee: Decimal?
     private var xorBalance: Decimal?
@@ -62,6 +63,9 @@ final class LiquidityPoolSupplyConfirmPresenter {
 
     private var dexId: String?
 
+    private enum SubmissionState { case idle, authorizing, submitting, completed }
+    private var submissionState: SubmissionState = .idle
+    private var reviewId = UUID()
     private var loadingCollector = SupplyLiquidityConfirmLoadingCollector()
 
     // MARK: - Constructors
@@ -77,13 +81,17 @@ final class LiquidityPoolSupplyConfirmPresenter {
         inputData: LiquidityPoolSupplyConfirmInputData,
         wallet: MetaAccountModel,
         viewModelFactory: LiquidityPoolSupplyConfirmViewModelFactory,
-        didSubmitTransactionClosure: @escaping (String) -> Void
+        didSubmitTransactionClosure: @escaping (String) -> Void,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
+        self.submissionAuthorizer = submissionAuthorizer
         self.interactor = interactor
         self.router = router
         self.dataValidatingFactory = dataValidatingFactory
         self.logger = logger
         self.liquidityPair = liquidityPair
+        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
+        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
         self.chain = chain
         self.inputData = inputData
         self.wallet = wallet
@@ -98,6 +106,12 @@ final class LiquidityPoolSupplyConfirmPresenter {
     // MARK: - Private methods
 
     private func refreshFee() {
+        reviewId = UUID()
+        if submissionState == .authorizing { submissionState = .idle }
+        networkFee = nil
+        loadingCollector.feeReady = false
+        provideFeeViewModel()
+        checkLoadingState()
         let chainAssets = Array(chain.assets)
         guard
             let dexId,
@@ -123,7 +137,7 @@ final class LiquidityPoolSupplyConfirmPresenter {
     }
 
     private func checkLoadingState() {
-        changeViewLoadingState(!loadingCollector.isReady)
+        changeViewLoadingState(submissionState == .submitting || !loadingCollector.isReady)
     }
 
     private func changeViewLoadingState(_ isLoading: Bool) {
@@ -134,6 +148,8 @@ final class LiquidityPoolSupplyConfirmPresenter {
 
     private func provideFeeViewModel() {
         guard let swapFromFee = networkFee, let xorChainAsset = chain.utilityChainAssets().first else {
+            networkFeeViewModel = nil
+            DispatchQueue.main.async { [weak self] in self?.view?.didReceiveNetworkFee(fee: nil) }
             return
         }
         let balanceViewModelFactory = createBalanceViewModelFactory(for: xorChainAsset)
@@ -150,7 +166,7 @@ final class LiquidityPoolSupplyConfirmPresenter {
 
         networkFeeViewModel = feeViewModel
 
-        changeViewLoadingState(false)
+        checkLoadingState()
     }
 
     private func buildBalanceSwapToViewModelFactory(
@@ -189,11 +205,45 @@ final class LiquidityPoolSupplyConfirmPresenter {
         ]).runValidation {}
     }
 
-    private func provideInitialData() {
-        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
-        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
-
-        refreshFee()
+    private func validateAndSubmit(_ info: SupplyLiquidityInfo) {
+        let validators = [
+            dataValidatingFactory.has(fee: networkFee, locale: selectedLocale, onError: nil),
+            dataValidatingFactory.canPayFeeAndAmount(
+                balanceType: .utility(balance: xorBalance), feeAndTip: networkFee,
+                sendAmount: .zero, locale: selectedLocale
+            ),
+            dataValidatingFactory.canPayFeeAndAmount(
+                balanceType: .utility(balance: swapFromBalance),
+                feeAndTip: swapFromChainAsset?.isUtility == true ? networkFee : .zero,
+                sendAmount: info.baseAssetAmount, locale: selectedLocale
+            ),
+            dataValidatingFactory.canPayFeeAndAmount(
+                balanceType: .utility(balance: swapToBalance),
+                feeAndTip: swapToChainAsset?.isUtility == true ? networkFee : .zero,
+                sendAmount: info.targetAssetAmount, locale: selectedLocale
+            )
+        ]
+        guard let view else { return }
+        let attempt = UUID()
+        reviewId = attempt
+        let reviewedFee = networkFee
+        let reviewedBalances = [xorBalance, swapFromBalance, swapToBalance]
+        DataValidationRunner(validators: validators).runValidation { [weak self, weak view] in
+            guard let self, let view, self.view === view, self.reviewId == attempt, self.submissionState == .idle else { return }
+            self.submissionState = .authorizing
+            self.submissionAuthorizer.authorizeSubmission(from: view) { [weak self, weak view] granted in
+                guard let self, self.reviewId == attempt, self.submissionState == .authorizing else { return }
+                self.submissionState = .idle
+                guard granted, let view, self.view === view, self.networkFee == reviewedFee,
+                      [self.xorBalance, self.swapFromBalance, self.swapToBalance] == reviewedBalances,
+                      ReviewedLiquidityPoolExecutionAuthority.allowsSubmission(
+                          remoteEnabled: MultiChainFeaturePolicy.current.polkaswapMutationsEnabled
+                      ) else { return }
+                self.submissionState = .submitting
+                self.checkLoadingState()
+                self.interactor.submit(supplyLiquidityInfo: info)
+            }
+        }
     }
 
     private func provideViewModel() {
@@ -224,6 +274,8 @@ final class LiquidityPoolSupplyConfirmPresenter {
 
 extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmViewOutput {
     func didTapBackButton() {
+        reviewId = UUID()
+        if submissionState != .submitting { submissionState = .completed }
         router.dismiss(view: view)
     }
 
@@ -244,6 +296,7 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmViewOut
     }
 
     func didTapConfirmButton() {
+        guard submissionState == .idle, inputData.baseAssetAmount > 0, inputData.targetAssetAmount > 0 else { return }
         guard MultiChainFeaturePolicy.current.polkaswapMutationsEnabled else {
             router.presentInfo(
                 message: "Liquidity actions are temporarily disabled by the remote safety switch.",
@@ -281,9 +334,7 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmViewOut
             slippage: inputData.slippageTolerance
         )
 
-        interactor.submit(supplyLiquidityInfo: supplyLiquidityInfo)
-
-        changeViewLoadingState(true)
+        validateAndSubmit(supplyLiquidityInfo)
     }
 
     func didLoad(view: LiquidityPoolSupplyConfirmViewInput) {
@@ -330,41 +381,31 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInterac
 
     func didReceiveFeeError(_ error: Error) {
         logger.customError(error)
+        networkFee = nil
+        loadingCollector.feeReady = false
+        provideFeeViewModel()
+        checkLoadingState()
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {
+        let balance: Decimal?
         switch result {
         case let .success(accountInfo):
-            if swapFromChainAsset == chainAsset {
-                swapFromBalance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(chainAsset.asset.precision)
-                    )
-                } ?? .zero
-            }
-            if swapToChainAsset == chainAsset {
-                swapToBalance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(chainAsset.asset.precision)
-                    )
-                } ?? .zero
-            }
-            if chain.utilityChainAssets().first == chainAsset {
-                xorBalance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(chainAsset.asset.precision)
-                    )
-                } ?? .zero
-            }
+            balance = accountInfo.flatMap {
+                Decimal.fromSubstrateAmount($0.data.sendAvailable, precision: Int16(chainAsset.asset.precision))
+            } ?? .zero
         case let .failure(error):
+            balance = nil
             logger.customError(error)
         }
+        if swapFromChainAsset == chainAsset { swapFromBalance = balance }
+        if swapToChainAsset == chainAsset { swapToBalance = balance }
+        if chain.utilityChainAssets().first == chainAsset { xorBalance = balance }
     }
 
     func didReceiveTransactionHash(_ hash: String) {
+        guard submissionState == .submitting else { return }
+        submissionState = .completed
         didSubmitTransactionClosure(hash)
         changeViewLoadingState(false)
 
@@ -376,6 +417,8 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInterac
     }
 
     func didReceiveSubmitError(error: Error) {
+        guard submissionState == .submitting else { return }
+        submissionState = .idle
         changeViewLoadingState(false)
         router.present(error: error, from: view, locale: selectedLocale)
     }

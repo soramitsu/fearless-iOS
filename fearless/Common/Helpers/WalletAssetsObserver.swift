@@ -181,41 +181,18 @@ final class AssetDiscoveryServiceAdapter: AssetDiscoveryService {
             .uniq(predicate: { $0.chainId })
 
         let responses = await withTaskGroup(
-            of: (ChainModel, Result<[ChainAssetId: AccountInfo?], Error>).self,
+            of: (ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)?.self,
             returning: [(ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)].self
         ) { group in
             chains.forEach { chain in
                 group.addTask {
-                    NetworkScanStateStore.markAttempt(
-                        for: chain,
-                        walletId: wallet.metaId,
-                        userDefaults: self.userDefaults
-                    )
-                    do {
-                        let values = try await self.accountInfoRemote.fetchAccountInfos(
-                            for: chain,
-                            wallet: wallet
-                        )
-                        NetworkScanStateStore.markSuccess(
-                            for: chain,
-                            walletId: wallet.metaId,
-                            userDefaults: self.userDefaults
-                        )
-                        return (chain, .success(values))
-                    } catch {
-                        NetworkScanStateStore.markFailure(
-                            for: chain,
-                            walletId: wallet.metaId,
-                            userDefaults: self.userDefaults
-                        )
-                        return (chain, .failure(error))
-                    }
+                    await self.scanChain(chain, wallet: wallet)
                 }
             }
 
             var values: [(ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)] = []
             for await value in group {
-                values.append(value)
+                if let value { values.append(value) }
             }
             return values
         }
@@ -248,6 +225,39 @@ final class AssetDiscoveryServiceAdapter: AssetDiscoveryService {
             failedChainIds: failedChainIds
         )
     }
+
+    private func scanChain(
+        _ chain: ChainModel,
+        wallet: MetaAccountModel
+    ) async -> (ChainModel, Result<[ChainAssetId: AccountInfo?], Error>)? {
+        guard !Task.isCancelled else { return nil }
+        NetworkScanStateStore.markAttempt(
+            for: chain,
+            walletId: wallet.metaId,
+            userDefaults: userDefaults
+        )
+        do {
+            let values = try await accountInfoRemote.fetchAccountInfos(
+                for: chain,
+                wallet: wallet
+            )
+            try Task.checkCancellation()
+            NetworkScanStateStore.markSuccess(
+                for: chain,
+                walletId: wallet.metaId,
+                userDefaults: userDefaults
+            )
+            return (chain, .success(values))
+        } catch {
+            guard !(error is CancellationError), !Task.isCancelled else { return nil }
+            NetworkScanStateStore.markFailure(
+                for: chain,
+                walletId: wallet.metaId,
+                userDefaults: userDefaults
+            )
+            return (chain, .failure(error))
+        }
+    }
 }
 
 protocol WalletAssetsObserver: ApplicationServiceProtocol {
@@ -258,6 +268,12 @@ protocol WalletAssetsObserver: ApplicationServiceProtocol {
     ) async -> MetaAccountModel
 }
 
+struct WalletAssetsObserverEnvironment {
+    var launch: (@escaping () async -> Void) -> Void = { operation in
+        Task { await operation() }
+    }
+}
+
 final class WalletAssetsObserverImpl: WalletAssetsObserver {
     private var wallet: MetaAccountModel
     private let chainRegistry: ChainRegistryProtocol
@@ -266,8 +282,11 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     private let logger: LoggerProtocol
     private let userDefaultsStorage: SettingsManagerProtocol
     private let dailyDiscoveryScheduler: DailyAssetDiscoveryScheduler
+    private let environment: WalletAssetsObserverEnvironment
     private let chainCatalog: AssetDiscoveryChainCatalogProviding
     private var foregroundObserver: NSObjectProtocol?
+    private let lifecycleLock = NSRecursiveLock()
+    private var isActive = false
 
     private lazy var walletAssetsObserverQueue: DispatchQueue = {
         DispatchQueue(label: "co.jp.soramitsu.asset.observer.deliveryQueue")
@@ -281,8 +300,10 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         logger: LoggerProtocol,
         userDefaultsStorage: SettingsManagerProtocol,
         chainCatalog: AssetDiscoveryChainCatalogProviding = RepositoryAssetDiscoveryChainCatalog(),
-        dailyDiscoveryScheduler: DailyAssetDiscoveryScheduler = DailyAssetDiscoveryScheduler()
+        dailyDiscoveryScheduler: DailyAssetDiscoveryScheduler = DailyAssetDiscoveryScheduler(),
+        environment: WalletAssetsObserverEnvironment = .init()
     ) {
+        self.environment = environment
         self.wallet = wallet
         self.chainRegistry = chainRegistry
         self.assetDiscoveryService = assetDiscoveryService
@@ -294,9 +315,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     }
 
     deinit {
-        if let foregroundObserver {
-            NotificationCenter.default.removeObserver(foregroundObserver)
-        }
+        throttle()
     }
 
     // MARK: - WalletAssetsObserver
@@ -316,6 +335,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
             self.wallet = wallet
         }
         let targetWallet = self.wallet
+        guard !Task.isCancelled else { return targetWallet }
         let requestedChains = chainAssets
             .map { $0.chain }
             .uniq(predicate: { $0.chainId })
@@ -330,6 +350,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
                 optedInTestnetIds: optedInTestnetIds
             )
         } catch {
+            guard !(error is CancellationError), !Task.isCancelled else { return targetWallet }
             logger.error("Asset discovery catalog fetch failed: \(error.localizedDescription)")
             // Preserve manual refresh for the requested rows when the complete
             // repository snapshot is temporarily unavailable. The incomplete
@@ -348,6 +369,10 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     // MARK: - ApplicationServiceProtocol
 
     func setup() {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        guard !isActive else { return }
+        isActive = true
         eventCenter.add(observer: self)
         chainRegistry.chainsSubscribe(
             self,
@@ -370,7 +395,12 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     }
 
     func throttle() {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        guard isActive else { return }
+        isActive = false
         chainRegistry.chainsUnsubscribe(self)
+        eventCenter.remove(observer: self)
         if let foregroundObserver {
             NotificationCenter.default.removeObserver(foregroundObserver)
             self.foregroundObserver = nil
@@ -381,7 +411,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
 
     private func handleChains(changes: [DataProviderChange<ChainModel>], accounts: [ChainAccountModel]?) {
         let targetWallet = wallet
-        Task {
+        environment.launch { [self] in
             let changedChains = changes.filter {
                 switch $0 {
                 case .insert, .update:
@@ -435,7 +465,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
 
         dailyDiscoveryScheduler.markAttempt(walletId: targetWallet.metaId, now: now)
 
-        Task {
+        environment.launch { [self] in
             do {
                 let catalog = try await loadCompleteCatalog(wallet: targetWallet)
                 let chains = dailyDiscoveryScheduler.eligibleChains(
@@ -464,6 +494,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         includeTestnets: Bool = false,
         trigger: AssetDiscoveryTrigger
     ) async -> MetaAccountModel {
+        guard !Task.isCancelled else { return scannedWallet }
         // Scans update balances, not presentation intent: zero rows follow
         // PortfolioVisibilityPolicy, and a positive unverified holding stays
         // `.auto` in Detected assets until the user chooses Show or Hide.
@@ -484,7 +515,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
             return false
         }
         UserDefaults.standard.set(true, forKey: key)
-        Task {
+        environment.launch { [self] in
             do {
                 let catalog = try await loadCompleteCatalog(wallet: targetWallet)
                 let chains = catalog.productionChains(wallet: targetWallet)
@@ -516,11 +547,11 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         scanAccountInfo(for: Array(newAccounts), wallet: wallet)
     }
 
-    private func scanAccountInfo(
+    func scanAccountInfo(
         for accounts: [ChainAccountModel],
         wallet targetWallet: MetaAccountModel
     ) {
-        Task {
+        environment.launch { [self] in
             do {
                 let catalog = try await loadCompleteCatalog(wallet: targetWallet)
                 let chains = catalog.productionChains(wallet: targetWallet).filter { chain in

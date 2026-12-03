@@ -249,8 +249,8 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
     func testRegistryDefinesPublicIndexersAndGatedIrohaNetworks() {
         XCTAssertEqual(UniversalWalletRegistry.tonIndexerBaseURL.absoluteString, "https://ti.soramitsu.io")
         XCTAssertEqual(UniversalWalletRegistry.solanaIndexerBaseURL.absoluteString, "https://si.soramitsu.io")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnetIndexerBaseURL.absoluteString, "https://mempool.space/api")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnetIndexerBaseURL.absoluteString, "https://mempool.space/testnet/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnetIndexerBaseURL.absoluteString, "https://blockstream.info/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnetIndexerBaseURL.absoluteString, "https://blockstream.info/testnet/api")
 
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.id, "bitcoin-mainnet")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.chainId, "bitcoin:mainnet")
@@ -259,7 +259,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.addressHrp, "bc")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.accountPath, "m/84'/0'/0'")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.firstReceivePath, "m/84'/0'/0'/0/0")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.indexerBaseURL.absoluteString, "https://mempool.space/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.indexerBaseURL.absoluteString, "https://blockstream.info/api")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.defaultGapLimit, 20)
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.nativeAsset.id, "BTC")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.nativeAsset.symbol, "BTC")
@@ -273,7 +273,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.addressHrp, "tb")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.accountPath, "m/84'/1'/0'")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.firstReceivePath, "m/84'/1'/0'/0/0")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.indexerBaseURL.absoluteString, "https://mempool.space/testnet/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.indexerBaseURL.absoluteString, "https://blockstream.info/testnet/api")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.defaultGapLimit, 20)
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.nativeAsset.id, "BTC")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.nativeAsset.symbol, "BTC")
@@ -302,6 +302,11 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
 
         XCTAssertEqual(UniversalWalletRegistry.taira.id, "taira-testnet")
         XCTAssertEqual(UniversalWalletRegistry.taira.chainId, "iroha3-taira")
+        XCTAssertEqual(UniversalWalletRegistry.taira.protocolChainId, "fc56984b-2be7-431d-840e-21514d1883f0")
+        for candidate in [UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id] {
+            XCTAssertEqual(UniversalWalletChainAccountSupport.canonicalChainId(for: candidate), "iroha3-taira")
+            XCTAssertTrue(UniversalWalletChainAccountSupport.chainId(UniversalWalletRegistry.taira.chainId, matches: candidate))
+        }
         XCTAssertEqual(UniversalWalletRegistry.taira.chainDiscriminant, 369)
         XCTAssertEqual(UniversalWalletRegistry.taira.toriiBaseURL?.absoluteString, "https://taira.sora.org")
         XCTAssertEqual(UniversalWalletRegistry.tairaRegistryEntry.endpoints.map(\.url), ["https://taira.sora.org"])

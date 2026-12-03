@@ -29,11 +29,13 @@ final class StakingPoolJoinConfigPresenter {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
 
-    private lazy var balanceMinusFeeAndED: Decimal = {
-        let existentialDepositDecimal = Decimal.fromSubstrateAmount(existentialDeposit ?? BigUInt.zero, precision: Int16(chainAsset.asset.precision)) ?? 0.0
-        return (balance ?? 0) - (fee ?? 0) - existentialDepositDecimal
-
-    }()
+    private var balanceMinusFeeAndED: Decimal {
+        guard let balance, let fee, let existentialDeposit,
+              let deposit = Decimal.fromSubstrateAmount(
+                  existentialDeposit, precision: Int16(chainAsset.asset.precision)
+              ) else { return .zero }
+        return max(balance - fee - deposit, .zero)
+    }
 
     // MARK: - Constructors
 
@@ -137,8 +139,9 @@ extension StakingPoolJoinConfigPresenter: StakingPoolJoinConfigViewOutput {
     }
 
     func didTapContinueButton() {
+        guard minJoinBond != nil else { return }
         let inputAmount = inputResult?.absoluteValue(from: balanceMinusFeeAndED) ?? 0.0
-        let spendingAmount = inputAmount.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
+        let spendingAmount = (inputAmount + (fee ?? .zero)).toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
         DataValidationRunner(validators: [
             dataValidatingFactory.canNominate(
                 amount: inputAmount,
@@ -196,7 +199,12 @@ extension StakingPoolJoinConfigPresenter: StakingPoolJoinConfigInteractorOutput 
         case let .success(existentialDeposit):
             self.existentialDeposit = existentialDeposit
         case let .failure(error):
+            existentialDeposit = nil
             logger?.error(error.localizedDescription)
+        }
+        provideAssetVewModel()
+        if case .rate = inputResult {
+            provideInputViewModel()
         }
     }
 
@@ -214,9 +222,14 @@ extension StakingPoolJoinConfigPresenter: StakingPoolJoinConfigInteractorOutput 
                 balance = Decimal.zero
             }
 
-            provideAssetVewModel()
         case let .failure(error):
+            balance = nil
+            totalAmount = nil
             logger?.error("StakingPoolJoinConfigPresenter.didReceiveAccountInfo.error: \(error)")
+        }
+        provideAssetVewModel()
+        if case .rate = inputResult {
+            provideInputViewModel()
         }
     }
 
@@ -229,30 +242,21 @@ extension StakingPoolJoinConfigPresenter: StakingPoolJoinConfigInteractorOutput 
                 fee = nil
             }
 
-            provideAssetVewModel()
-            provideFeeViewModel()
-
-            switch inputResult {
-            case .rate:
-                provideInputViewModel()
-            default:
-                break
-            }
-
         case let .failure(error):
+            fee = nil
             logger?.error("StakingPoolJoinConfigPresenter.didReceiveFee.error: \(error)")
+        }
+        provideAssetVewModel()
+        provideFeeViewModel()
+        if case .rate = inputResult {
+            provideInputViewModel()
         }
     }
 
     func didReceiveMinBond(_ minJoinBond: BigUInt?) {
-        guard let minJoinBond = minJoinBond else {
-            return
+        self.minJoinBond = minJoinBond.flatMap {
+            Decimal.fromSubstrateAmount($0, precision: Int16(chainAsset.asset.precision))
         }
-
-        self.minJoinBond = Decimal.fromSubstrateAmount(
-            minJoinBond,
-            precision: Int16(chainAsset.asset.precision)
-        )
     }
 }
 

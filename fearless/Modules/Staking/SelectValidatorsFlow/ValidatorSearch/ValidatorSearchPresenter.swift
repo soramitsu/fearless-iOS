@@ -36,6 +36,10 @@ final class ValidatorSearchPresenter {
         self.localizationManager = localizationManager
     }
 
+    deinit {
+        interactor.cancelSearch()
+    }
+
     // MARK: - Private functions
 
     private func provideViewModels() {
@@ -63,10 +67,18 @@ final class ValidatorSearchPresenter {
     }
 
     private func performSearch() {
+        interactor.cancelSearch()
+        if isSearching {
+            view?.didStopSearch()
+            isSearching = false
+        }
+
         guard !viewModelState.searchString.isEmpty else {
             provideViewModels()
             return
         }
+
+        isSearching = true
 
         if let accountId = try? AddressFactory.accountId(
             from: viewModelState.searchString,
@@ -76,7 +88,6 @@ final class ValidatorSearchPresenter {
             return
         }
 
-        isSearching = true
         viewModelState.performSearch()
     }
 }
@@ -98,12 +109,6 @@ extension ValidatorSearchPresenter: ValidatorSearchPresenterProtocol {
 
     func search(for textEntry: String) {
         viewModelState.searchString = textEntry
-
-        if isSearching {
-            view?.didStopSearch()
-            isSearching = false
-        }
-
         performSearch()
     }
 
@@ -160,6 +165,8 @@ extension ValidatorSearchPresenter: ValidatorSearchModelStateListener {
     }
 
     func didReceiveError(error _: Error) {
+        isSearching = false
+        view?.didStopSearch()
         viewModelState.updateViewModel(nil)
         view?.didReset()
     }

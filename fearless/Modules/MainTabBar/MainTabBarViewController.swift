@@ -7,7 +7,9 @@ final class MainTabBarViewController: UITabBarController {
     private var viewAppeared: Bool = false
 
     private let tabBarBackgroundView = TabBarBackgroundView()
+    private let tabWell = TabBarSunlitWell()
     private let middleButton = TabBarMiddleButton(frame: .zero)
+    private var tabBarUsesFoldPane = false
     private let middleButtonTouchTarget = TabBarMiddleButtonTouchTarget()
     private var accessibleTabs: [MainTabBarDestination: TabBarAccessibilityElement] = [:]
     /// The root controller of every destination, kept for both tab modes.
@@ -66,7 +68,10 @@ final class MainTabBarViewController: UITabBarController {
             return
         }
 
+        tabBarUsesFoldPane = AdaptiveLayout.layoutHorizontalBar(tabBar, in: view, wasUsingPane: tabBarUsesFoldPane)
         tabBar.sendSubviewToBack(tabBarBackgroundView)
+        tabWell.keep(in: tabBar, above: tabBarBackgroundView)
+        tabWell.update(in: tabBar, selectedIndex: selectedIndex, animated: false)
         tabBar.bringSubviewToFront(middleButton)
         layoutMiddleButtonTouchTarget()
         view.bringSubviewToFront(middleButtonTouchTarget)
@@ -111,13 +116,14 @@ final class MainTabBarViewController: UITabBarController {
             appearance.backgroundEffect = nil
             appearance.shadowColor = .clear
             appearance.stackedLayoutAppearance.normal.titleTextAttributes = [
-                .foregroundColor: R.color.colorGray() ?? UIColor.gray,
+                .foregroundColor: FWSunlit.Palette.textTertiary,
                 .font: UIFont.systemFont(ofSize: 12, weight: .medium)
             ]
             appearance.stackedLayoutAppearance.selected.titleTextAttributes = [
-                .foregroundColor: R.color.colorWhite() ?? UIColor.white,
+                .foregroundColor: FWSunlit.Palette.brandText,
                 .font: UIFont.systemFont(ofSize: 12, weight: .semibold)
             ]
+            TabBarSunlitWell.applyColors(to: tabBar, appearance: appearance)
             tabBar.standardAppearance = appearance
 
             if #available(iOS 15.0, *) {
@@ -133,6 +139,7 @@ final class MainTabBarViewController: UITabBarController {
         tabBarBackgroundView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
         }
+        tabWell.keep(in: tabBar, above: tabBarBackgroundView)
 
         tabBar.addSubview(middleButton)
         middleButton.snp.makeConstraints { make in
@@ -286,6 +293,7 @@ final class MainTabBarViewController: UITabBarController {
 
         middleButton.isSelected = selectedIndex == MainTabBarDestination.polkaswap.rawValue
         updateAccessibleTabs()
+        tabWell.update(in: tabBar, selectedIndex: selectedIndex, animated: true)
     }
 
     private func updateAccessibleTabs() {
@@ -297,11 +305,33 @@ final class MainTabBarViewController: UITabBarController {
         for (destination, element) in accessibleTabs {
             element.accessibilityLabel = destination.title
             element.accessibilityTraits = selectedIndex == destination.rawValue ? [.button, .selected] : .button
+            if view.traitCollection.isLargePhoneWindow,
+               let frame = TabBarSunlitWell.systemItemFrame(in: tabBar, title: destination.title) {
+                element.accessibilityFrameInContainerSpace = frame
+                continue
+            }
             element.accessibilityFrameInContainerSpace = CGRect(
                 x: CGFloat(destination.rawValue) * slotWidth, y: 0,
                 width: slotWidth, height: max(44, tabBar.bounds.height - tabBar.safeAreaInsets.bottom)
             )
         }
+    }
+}
+
+// MARK: - Vertical bar
+
+extension MainTabBarViewController {
+    /// The custom bar stays horizontal (`AdaptiveLayout.keepsHorizontalBars`); iPad keeps the system's choice.
+    @available(iOS 27.1, *)
+    override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? .disabled : super.preferredVerticalBarBehavior
+    }
+
+    @available(iOS 27.1, *)
+    override var childForPreferredVerticalBarBehavior: UIViewController? {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? nil : super.childForPreferredVerticalBarBehavior
     }
 }
 
@@ -401,5 +431,14 @@ extension MainTabBarViewController: Localizable {
         }
         middleButton.accessibilityLabel = "Polkaswap"
         updateAccessibleTabs()
+    }
+}
+
+// MARK: - Launch flight tiers (kit v4)
+
+extension MainTabBarViewController: FWFlightTiered {
+    /// The tab bar flies with the header, at tier 2; the selected tab declares the rest.
+    var flightTiers: [FWFlightTier] {
+        [FWFlightTier(view: tabBar, tier: 2)]
     }
 }

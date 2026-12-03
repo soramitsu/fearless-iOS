@@ -2,6 +2,39 @@ import XCTest
 @testable import fearless
 
 final class IrohaToriiClientTests: XCTestCase {
+
+
+
+    func testRedirectDelegateRefusesAnotherEndpoint() throws {
+        let url = try XCTUnwrap(URL(string: "https://taira.sora.org/v1/mcp"))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 307, httpVersion: nil, headerFields: nil))
+        var called = false
+        IrohaNoRedirectURLSessionDelegate().urlSession(
+            session, task: session.dataTask(with: url), willPerformHTTPRedirection: response,
+            newRequest: URLRequest(url: URL(string: "https://other.example")!)
+        ) { redirected in
+            called = true
+            XCTAssertNil(redirected)
+        }
+        XCTAssertTrue(called)
+    }
+
+    func testNoRedirectTransportReturnsSuccessAndRejectsRedirectStatus() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [IrohaTransportURLProtocol.self]
+        let transport = IrohaNoRedirectHTTPTransport(configuration: configuration)
+        let success = try await transport.perform(URLRequest(url: URL(string: "https://taira.sora.org/success")!))
+        XCTAssertEqual(success, Data("Healthy".utf8))
+        do {
+            _ = try await transport.perform(URLRequest(url: URL(string: "https://taira.sora.org/redirect")!))
+            XCTFail("A redirect status must not be accepted as success")
+        } catch {
+            XCTAssertEqual(error as? UniversalWalletHTTPTransportError, .httpStatusCode(307, Data("Healthy".utf8)))
+        }
+    }
+
     func testDelegatesReadEndpointsThroughValidatedToriiRoutes() async throws {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
@@ -173,6 +206,23 @@ final class IrohaToriiClientTests: XCTestCase {
             request.url.map { requestedURLs.append($0) }
             return queuedResponses.isEmpty ? Data("{}".utf8) : queuedResponses.removeFirst()
         }
+    }
+
+    private final class IrohaTransportURLProtocol: URLProtocol {
+        override class func canInit(with _: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            guard let url = request.url,
+                  let response = HTTPURLResponse(
+                      url: url, statusCode: url.path == "/redirect" ? 307 : 200,
+                      httpVersion: nil, headerFields: ["Content-Type": "text/plain"]
+                  ) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("Healthy".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
     }
 
     private static let account = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"

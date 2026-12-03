@@ -144,6 +144,14 @@ class AccountConfirmTests: XCTestCase {
     }
 
     func testMnemonicConfirm() throws {
+        try assertFirstWalletCreation(usingEncryptedFile: false)
+    }
+
+    func testFileBackupCreatesAndBindsTheUnbackedWallet() throws {
+        try assertFirstWalletCreation(usingEncryptedFile: true)
+    }
+
+    private func assertFirstWalletCreation(usingEncryptedFile: Bool) throws {
         // given
 
         let view = MockAccountConfirmViewProtocol()
@@ -185,9 +193,15 @@ class AccountConfirmTests: XCTestCase {
                                                   operationManager: OperationManager(),
                                                   eventCenter: eventCenter)
 
-        let presenter = AccountConfirmPresenter(interactor: interactor,
-                                                wireframe: wireframe,
-                                                localizationManager: LocalizationManager.shared)
+        let expectation = XCTestExpectation(description: "Wallet persisted and routed")
+        var walletForFile: MetaAccountModel?
+        let presenter = AccountConfirmPresenter(
+            interactor: interactor, wireframe: wireframe, localizationManager: LocalizationManager.shared,
+            proceedToFileBackup: { _ in
+                walletForFile = interactor.savedWallet
+                expectation.fulfill()
+            }
+        )
         interactor.presenter = presenter
 
         let setupExpectation = XCTestExpectation()
@@ -199,8 +213,6 @@ class AccountConfirmTests: XCTestCase {
                 setupExpectation.fulfill()
             }
         }
-
-        let expectation = XCTestExpectation()
 
         stub(wireframe) { stub in
             when(stub.proceed(from: any(AccountConfirmViewProtocol?.self),
@@ -225,7 +237,11 @@ class AccountConfirmTests: XCTestCase {
 
         wait(for: [setupExpectation], timeout: Constants.defaultExpectationDuration)
 
-        presenter.confirm(words: mnemonic.allWords())
+        if usingEncryptedFile {
+            presenter.useEncryptedBackup()
+        } else {
+            presenter.confirm(words: mnemonic.allWords())
+        }
 
         // then
 
@@ -237,6 +253,8 @@ class AccountConfirmTests: XCTestCase {
         }
 
         XCTAssertEqual(selectedAccount.name, newAccountRequest.username)
+        XCTAssertEqual(selectedAccount.hasBackup, !usingEncryptedFile)
+        XCTAssertEqual(walletForFile?.metaId, usingEncryptedFile ? selectedAccount.metaId : nil)
 
         let metaId = selectedAccount.metaId
 
@@ -873,6 +891,8 @@ final class AccountConfirmPresentationTests: XCTestCase {
     func testOrdinaryFactoryLiveTextKeepsHeadingSelectionAndNativeBack() async throws {
         let fixture = try ordinaryTextFixture(language: "en", creating: true)
         let controller = fixture.controller
+        var backupTaps = 0
+        controller.useEncryptedBackup = { backupTaps += 1 }
         let window = try show(controller, category: .large)
         defer { close(window) }
         let navigation = try XCTUnwrap(controller.navigationController)
@@ -893,6 +913,13 @@ final class AccountConfirmPresentationTests: XCTestCase {
             await settle(window)
             XCTAssertEqual(controller.title, R.string.localizable.accountConfirmationTitle(preferredLanguages: [language]))
             XCTAssertEqual(wordButtons(controller), choices)
+            let backup = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? FWWelcomeActionButton }
+                .first { $0.accessibilityIdentifier == "onboardingEncryptedBackup" })
+            XCTAssertEqual(backup.accessibilityLabel, RecoveryText.string("export_create", locale: language))
+            assertCompleteLabel(backup.label)
+            let beforeTap = backupTaps
+            await activate(backup, in: window, scroll: try scrollView(controller), dispatchWithDisplayedTraits: true)
+            XCTAssertEqual(backupTaps, beforeTap + 1)
             XCTAssertTrue(controller.navigationItem.rightBarButtonItem?.customView === reset)
             let heading = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }
                 .first { $0.text == controller.title })
@@ -911,9 +938,13 @@ final class AccountConfirmPresentationTests: XCTestCase {
         fixture.presenter.resetWords = fixture.words
         await activate(reset, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
         XCTAssertEqual(fixture.presenter.resets, 1)
-        let back = try XCTUnwrap(descendants(navigation.navigationBar).compactMap { $0 as? UIControl }.first {
-            let frame = $0.convert($0.bounds, to: window)
-            return self.isVisible($0) && frame.width > 0 && frame.maxX < window.bounds.midX && $0 !== reset
+        // UIKit can host its floating Back control beside the bar in the navigation controller's view.
+        let back = try XCTUnwrap(descendants(navigation.view).compactMap { $0 as? UIControl }.first { control in
+            guard !control.isDescendant(of: controller.view), control.isEnabled, isVisible(control), !control.bounds.isEmpty,
+                  !control.isDescendant(of: reset), !reset.isDescendant(of: control) else { return false }
+            let frame = control.convert(control.bounds, to: window)
+            let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+            return hit === control || hit?.isDescendant(of: control) == true
         })
         await activate(back, in: window, scroll: nil)
         XCTAssertTrue(navigation.topViewController === previous, "The original native Back control must still navigate")

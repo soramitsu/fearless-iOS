@@ -429,8 +429,8 @@ final class WalletTransactionHistoryTests: XCTestCase {
         let expected = [
             "1": alchemy, "56": alchemy, "137": alchemy, "42161": alchemy, "10": alchemy,
             "43114": routescan,
-            // Polygon zkEVM was retired; X Layer and Kaia have no replacement indexer credentials yet.
-            "1101": oklink, "196": oklink, "8217": oklink
+            // Polygon zkEVM and X Layer still use the catalog fallback. Kaia uses its dedicated history service.
+            "1101": oklink, "196": oklink, "8217": String(describing: KaiaHistoryOperationFactory.self)
         ]
         let oklinkRoutes = try Self.registryChains().filter {
             ["www.oklink.com", "oklink.com"].contains($0.externalApi?.history?.url.host?.lowercased() ?? "")
