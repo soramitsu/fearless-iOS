@@ -113,6 +113,19 @@ final class CovJNetInfoInteractorTests: XCTestCase {
 }
 
 final class CovJNetInfoModuleTests: XCTestCase {
+    private func present(_ controller: UIViewController, in host: CovJHostedView) {
+        let appeared = expectation(description: "Network information finished presenting")
+        host.controller.present(controller, animated: false) { appeared.fulfill() }
+        wait(for: [appeared], timeout: 10)
+        XCTAssertTrue(host.presented === controller)
+    }
+
+    private func assertDismissed(_ controller: UIViewController, from host: CovJHostedView) {
+        XCTAssertTrue(CovJWait.until(timeout: 10) {
+            host.presented == nil && controller.presentingViewController == nil
+        }, "The network information screen must finish dismissing")
+    }
+
     func testFactoryBuildsEditableScreenThatClosesAfterUnchangedUpdate() throws {
         let host = try CovJHostedView()
         defer { host.close() }
@@ -127,8 +140,7 @@ final class CovJNetInfoModuleTests: XCTestCase {
         XCTAssertTrue(presenter.interactor is NetworkInfoInteractor)
         XCTAssertTrue(presenter.chain === chain)
 
-        host.controller.present(controller, animated: false)
-        XCTAssertTrue(CovJWait.until { host.presented === controller })
+        present(controller, in: host)
         let fields = CovJViewFixture.descendants(AnimatedTextField.self, in: controller.view)
         XCTAssertTrue(fields.contains { $0.text == "alpha" })
         XCTAssertTrue(fields.contains { $0.text == "wss://alpha.invalid" })
@@ -136,7 +148,7 @@ final class CovJNetInfoModuleTests: XCTestCase {
         XCTAssertEqual(controller.title, R.string.localizable.networkInfoTitle(preferredLanguages: controller.selectedLocale.rLanguages))
 
         presenter.activateUpdate()
-        XCTAssertTrue(CovJWait.until { host.presented == nil })
+        assertDismissed(controller, from: host)
     }
 
     func testWireframeCloseDismissesOnlyPresentedScreens() throws {
@@ -149,12 +161,11 @@ final class CovJNetInfoModuleTests: XCTestCase {
         wireframe.close(view: view)
         XCTAssertNil(host.presented)
 
-        host.controller.present(view.controller, animated: false)
-        XCTAssertTrue(CovJWait.until { host.presented === view.controller })
+        present(view.controller, in: host)
         let fields = CovJViewFixture.descendants(AnimatedTextField.self, in: view.controller.view)
         XCTAssertTrue(fields.allSatisfy { !$0.isUserInteractionEnabled })
 
         wireframe.close(view: view)
-        XCTAssertTrue(CovJWait.until { host.presented == nil })
+        assertDismissed(view.controller, from: host)
     }
 }
