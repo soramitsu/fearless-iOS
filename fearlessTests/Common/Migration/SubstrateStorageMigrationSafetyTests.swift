@@ -5911,7 +5911,15 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             completionExpectation.fulfill()
         }
 
-        wait(for: [completionExpectation], timeout: Constants.defaultExpectationDuration)
+        // The callback follows the on-disk recovery and is delivered on the main queue.
+        let completion = withExtendedLifetime(migrator) {
+            XCTWaiter.wait(for: [completionExpectation], timeout: 30)
+        }
+        guard completion == .completed else {
+            let directory = try XCTUnwrap(testDirectory)
+            testDirectory = nil // The utility queue may still be using this fixture.
+            return XCTFail("Migration callback did not complete (\(completion)). Fixture retained at \(directory.path)")
+        }
         XCTAssertTrue(try durableStoreFamilySnapshot(at: storeURL).isEmpty)
         let archiveURL = try XCTUnwrap(try retainedDirectories().first)
         XCTAssertEqual(try retainedDirectories().count, 1)
