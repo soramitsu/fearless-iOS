@@ -50,6 +50,7 @@ public final class AppSettings {
     private enum Key {
         static let fiat = "fearless.ui.fiatCurrency"
         static let appearance = "fearless.ui.appearance"
+        static let soundEffects = "fearless.ui.soundEffects"
         static let hideZero = "fearless.ui.hideZeroBalances"
         static let showTestnets = "fearless.ui.showTestnets"
         static let menuBarExtra = "fearless.ui.menuBarExtra"
@@ -65,6 +66,7 @@ public final class AppSettings {
     private struct Values {
         var fiatCode: String
         var appearance: AppearancePreference
+        var soundEffectsEnabled: Bool
         var hideZeroBalances: Bool
         var showTestnets: Bool
         var balancesHidden: Bool
@@ -88,6 +90,7 @@ public final class AppSettings {
         defaults.register(defaults: [
             Key.fiat: "usd",
             Key.appearance: AppearancePreference.system.rawValue,
+            Key.soundEffects: true,
             Key.hideZero: false,
             Key.showTestnets: false,
             Key.menuBarExtra: false,
@@ -101,6 +104,7 @@ public final class AppSettings {
         values = Values(
             fiatCode: defaults.string(forKey: Key.fiat) ?? "usd",
             appearance: AppearancePreference(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system,
+            soundEffectsEnabled: defaults.bool(forKey: Key.soundEffects),
             hideZeroBalances: defaults.bool(forKey: Key.hideZero),
             showTestnets: defaults.bool(forKey: Key.showTestnets),
             balancesHidden: defaults.bool(forKey: Key.balancesHidden),
@@ -135,6 +139,15 @@ public final class AppSettings {
             guard values.appearance != newValue else { return }
             values.appearance = newValue
             defaults.set(newValue.rawValue, forKey: Key.appearance)
+        }
+    }
+
+    public var soundEffectsEnabled: Bool {
+        get { values.soundEffectsEnabled }
+        set {
+            guard values.soundEffectsEnabled != newValue else { return }
+            values.soundEffectsEnabled = newValue
+            defaults.set(newValue, forKey: Key.soundEffects)
         }
     }
 

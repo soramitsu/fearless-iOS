@@ -1,3 +1,4 @@
+import AVFoundation
 import DesignSystem
 import Foundation
 import Testing
@@ -240,6 +241,33 @@ struct SendSubmissionTests {
         await model.review()
         #expect(model.stage == .review)
         return (model, fixture)
+    }
+
+    @Test func theSendCallIsBundledAndOnlyFiresForTheFirstBroadcast() async throws {
+        let player = try #require(AppModel.sendSound)
+        #expect(abs(player.duration - 0.74) < 0.05)
+
+        let fixture = try await Fixture.make()
+        var plays = 0
+        func makeModel() -> SendModel {
+            SendModel(wallet: fixture.wallet, rows: fixture.rows, initialAssetID: nil, fiat: .usd,
+                      services: fixture.services, onSent: { plays += 1 })
+        }
+        let model = makeModel()
+        model.apply(.signed)
+        #expect(plays == 0)
+        let broadcast = TransferProgress.broadcast(hash: "0xabc", explorerURL: nil)
+        model.apply(broadcast)
+        #expect(plays == 1)
+        model.apply(broadcast)
+        model.apply(.included(blockHash: nil))
+        model.apply(.finalized)
+        let closed = makeModel()
+        closed.cancelObservation()
+        closed.apply(broadcast)
+        makeModel().apply(.failed(reason: "Rejected"))
+        makeModel().apply(.outcomeUnknown(reason: "Timeout"))
+        #expect(plays == 1)
     }
 
     @Test func aSuccessfulTransferLightsEveryStage() async throws {

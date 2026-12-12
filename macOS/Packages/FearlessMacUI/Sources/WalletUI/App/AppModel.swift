@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import DesignSystem
 import Foundation
 import IrohaConnect
@@ -363,6 +364,13 @@ public final class AppModel {
         settings.balancesHidden.toggle()
     }
 
+    static let sendSound: AVAudioPlayer? = {
+        guard let url = DesignSystemResources.url(
+            forResource: "feedback-send", withExtension: "m4a", subdirectory: "Brand/Audio"
+        ) else { return nil }
+        return try? AVAudioPlayer(contentsOf: url)
+    }()
+
     func presentSend(assetID: AssetID? = nil) {
         guard isUnlocked, let wallet = selectedWallet else { return }
         guard !wallet.isWatchOnly else {
@@ -375,9 +383,18 @@ public final class AppModel {
             return
         }
         let preferred = assetID ?? (section == .assets ? selectedAssetID : nil)
-        sheet = .send(SendModel(wallet: wallet, rows: rows, initialAssetID: preferred, fiat: settings.fiat, services: services) { [weak self] in
-            Task { await self?.refresh() }
-        })
+        sheet = .send(SendModel(
+            wallet: wallet, rows: rows, initialAssetID: preferred, fiat: settings.fiat, services: services,
+            onSent: { [weak self] in
+                guard let self, isUnlocked, settings.soundEffectsEnabled, NSApplication.shared.isActive,
+                      let player = Self.sendSound else { return }
+                player.currentTime = 0
+                player.play()
+            },
+            onCompleted: { [weak self] in
+                Task { await self?.refresh() }
+            }
+        ))
     }
 
     func presentReceive(chainID: ChainID? = nil) {

@@ -14,6 +14,8 @@ struct SettingsTests {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let first = AppSettings(defaults: defaults)
+        #expect(first.soundEffectsEnabled)
+        first.soundEffectsEnabled = false
         #expect(first.fiat == .usd)
         #expect(first.appearance == .system)
         #expect(!first.menuBarExtraEnabled, "the menu bar extra is off until the user turns it on")
@@ -26,6 +28,7 @@ struct SettingsTests {
         first.autoLockMinutes = 15
 
         let second = AppSettings(defaults: defaults)
+        #expect(!second.soundEffectsEnabled)
         #expect(second.fiat == .jpy)
         #expect(second.appearance == .dark)
         #expect(second.balancesHidden)

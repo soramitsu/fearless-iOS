@@ -25,9 +25,9 @@ const ASSETS = join(ROOT, 'fearless', 'Assets.xcassets');
 const MEDIA = join(ROOT, 'fearless', 'Brand');
 const MANIFEST = join(ROOT, 'design', 'brand', 'ios-brand-assets.manifest.json');
 const KIT_NAME = 'fearless-yatagarasu-brand-kit';
-// Kit v3 (2026-11-13) adds the launch, feel and sound files; kit v4 (2026-11-15) adds the shikiban tokens. Every
-// earlier file is byte-identical.
-const KIT_MANIFEST_SHA256 = '19675ac743881b28bcae83a24f3ee15702c5a8af2b7a5d901c858848c4d74cd7';
+// Kit v3 (2026-11-13) adds the launch, feel and sound files; kit v4 (2026-11-15) adds the shikiban tokens.
+// The December 2026 kit replaces only the send sound with the Yatagarasu field recording mix.
+const KIT_MANIFEST_SHA256 = '3c3c5af31a3cbffe81485951a9891efdd5d62b71b486543563e65dcb69c625ce';
 
 // Brand colours (kit tokens/colors.json). Solar gold and pink light the badge's glow, as FWSunlit's sun does.
 const INK = '#120A2E';
@@ -218,6 +218,9 @@ const FEEL = {
   'solar-geometry.json': 'tokens/solar-geometry.json',
 };
 for (const [name, path] of Object.entries(FEEL)) record(join(MEDIA, name), kitFile(path));
+
+// The Mac design system bundles the same sound. Only the Audio subdirectory is generated here.
+record(join(ROOT, 'macOS/Packages/FearlessMacUI/Sources/DesignSystem/Resources/Brand/Audio/feedback-send.m4a'), kitFile('audio/send.m4a'));
 
 // 6b. Shikiban (kit v4, SPEC "Shikiban: depth, instruments and sacred geometry"): every number of the launch flight, the
 // sync dial, the seal, the loader and the asanoha lattice. Copied byte for byte; the app reads it, never retypes it.

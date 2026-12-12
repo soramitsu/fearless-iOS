@@ -25,6 +25,7 @@ final class SendModel: Identifiable {
     @ObservationIgnored private let services: WalletServices
     @ObservationIgnored private let locale: Locale
     @ObservationIgnored private let debounce: Duration
+    @ObservationIgnored private var onSent: (() -> Void)?
     @ObservationIgnored private let onCompleted: () -> Void
 
     /// Assets the wallet can send from, with their balances.
@@ -85,6 +86,7 @@ final class SendModel: Identifiable {
         services: WalletServices,
         locale: Locale = .current,
         debounce: Duration = .milliseconds(300),
+        onSent: (() -> Void)? = nil,
         onCompleted: @escaping () -> Void = {}
     ) {
         self.wallet = wallet
@@ -93,6 +95,7 @@ final class SendModel: Identifiable {
         self.services = services
         self.locale = locale
         self.debounce = debounce
+        self.onSent = onSent
         self.onCompleted = onCompleted
         if let initialAssetID, rows.contains(where: { $0.id == initialAssetID }) {
             assetID = initialAssetID
@@ -519,6 +522,12 @@ final class SendModel: Identifiable {
         case .broadcast(let hash, let url):
             transactionHash = hash
             explorerURL = AddressFormat.webURL(url)
+            // The engine reports broadcast only after submission was accepted.
+            // Consume the cue here so repeated updates cannot replay it.
+            if sealStage < .sent, !isFinished {
+                onSent?()
+                onSent = nil
+            }
             sealStage = max(sealStage, .sent)
         case .included:
             sealStage = max(sealStage, .accepted)
@@ -540,6 +549,7 @@ final class SendModel: Identifiable {
     /// Stops listening (the sheet was closed). A submitted transfer keeps
     /// going on the network; Activity shows how it ends.
     func cancelObservation() {
+        onSent = nil
         recipientTask?.cancel()
         prepareTask?.cancel()
         approvalPassword = ""

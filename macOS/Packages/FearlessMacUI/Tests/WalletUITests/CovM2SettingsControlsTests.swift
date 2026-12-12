@@ -44,13 +44,15 @@ extension CovM2 {
             let settings = app.settings
             let host = CovM2Host(GeneralSettingsTab(app: app), size: Self.tabSize)
             defer { host.close() }
-            #expect(await host.waitFor { $0.elements(role: .checkBox).count == 4 })
+            #expect(await host.waitFor { $0.elements(role: .checkBox).count == 5 })
+            #expect(settings.soundEffectsEnabled)
             let before = (settings.hideZeroBalances, settings.showTestnets, settings.balancesHidden, settings.menuBarExtraEnabled)
             for checkbox in host.tree.elements(role: .checkBox) {
                 // A checkbox acts on a press even when the node reports false; the effect is checked below.
                 _ = checkbox.press()
                 await host.settle(2)
             }
+            #expect(!settings.soundEffectsEnabled)
             #expect(settings.hideZeroBalances != before.0)
             #expect(settings.showTestnets != before.1)
             #expect(settings.balancesHidden != before.2)

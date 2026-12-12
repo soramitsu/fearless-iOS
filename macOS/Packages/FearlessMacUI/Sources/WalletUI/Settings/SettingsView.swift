@@ -63,6 +63,12 @@ struct GeneralSettingsTab: View {
                 .pickerStyle(.segmented)
             }
 
+            Section("Sound effects") {
+                Toggle("Play a sound when sending a transfer", isOn: Binding(
+                    get: { settings.soundEffectsEnabled }, set: { settings.soundEffectsEnabled = $0 }
+                ))
+            }
+
             Section("Assets") {
                 Toggle("Hide zero balances", isOn: Binding(get: { settings.hideZeroBalances }, set: { settings.hideZeroBalances = $0 }))
                 Toggle("Show test networks", isOn: Binding(get: { settings.showTestnets }, set: { settings.showTestnets = $0 }))
@@ -95,7 +101,7 @@ struct GeneralSettingsTab: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(height: 500)
+        .frame(height: 580)
     }
 }
 

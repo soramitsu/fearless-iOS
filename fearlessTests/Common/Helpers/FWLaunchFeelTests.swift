@@ -1,4 +1,5 @@
 @testable import fearless
+import AVFoundation
 import SoraFoundation
 import SoraKeystore
 import SSFModels
@@ -163,7 +164,7 @@ final class FWFeedbackTests: XCTestCase {
         XCTAssertEqual(feedback.play(.launchArrive), FWFeedbackOutcome(sound: false, haptic: true))
         XCTAssertEqual(sound.played, ["feedback-send", "feedback-receive"])
         XCTAssertEqual(haptics.played.map { $0.0 }, [.send, .receive, .commit, .failure, .launchArrive])
-        // The touch is timed to the sound: the send's crisp tap lands on its high note.
+        // The new send recording preserves the original tap timing.
         let send = try XCTUnwrap(haptics.played.first.map { $0.1 })
         XCTAssertEqual(send.count, 2)
         XCTAssertEqual(send.first?.type, .continuous)
@@ -183,6 +184,7 @@ final class FWFeedbackTests: XCTestCase {
             isForeground: { foreground }, isLaunching: { launching }
         )
         settings.soundEnabled = false
+        XCTAssertEqual(feedback.play(.send), FWFeedbackOutcome(sound: false, haptic: true, skipped: ["sound-off"]))
         XCTAssertEqual(feedback.play(.receive), FWFeedbackOutcome(sound: false, haptic: true, skipped: ["sound-off"]))
         settings.soundEnabled = true
         settings.hapticsEnabled = false
@@ -212,6 +214,12 @@ final class FWFeedbackTests: XCTestCase {
         XCTAssertEqual(send.count, 2)
         XCTAssertEqual(send.first?.time ?? 0, 0.26, accuracy: 0.0001)
         XCTAssertEqual(send.last?.style, .rigid)
+    }
+
+    func testBundledSendCallDecodes() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "feedback-send", withExtension: "m4a"))
+        let player = try AVAudioPlayer(contentsOf: url)
+        XCTAssertEqual(player.duration, 0.74, accuracy: 0.05)
     }
 
     func testBothSoundsShipInTheBundle() {

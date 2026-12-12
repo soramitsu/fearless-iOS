@@ -155,6 +155,32 @@ final class FWSkyCardContrastTests: XCTestCase {
 /// largest supported phones and at the largest accessibility text size, while drawing and once settled.
 @MainActor
 final class AllDoneSolarGeometryLayoutTests: XCTestCase {
+    func testOnlyASendPlaysFeedbackAndOnlyOnItsFirstAppearance() {
+        let feedback = FeedbackRecorder()
+        let done = AllDoneViewController(
+            output: AllDoneOutputStub(),
+            localizationManager: LocalizationManager.shared,
+            feedback: feedback
+        )
+        done.loadViewIfNeeded()
+        done.viewDidAppear(false)
+        XCTAssertTrue(feedback.played.isEmpty)
+
+        let sent = AllDoneViewController(
+            output: AllDoneOutputStub(),
+            localizationManager: LocalizationManager.shared,
+            celebration: .send,
+            feedback: feedback
+        )
+        sent.loadViewIfNeeded()
+        XCTAssertTrue(feedback.played.isEmpty)
+        sent.viewDidAppear(false)
+        XCTAssertEqual(feedback.played, [.send])
+        sent.viewDidDisappear(false)
+        sent.viewDidAppear(false)
+        XCTAssertEqual(feedback.played, [.send])
+    }
+
     func testTheFigureIsCentredOnTheMarkAndClearOfTheTitle() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let snapshots = ProcessInfo.processInfo.environment["FW_LAYOUT_SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0) }
