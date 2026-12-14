@@ -833,9 +833,9 @@ extension ChainRegistry: ChainRegistryProtocol {
             var availableIds = Set(runtimeVersionSubscriptions.keys)
             availableIds.formUnion(chains.filter { $0.isEthereum }.map(\.chainId))
 
-            if let tonChainId = chains.first(where: shouldUseTonChain)?.chainId {
-                availableIds.insert(tonChainId)
-            }
+            availableIds.formUnion(chains.filter {
+                !$0.disabled && TonChainSelection.network(for: $0) != nil
+            }.map(\.chainId))
 
             return availableIds
         }
@@ -1073,7 +1073,7 @@ private extension ChainRegistry {
 
     func shouldUseTonChain(_ chain: ChainModel) -> Bool {
         let isTestnetEnabled = LocalToggleService.shared.tonEnvListToggle.storageValue
-        return TonChainSelection.matchesSelectedEnvironment(chain: chain, isTestnetEnabled: isTestnetEnabled)
+        return chain.isTonCompatibilityChain && TonChainSelection.matchesSelectedEnvironment(chain: chain, isTestnetEnabled: isTestnetEnabled)
     }
 }
 

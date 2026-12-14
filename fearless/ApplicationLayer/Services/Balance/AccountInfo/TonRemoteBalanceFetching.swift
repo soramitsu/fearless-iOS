@@ -36,7 +36,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         guard let accountId = wallet.fetch(for: chain.accountRequest())?.accountId else {
             throw TonRemoteBalanceFetchingError.missingAccount
         }
-        let address = try accountId.asTonAddress().toRaw()
+        let address = try Self.rawAddress(accountId, chain: chain, wallet: wallet)
 
         let chainAssets = chain.chainAssets.divide { chainAsset in
             chainAsset.chainAssetType.tonAssetType == .normal
@@ -81,7 +81,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         guard let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
             throw TonRemoteBalanceFetchingError.missingAccount
         }
-        let address = try accountId.asTonAddress().toRaw()
+        let address = try Self.rawAddress(accountId, chain: chainAsset.chain, wallet: wallet)
 
         let accountInfo: AccountInfo?
         switch chainAsset.chainAssetType.tonAssetType {
@@ -134,7 +134,8 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
             throw TonRemoteBalanceFetchingError.missingAccount
         }
 
-        let address = try accountId.asTonAddress().toFriendly().toString()
+        let owner = try Self.rawAddress(accountId, chain: normal.chain, wallet: wallet)
+        let address = try TonSwift.Address.parse(raw: owner).toString(testOnly: Self.isTestnet(normal.chain), bounceable: false)
         let chainAccountInfos = try await getChainAccountInfos(
             address: address,
             currency: wallet.selectedCurrency,
@@ -166,10 +167,24 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         return union
     }
 
+    private static func rawAddress(_ id: Data, chain: ChainModel, wallet: MetaAccountModel) throws -> String {
+        // Universal wallets persist the Ed25519 key as their account id. TonAPI needs the contract hash.
+        if let response = wallet.fetch(for: chain.accountRequest()), response.isChainAccount,
+           id == response.publicKey {
+            return try TonAddressCodec.v4R2AccountHash(publicKey: response.publicKey).asTonAddress().toRaw()
+        }
+        return try id.asTonAddress().toRaw()
+    }
+
+    private static func isTestnet(_ chain: ChainModel) -> Bool {
+        UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: TonChainSelection.testnetChainId)
+    }
+
     private func getTonRates(
         currency: Currency,
         chain: ChainModel
     ) async throws -> [String: Components.Schemas.TokenRates] {
+        guard !Self.isTestnet(chain) else { return [:] }
         let tonApiClientFactory = try clientFactory(for: chain)
         let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
@@ -292,7 +307,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
             let walletAddress = try TonSwift.Address.parse(jetton.wallet_address.address)
             let jettonInfo = try TonJettonInfo(jettonPreview: jetton.jetton)
             let jettonItem = TonJettonItem(jettonInfo: jettonInfo, walletAddress: walletAddress)
-            let rates = mapJettonRates(rates: jetton.price, currency: currency)
+            let rates = Self.isTestnet(chain) ? [] : mapJettonRates(rates: jetton.price, currency: currency)
             return TonJettonBalance(
                 item: jettonItem,
                 quantity: quantity,

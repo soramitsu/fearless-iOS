@@ -53,7 +53,7 @@ final class VaultReviewTests: XCTestCase {
         XCTAssertFalse(modern.matches(changedBitcoin))
 
         let restored = try await services.wallets.addWallet(name: file.name, source: file.material.source)
-        XCTAssertEqual(restored.ecosystems, [.substrate, .evm, .solana, .bitcoin])
+        XCTAssertEqual(restored.ecosystems, [.substrate, .evm, .solana, .bitcoin, .ton])
         for account in restored.accounts {
             let address = try WalletKeys.address(account, prefix: account.ecosystem == .substrate ? 0 : nil)
             XCTAssertTrue([file.addresses.substrate, file.addresses.evm, file.addresses.solana, derived.bitcoin].contains(address))

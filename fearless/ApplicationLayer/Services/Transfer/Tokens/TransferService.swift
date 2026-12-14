@@ -920,10 +920,12 @@ final class TonTransferService: TransferServiceProtocol {
         let amountNanotons: String
         let bounce: Bool
         let jetton: TonJettonTransferDetails?
+        var network: TonTransferNetwork = .mainnet
 
         var request: TonNativeEstimateRequest {
             TonNativeEstimateRequest(
                 asset: jetton.map { .jetton(masterAddress: $0.masterAddress) } ?? .nativeTon,
+                network: network,
                 publicKey: publicKey,
                 senderAddress: senderAddress,
                 recipientAddress: recipientAddress,
@@ -1010,7 +1012,9 @@ final class TonTransferService: TransferServiceProtocol {
 
     func submit(transfer: Transfer) async throws -> String {
         #if !DEBUG
-            guard wallet.legacyTonAccount != nil else { throw TransferServiceError.tonProductionSendDisabled }
+            guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil else {
+                throw TransferServiceError.tonProductionSendDisabled
+            }
         #endif
         let resolved = try await resolveTransfer(
             for: transfer,
@@ -1156,7 +1160,7 @@ final class TonTransferService: TransferServiceProtocol {
            asset.id == UniversalWalletRegistry.tonNativeAssetId || asset.id.uppercased() == "TON",
            asset.symbol.uppercased() == "TON", asset.precision == 9,
            asset.type == nil || asset.type == .normal { return true }
-        return allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
+        return TonChainSelection.network(for: chainAsset.chain) == .mainnet && allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
             asset.type != .normal && asset.ethereumType == nil && asset.precision <= 255 &&
             (try? TonTransferTransactionBuilder.canonicalMainnetAddress(asset.id, basechainOnly: true)) != nil
     }
@@ -1173,12 +1177,8 @@ final class TonTransferService: TransferServiceProtocol {
             throw failure("TON transfer chain does not match the selected service")
         }
 
-        let chainId = chain.chainId.lowercased()
-        guard !(chain.options ?? []).contains(.testnet),
-              chainId == TonChainSelection.mainnetChainId ||
-              chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId ||
-              chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.id
-        else {
+        guard let network = TonChainSelection.network(for: chain),
+              TonChainSelection.network(for: transfer.chainAsset.chain) == network else {
             throw failure("Unsupported TON network: \(chain.chainId)")
         }
 
@@ -1223,7 +1223,7 @@ final class TonTransferService: TransferServiceProtocol {
         let bounce: Bool
         do {
             bounce = try TonTransferTransactionBuilder.requiredBounceFlag(
-                forRecipientAddress: transfer.receiver
+                forRecipientAddress: transfer.receiver, network: network
             )
         } catch {
             throw failure("TON recipient address or bounce policy is invalid")
@@ -1235,7 +1235,8 @@ final class TonTransferService: TransferServiceProtocol {
             recipientAddress: transfer.receiver,
             amountNanotons: transfer.amount.description,
             bounce: bounce,
-            jetton: nil
+            jetton: nil,
+            network: network
         )
     }
 }

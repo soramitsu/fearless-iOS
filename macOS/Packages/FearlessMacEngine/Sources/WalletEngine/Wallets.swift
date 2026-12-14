@@ -199,6 +199,9 @@ extension EngineStore: WalletServicing {
     func address(of id: WalletID, on chainID: ChainID) throws -> String {
         let chain = try Catalog.chain(chainID)
         let record = try wallet(id)
+        if let network = chain.ton {
+            return try tonAccount(for: id).displayAddress(on: network)
+        }
         guard let account = record.account(for: chain.ecosystem)
         else { throw WalletError.unsupportedChain }
         return try WalletKeys.address(account, prefix: chain.prefix)

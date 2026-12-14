@@ -1332,6 +1332,24 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertEqual(address, account.addressNonBounceable)
     }
 
+    func testTonTestnetSharesV4R2IdentityButHasIsolatedCatalogAndReceiveAddress() throws {
+        let account = try TonKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let wallet = walletWithChainAccount(chainId: "ton:mainnet", publicKey: account.publicKey,
+                                            cryptoType: CryptoType.ed25519.rawValue)
+        let chain = UniversalWalletRegistry.tonTestnetChainModel
+        XCTAssertEqual(TonChainSelection.network(for: chain), .testnet)
+        XCTAssertTrue(chain.options?.contains(.testnet) == true)
+        XCTAssertFalse(chain.disabled)
+        XCTAssertNil(chain.assets.first?.coingeckoPriceId)
+        XCTAssertEqual(try ChainRegistry.tonAPIBaseURL(for: chain), TonAPIClientFactory.canonicalTestnetOrigin)
+        XCTAssertEqual(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet), account.testnetNonBounceable)
+        XCTAssertEqual(wallet.fetch(for: chain.accountRequest())?.accountId, account.accountHash)
+        XCTAssertTrue(UniversalWalletChainAccountSupport.hasValidDedicatedAccount(in: wallet, for: "-3"))
+        XCTAssertFalse(UniversalWalletChainAccountSupport.chainId("-3", matches: "-239"))
+        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: AccountGenerator.generateMetaAccount()))
+        XCTAssertFalse(PortfolioVisibilityContext.isSendPaused(on: chain, wallet: wallet))
+    }
+
     func testTonAddressResolutionRejectsMissingMalformedAndTestnetAccounts() throws {
         XCTAssertNil(
             UniversalWalletAccountAddressResolver.address(

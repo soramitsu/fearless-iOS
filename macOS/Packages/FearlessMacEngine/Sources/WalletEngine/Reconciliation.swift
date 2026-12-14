@@ -16,6 +16,12 @@ extension NetworkServices {
                 let chain = try Catalog.chain(item.assetID.chainID)
                 if chain.ecosystem == .bitcoin {
                     try await reconcileBitcoin(record)
+                } else if let network = chain.ton {
+                    let node = TonNode(network: network, session: session)
+                    let sender = try await store.tonAccount(for: item.walletID).rawAddress
+                    if case let .confirmed(fee) = try await node.finality(item, sender: sender) {
+                        try await store.update(item, status: .success, actualFee: fee)
+                    }
                 } else if chain.ecosystem == .solana, let signature = item.hash {
                     if case .confirmed = try await solanaFinality(signature, on: chain.id, validity: record.solanaValidity) {
                         try await store.update(item, status: .success)

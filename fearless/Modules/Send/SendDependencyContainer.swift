@@ -191,7 +191,8 @@ final class SendDepencyContainer: SendDependencyPreparing {
     func prepareDepencies(chainAsset: ChainAsset) async throws -> SendDependencies {
         // This guard must precede account lookup, dependency cache access, and all service or
         // transport construction. Release builds have no initializer capable of enabling it.
-        if chainAsset.chain.isTonCompatibilityChain, !tonSendReleasePolicy.isEnabled, wallet.legacyTonAccount == nil {
+        if chainAsset.chain.isTonCompatibilityChain, TonChainSelection.network(for: chainAsset.chain) != .testnet,
+           !tonSendReleasePolicy.isEnabled, wallet.legacyTonAccount == nil {
             throw UniversalWalletSendRoutingError.tonProductionSendDisabled
         }
         // A remote Bitcoin/Solana veto is checked here too, before the cache can hand back a
@@ -299,16 +300,11 @@ final class SendDepencyContainer: SendDependencyPreparing {
         }
 
         if chainAsset.chain.isTonCompatibilityChain {
-            guard tonSendReleasePolicy.isEnabled || wallet.legacyTonAccount != nil else {
-                throw UniversalWalletSendRoutingError.tonProductionSendDisabled
-            }
-            let chainId = chainAsset.chain.chainId.lowercased()
-            guard !(chainAsset.chain.options ?? []).contains(.testnet),
-                  chainId == TonChainSelection.mainnetChainId ||
-                  chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId ||
-                  chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.id
-            else {
+            guard let network = TonChainSelection.network(for: chainAsset.chain) else {
                 throw UniversalWalletSendRoutingError.unsupported(chainId: chainAsset.chain.chainId)
+            }
+            guard network == .testnet || tonSendReleasePolicy.isEnabled || wallet.legacyTonAccount != nil else {
+                throw UniversalWalletSendRoutingError.tonProductionSendDisabled
             }
             guard TonTransferService.supportsAsset(chainAsset, allowLegacyJettons: wallet.legacyTonAccount != nil) else {
                 throw UniversalWalletSendRoutingError.unsupported(
@@ -322,7 +318,8 @@ final class SendDepencyContainer: SendDependencyPreparing {
             } else {
                 let chainRegistry = ChainRegistryFacade.sharedRegistry as! ChainRegistry
                 let factory = try chainRegistry.getTonApiClientFactory(for: chainAsset.chain)
-                guard factory.serverURL == ChainRegistry.resolveTonNode(for: chainAsset.chain)?.url else {
+                guard factory.serverURL == ChainRegistry.resolveTonNode(for: chainAsset.chain)?.url,
+                      TonAPIClientFactory.reviewedSendNetwork(for: factory.serverURL) == network else {
                     throw UniversalWalletSendRoutingError.unsupported(chainId: chainAsset.chain.chainId)
                 }
                 remote = TonAPIRemoteClient(factory: factory)

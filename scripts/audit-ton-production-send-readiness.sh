@@ -510,13 +510,21 @@ if (count(releaseRegistry, /reviewedProductionSendOrigins\s*=\s*\[\s*canonicalAu
 
 // User-authorized pre-4.2 native TON compatibility is a typed, key-bound path.
 // It cannot enable the general universal-wallet policy or custom endpoints.
-if (!/if\s+chainAsset\.chain\.isTonCompatibilityChain\s*,\s*!tonSendReleasePolicy\.isEnabled\s*,\s*wallet\.legacyTonAccount\s*==\s*nil\s*\{\s*throw\s+UniversalWalletSendRoutingError\.tonProductionSendDisabled/.test(releaseSend)) {
+if (!/if\s+chainAsset\.chain\.isTonCompatibilityChain\s*,\s*TonChainSelection\.network\(for:\s*chainAsset\.chain\)\s*!=\s*\.testnet\s*,\s*!tonSendReleasePolicy\.isEnabled\s*,\s*wallet\.legacyTonAccount\s*==\s*nil\s*\{\s*throw\s+UniversalWalletSendRoutingError\.tonProductionSendDisabled/.test(releaseSend)) {
   fail('legacy TON entry guard must exclude unqualified accounts');
 }
-if (!/guard\s+tonSendReleasePolicy\.isEnabled\s*\|\|\s*wallet\.legacyTonAccount\s*!=\s*nil\s+else\s*\{\s*throw\s+UniversalWalletSendRoutingError\.tonProductionSendDisabled/.test(releaseSend)) {
+if (!/guard\s+network\s*==\s*\.testnet\s*\|\|\s*tonSendReleasePolicy\.isEnabled\s*\|\|\s*wallet\.legacyTonAccount\s*!=\s*nil\s+else\s*\{\s*throw\s+UniversalWalletSendRoutingError\.tonProductionSendDisabled/.test(releaseSend)) {
   fail('legacy TON factory guard must exclude unqualified accounts');
 }
-if (!/guard\s+let\s+nativeAccount\s*=\s*legacyAccount\s*,\s*nativeAccount\.publicKey\s*==\s*request\.publicKey\s*,\s*try\s+TonSwift\.Address\.parse\(nativeAccount\.address\)\.toRaw\(\)\s*==\s*TonSwift\.Address\s*\.parse\(request\.senderAddress\)\.toRaw\(\)\s*else\s*\{\s*throw\s+TonSendServiceError\.productionSendDisabled/.test(releaseService)) {
+// The sole universal-wallet exception is native Toncoin on the reviewed testnet.
+if (!/guard\s+let\s+network\s*=\s*TonChainSelection\.network\(for:\s*chainAsset\.chain\)\s+else\s*\{\s*throw\s+UniversalWalletSendRoutingError\.unsupported/.test(releaseSend) ||
+    !/guard\s+factory\.serverURL\s*==\s*ChainRegistry\.resolveTonNode\(for:\s*chainAsset\.chain\)\?\.url\s*,\s*TonAPIClientFactory\.reviewedSendNetwork\(for:\s*factory\.serverURL\)\s*==\s*network\s+else\s*\{\s*throw/.test(releaseSend)) {
+  fail('TON factory must bind the selected chain to its reviewed network');
+}
+if (!/if\s+request\.network\s*==\s*\.testnet\s*\{\s*try\s+requireNetworkOrigin\(\.testnet\)\s*\}\s*switch\s+try\s+await\s+pendingCoordinator\.begin\(identity\)/.test(releaseService)) {
+  fail('TON testnet requires the reviewed testnet origin before journal access');
+}
+if (!/if\s+request\.network\s*!=\s*\.testnet\s*\|\|\s*request\.asset\s*!=\s*\.nativeTon\s*\|\|\s*legacyAccount\s*!=\s*nil\s*\{\s*guard\s+let\s+nativeAccount\s*=\s*legacyAccount\s*,\s*nativeAccount\.publicKey\s*==\s*request\.publicKey\s*,\s*try\s+TonSwift\.Address\.parse\(nativeAccount\.address\)\.toRaw\(\)\s*==\s*TonSwift\.Address\s*\.parse\(request\.senderAddress\)\.toRaw\(\)\s*else\s*\{\s*throw\s+TonSendServiceError\.productionSendDisabled/.test(releaseService)) {
   fail('legacy TON Release send must bind the exact native public key and address');
 }
 if (!/if\s+let\s+legacyAccount\s*\{\s*guard\s+let\s+key\s*=\s*credentials\.legacyNativePrivateKey\s+else\s*\{\s*throw\s+TonSendServiceError\.invalidAccount\s*\}\s*_\s*=\s*try\s+legacyAccount\.validatedPrivateKey\(key\)/.test(releaseService)) {

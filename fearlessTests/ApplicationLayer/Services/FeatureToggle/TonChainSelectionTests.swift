@@ -2306,7 +2306,37 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
             XCTAssertEqual(remote.broadcastCallCount, 0)
         }
 
-        func testPrepareDependenciesRejectsTonTestnetBeforeAnyRemoteCall() async throws {
+        func testTonTestnetUsesAppOwnedChainAndExistingUniversalAccount() async throws {
+            let chain = UniversalWalletRegistry.tonTestnetChainModel
+            let wallet = try walletWithTonAccount(chainId: TonChainSelection.mainnetChainId)
+            let remote = TonTransferRemoteStub()
+            remote.reviewedSignedOperationOrigin = TonAPIClientFactory.canonicalTestnetOrigin.absoluteString
+            let container = SendDepencyContainer(
+                wallet: wallet,
+                operationManager: fearless.OperationManagerFacade.sharedManager,
+                tonRemote: remote,
+                tonMnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                tonPendingCoordinator: TonPendingIntentCoordinator(),
+                tonSendReleasePolicy: .production
+            )
+            let chainAsset = ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first))
+            let dependencies = try await container.prepareDepencies(chainAsset: chainAsset)
+            let service = try XCTUnwrap(dependencies.transferService as? TonTransferService)
+            let transfer = Transfer(
+                chainAsset: chainAsset,
+                amount: BigUInt(100_000_000),
+                receiver: try TonKeyDerivation.deriveAccount(mnemonic: Self.otherMnemonic).testnetNonBounceable,
+                tip: nil,
+                appId: nil
+            )
+            let fee = try await prepareDisplayedTonFee(service: service, transfer: transfer)
+            let hash = try await service.submit(transfer: transfer)
+            XCTAssertEqual(fee, BigUInt(1))
+            XCTAssertEqual(hash.count, 64)
+            XCTAssertEqual(remote.broadcastBocs, [try XCTUnwrap(remote.emulatedBocs.last)])
+        }
+
+        func testPrepareDependenciesRejectsTonTestnetWithMainnetEndpointBeforeAnyRemoteCall() async throws {
             let chain = makeTonTransferChain(chainId: TonChainSelection.testnetChainId)
             let wallet = try walletWithTonAccount(chainId: chain.chainId)
             let remote = TonTransferRemoteStub()
@@ -3625,7 +3655,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     }
 
     private final class TonTransferRemoteStub: TonTransferRemoteProtocol, @unchecked Sendable {
-        let reviewedSignedOperationOrigin: String? = TonAPIClientFactory.canonicalAuthenticatedOrigin.absoluteString
+        var reviewedSignedOperationOrigin: String? = TonAPIClientFactory.canonicalAuthenticatedOrigin.absoluteString
 
         private(set) var walletStateCallCount = 0
         private(set) var emulateCallCount = 0

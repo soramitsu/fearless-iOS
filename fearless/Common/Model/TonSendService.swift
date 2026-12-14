@@ -77,7 +77,7 @@ final class TonSendService: @unchecked Sendable {
 
     func estimate(_ request: TonNativeEstimateRequest) async throws -> TonEstimatedTransferTransaction {
         let (now, validUntil) = try validatedTiming(for: request)
-        if request.tonConnect != nil { try requireNetworkOrigin(request.network) }
+        if request.tonConnect != nil || request.network == .testnet { try requireNetworkOrigin(request.network) }
         let intent = try TonEmulationIntent(request: request)
         let provisionalRequest = transactionRequest(
             from: request,
@@ -212,10 +212,12 @@ final class TonSendService: @unchecked Sendable {
         signingCredentials: @escaping () throws -> TonSigningCredentials
     ) async throws -> TonSentTransferTransaction {
         #if !DEBUG
-            guard let nativeAccount = legacyAccount, nativeAccount.publicKey == request.publicKey,
-                  try TonSwift.Address.parse(nativeAccount.address).toRaw() == TonSwift.Address
-                  .parse(request.senderAddress).toRaw()
-            else { throw TonSendServiceError.productionSendDisabled }
+            if request.network != .testnet || request.asset != .nativeTon || legacyAccount != nil {
+                guard let nativeAccount = legacyAccount, nativeAccount.publicKey == request.publicKey,
+                      try TonSwift.Address.parse(nativeAccount.address).toRaw() == TonSwift.Address
+                      .parse(request.senderAddress).toRaw()
+                else { throw TonSendServiceError.productionSendDisabled }
+            }
         #endif
         return try await performSend(
             request,
@@ -262,6 +264,7 @@ final class TonSendService: @unchecked Sendable {
         signingCredentials: () throws -> TonSigningCredentials
     ) async throws -> TonSentTransferTransaction {
         let identity = try TonTransferIntentIdentity(request: request)
+        if request.network == .testnet { try requireNetworkOrigin(.testnet) }
         switch try await pendingCoordinator.begin(identity) {
         case let .retry(pending):
             try await requireStoredEndpointForRecovery(pending)

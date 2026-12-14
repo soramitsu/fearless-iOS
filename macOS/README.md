@@ -32,6 +32,17 @@ To add a key to an existing backup, select **Add a spare YubiKey to this file**
 before unlocking it and save the updated file. The iPhone app uses a separate
 backup format.
 
+## Receive and send Toncoin
+
+Choose **TON Mainnet** or **TON Testnet** in a recovery-phrase wallet. Receive shows
+a non-bounceable V4R2 address with the test-only flag on testnet. Check the network
+before sharing it. The two networks have separate balances and activity. Only mainnet
+TON contributes to the fiat total.
+
+For a native payment, paste a checksummed address and review the simulated fee.
+A new wallet needs a non-bounceable address. Payments to accounts requiring a memo
+are unavailable. Activity links open the corresponding Tonviewer network.
+
 ## Connect a TON website
 
 On TONSWAP Testnet, choose **Connect Wallet → Fearless Wallet for Mac**. If the

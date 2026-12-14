@@ -206,7 +206,7 @@ final class PortfolioVisibilityContext {
         tonSendReleasePolicy: TonProductionSendReleasePolicy = .production
     ) -> Bool {
         if chain.isTonCompatibilityChain {
-            return !tonSendReleasePolicy.isEnabled && wallet.legacyTonAccount == nil
+            return TonChainSelection.network(for: chain) != .testnet && !tonSendReleasePolicy.isEnabled && wallet.legacyTonAccount == nil
         }
 
         switch chain.chainId.lowercased() {

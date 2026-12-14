@@ -92,7 +92,12 @@ public struct Wallet: Identifiable, Hashable, Codable, Sendable {
     /// True when the wallet holds a recovery phrase that can be exported.
     public var hasRecoveryPhrase: Bool { origin == .created || origin == .mnemonic }
 
-    public var ecosystems: Set<Ecosystem> { Set(accounts.map(\.ecosystem)) }
+    public var ecosystems: Set<Ecosystem> {
+        // Phrase wallets already own the TON Connect identity. No new persisted secret or backup field.
+        var supported = Set(accounts.map(\.ecosystem))
+        if hasRecoveryPhrase { supported.insert(.ton) }
+        return supported
+    }
 
     public func account(for ecosystem: Ecosystem) -> WalletAccount? {
         accounts.first { $0.ecosystem == ecosystem }

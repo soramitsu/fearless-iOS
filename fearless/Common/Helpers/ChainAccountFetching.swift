@@ -77,6 +77,37 @@ extension MetaAccountModel {
     }
 
     func fetch(for request: ChainAccountRequest) -> ChainAccountResponse? {
+        if request.chainId == TonChainSelection.testnetChainId {
+            // Prefer an explicit testnet record. A V4R2 wallet otherwise shares its key across
+            // networks. Never fall back to a Substrate account or ignore an invalid TON row.
+            guard !request.isEthereumBased else { return nil }
+            let dedicated = chainAccounts.filter {
+                UniversalWalletChainAccountSupport.chainId($0.chainId, matches: request.chainId)
+            }
+            let key: Data
+            let hash: Data
+            let useLegacy = dedicated.isEmpty && legacyTonAccount != nil
+            if useLegacy, let legacyTonAccount {
+                key = legacyTonAccount.publicKey
+                guard let derived = try? TonAddressCodec.v4R2AccountHash(publicKey: key) else { return nil }
+                hash = derived
+            } else {
+                let rows = dedicated.isEmpty ? chainAccounts.filter {
+                    UniversalWalletChainAccountSupport.chainId($0.chainId, matches: TonChainSelection.mainnetChainId)
+                } : dedicated
+                guard rows.count == 1, let row = rows.first, !row.ethereumBased,
+                      row.cryptoType == CryptoType.ed25519.rawValue,
+                      let derived = try? TonAddressCodec.v4R2AccountHash(publicKey: row.publicKey),
+                      row.accountId == row.publicKey || row.accountId == derived else { return nil }
+                key = row.publicKey
+                hash = derived
+            }
+            return ChainAccountResponse(
+                chainId: request.chainId, accountId: hash, publicKey: key, name: name, cryptoType: .ed25519,
+                addressPrefix: request.addressPrefix, isEthereumBased: false,
+                isChainAccount: !useLegacy, walletId: metaId
+            )
+        }
         if UniversalWalletChainAccountSupport.chainId(request.chainId, matches: TonChainSelection.mainnetChainId),
            let legacyTonAccount {
             return ChainAccountResponse(

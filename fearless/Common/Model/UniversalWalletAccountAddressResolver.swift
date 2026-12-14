@@ -3,6 +3,9 @@ import SSFModels
 
 enum UniversalWalletAccountAddressResolver {
     static func address(for chain: ChainModel, wallet: MetaAccountModel) -> AccountAddress? {
+        if chain.chainId == TonChainSelection.testnetChainId {
+            return wallet.fetch(for: chain.accountRequest())?.toAddress()
+        }
         if UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: TonChainSelection.mainnetChainId),
            let legacyTonAccount = wallet.legacyTonAccount {
             return legacyTonAccount.address
@@ -53,6 +56,9 @@ enum UniversalWalletChainAccountSupport {
         in wallet: MetaAccountModel,
         for chainId: ChainModel.Id
     ) -> Bool {
+        if chainId == TonChainSelection.testnetChainId {
+            return wallet.fetch(for: UniversalWalletRegistry.tonTestnetChainModel.accountRequest()) != nil
+        }
         if self.chainId(chainId, matches: TonChainSelection.mainnetChainId), wallet.legacyTonAccount != nil {
             return true
         }
@@ -172,6 +178,8 @@ enum UniversalWalletChainAccountSupport {
              UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
              UniversalWalletRegistry.tonMainnetRegistryEntry.id:
             return tonAddress(fromPublicKey: publicKey)
+        case TonChainSelection.testnetChainId, "ton:testnet", "ton-testnet":
+            return try? TonAddressCodec.v4R2Addresses(publicKey: publicKey).testnetNonBounceable
         case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return irohaAddress(
                 fromPublicKey: publicKey,
@@ -189,6 +197,8 @@ enum UniversalWalletChainAccountSupport {
 
     private static func equivalentChainIds(for chainId: String) -> Set<String>? {
         switch chainId.lowercased() {
+        case TonChainSelection.testnetChainId, "ton:testnet", "ton-testnet":
+            return [TonChainSelection.testnetChainId, "ton:testnet", "ton-testnet"]
         case UniversalWalletRegistry.bitcoinMainnet.chainId, UniversalWalletRegistry.bitcoinMainnet.id:
             return [
                 UniversalWalletRegistry.bitcoinMainnet.chainId,

@@ -1,6 +1,12 @@
 import UIKit
 import WebKit
 
+/// Only a new connection can choose a network. Existing sessions keep their saved context.
+final class TonConnectNetworkChoice {
+    var network: String
+    init(network: String) { self.network = network }
+}
+
 final class LegacyTonConnectApprovalViewController: UIViewController, ControllerBackedProtocol {
     var onApprove: (() -> Void)?
     /// true: approved; false: declined by the user; nil: not answered (closed by the lock or a throttle).
@@ -14,8 +20,10 @@ final class LegacyTonConnectApprovalViewController: UIViewController, Controller
     /// requested and applied unchanged once a cancelled swipe has settled. `nil`: none requested.
     private var finishAfterInteraction: Bool??
     private let details: String
+    private let networkChoice: TonConnectNetworkChoice?
 
-    init(title: String, details: String) {
+    init(title: String, details: String, networkChoice: TonConnectNetworkChoice? = nil) {
+        self.networkChoice = networkChoice
         self.details = details
         super.init(nibName: nil, bundle: nil)
         self.title = title
@@ -49,7 +57,15 @@ final class LegacyTonConnectApprovalViewController: UIViewController, Controller
         let cancel = UIButton(type: .system)
         cancel.setTitle("Decline", for: .normal)
         cancel.addTarget(self, action: #selector(cancelPressed), for: .touchUpInside)
-        [titleLabel, body, approve, cancel].forEach(stack.addArrangedSubview)
+        [titleLabel, body].forEach(stack.addArrangedSubview)
+        if let networkChoice {
+            let networks = UISegmentedControl(items: ["TON Mainnet", "TON Testnet"])
+            networks.accessibilityIdentifier = "tonconnect.request.network"
+            networks.selectedSegmentIndex = networkChoice.network == TonChainSelection.testnetChainId ? 1 : 0
+            networks.addTarget(self, action: #selector(networkChanged(_:)), for: .valueChanged)
+            stack.addArrangedSubview(networks)
+        }
+        [approve, cancel].forEach(stack.addArrangedSubview)
         view.addSubview(scroll)
         scroll.addSubview(stack)
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -67,6 +83,11 @@ final class LegacyTonConnectApprovalViewController: UIViewController, Controller
             approve.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
             cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
         ])
+    }
+
+    @objc private func networkChanged(_ sender: UISegmentedControl) {
+        networkChoice?.network = sender.selectedSegmentIndex == 1
+            ? TonChainSelection.testnetChainId : TonChainSelection.mainnetChainId
     }
 
     @objc private func approvePressed() { onApprove?() }

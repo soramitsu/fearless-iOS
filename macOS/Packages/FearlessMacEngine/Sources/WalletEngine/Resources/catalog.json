@@ -575,5 +575,59 @@
       "transactionURLTemplate": "https://blockstream.info/tx/{hash}",
       "accountURLTemplate": "https://blockstream.info/address/{address}"
     }
+  },
+  {
+    "id": "ton:mainnet",
+    "name": "TON Mainnet",
+    "testnet": false,
+    "icon": "tonchain",
+    "accent": "#0098EA",
+    "assets": [
+      {
+        "key": "native",
+        "name": "Toncoin",
+        "symbol": "TON",
+        "decimals": 9,
+        "priceID": "the-open-network",
+        "minimum": null
+      }
+    ],
+    "nodes": [],
+    "history": {
+      "type": "ton",
+      "url": "https://tonapi.io"
+    },
+    "explorer": {
+      "name": "Tonviewer",
+      "transactionURLTemplate": "https://tonviewer.com/transaction/{hash}",
+      "accountURLTemplate": "https://tonviewer.com/{address}"
+    }
+  },
+  {
+    "id": "ton:testnet",
+    "name": "TON Testnet",
+    "testnet": true,
+    "icon": "tonchain",
+    "accent": "#0098EA",
+    "assets": [
+      {
+        "key": "native",
+        "name": "Toncoin",
+        "symbol": "TON",
+        "decimals": 9,
+        "priceID": null,
+        "minimum": null
+      }
+    ],
+    "nodes": [],
+    "history": {
+      "type": "ton",
+      "url": "https://testnet.tonapi.io"
+    },
+    "explorer": {
+      "name": "Tonviewer",
+      "transactionURLTemplate": "https://testnet.tonviewer.com/transaction/{hash}",
+      "accountURLTemplate": "https://testnet.tonviewer.com/{address}"
+    }
   }
 ]

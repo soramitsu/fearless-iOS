@@ -93,8 +93,8 @@ final class ServicesTests: XCTestCase {
         let svc = services(), bsc = ChainID("eip155:56")
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
         XCTAssertEqual(chains.first?.id, .soraMainnet)
-        XCTAssertEqual(Set(chains.map(\.id)).count, 12)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 17 + SoraAssetRegistry.bundled.tokens.count)
+        XCTAssertEqual(Set(chains.map(\.id)).count, 14)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 19 + SoraAssetRegistry.bundled.tokens.count)
         let sepoliaAssets = assets.filter { $0.id.chainID == ChainID("eip155:11155111") }
         XCTAssertEqual(sepoliaAssets.first { $0.symbol == "USDC" }?.decimals, 6)
         XCTAssertEqual(sepoliaAssets.first { $0.symbol == "WETH" }?.decimals, 18)
@@ -110,7 +110,17 @@ final class ServicesTests: XCTestCase {
                 XCTAssertEqual(bitcoin.decimals, 8)
                 continue
             }
-            XCTAssertFalse(nodes.isEmpty)
+            if chain.ecosystem == .ton {
+                XCTAssertTrue(nodes.isEmpty)
+                let ton = try XCTUnwrap(assets.first { $0.id == chain.nativeAssetID })
+                XCTAssertEqual(ton.symbol, "TON")
+                XCTAssertEqual(ton.decimals, 9)
+                XCTAssertEqual(ton.priceID, chain.isTestnet ? nil : "the-open-network")
+                XCTAssertEqual(chain.id, (chain.isTestnet ? TonNetwork.testnet : .mainnet).chainID)
+                XCTAssertEqual(chain.explorer?.transactionURL(hash: "a")?.host, chain.isTestnet ? "testnet.tonviewer.com" : "tonviewer.com")
+            } else {
+                XCTAssertFalse(nodes.isEmpty)
+            }
             let icon = try XCTUnwrap(chain.iconName)
             XCTAssertTrue(FileManager.default
                 .fileExists(atPath: root

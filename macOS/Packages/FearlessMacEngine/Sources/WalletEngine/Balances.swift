@@ -95,6 +95,9 @@ extension NetworkServices: BalanceServicing {
         let chain = try Catalog.chain(asset.chainID)
         let soraToken = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[asset] : nil
         guard chain.id == .soraMainnet ? soraToken != nil : chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
+        if let network = chain.ton {
+            return try await TonNode(network: network, session: session).funds(address)
+        }
         if chain.ecosystem == .solana {
             let account = try await solanaAccount(address, on: chain.id)
             let total = BigUInt(account?.lamports ?? 0)

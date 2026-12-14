@@ -441,7 +441,8 @@ final class KeychainUniversalWalletMnemonicProvider:
         chainId: ChainModel.Id,
         publicKey: Data?
     ) -> UniversalWalletSecret? {
-        guard let publicKey, let slot = UniversalWalletSlot(chainId: chainId) else {
+        let signingChain = chainId == TonChainSelection.testnetChainId ? TonChainSelection.mainnetChainId : chainId
+        guard let publicKey, let slot = UniversalWalletSlot(chainId: signingChain) else {
             return nil
         }
         return slot.matchingSecret(secret, publicKey: publicKey)

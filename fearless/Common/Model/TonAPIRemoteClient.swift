@@ -402,7 +402,7 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
 extension TonAPIRemoteClient {
     private func requireReviewedNetwork(_ intent: TonEmulationIntent) throws {
         guard let origin = signedOperationOrigin, let url = URL(string: origin),
-              TonAPIClientFactory.reviewedSendNetwork(for: url) == (intent.tonConnect?.network ?? .mainnet) else {
+              TonAPIClientFactory.reviewedSendNetwork(for: url) == intent.network else {
             throw TonTransferRemoteError.untrustedSignedOperationEndpoint
         }
     }

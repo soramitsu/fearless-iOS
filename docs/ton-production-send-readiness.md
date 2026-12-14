@@ -2,7 +2,7 @@
 
 Status: **BLOCKED / fail closed**. This document and
 `config/ton-production-send-readiness.json` record the evidence that is still
-missing for general universal-wallet TON send. The Release policy remains
+missing for general universal-wallet TON mainnet sends. The Release policy remains
 `TonProductionSendReleasePolicy(isEnabled: false)`, with no environment,
 remote-config, or runtime override.
 
@@ -52,12 +52,22 @@ bash ./scripts/audit-ton-production-send-readiness.sh
 ```
 
 The audit pins the blocked manifest digest, validates its exact schema, checks
-the general Release runtime kill switch, exact authenticated TonAPI origins, and the validated legacy-only path, and
-requires both PR and GitHub CI to run the adversarial self-test and audit. Any
+the mainnet Release policy, exact authenticated TonAPI origins, the legacy
+account checks and the testnet exception. Run the audit and its mutation
+tests locally for each release candidate. Any
 evidence claim or enablement change therefore requires a deliberate, reviewed
 update to the manifest, documentation, audit, tests, and runtime policy in the
 same release change.
 
+
+## Native Toncoin on testnet
+
+A universal wallet can send native Toncoin on the app-owned TON Testnet
+only. The selected chain, recipient address, fee quote, reviewed TonAPI
+origin and pending transfer must agree on the network. The service checks
+the testnet endpoint before reading the pending journal or signing.
+A legacy account still has to match the sender and original signing key.
+The testnet exception does not cover Jettons or establish mainnet readiness.
 
 ## Released native-wallet compatibility
 

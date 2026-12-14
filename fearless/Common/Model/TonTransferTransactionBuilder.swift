@@ -18,7 +18,7 @@ private struct TonExternalMessageEnvelope {
 /// Builds a signed TON Wallet V4R2 external message without performing network I/O.
 ///
 /// Callers must obtain the sequence number and recipient account state from a reviewed
-/// mainnet source. Production routing remains disabled until funded live evidence exists.
+/// network endpoint. General mainnet routing remains gated on funded live evidence.
 enum TonTransferTransactionBuilder {
     static let minimumLifetimeSeconds: UInt64 = 30
     static let maximumLifetimeSeconds: UInt64 = 300
@@ -305,8 +305,12 @@ enum TonTransferTransactionBuilder {
         }
         let sender = try parseAddress(request.senderAddress, role: .sender)
         let recipient = try parseAddress(request.recipientAddress, role: .recipient)
-        try validateMainnetAddress(sender, role: .sender)
-        try validateMainnetAddress(recipient, role: .recipient)
+        if request.network == .mainnet {
+            try validateMainnetAddress(sender, role: .sender)
+            try validateMainnetAddress(recipient, role: .recipient)
+        } else if sender.bounceable != nil && !sender.testOnly {
+            throw TonTransferTransactionBuilderError.invalidSenderAddress
+        }
 
         guard sender.address.workchain == 0 else {
             throw TonTransferTransactionBuilderError.unsupportedWorkchain
@@ -387,7 +391,7 @@ enum TonTransferTransactionBuilder {
             publicKey: publicKey,
             walletAddress: walletAddress.toString(
                 urlSafe: true,
-                testOnly: false,
+                testOnly: request.network == .testnet,
                 bounceable: false
             ),
             sequenceNumber: request.sequenceNumber,
@@ -400,9 +404,9 @@ enum TonTransferTransactionBuilder {
 // MARK: - Amount, key and address validation
 
 extension TonTransferTransactionBuilder {
-    static func requiredBounceFlag(forRecipientAddress value: String) throws -> Bool {
+    static func requiredBounceFlag(forRecipientAddress value: String, network: TonTransferNetwork = .mainnet) throws -> Bool {
         let recipient = try parseAddress(value, role: .recipient)
-        try validateMainnetAddress(recipient, role: .recipient)
+        if network == .mainnet { try validateMainnetAddress(recipient, role: .recipient) }
         guard supportedRecipientWorkchains.contains(recipient.address.workchain) else {
             throw TonTransferTransactionBuilderError.unsupportedWorkchain
         }
@@ -422,7 +426,9 @@ extension TonTransferTransactionBuilder {
             }
             return
         }
-        guard network == .mainnet else { throw TonTransferTransactionBuilderError.unsupportedNetwork }
+        guard network == .mainnet || asset == .nativeTon else {
+            throw TonTransferTransactionBuilderError.unsupportedNetwork
+        }
         switch asset {
         case .nativeTon: guard jetton == nil else { throw TonTransferTransactionBuilderError.unsupportedAsset }
         case let .jetton(master): guard jetton?.masterAddress == master

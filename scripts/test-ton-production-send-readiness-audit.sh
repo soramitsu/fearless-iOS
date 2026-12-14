@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUDIT="$ROOT_DIR/scripts/audit-ton-production-send-readiness.sh"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ton-send-readiness-test.XXXXXX")"
 CASES=0
-EXPECTED_CASES=86
+EXPECTED_CASES=90
 
 cleanup() {
   rm -rf "$TMP_DIR"
@@ -509,6 +509,22 @@ expect_failure "unqualified legacy entry" "$fixture" "legacy TON entry guard mus
 fixture="$(new_fixture unqualified-legacy-factory)"
 perl -0pi -e 's/tonSendReleasePolicy\.isEnabled \|\| wallet\.legacyTonAccount != nil/tonSendReleasePolicy.isEnabled || true/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
 expect_failure "unqualified legacy factory" "$fixture" "legacy TON factory guard must exclude unqualified accounts"
+
+fixture="$(new_fixture wrong-entry-network)"
+perl -0pi -e 's/TonChainSelection\.network\(for: chainAsset\.chain\) != \.testnet/TonChainSelection.network(for: chainAsset.chain) != .mainnet/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
+expect_failure "mainnet entry exception" "$fixture" "legacy TON entry guard must exclude unqualified accounts"
+
+fixture="$(new_fixture wrong-factory-network)"
+perl -0pi -e 's/guard network == \.testnet/guard network == .mainnet/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
+expect_failure "mainnet factory exception" "$fixture" "legacy TON factory guard must exclude unqualified accounts"
+
+fixture="$(new_fixture wrong-factory-origin)"
+perl -0pi -e 's/reviewedSendNetwork\(for: factory\.serverURL\) == network/reviewedSendNetwork(for: factory.serverURL) != network/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
+expect_failure "wrong factory origin" "$fixture" "TON factory must bind the selected chain to its reviewed network"
+
+fixture="$(new_fixture wrong-journal-origin)"
+perl -0pi -e 's/requireNetworkOrigin\(\.testnet\)/requireNetworkOrigin(.mainnet)/' "$fixture/fearless/Common/Model/TonSendService.swift"
+expect_failure "wrong journal origin" "$fixture" "TON testnet requires the reviewed testnet origin before journal access"
 
 fixture="$(new_fixture mismatched-legacy-request-key)"
 perl -0pi -e 's/nativeAccount\.publicKey == request\.publicKey/nativeAccount.publicKey != request.publicKey/' "$fixture/fearless/Common/Model/TonSendService.swift"

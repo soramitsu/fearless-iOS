@@ -1442,6 +1442,23 @@ extension LegacyTonConnectProtocolTests {
 
 final class LegacyTonConnectViewTests: XCTestCase {
     @MainActor
+    func testNewConnectionsOfferBothNetworksAndPinnedApprovalsHaveNoSelector() throws {
+        func selector(_ choice: TonConnectNetworkChoice?) throws -> UISegmentedControl? {
+            let controller = LegacyTonConnectApprovalViewController(title: "TON", details: "Example", networkChoice: choice)
+            let scroll = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UIScrollView }.first)
+            let stack = try XCTUnwrap(scroll.subviews.compactMap { $0 as? UIStackView }.first)
+            let control = stack.arrangedSubviews.compactMap { $0 as? UISegmentedControl }.first
+            control?.selectedSegmentIndex = 1
+            control?.sendActions(for: .valueChanged)
+            return control
+        }
+        let choice = TonConnectNetworkChoice(network: "-239")
+        XCTAssertEqual(try selector(choice)?.numberOfSegments, 2)
+        XCTAssertEqual(choice.network, "-3")
+        XCTAssertNil(try selector(nil))
+    }
+
+    @MainActor
     func testApprovalSupportsSmallScreensAndDeclinesOnlyOnce() throws {
         let controller = LegacyTonConnectApprovalViewController(title: "Review TON transaction", details: String(repeating: "Original wallet address and reviewed contract effects.\n", count: 120))
         controller.loadViewIfNeeded()

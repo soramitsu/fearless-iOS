@@ -47,6 +47,7 @@ enum TonReconciliationResult: Equatable, Sendable {
 }
 
 struct TonEmulationIntent: Equatable, Sendable {
+    let network: TonTransferNetwork
     let senderAddress: String
     let recipientAddress: String
     let amountNanotons: Int64
@@ -62,6 +63,7 @@ struct TonEmulationIntent: Equatable, Sendable {
         else {
             throw TonTransferTransactionBuilderError.invalidAmount
         }
+        network = identity.network
         senderAddress = identity.sender
         recipientAddress = identity.recipient
         amountNanotons = amount
@@ -256,7 +258,7 @@ struct TonTransferIntentIdentity: Equatable, Hashable, Sendable {
     let jetton: TonJettonTransferDetails?
     let tonConnect: TonConnectTransferRequest?
 
-    var network: TonTransferNetwork { tonConnect?.network ?? .mainnet }
+    let network: TonTransferNetwork
     var coordinationKey: String { network == .testnet ? "testnet:" + sender : sender }
     var asset: TonTransferAsset {
         tonConnect != nil ? .tonConnect : (jetton.map { .jetton(masterAddress: $0.masterAddress) } ?? .nativeTon)
@@ -297,6 +299,7 @@ struct TonTransferIntentIdentity: Equatable, Hashable, Sendable {
         comment = request.comment
         jetton = request.jetton
         tonConnect = request.tonConnect
+        network = request.network
     }
 }
 

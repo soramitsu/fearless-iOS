@@ -407,7 +407,7 @@ final class SendModel: Identifiable {
 
     var feeText: String? {
         guard let fee = preparation?.fee, let feeAsset else { return nil }
-        let precision = feeAsset.chainID == .solanaMainnet ? feeAsset.decimals : 8
+        let precision = feeAsset.chainID == .solanaMainnet || TonNetwork.allCases.contains(where: { $0.chainID == feeAsset.chainID }) ? feeAsset.decimals : 8
         return Money.token(fee.amount, symbol: feeAsset.symbol, maximumFractionDigits: precision, locale: locale)
     }
 

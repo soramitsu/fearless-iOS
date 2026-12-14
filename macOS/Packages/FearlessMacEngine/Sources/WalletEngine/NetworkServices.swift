@@ -75,7 +75,7 @@ actor NetworkServices: NodeServicing {
     /// The network's nodes and the user's pick among them, from one look at
     /// the preferences.
     private func endpoints(_ chainID: ChainID) async -> (all: [ChainNode], selected: ChainNode?) {
-        guard let network = try? Catalog.chain(chainID), network.ecosystem != .bitcoin else { return ([], nil) }
+        guard let network = try? Catalog.chain(chainID), network.ecosystem != .bitcoin, network.ton == nil else { return ([], nil) }
         let preferences = await store.preferences()
         let all = network.nodes + (preferences.custom[chainID.rawValue] ?? [])
         let url = preferences.selected[chainID.rawValue]
@@ -92,7 +92,7 @@ actor NetworkServices: NodeServicing {
 
     func addCustomNode(name: String, url: URL, for chainID: ChainID) async throws -> ChainNode {
         let chain = try Catalog.chain(chainID)
-        guard chain.ecosystem != .bitcoin else { throw WalletError.unsupportedChain }
+        guard chain.ecosystem != .bitcoin, chain.ton == nil else { throw WalletError.unsupportedChain }
         guard ["wss", "https"].contains(url.scheme?.lowercased()), url.host != nil, url.user == nil,
               url.password == nil else { throw WalletError.network("Enter a secure RPC endpoint for this network.") }
         guard chain.ecosystem != .solana || url.scheme == "https" else {
@@ -189,7 +189,7 @@ actor NetworkServices: NodeServicing {
         let method: String
         let params: [Any]
         switch chain.ecosystem {
-        case .bitcoin: throw WalletError.unsupportedChain
+        case .bitcoin, .ton: throw WalletError.unsupportedChain
         case .solana: (method, params) = ("getGenesisHash", [])
         case .evm: (method, params) = ("eth_chainId", [])
         case .substrate: (method, params) = ("chain_getBlockHash", [0])

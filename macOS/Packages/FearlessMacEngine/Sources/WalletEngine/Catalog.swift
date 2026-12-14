@@ -22,7 +22,12 @@ struct Catalog: ChainCatalogServicing {
     }
 
     struct Network: Decodable {
+        var ton: TonNetwork? {
+            TonNetwork.allCases.first { $0.chainID == id }
+        }
+
         var ecosystem: Ecosystem {
+            if ton != nil { return .ton }
             if id == .solanaMainnet { return .solana }
             if id == Catalog.bitcoinID { return .bitcoin }
             return evmID == nil ? .substrate : .evm
@@ -41,7 +46,7 @@ struct Catalog: ChainCatalogServicing {
     }
 
     /// Tokens with a coloured icon in `remote-config/production/icons/tokens/coloured/`.
-    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL", "BTC"]
+    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL", "BTC", "TON"]
 
     static let networks: [Network] = {
         guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),

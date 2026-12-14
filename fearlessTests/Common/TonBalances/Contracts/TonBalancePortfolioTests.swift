@@ -137,8 +137,11 @@ final class TonBalancePortfolioTests: TonBalanceTestCase {
         XCTAssertTrue(fixture.http.requests.allSatisfy { $0.url?.host == "ton-balance.invalid" })
         let native = await fixture.injector.native
         let jettons = await fixture.injector.jettons
-        XCTAssertEqual(native.first?.0, "ton:testnet")
+        XCTAssertTrue(native.isEmpty, "Testnet Toncoin has no fiat quote")
+        XCTAssertFalse(fixture.http.requests.contains { $0.url?.path == "/v2/rates" })
         XCTAssertEqual(jettons.first?.0, "ton:testnet")
+        let delivered = try XCTUnwrap(jettons.first?.1.first)
+        XCTAssertTrue(delivered.priceData.isEmpty, "Mainnet Jetton prices must not enter testnet balances")
         try await assertCached(100, id: "TON", native: true, fixture: fixture)
     }
 

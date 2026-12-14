@@ -360,7 +360,33 @@ enum UniversalWalletRegistry {
         )
     }()
 
+    // The v13 feed still disables -3 and supplies mainnet pricing and explorer metadata.
+    // Keep the testnet entry independent of the legacy TON Connect environment preference.
+    static let tonTestnetChainModel: ChainModel = {
+        let origin = TonAPIClientFactory.canonicalTestnetOrigin
+        let icons = "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/"
+        let asset = AssetModel(
+            id: tonNativeAssetId, name: "Toncoin", symbol: "TON", precision: 9,
+            icon: URL(string: icons + "tokens/coloured/TON.svg"), currencyId: nil,
+            color: "0098EA", isUtility: true, isNative: true, staking: nil, purchaseProviders: nil,
+            type: .normal, ethereumType: nil, priceProvider: nil, coingeckoPriceId: nil
+        )
+        return ChainModel(
+            rank: nil, disabled: false, chainId: TonChainSelection.testnetChainId, parentId: nil, paraId: nil,
+            name: "TON Testnet", assets: [asset], xcm: nil,
+            nodes: [ChainNodeModel(url: origin, name: "TonAPI Testnet", apikey: nil)],
+            addressPrefix: 0, types: nil, icon: URL(string: icons + "chains/white/tonchain.svg"),
+            options: [.testnet],
+            externalApi: .init(explorers: [
+                .init(type: .unknown, types: [.tx], url: "https://testnet.tonviewer.com/transaction/{value}"),
+                .init(type: .unknown, types: [.account], url: "https://testnet.tonviewer.com/{value}")
+            ]),
+            selectedNode: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil
+        )
+    }()
+
     static let appOwnedProductionChains = [
+        tonTestnetChainModel,
         bitcoinMainnetChainModel,
         tairaChainModel,
         solanaMainnetChainModel

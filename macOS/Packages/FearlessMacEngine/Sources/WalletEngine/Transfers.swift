@@ -26,11 +26,13 @@ enum Quote {
     case evm(EVMTransfer)
     case solana(message: Data, fee: UInt64, validity: SolanaBlockhashValidity)
     case bitcoin(BitcoinQuote)
+    case ton(TonPayment)
     var cost: BigUInt {
         switch self {
         case let .substrate(_, _, _, fee, _): return fee
         case let .evm(tx): return tx.cost
         case let .solana(_, fee, _): return BigUInt(fee)
+        case let .ton(payment): return BigUInt(payment.fee.units) ?? 0
         case let .bitcoin(tx): return BigUInt(tx.selection.feeSats)
         }
     }
@@ -123,6 +125,9 @@ extension NetworkServices: TransferServicing {
         var result = TransferPreparation(request: req, fee: nil, issues: [], maxSendable: nil)
         do {
             let chain = try Catalog.chain(req.assetID.chainID)
+            if let network = chain.ton {
+                return try await evaluateTon(req, network: network, review: review)
+            }
             let soraAsset = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[req.assetID] : nil
             guard let decimals = chain.id == .soraMainnet ? soraAsset?.decimals : chain.assets.first(where: { $0.key == req.assetID.key })?.decimals,
                   let native = chain.assets.first, req.amount.decimals == decimals,
@@ -295,6 +300,11 @@ extension NetworkServices: TransferServicing {
     /// Substrate paths and password rules of one phrase share its EVM account).
     func transferSlot(_ request: TransferRequest) async throws -> String {
         let id = request.assetID.chainID
+        if let network = try Catalog.chain(id).ton {
+            let sender = try await store.tonAccount(for: request.walletID)
+            return TonTransferTransactionRequest.submissionKey(network: network == .testnet ? .testnet : .mainnet,
+                                                                sender: sender.rawAddress)
+        }
         return try await id.rawValue + "/" + store.address(of: request.walletID, on: id)
     }
 
@@ -343,6 +353,13 @@ extension NetworkServices: TransferServicing {
                 )
                 bytes = try rt.encode(builder, crypto: type, signature: sig)
                 hash = try bytes.blake2b32().toHex(includePrefix: true)
+            case let .ton(payment):
+                guard payment.request.submissionKey == slot else { throw WalletError.invalidSeed }
+                mortality = nil
+                let signed = try await store.signTonSubmission(payment.request,
+                    walletID: request.walletID, approval: approval, epoch: store.generation)
+                bytes = signed.boc
+                hash = signed.messageHashHex
             case let .solana(message, _, validity):
                 let recipient = request.recipient.trimmingCharacters(in: .whitespacesAndNewlines)
                 let pending = try await store.localTransfers(shownIn: request.walletID).filter {
