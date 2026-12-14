@@ -119,9 +119,19 @@ extension CovM1Tests {
             #expect(!snapshot.has("DOT: $"))
         }
 
+        @Test func assetsUseTheEcosystemMenuWhenSpaceIsLimited() async throws {
+            let host = try await CovM1Make.gallery(.assets, scenario: .standard)
+            let window = await render(host, size: CGSize(width: 1160, height: 820))
+            defer { window.close() }
+            let snapshot = window.snapshot()
+            #expect(snapshot.nodes.contains {
+                $0.role == "AXPopUpButton" && $0.label.contains("Filter by ecosystem") && $0.value == "All"
+            })
+        }
+
         @Test func assetsShowTheTableAndTheSelectedAssetsInspector() async throws {
             let host = try await CovM1Make.gallery(.assets, scenario: .standard)
-            let window = await render(host)
+            let window = await render(host, size: CGSize(width: 1640, height: 820))
             defer { window.close() }
             let snapshot = window.snapshot()
             let visibleRows = host.app.assetFilter.apply(to: host.app.portfolio.rows(for: host.app.selectedWallet)).count
