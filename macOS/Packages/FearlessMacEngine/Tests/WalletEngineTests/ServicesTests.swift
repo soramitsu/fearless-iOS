@@ -93,8 +93,15 @@ final class ServicesTests: XCTestCase {
         let svc = services(), bsc = ChainID("eip155:56")
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
         XCTAssertEqual(chains.first?.id, .soraMainnet)
-        XCTAssertEqual(Set(chains.map(\.id)).count, 14)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 19 + SoraAssetRegistry.bundled.tokens.count)
+        XCTAssertEqual(Set(chains.map(\.id)).count, 16)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 23 + SoraAssetRegistry.bundled.tokens.count)
+        let solana = assets.filter { $0.chainID == .solanaMainnet }
+        XCTAssertEqual(Set(solana.map(\.symbol)), ["SOL", "USDC", "USDT"])
+        let usdc = try XCTUnwrap(solana.first { $0.symbol == "USDC" })
+        let usdt = try XCTUnwrap(solana.first { $0.symbol == "USDT" })
+        XCTAssertEqual(usdc.id.key, "spl:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v")
+        XCTAssertEqual(usdt.id.key, "spl:Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB")
+        XCTAssertEqual([usdc.decimals, usdt.decimals], [6, 6])
         let sepoliaAssets = assets.filter { $0.id.chainID == ChainID("eip155:11155111") }
         XCTAssertEqual(sepoliaAssets.first { $0.symbol == "USDC" }?.decimals, 6)
         XCTAssertEqual(sepoliaAssets.first { $0.symbol == "WETH" }?.decimals, 18)
@@ -118,6 +125,12 @@ final class ServicesTests: XCTestCase {
                 XCTAssertEqual(ton.priceID, chain.isTestnet ? nil : "the-open-network")
                 XCTAssertEqual(chain.id, (chain.isTestnet ? TonNetwork.testnet : .mainnet).chainID)
                 XCTAssertEqual(chain.explorer?.transactionURL(hash: "a")?.host, chain.isTestnet ? "testnet.tonviewer.com" : "tonviewer.com")
+            } else if chain.ecosystem == .iroha {
+                XCTAssertTrue(nodes.isEmpty)
+                let xor = try XCTUnwrap(assets.first { $0.id == chain.nativeAssetID })
+                XCTAssertEqual(xor.symbol, "XOR")
+                XCTAssertEqual(xor.decimals, 9)
+                XCTAssertTrue(IrohaConnectNetwork.allCases.contains { $0.chainID == chain.id })
             } else {
                 XCTAssertFalse(nodes.isEmpty)
             }
@@ -145,6 +158,36 @@ final class ServicesTests: XCTestCase {
         await reopened.nodes.removeCustomNode(node, for: bsc)
         let cleared = await reopened.nodes.selectedNode(for: bsc)
         XCTAssertNil(cleared)
+    }
+
+    func testPortfolioOnlyAssetsCannotBeQuotedAsNativePayments() async throws {
+        let app = services()
+        let assets = await app.catalog.assets()
+        let listed = assets.filter { $0.id.isPortfolioOnly }
+        XCTAssertEqual(listed.count, 4)
+        XCTAssertEqual(Set(listed.map(\.symbol)), ["USDT", "USDC", "XOR"])
+        XCTAssertFalse(AssetID.native(.solanaMainnet).isPortfolioOnly)
+        for network in TonNetwork.allCases {
+            XCTAssertFalse(AssetID.native(network.chainID).isPortfolioOnly)
+        }
+        EngineStubURLProtocol.install { _ in
+            XCTFail("Portfolio-only assets should not request a payment quote")
+            throw URLError(.unsupportedURL)
+        }
+        for token in listed {
+            let amount = try XCTUnwrap(TokenAmount(units: "100", decimals: token.decimals))
+            let request = TransferRequest(
+                walletID: WalletID(), assetID: token.id,
+                recipient: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", amount: amount
+            )
+            let quote = await app.transfers.prepare(request)
+            XCTAssertNil(quote.fee)
+            XCTAssertEqual(quote.issues, [.unsupportedAsset])
+            do {
+                _ = try await app.transfers.submit(request, approval: .password("fixture"))
+                XCTFail("Unexpected signing path for a portfolio-only asset")
+            } catch WalletError.unsupportedAsset {}
+        }
     }
 
     func testStubbedEVMSendAndLocalActivity() async throws {

@@ -5,6 +5,17 @@ public enum IrohaConnectNetwork: String, CaseIterable, Sendable {
     case minamoto = "https://minamoto.sora.org"
     case taira = "https://taira.sora.org"
 
+    public var chainID: ChainID {
+        switch self {
+        case .minamoto: "sora:nexus:global"
+        case .taira: "fc56984b-2be7-431d-840e-21514d1883f0"
+        }
+    }
+
+    public func accepts(address: String) -> Bool {
+        IrohaAddressCodec.isValid(address, expectedDiscriminant: addressPrefix)
+    }
+
     public var displayName: String {
         switch self {
         case .minamoto: "Minamoto Mainnet"

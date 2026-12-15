@@ -215,10 +215,12 @@ struct AssetContextMenu: View {
         Button("Copy \(row.chain.name) Address") {
             Task { await app.copyAddress(on: row.chain) }
         }
+        .disabled(row.id.isPortfolioOnly)
         Divider()
         Button("Send \(row.asset.symbol)…") { app.presentSend(assetID: row.id) }
-            .disabled(app.selectedWallet?.isWatchOnly ?? true)
+            .disabled((app.selectedWallet?.isWatchOnly ?? true) || row.id.isPortfolioOnly)
         Button("Receive on \(row.chain.name)…") { app.presentReceive(chainID: row.chain.id) }
+            .disabled(row.id.isPortfolioOnly)
         Divider()
         Button("Show in \(row.chain.explorer?.name ?? "Explorer")") {
             Task { await app.showAccountInExplorer(on: row.chain) }

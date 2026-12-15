@@ -529,6 +529,20 @@
         "symbol": "SOL",
         "decimals": 9,
         "priceID": "solana"
+      },
+      {
+        "key": "spl:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "name": "USD Coin",
+        "symbol": "USDC",
+        "decimals": 6,
+        "priceID": "usd-coin"
+      },
+      {
+        "key": "spl:Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+        "name": "Tether USD",
+        "symbol": "USDT",
+        "decimals": 6,
+        "priceID": "tether"
       }
     ],
     "nodes": [
@@ -628,6 +642,50 @@
       "name": "Tonviewer",
       "transactionURLTemplate": "https://testnet.tonviewer.com/transaction/{hash}",
       "accountURLTemplate": "https://testnet.tonviewer.com/{address}"
+    }
+  },
+  {
+    "id": "sora:nexus:global",
+    "name": "SORA Minamoto Mainnet",
+    "testnet": false,
+    "icon": "SORA",
+    "accent": "#2D75FF",
+    "assets": [
+      {
+        "key": "native",
+        "name": "SORA XOR",
+        "symbol": "XOR",
+        "decimals": 9,
+        "priceID": null,
+        "minimum": null
+      }
+    ],
+    "nodes": [],
+    "history": {
+      "type": "iroha",
+      "url": "https://minamoto.sora.org"
+    }
+  },
+  {
+    "id": "fc56984b-2be7-431d-840e-21514d1883f0",
+    "name": "SORA Taira Testnet",
+    "testnet": true,
+    "icon": "SORA",
+    "accent": "#2D75FF",
+    "assets": [
+      {
+        "key": "native",
+        "name": "SORA XOR",
+        "symbol": "XOR",
+        "decimals": 9,
+        "priceID": null,
+        "minimum": null
+      }
+    ],
+    "nodes": [],
+    "history": {
+      "type": "iroha",
+      "url": "https://taira.sora.org"
     }
   }
 ]

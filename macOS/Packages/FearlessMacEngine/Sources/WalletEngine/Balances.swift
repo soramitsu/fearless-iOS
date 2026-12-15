@@ -98,7 +98,11 @@ extension NetworkServices: BalanceServicing {
         if let network = chain.ton {
             return try await TonNode(network: network, session: session).funds(address)
         }
+        if let deployment = chain.iroha {
+            return try await IrohaLedger(deployment: deployment, session: session).funds(address: address)
+        }
         if chain.ecosystem == .solana {
+            if !asset.isNative { return try await solanaTokenFunds(asset, owner: address) }
             let account = try await solanaAccount(address, on: chain.id)
             let total = BigUInt(account?.lamports ?? 0)
             return Funds(free: total, total: total, transferable: account?.canTransferSOL == true ? total : 0,

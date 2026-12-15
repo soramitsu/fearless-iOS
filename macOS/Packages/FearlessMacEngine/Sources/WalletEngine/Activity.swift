@@ -205,6 +205,8 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
     let id: String
     var block: Int64? = nil
     var inclusiveSignature: String? = nil
+    var solana: SolanaHistoryPosition? = nil
+    var iroha: IrohaPagePosition? = nil
     var sora: SoraHistoryPosition? = nil
     var soraBefore: SoraFeedPosition? = nil
     var soraAfter: SoraFeedPosition? = nil
@@ -214,7 +216,7 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
     /// one block, which the indexer adds at once.
     static func through(_ head: HistoryBoundary) -> HistoryBoundary {
         HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "", block: head.block,
-                        inclusiveSignature: head.inclusiveSignature, sora: head.sora, soraAfter: head.soraBefore)
+                        inclusiveSignature: head.inclusiveSignature, solana: head.solana, iroha: head.iroha?.before, sora: head.sora, soraAfter: head.soraBefore)
     }
 
     func precedes(_ other: HistoryBoundary) -> Bool {
@@ -333,7 +335,7 @@ extension NetworkServices: ActivityServicing {
 
     /// Whether the engine can read the network's configured history feed.
     static func readsHistory(of chain: Catalog.Network) -> Bool {
-        if chain.ecosystem == .bitcoin || chain.ton != nil { return true }
+        if chain.ecosystem == .bitcoin || chain.iroha != nil || chain.ton != nil { return true }
         guard let source = chain.history, let url = URL(string: source.url),
               url.scheme == "https", url.host != nil, !chain.assets.isEmpty else { return false }
         if chain.ecosystem == .solana { return source.type == "solana-rpc" }
@@ -354,8 +356,13 @@ extension NetworkServices: ActivityServicing {
             return try await TonNode(network: network, session: session)
                 .history(chain, wallet: wallet, address: address, after: after, limit: limit)
         }
+        if let deployment = chain.iroha {
+            guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
+            return try await IrohaLedger(deployment: deployment, session: session)
+                .history(wallet: wallet, address: address, after: after, limit: limit)
+        }
         if chain.ecosystem == .solana {
-            return try await solanaHistory(chain, wallet: wallet, address: address, after: after, limit: limit)
+            return try await solanaHistory(chain, wallet: wallet, address: address, assets: assets, after: after, limit: limit)
         }
         if chain.history?.type == "sora" {
             guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
@@ -382,6 +389,11 @@ extension NetworkServices: ActivityServicing {
         if let network = chain.ton {
             let page = try await TonNode(network: network, session: session)
                 .history(chain, wallet: wallet, address: address, after: after, limit: limit)
+            return page.rows.filter { hash == nil || $0.item?.hash == hash }
+        }
+        if let deployment = chain.iroha {
+            let page = try await IrohaLedger(deployment: deployment, session: session)
+                .history(wallet: wallet, address: address, after: after, limit: limit)
             return page.rows.filter { hash == nil || $0.item?.hash == hash }
         }
         if source.type == "sora" {

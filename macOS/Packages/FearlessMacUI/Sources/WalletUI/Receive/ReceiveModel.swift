@@ -27,6 +27,7 @@ final class ReceiveModel: Identifiable {
 
     init(wallet: Wallet, chains: [Chain], assets: [Asset], initialChainID: ChainID?, services: WalletServices) {
         self.wallet = wallet
+        let chains = chains.filter { !$0.nativeAssetID.isPortfolioOnly }
         self.chains = chains
         self.assets = assets
         self.services = services
@@ -40,7 +41,7 @@ final class ReceiveModel: Identifiable {
 
     private static func symbols(for chainID: ChainID?, in assets: [Asset]) -> [String] {
         var seen: Set<String> = []
-        return assets.filter { $0.chainID == chainID }.map(\.symbol).filter { seen.insert($0).inserted }
+        return assets.filter { $0.chainID == chainID && !$0.id.isPortfolioOnly }.map(\.symbol).filter { seen.insert($0).inserted }
     }
 
     var chain: Chain? {

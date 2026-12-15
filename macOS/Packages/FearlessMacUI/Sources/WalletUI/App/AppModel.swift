@@ -348,7 +348,7 @@ public final class AppModel {
     private func sendableRows(for wallet: Wallet) -> [AssetRow] {
         var filter = assetFilter
         filter.hideZeroBalances = false
-        return filter.apply(to: portfolio.rows(for: wallet))
+        return filter.apply(to: portfolio.rows(for: wallet)).filter { !$0.id.isPortfolioOnly }
     }
 
     // MARK: Actions
@@ -383,6 +383,10 @@ public final class AppModel {
             return
         }
         let preferred = assetID ?? (section == .assets ? selectedAssetID : nil)
+        if preferred?.isPortfolioOnly == true {
+            showToast("This asset supports balances and activity only.", symbol: "info.circle")
+            return
+        }
         sheet = .send(SendModel(
             wallet: wallet, rows: rows, initialAssetID: preferred, fiat: settings.fiat, services: services,
             onSent: { [weak self] in
@@ -405,6 +409,10 @@ public final class AppModel {
             return
         }
         let preferred = chainID ?? (section == .assets ? selectedAssetID?.chainID : nil)
+        if let preferred, AssetID.native(preferred).isPortfolioOnly {
+            showToast("This network supports balances and activity only.", symbol: "info.circle")
+            return
+        }
         sheet = .receive(ReceiveModel(wallet: wallet, chains: chains, assets: portfolio.assets, initialChainID: preferred, services: services))
     }
 

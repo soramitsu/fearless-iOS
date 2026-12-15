@@ -26,8 +26,13 @@ struct Catalog: ChainCatalogServicing {
             TonNetwork.allCases.first { $0.chainID == id }
         }
 
+        var iroha: IrohaConnectNetwork? {
+            IrohaConnectNetwork.allCases.first { $0.chainID == id }
+        }
+
         var ecosystem: Ecosystem {
             if ton != nil { return .ton }
+            if iroha != nil { return .iroha }
             if id == .solanaMainnet { return .solana }
             if id == Catalog.bitcoinID { return .bitcoin }
             return evmID == nil ? .substrate : .evm
@@ -97,6 +102,8 @@ struct Catalog: ChainCatalogServicing {
                 let kind: AssetKind
                 if id.isNative {
                     kind = .native
+                } else if network.id == .solanaMainnet, token.key.hasPrefix("spl:") {
+                    kind = .spl(mint: String(token.key.dropFirst(4)))
                 } else if token.key.hasPrefix("asset:") {
                     kind = .substrateAsset(id: String(token.key.dropFirst(6)))
                 } else {

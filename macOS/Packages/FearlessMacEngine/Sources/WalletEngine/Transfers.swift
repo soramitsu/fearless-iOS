@@ -47,6 +47,7 @@ struct FeeReview {
 extension NetworkServices: TransferServicing {
     func validateRecipient(_ address: String, on chainID: ChainID) -> RecipientValidation {
         guard let chain = try? Catalog.chain(chainID) else { return .invalid(reason: "Unknown network.") }
+        if chain.iroha != nil { return .invalid(reason: "Direct transfers are unavailable on this network.") }
         if chain.ecosystem == .bitcoin { return Self.validateBitcoinRecipient(address) }
         return WalletKeys.validate(address, on: chain)
     }
@@ -124,6 +125,7 @@ extension NetworkServices: TransferServicing {
         }
         var result = TransferPreparation(request: req, fee: nil, issues: [], maxSendable: nil)
         do {
+            guard !req.assetID.isPortfolioOnly else { throw WalletError.unsupportedAsset }
             let chain = try Catalog.chain(req.assetID.chainID)
             if let network = chain.ton {
                 return try await evaluateTon(req, network: network, review: review)
@@ -312,6 +314,7 @@ extension NetworkServices: TransferServicing {
         _ request: TransferRequest,
         approval: UserApproval
     ) async throws -> AsyncThrowingStream<TransferProgress, Error> {
+        guard !request.assetID.isPortfolioOnly else { throw WalletError.unsupportedAsset }
         let id = request.assetID.chainID
         let slot = try await transferSlot(request)
         let owner = try await store.beginTransfer(slot)

@@ -93,9 +93,9 @@ public struct Wallet: Identifiable, Hashable, Codable, Sendable {
     public var hasRecoveryPhrase: Bool { origin == .created || origin == .mnemonic }
 
     public var ecosystems: Set<Ecosystem> {
-        // Phrase wallets already own the TON Connect identity. No new persisted secret or backup field.
+        // Phrase wallets already own the TON and Iroha Connect identities. No new persisted secret or backup field.
         var supported = Set(accounts.map(\.ecosystem))
-        if hasRecoveryPhrase { supported.insert(.ton) }
+        if hasRecoveryPhrase { supported.formUnion([.ton, .iroha]) }
         return supported
     }
 

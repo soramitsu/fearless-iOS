@@ -296,7 +296,7 @@ enum WalletKeys {
             )
             return try imported(keys: [substrate, ethereum], entropy: mnemonic.entropy(), origin: .mnemonic)
         case let .seed(hex, ecosystem, options):
-            guard ecosystem != .bitcoin, ecosystem != .ton, let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
+            guard ecosystem != .bitcoin, ecosystem != .iroha, ecosystem != .ton, let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
             let key: Key
             if ecosystem == .solana {
                 let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
@@ -636,7 +636,7 @@ enum WalletKeys {
             guard account.publicKey.count == 32 else { throw WalletError.invalidAddress("Invalid Solana public key.") }
             return SolanaWire.base58(account.publicKey)
         case .evm: return try checksum(account.publicKey)
-        case .ton: throw WalletError.unsupportedChain
+        case .iroha, .ton: throw WalletError.unsupportedChain
         case .bitcoin: return try bitcoinDescriptor(account).address(change: 0, index: 0)
         case .substrate:
             guard let prefix, prefix < 16384 else { throw WalletError.unsupportedChain }

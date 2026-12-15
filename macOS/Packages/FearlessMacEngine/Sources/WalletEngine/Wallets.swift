@@ -199,6 +199,11 @@ extension EngineStore: WalletServicing {
     func address(of id: WalletID, on chainID: ChainID) throws -> String {
         let chain = try Catalog.chain(chainID)
         let record = try wallet(id)
+        if let deployment = chain.iroha {
+            guard record.hasRecoveryPhrase else { throw WalletError.unsupportedChain }
+            let key = try unlockedSecret(id).universalWalletKey(children: [44, 617, 0, 0])
+            return try deployment.accountAddress(publicKey: key.publicKey.rawRepresentation)
+        }
         if let network = chain.ton {
             return try tonAccount(for: id).displayAddress(on: network)
         }

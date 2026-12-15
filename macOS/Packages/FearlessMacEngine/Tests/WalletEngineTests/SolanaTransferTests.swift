@@ -12,12 +12,26 @@ final class SolanaTransferTests: XCTestCase {
         var finalized = true
         var height = 100
         var firstAvailableSlot = 1
+        var inventorySlot: Any? = 100
+        var balanceSlot: Any? = 100
+        var indexFault: Int?
+        var balanceFault: Int?
+        var indexHosts: [String] = []
+        var balanceHosts: [String] = []
+        var requestedSlots: [Int?] = []
         var signature: String?
         var blockhash = "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr"
         var feeMessage: Data?
         var senderOwner = String(repeating: "1", count: 32)
         var recipientOwner: String?
         var executable = false
+        var tokenState: UInt8 = 1
+        var hasDestination = false
+        var extraAccounts: [String] = []
+        var missingAssociated = false
+        var frozen: Set<String> = []
+        var invalidOwner: String?
+        var wrongMint = false
         var submissions = 0
         var calls: [String] = []
     }
@@ -55,6 +69,57 @@ final class SolanaTransferTests: XCTestCase {
                     value = NSNull()
                 }
                 result = ["context": ["slot": node.value.height], "value": value] as [String: Any]
+            case "getTokenAccountsByOwner":
+                XCTAssertEqual(params.first as? String, "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
+                XCTAssertNotNil((params[1] as? [String: String])?["mint"])
+                let host = try XCTUnwrap(request.url?.host)
+                node.mutate { $0.indexHosts.append(host) }
+                if host == "api.mainnet-beta.solana.com", let code = node.value.indexFault {
+                    return ["id": 1, "jsonrpc": "2.0", "error": ["code": code, "message": "Lookup failed"] as [String: Any]]
+                }
+                let rows = node.value.extraAccounts.map {
+                    ["pubkey": $0, "account": ["owner": SolanaPrograms.token]] as [String: Any]
+                }
+                var inventory: [String: Any] = ["value": rows]
+                if let slot = node.value.inventorySlot { inventory["context"] = ["slot": slot] }
+                result = inventory
+            case "getMultipleAccounts":
+                let host = try XCTUnwrap(request.url?.host)
+                let options = try XCTUnwrap(params.last as? [String: Any])
+                node.mutate {
+                    $0.balanceHosts.append(host)
+                    $0.requestedSlots.append(options["minContextSlot"] as? Int)
+                }
+                if host == "api.mainnet-beta.solana.com", let code = node.value.balanceFault {
+                    return ["id": 1, "jsonrpc": "2.0", "error": ["code": code, "message": "Read failed"] as [String: Any]]
+                }
+                let keys = try XCTUnwrap(params.first as? [String])
+                let sender = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+                let includesRecipient = keys.count == 4 + node.value.extraAccounts.count
+                let rows: [Any] = try keys.enumerated().map { index, key in
+                    if index == 1 && node.value.missingAssociated { return NSNull() }
+                    if includesRecipient, index == 3, let owner = node.value.recipientOwner {
+                        return ["owner": owner, "space": 0, "executable": false, "data": ["", "base64"]] as [String: Any]
+                    }
+                    if includesRecipient, index == 3 || (index == 2 && !node.value.hasDestination) { return NSNull() }
+                    var data = Data(repeating: 0, count: index == 0 ? 82 : 165)
+                    if index == 0 {
+                        data[44] = 6
+                        data[45] = 1
+                    } else {
+                        data.replaceSubrange(0..<32, with: try XCTUnwrap(SolanaWire.decode(node.value.wrongMint ? sender : keys[0])))
+                        let owner = (includesRecipient && index == 2) ? keys[3] : sender
+                        let actual = node.value.invalidOwner == key ? keys[0] : owner
+                        data.replaceSubrange(32..<64, with: try XCTUnwrap(SolanaWire.decode(actual)))
+                        data.replaceSubrange(64..<68, with: [0, 202, 154, 59])
+                        data[108] = node.value.frozen.contains(key) ? 2 : node.value.tokenState
+                    }
+                    return ["owner": SolanaPrograms.token, "space": data.count, "executable": false,
+                            "data": [data.base64EncodedString(), "base64"]] as [String: Any]
+                }
+                var balances: [String: Any] = ["value": rows]
+                if let slot = node.value.balanceSlot { balances["context"] = ["slot": slot] }
+                result = balances
             case "getLatestBlockhash":
                 result = ["context": ["slot": node.value.height], "value": ["blockhash": node.value.blockhash, "lastValidBlockHeight": node.value.height + 150] as [String: Any]]
             case "getEpochInfo": result = ["blockHeight": node.value.height, "absoluteSlot": node.value.height + 1]
@@ -100,6 +165,90 @@ final class SolanaTransferTests: XCTestCase {
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }
+    }
+
+    private func readTokenBalance() async throws {
+        let assets = await Catalog().assets()
+        let usdc = try XCTUnwrap(assets.first { $0.chainID == .solanaMainnet && $0.symbol == "USDC" })
+        let funds = try await network.solanaTokenFunds(usdc.id, owner: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
+        XCTAssertEqual(funds.total, 1_000_000_000)
+    }
+
+    private func expectUnavailableBalance(file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            try await readTokenBalance()
+            XCTFail("Unexpected success reading an unverifiable token balance", file: file, line: line)
+        } catch WalletError.network {
+            XCTAssertEqual(node.value.submissions, 0, file: file, line: line)
+        } catch {
+            XCTFail("Expected a network error, received \(error)", file: file, line: line)
+        }
+    }
+
+    func testDiscoveryForwardsInventorySlotAndAcceptsNewerBalance() async throws {
+        node.mutate {
+            $0.inventorySlot = 481_049_210
+            $0.balanceSlot = 481_049_211
+        }
+        try await readTokenBalance()
+        XCTAssertEqual(node.value.requestedSlots, [481_049_210])
+    }
+
+    func testDiscoveryRejectsMissingAndMalformedInventorySlotsBeforeReadingBalances() async {
+        for slot: Any? in [nil, NSNull(), false, -1, 3.25, "100"] {
+            node.mutate { $0.inventorySlot = slot }
+            await expectUnavailableBalance()
+        }
+        XCTAssertTrue(node.value.balanceHosts.isEmpty)
+    }
+
+    func testDiscoveryRejectsStaleMalformedOrMissingBalanceContext() async {
+        for slot: Any? in [99, nil, NSNull(), true, -1, 100.25, "100"] {
+            node.mutate { $0.balanceSlot = slot }
+            await expectUnavailableBalance()
+        }
+        XCTAssertEqual(node.value.requestedSlots, Array(repeating: 100, count: 7))
+    }
+
+    func testDiscoveryRetriesUnavailableIndexButRespectsSelectedEndpoint() async throws {
+        let nodes = await network.nodes(for: .solanaMainnet)
+        let first = try XCTUnwrap(nodes.first)
+        for code in [-32010, -32601] {
+            node.mutate {
+                $0.indexHosts = []
+                $0.indexFault = code
+            }
+            try await readTokenBalance()
+            XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com", "solana-rpc.publicnode.com"])
+        }
+        await network.selectNode(first, for: .solanaMainnet)
+        node.mutate { $0.indexHosts = [] }
+        await expectUnavailableBalance()
+        XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com"])
+    }
+
+    func testDiscoveryRetriesMinimumSlotErrorWithTheSameLowerBound() async throws {
+        node.mutate { $0.balanceFault = -32016 }
+        try await readTokenBalance()
+        XCTAssertEqual(node.value.balanceHosts, ["api.mainnet-beta.solana.com", "solana-rpc.publicnode.com"])
+        XCTAssertEqual(node.value.requestedSlots, [100, 100])
+    }
+
+    func testDiscoveryDoesNotBypassPinnedNodeOnMinimumSlotError() async throws {
+        let nodes = await network.nodes(for: .solanaMainnet)
+        let first = try XCTUnwrap(nodes.first)
+        await network.selectNode(first, for: .solanaMainnet)
+        node.mutate { $0.balanceFault = -32016 }
+        await expectUnavailableBalance()
+        XCTAssertEqual(node.value.balanceHosts, ["api.mainnet-beta.solana.com"])
+        XCTAssertEqual(node.value.requestedSlots, [100])
+    }
+
+    func testDiscoveryDoesNotRetryUnrelatedErrors() async {
+        node.mutate { $0.indexFault = -32602 }
+        await expectUnavailableBalance()
+        XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com"])
+        XCTAssertTrue(node.value.balanceHosts.isEmpty)
     }
 
     private func request() async throws -> TransferRequest {

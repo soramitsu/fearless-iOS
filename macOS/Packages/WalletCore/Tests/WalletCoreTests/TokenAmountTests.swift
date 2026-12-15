@@ -143,10 +143,11 @@ private let german = Locale(identifier: "de_DE")
         #expect(wallet.account(for: .evm) == nil)
         #expect(wallet.hasRecoveryPhrase)
         #expect(!wallet.isWatchOnly)
-        #expect(wallet.ecosystems == [.substrate, .ton])
+        #expect(wallet.ecosystems == [.substrate, .iroha, .ton])
+        #expect(wallet.account(for: .iroha) == nil)
         var imported = wallet
         imported.origin = .mnemonic
-        #expect(imported.ecosystems == [.substrate, .ton])
+        #expect(imported.ecosystems == [.substrate, .iroha, .ton])
         for origin in [WalletOrigin.seed, .json, .watchOnly] {
             imported.origin = origin
             #expect(imported.ecosystems == [.substrate])

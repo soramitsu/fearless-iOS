@@ -14,6 +14,16 @@ Solana mainnet supports native SOL balances, receive addresses, transfer history
 and payments. Phrase wallets use `m/44'/501'/0'/0'` and gain a Solana account
 on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
 
+You can view Solana USDC and USDT balances and activity. The wallet verifies
+the mint, precision and owner before displaying a balance. Token discovery
+requires a Solana RPC endpoint with a token account index.
+
+Recovery-phrase wallets can view separate XOR balances and activity on SORA
+Minamoto Mainnet and SORA Taira Testnet. Turn on **Show test networks** to
+include Taira. The wallet checks the Torii network and XOR definition before
+requesting account data. The Mac wallet's direct transfer form excludes these
+two networks and the two Solana tokens.
+
 Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for tokens registered on SORA 2 and swap pairs with available liquidity. The wallet compares exact-input quotes across registered DEXes. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
 
 ## Back up a wallet with a YubiKey or passphrase

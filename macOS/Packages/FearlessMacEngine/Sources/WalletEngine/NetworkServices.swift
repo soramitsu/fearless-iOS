@@ -75,7 +75,7 @@ actor NetworkServices: NodeServicing {
     /// The network's nodes and the user's pick among them, from one look at
     /// the preferences.
     private func endpoints(_ chainID: ChainID) async -> (all: [ChainNode], selected: ChainNode?) {
-        guard let network = try? Catalog.chain(chainID), network.ecosystem != .bitcoin, network.ton == nil else { return ([], nil) }
+        guard let network = try? Catalog.chain(chainID), network.ecosystem != .bitcoin, network.iroha == nil, network.ton == nil else { return ([], nil) }
         let preferences = await store.preferences()
         let all = network.nodes + (preferences.custom[chainID.rawValue] ?? [])
         let url = preferences.selected[chainID.rawValue]
@@ -92,7 +92,7 @@ actor NetworkServices: NodeServicing {
 
     func addCustomNode(name: String, url: URL, for chainID: ChainID) async throws -> ChainNode {
         let chain = try Catalog.chain(chainID)
-        guard chain.ecosystem != .bitcoin, chain.ton == nil else { throw WalletError.unsupportedChain }
+        guard chain.ecosystem != .bitcoin, chain.iroha == nil, chain.ton == nil else { throw WalletError.unsupportedChain }
         guard ["wss", "https"].contains(url.scheme?.lowercased()), url.host != nil, url.user == nil,
               url.password == nil else { throw WalletError.network("Enter a secure RPC endpoint for this network.") }
         guard chain.ecosystem != .solana || url.scheme == "https" else {
@@ -189,7 +189,7 @@ actor NetworkServices: NodeServicing {
         let method: String
         let params: [Any]
         switch chain.ecosystem {
-        case .bitcoin, .ton: throw WalletError.unsupportedChain
+        case .bitcoin, .iroha, .ton: throw WalletError.unsupportedChain
         case .solana: (method, params) = ("getGenesisHash", [])
         case .evm: (method, params) = ("eth_chainId", [])
         case .substrate: (method, params) = ("chain_getBlockHash", [0])
@@ -253,6 +253,17 @@ actor NetworkServices: NodeServicing {
             catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
             catch let fault as RPCFault where startedRequest {
+                // A node without a token index can still service other reads. Keep the same
+                // minimum slot when trying the next endpoint and never reroute a pinned call.
+                if id == .solanaMainnet, !write, !route.pinned, index + 1 < endpoints.count {
+                    if method == "getTokenAccountsByOwner", fault.code == -32010 || fault.code == -32601 {
+                        continue
+                    }
+                    if method == "getMultipleAccounts", fault.code == -32016,
+                       (params.last as? [String: Any])?["minContextSlot"] != nil {
+                        continue
+                    }
+                }
                 if write, method == "eth_sendRawTransaction" || method == "sendTransaction" {
                     throw fault
                 }

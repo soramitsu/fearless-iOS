@@ -60,6 +60,13 @@ public struct AssetID: Hashable, Codable, Sendable, CustomStringConvertible {
         AssetID(chainID: chainID, key: "native")
     }
 
+    /// The Mac portfolio can display SPL tokens and both Torii ledgers
+    /// before direct payments on those networks have been qualified.
+    public var isPortfolioOnly: Bool {
+        IrohaConnectNetwork.allCases.contains { $0.chainID == chainID } ||
+            (chainID == .solanaMainnet && !isNative)
+    }
+
     public var isNative: Bool { key == "native" }
 
     public var description: String { "\(chainID.rawValue)/\(key)" }
