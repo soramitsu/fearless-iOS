@@ -83,6 +83,27 @@ final class IrohaLedgerTests: XCTestCase {
         }
     }
 
+    func testReadOnlyPublicXorAccounts() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["FEARLESS_LIVE_XOR_READS"] == "1")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        for deployment in IrohaConnectNetwork.allCases {
+            let ledger = IrohaLedger(deployment: deployment, session: session)
+            let address = deployment == .taira ? testnet : mainnet
+            let funds = try await ledger.funds(address: address)
+            XCTAssertLessThanOrEqual(funds.free, funds.total)
+            let page = try await ledger.history(wallet: WalletID(), address: address, after: nil, limit: 10)
+            for item in page.rows.compactMap(\.item) {
+                XCTAssertEqual(item.assetID, .native(deployment.chainID))
+            }
+            print("Verified public XOR balance and activity on \(deployment.displayName)")
+        }
+    }
+
     func testAmountsAreExactAndNeverRounded() throws {
         XCTAssertEqual(try IrohaLedger.units("0.000000001"), 1)
         XCTAssertEqual(try IrohaLedger.units("9007199254740993.01").description, "9007199254740993010000000")
