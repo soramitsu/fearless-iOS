@@ -1,9 +1,223 @@
+import SSFUtils
 import XCTest
 @testable import fearless
 
 final class IrohaToriiClientTests: XCTestCase {
+    func testConfirmRequiresGlobalSettlementAndReconcilesAfterRetry() async throws {
+        let transport = FakeIrohaToriiTransport()
+        let client = IrohaToriiClient(transport: transport)
+        let payment = IrohaSignedTransfer(signedTransaction: Data([1]), transactionHashHex: Self.hash)
+        transport.enqueue(Data("""
+        {"payload":{"entrypoint_hash":"\(Self.hash)","signed_transaction_hash":"\(Self.hash)",
+          "submitted_at_ms":1,"submitted_at_height":100,"signer":"node"}}
+        """.utf8))
+        transport.enqueue(Data("""
+        {"hash":"\(Self.hash)","scope":"global","resolved_from":"state","status":{"kind":"Applied","block_height":100}}
+        """.utf8))
+        let recipient = UUID().uuidString
+        let identity = IrohaPaymentIdentity(ledger: .taira, asset: NativeXorTransfer.Ledger.taira.xor,
+                                            sender: "sender", recipient: recipient, amount: "0.5")
+        func submit(_ signed: IrohaSignedTransfer) async throws -> String {
+            try await client.submitAndConfirm(signed, identity: identity)
+        }
+        let applied = try await submit(payment)
+        XCTAssertEqual(applied, Self.hash)
+        XCTAssertEqual(transport.lastRequest?.url?.query, "hash=" + Self.hash + "&scope=global")
 
+        transport.enqueue(Self.transactionReceiptJSON)
+        do {
+            let wrong = IrohaSignedTransfer(signedTransaction: Data([1]), transactionHashHex: String(repeating: "b", count: 64))
+            _ = try await submit(wrong)
+            XCTFail("Accepted another payment's receipt")
+        } catch TransferServiceError.transferFailed {}
+        XCTAssertEqual(transport.lastRequest?.httpMethod, "POST")
 
+        // The earlier mismatched receipt remains pending. Retrying via a fresh
+        // client must only query that transaction, even with fresh signed bytes.
+        let retry = FakeIrohaToriiTransport()
+        let earlierHash = String(repeating: "b", count: 64)
+        retry.enqueue(Data("""
+        {"hash":"\(earlierHash)","scope":"global","resolved_from":"queue","status":{"kind":"Rejected"}}
+        """.utf8))
+        retry.enqueue(Data("""
+        {"hash":"\(earlierHash)","scope":"global","resolved_from":"cache","status":{"kind":"Expired"}}
+        """.utf8))
+        retry.enqueue(Data("""
+        {"hash":"\(earlierHash)","scope":"global","resolved_from":"state","status":{"kind":"Applied","block_height":123}}
+        """.utf8))
+        let reconciled = try await IrohaToriiClient(transport: retry).submitAndConfirm(payment, identity: identity)
+        XCTAssertEqual(reconciled, earlierHash)
+        XCTAssertEqual(retry.requestedURLs.count, 3)
+        XCTAssertTrue(retry.requestedURLs.allSatisfy { $0.lastPathComponent == "status" })
+    }
+
+    func testReceiptRequiresBothCanonicalExternalHashesAndAnyLegacyAliasToAgree() async throws {
+        let other = String(repeating: "b", count: 64)
+        let hash = Self.hash
+        let cases = [
+            ["entrypoint_hash": hash], ["signed_transaction_hash": hash],
+            ["entrypoint_hash": hash, "signed_transaction_hash": other],
+            ["entrypoint_hash": other, "signed_transaction_hash": hash],
+            ["entrypoint_hash": hash, "signed_transaction_hash": hash, "tx_hash": other]
+        ]
+        for fields in cases {
+            let transport = FakeIrohaToriiTransport()
+            let client = IrohaToriiClient(transport: transport)
+            var payload: [String: Any] = fields
+            payload["submitted_at_ms"] = 1
+            payload["submitted_at_height"] = 100
+            transport.enqueue(try JSONSerialization.data(withJSONObject: ["payload": payload]))
+            let identity = IrohaPaymentIdentity(ledger: .taira, asset: NativeXorTransfer.Ledger.taira.xor,
+                                                sender: "sender", recipient: UUID().uuidString, amount: "0.5")
+            let payment = IrohaSignedTransfer(signedTransaction: Data([1]), transactionHashHex: hash)
+            do {
+                _ = try await client.submitAndConfirm(payment, identity: identity)
+                XCTFail("Conflicting receipt accepted")
+            } catch let TransferServiceError.transferFailed(reason) {
+                XCTAssertTrue(reason.contains(hash))
+            }
+            XCTAssertEqual(transport.requestedURLs.count, 1)
+            transport.enqueue(Data("""
+            {"hash":"\(hash)","scope":"global","resolved_from":"state","status":{"kind":"Applied","block_height":100}}
+            """.utf8))
+            let settled = try await client.reconcilePendingPayment(identity)
+            XCTAssertEqual(settled, hash)
+            XCTAssertEqual(transport.lastRequest?.httpMethod, "GET")
+        }
+    }
+
+    func testInvalidLocalTransactionHashDoesNotReachTorii() async throws {
+        let transport = FakeIrohaToriiTransport()
+        let client = IrohaToriiClient(transport: transport)
+        let identity = IrohaPaymentIdentity(ledger: .taira, asset: "XOR", sender: "from", recipient: "to", amount: "1")
+        for hash in [nil, "", String(repeating: "a", count: 64), Self.hash.uppercased()] {
+            let signed = IrohaSignedTransfer(signedTransaction: Data([1]), transactionHashHex: hash)
+            do {
+                _ = try await client.submitAndConfirm(signed, identity: identity)
+                XCTFail("Expected invalid local transaction hash")
+            } catch IrohaToriiRouteError.invalidHash {}
+        }
+        XCTAssertTrue(transport.requestedURLs.isEmpty)
+    }
+
+    func testRoutedPagesRequireThePublicRouteOrCompleteFanout() throws {
+        func check(_ path: String, _ headers: [String: String], status: Int = 200, prefix: String = "") throws {
+            let url = try XCTUnwrap(URL(string: "https://taira.sora.org" + prefix + "/v1/" + path))
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers))
+            try IrohaNoRedirectHTTPTransport.requireCompleteIrohaRouting(response)
+        }
+        let direct = [
+            "content-type": "application/json; charset=utf-8", "x-iroha-route-lane-id": "0",
+            "x-iroha-route-dataspace-id": "0", "x-iroha-routed-by": "local"
+        ]
+        var fanout = ["Content-Type": "application/json"]
+        for name in ["attempted", "succeeded", "denied", "unavailable", "failed", "not-found"] {
+            fanout["X-Iroha-Fanout-Routes-" + name] = ["attempted", "succeeded"].contains(name) ? "2" : "0"
+        }
+        for path in ["accounts", "accounts/owner/history", "accounts/owner/assets", "assets/definitions"] {
+            try check(path, direct)
+            try check(path, fanout)
+            XCTAssertThrowsError(try check(path, ["Content-Type": "application/json"], prefix: "/torii"))
+            for headers in [direct, fanout] {
+                try check(path, headers, prefix: "/torii")
+                XCTAssertThrowsError(try check(path, headers, status: 206))
+                XCTAssertThrowsError(try check(path, headers, status: 202, prefix: "/torii"))
+                var ranged = headers
+                ranged["Content-Range"] = "bytes 0-99/200"
+                XCTAssertThrowsError(try check(path, ranged))
+                for key in headers.keys {
+                    var incomplete = headers
+                    incomplete.removeValue(forKey: key)
+                    XCTAssertThrowsError(try check(path, incomplete), key)
+                    incomplete[key] = "01"
+                    XCTAssertThrowsError(try check(path, incomplete), key)
+                }
+            }
+            var partial = direct
+            partial["x-iroha-fanout-routes-attempted"] = "1"
+            XCTAssertThrowsError(try check(path, partial))
+        }
+        try check("pipeline/transactions/status", [:])
+    }
+
+    func testRoutedFailuresNeverBecomeBalancesOrSettlement() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [IrohaTransportURLProtocol.self]
+        let transport = IrohaNoRedirectHTTPTransport(configuration: configuration)
+        for route in ["denied", "unavailable", "not-found", "failed"] {
+            let url = try XCTUnwrap(URL(string: "https://taira.sora.org/partial/" + route))
+            do {
+                _ = try await transport.perform(URLRequest(url: url))
+                XCTFail("Partial response accepted")
+            } catch UniversalWalletHTTPTransportError.invalidResponse {}
+        }
+    }
+
+    func testDeploymentBindsBothNetworkIDAndPrefix() async throws {
+        for ledger in NativeXorTransfer.Ledger.allCases {
+            let other: NativeXorTransfer.Ledger = ledger == .taira ? .minamoto : .taira
+            let transport = FakeIrohaToriiTransport()
+            let client = IrohaToriiClient(transport: transport)
+            for (id, prefix) in [(ledger.genesis, ledger.prefix), (other.genesis, ledger.prefix), (ledger.genesis, other.prefix)] {
+                transport.enqueue(Data("""
+                {"network_id":"\(id)","network_prefix":\(prefix)}
+                """.utf8))
+                do {
+                    try await client.verifyPaymentNetwork(ledger)
+                    XCTAssertEqual(id, ledger.genesis)
+                    XCTAssertEqual(prefix, ledger.prefix)
+                } catch {
+                    XCTAssertTrue(id != ledger.genesis || prefix != ledger.prefix)
+                }
+                XCTAssertEqual(transport.lastRequest?.url?.absoluteString, ledger.origin + "/v1/accounts/capabilities")
+            }
+        }
+    }
+
+    func testSettlementRejectsWrongScopeOrHashAndNeverRepostsAnAmbiguousPayment() async throws {
+        for (scope, hash) in [("local", Self.hash), ("global", String(repeating: "f", count: 64))] {
+            let transport = FakeIrohaToriiTransport()
+            let client = IrohaToriiClient(transport: transport)
+            let identity = IrohaPaymentIdentity(ledger: .minamoto, asset: NativeXorTransfer.Ledger.minamoto.xor,
+                                                sender: "from", recipient: UUID().uuidString, amount: "1")
+            let payment = IrohaSignedTransfer(signedTransaction: Data([2]), transactionHashHex: Self.hash)
+            transport.enqueue(Data("""
+            {"payload":{"entrypoint_hash":"\(Self.hash)","signed_transaction_hash":"\(Self.hash)",
+            "submitted_at_ms":1,"submitted_at_height":100}}
+            """.utf8))
+            transport.enqueue(Data("""
+            {"hash":"\(hash)","scope":"\(scope)","resolved_from":"state","status":{"kind":"Applied","block_height":100}}
+            """.utf8))
+            do {
+                _ = try await client.submitAndConfirm(payment, identity: identity)
+                XCTFail("Wrong global settlement accepted")
+            } catch let TransferServiceError.transferFailed(reason) {
+                XCTAssertTrue(reason.contains(Self.hash))
+            }
+            // Neither a zero height nor a cached result can settle an outstanding payment.
+            for (source, height) in [("state", 0), ("cache", 1)] {
+                transport.enqueue(Data("""
+                {"hash":"\(Self.hash)","scope":"global","resolved_from":"\(source)","status":{"kind":"Applied","block_height":\(height)}}
+                """.utf8))
+            }
+            let terminal = scope == "local" ? "Rejected" : "Expired"
+            transport.enqueue(Data("""
+            {"hash":"\(Self.hash)","scope":"global","resolved_from":"state","status":{"kind":"\(terminal)"}}
+            """.utf8))
+            do {
+                _ = try await client.submitAndConfirm(payment, identity: identity)
+                XCTFail("A rejected or expired payment cannot succeed")
+            } catch let TransferServiceError.transferFailed(reason) {
+                XCTAssertTrue(reason.contains("rejected or expired"))
+            }
+            XCTAssertEqual(transport.requestedURLs.count, 5)
+            XCTAssertTrue(transport.requestedURLs.dropFirst().allSatisfy {
+                $0.absoluteString == identity.ledger.origin + "/v1/pipeline/transactions/status?hash=" + Self.hash + "&scope=global"
+            })
+            let pending = try await client.reconcilePendingPayment(identity)
+            XCTAssertNil(pending)
+        }
+    }
 
     func testRedirectDelegateRefusesAnotherEndpoint() throws {
         let url = try XCTUnwrap(URL(string: "https://taira.sora.org/v1/mcp"))
@@ -48,6 +262,7 @@ final class IrohaToriiClientTests: XCTestCase {
         XCTAssertEqual(transport.lastRequest?.httpMethod, "GET")
         XCTAssertEqual(accounts.nextCursor, Self.nextCursor)
 
+        transport.enqueue(Self.tairaCapabilities)
         transport.enqueue(Self.accountAssetsJSON)
         let assets = try await client.accountAssets(accountID: Self.account, limit: 500, cursor: Self.cursor)
         XCTAssertEqual(
@@ -56,6 +271,7 @@ final class IrohaToriiClientTests: XCTestCase {
         )
         XCTAssertNil(assets.nextCursor)
 
+        transport.enqueue(Self.tairaCapabilities)
         transport.enqueue(Self.accountHistoryJSON)
         let history = try await client.accountHistory(
             accountID: Self.account,
@@ -139,10 +355,18 @@ final class IrohaToriiClientTests: XCTestCase {
         XCTAssertNil(definition.spec?.scale)
     }
 
-    func testUsesMinamotoForNexusByDefaultAndAllowsRuntimeOverride() async throws {
+    private static let tairaCapabilities = Data("""
+    {"network_prefix":369,"network_id":"\(IrohaConnectNetworkID.taira.literal)"}
+    """.utf8)
+    private static let minamotoCapabilities = Data("""
+    {"network_prefix":753,"network_id":"hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85"}
+    """.utf8)
+
+    func testUsesMinamotoForNexusAndRefusesWrongDeployment() async throws {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
 
+        transport.enqueue(Self.minamotoCapabilities)
         transport.enqueue(Self.accountHistoryJSON)
         _ = try await client.accountHistory(
             accountID: Self.nexusAccount,
@@ -154,18 +378,23 @@ final class IrohaToriiClientTests: XCTestCase {
             "https://minamoto.sora.org/v1/accounts/\(Self.encodedNexusAccount)/history?limit=10"
         )
 
-        transport.enqueue(Self.accountHistoryJSON)
-        _ = try await client.accountHistory(
-            accountID: Self.nexusAccount,
-            baseURL: "https://nexus.example",
-            cursor: Self.cursor,
-            network: UniversalWalletRegistry.nexus
-        )
-        XCTAssertEqual(
-            transport.lastRequest?.url?.absoluteString,
-            "https://nexus.example/v1/accounts/\(Self.encodedNexusAccount)/history?cursor=\(Self.cursor)"
-        )
-        XCTAssertTrue(transport.requestedURLs.allSatisfy { !$0.path.contains("mcp") })
+        let count = transport.requestedURLs.count
+        do {
+            _ = try await client.accountHistory(accountID: Self.nexusAccount, baseURL: "https://nexus.example",
+                                                network: UniversalWalletRegistry.nexus)
+            XCTFail("A persisted endpoint must not override Minamoto")
+        } catch {
+            XCTAssertEqual(error as? IrohaToriiRouteError, .invalidBaseURL)
+            XCTAssertEqual(transport.requestedURLs.count, count)
+        }
+        transport.enqueue(Self.tairaCapabilities)
+        do {
+            _ = try await client.accountAssets(accountID: Self.nexusAccount, network: UniversalWalletRegistry.nexus)
+            XCTFail("An unexpected deployment must not receive an address")
+        } catch {
+            XCTAssertEqual(transport.requestedURLs.count, count + 1)
+            XCTAssertEqual(transport.lastRequest?.url?.path, "/v1/accounts/capabilities")
+        }
     }
 
     func testRejectsWrongNetworkIrohaAccountIDsBeforeFetch() async throws {
@@ -180,15 +409,22 @@ final class IrohaToriiClientTests: XCTestCase {
             XCTAssertNil(transport.lastRequest)
         }
 
+        do {
+            _ = try await client.account(accountID: Self.nexusAccount, baseURL: "https://nexus.example",
+                                         network: UniversalWalletRegistry.nexus)
+            XCTFail("A runtime override must never receive a wallet address")
+        } catch IrohaToriiRouteError.invalidBaseURL {
+            XCTAssertNil(transport.lastRequest)
+        }
+        transport.enqueue(Self.minamotoCapabilities)
         transport.enqueue(Self.accountListItemJSON(account: Self.nexusAccount))
         _ = try await client.account(
             accountID: Self.nexusAccount,
-            baseURL: "https://nexus.example",
             network: UniversalWalletRegistry.nexus
         )
         XCTAssertEqual(
             transport.lastRequest?.url?.absoluteString,
-            "https://nexus.example/v1/accounts/\(Self.encodedNexusAccount)"
+            "https://minamoto.sora.org/v1/accounts/\(Self.encodedNexusAccount)"
         )
     }
 
@@ -215,7 +451,8 @@ final class IrohaToriiClientTests: XCTestCase {
             guard let url = request.url,
                   let response = HTTPURLResponse(
                       url: url, statusCode: url.path == "/redirect" ? 307 : 200,
-                      httpVersion: nil, headerFields: ["Content-Type": "text/plain"]
+                      httpVersion: nil, headerFields: url.path.hasPrefix("/partial/")
+                          ? ["X-Iroha-Fanout-Routes-" + url.lastPathComponent: "1"] : ["Content-Type": "text/plain"]
                   ) else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data("Healthy".utf8))
@@ -229,7 +466,7 @@ final class IrohaToriiClientTests: XCTestCase {
     private static let encodedAccount = "testu%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
     private static let nexusAccount = "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
     private static let encodedNexusAccount = "sorau%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
-    private static let hash = String(repeating: "a", count: 64)
+    private static let hash = String(repeating: "a", count: 63) + "1"
     private static let cursor = "AQ85p7D_UiA0KVpysGJxmhOHWzUwMTUsbnVsbCxudWxsXQ"
     private static let nextCursor = "AQ8i6N21Sx9weHBz63OYcjWdWzQ1MTcsbnVsbCxudWxsXQ"
 

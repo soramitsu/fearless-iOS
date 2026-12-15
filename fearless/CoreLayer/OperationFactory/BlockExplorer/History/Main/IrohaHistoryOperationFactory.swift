@@ -18,33 +18,11 @@ final class IrohaHistoryOperationFactory {
     }
 
     static func supports(chain: ChainModel) -> Bool {
-        network(for: chain) != nil
-    }
-
-    private static func network(for chain: ChainModel) -> UniversalWalletRegistry.IrohaNetwork? {
-        switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
-            return UniversalWalletRegistry.taira
-        case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
-            return UniversalWalletRegistry.nexus
-        default:
-            return nil
-        }
+        UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chain.chainId) != nil
     }
 
     private func shouldFetch(filters: [WalletTransactionHistoryFilter]) -> Bool {
         filters.isEmpty || filters.contains { $0.type == .transfer && $0.selected }
-    }
-
-    private func historyBaseURL(
-        for chain: ChainModel,
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> String? {
-        if network == UniversalWalletRegistry.taira {
-            return network.toriiBaseURL?.absoluteString
-        }
-
-        return chain.externalApi?.history?.url.absoluteString ?? network.toriiBaseURL?.absoluteString
     }
 
     private func normalizedAddress(
@@ -56,12 +34,11 @@ final class IrohaHistoryOperationFactory {
 
     private func createHistoryOperation(
         asset: AssetModel,
-        chain: ChainModel,
         network: UniversalWalletRegistry.IrohaNetwork,
         address: String,
         pagination: Pagination
     ) -> BaseOperation<AssetTransactionPageData?> {
-        let baseURL = historyBaseURL(for: chain, network: network)
+        let baseURL = network.toriiBaseURL?.absoluteString
 
         // Taira and Nexus both read history from Torii REST, never the MCP endpoint. Errors
         // reach the caller, so the history screen keeps the rows it has and offers a retry. An
@@ -143,7 +120,7 @@ extension IrohaHistoryOperationFactory: HistoryOperationFactoryProtocol {
         pagination: Pagination
     ) -> CompoundOperationWrapper<AssetTransactionPageData?> {
         guard
-            let network = Self.network(for: chain),
+            let network = UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chain.chainId),
             pagination.count >= 1,
             shouldFetch(filters: filters),
             let normalizedAddress = normalizedAddress(address, network: network)
@@ -153,7 +130,6 @@ extension IrohaHistoryOperationFactory: HistoryOperationFactoryProtocol {
 
         let historyOperation = createHistoryOperation(
             asset: asset,
-            chain: chain,
             network: network,
             address: normalizedAddress,
             pagination: pagination
@@ -169,7 +145,7 @@ private extension IrohaAccountHistoryItem {
         asset: AssetModel
     ) -> AssetTransactionData? {
         guard type.caseInsensitiveEquals("TRANSFER"),
-              accountID.caseInsensitiveEquals(accountAddress),
+              accountID == accountAddress,
               assetDefinitionID == asset.id,
               assetID?.irohaAssetMatches(asset.id) == true,
               let amount,
@@ -186,6 +162,18 @@ private extension IrohaAccountHistoryItem {
             return nil
         }
 
+        var settledFees: [AssetTransactionFee] = []
+        if direction != "incoming",
+           let quantity = feeReceipt?.paid(by: accountAddress, asset: asset.id, height: blockHeight, hash: transactionHash),
+           let value = canonicalIrohaDecimal(quantity, maximumScale: Int(asset.precision)), value > 0 {
+            settledFees.append(AssetTransactionFee(
+                identifier: asset.id,
+                assetId: asset.id,
+                amount: AmountDecimal(value: value),
+                context: nil
+            ))
+        }
+
         return AssetTransactionData(
             transactionId: id,
             status: transactionStatus,
@@ -196,7 +184,7 @@ private extension IrohaAccountHistoryItem {
             peerName: peerAddress.isEmpty ? nil : peerAddress,
             details: "",
             amount: AmountDecimal(value: decimalAmount),
-            fees: [],
+            fees: settledFees,
             timestamp: Int64(timestampMs / 1000),
             type: transactionType.rawValue,
             reason: "",
@@ -228,11 +216,10 @@ private extension IrohaAccountHistoryItem {
     }
 
     private var transactionStatus: AssetTransactionStatus? {
-        if status.caseInsensitiveEquals("SUCCESS"), resultOk != false {
+        if status == "SUCCESS", resultOk == true {
             return .commited
         }
-        if status.caseInsensitiveEquals("FAILED") || status.caseInsensitiveEquals("REJECTED"),
-           resultOk != true {
+        if status == "FAILED" || status == "REJECTED", resultOk == false {
             return .rejected
         }
 

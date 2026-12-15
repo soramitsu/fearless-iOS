@@ -435,7 +435,12 @@ final class SendDepencyContainer: SendDependencyPreparing {
         }
     }
 
+    private func isNonCanonicalIrohaProfile(_ chain: ChainModel) -> Bool {
+        UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity(chain.chainId)
+    }
+
     private func isUniversalWalletIroha(_ chain: ChainModel) -> Bool {
+        if isNonCanonicalIrohaProfile(chain) { return true }
         switch chain.chainId.lowercased() {
         case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId,
              UniversalWalletRegistry.taira.id,

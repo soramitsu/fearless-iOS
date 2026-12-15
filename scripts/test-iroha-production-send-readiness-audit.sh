@@ -29,6 +29,11 @@ new_fixture() {
     "$fixture/fearless/Modules/Send" \
     "$fixture/fearless/Common/Model" \
     "$fixture/fearlessTests/ApplicationLayer/Services/FeatureToggle"
+  local codec="Native/Sources/SSFUtils/SSFUtils/Classes/Common"
+  mkdir -p "$fixture/$codec"
+  cp "$ROOT_DIR/$codec/NativeXorTransfer.swift" "$fixture/$codec/"
+  cp "$ROOT_DIR/fearless/Common/Model/IrohaToriiClient.swift" "$fixture/fearless/Common/Model/"
+  cp "$ROOT_DIR/fearlessTests/IrohaToriiClientTests.swift" "$fixture/fearlessTests/"
   cp "$ROOT_DIR/config/iroha-production-send-readiness.json" "$fixture/config/"
   cp "$ROOT_DIR/docs/iroha-production-send-readiness.md" "$fixture/docs/"
   cp "$ROOT_DIR/docs/universal-wallet-v2.md" "$fixture/docs/"
@@ -175,7 +180,7 @@ expect_manifest_failure "node-version" "networkReadiness.liveTairaNodeVersion" '
 expect_manifest_failure "node-compatibility" "networkReadiness.sdkToDeployedNodeCompatibility" '"proven"' "SDK/deployed-node compatibility must remain blocked"
 expect_manifest_failure "secret-representation" "securityBoundary.secretRequestRepresentation" '"secure-bytes"' "secret representation risk drifted"
 expect_manifest_failure "secret-zeroization" "securityBoundary.secretCopiesReliablyZeroizable" 'true' "secret zeroization gap must remain explicit"
-expect_manifest_failure "submission-policy" "securityBoundary.submissionHashPolicy" '"exact-match"' "submission hash-policy gap drifted"
+expect_manifest_failure "submission-policy" "securityBoundary.submissionHashPolicy" '"exact-match"' "submission hash policy drifted"
 expect_manifest_failure "receipt-equality" "securityBoundary.receiptHashEqualityRequired" 'false' "receipt hash equality must be required"
 expect_manifest_failure "live-funded" "liveEvidence.fundedTairaBroadcast" '"passed"' "live evidence fundedTairaBroadcast must remain unavailable"
 expect_manifest_failure "blocker" "blocker.code" '"ready"' "unexpected blocker code"
@@ -248,17 +253,32 @@ sed -i.bak 's/return .zero/return BigUInt(1)/' \
 rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
 expect_failure "fee behavior changed" "$fixture" "unresolved zero-fee marker"
 
-fixture="$(new_fixture receipt-fallback-removed)"
-sed -i.bak 's/?? receipt.payload.signedTransactionHash/?? receipt.payload.txHash/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
-expect_failure "receipt fallback changed" "$fixture" "receipt signed-transaction hash fallback"
-
-fixture="$(new_fixture finality-silently-added)"
-perl -0pi -e \
-  's/(        return signedTransfer[.]transactionHashHex)/        _ = transactionStatus(hash: "unchecked")\n\n$1/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-expect_failure "unreviewed finality change" "$fixture" "submission finality behavior changed without readiness review"
+transfer_path="fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+client_path="fearless/Common/Model/IrohaToriiClient.swift"
+codec_path="Native/Sources/SSFUtils/SSFUtils/Classes/Common/NativeXorTransfer.swift"
+reject_change() {
+  local fixture
+  fixture="$(new_fixture "$1")"
+  sed -i.bak "$3" "$fixture/$2"
+  rm -f "$fixture/$2.bak"
+  expect_failure "$1" "$fixture" "$4"
+}
+reject_change receipt-fallback "$transfer_path" 's/return try await toriiClient.submitAndConfirm(payment, identity: identity)/return payment.transactionHashHex/' "all submission paths"
+reject_change no-retry-check "$transfer_path" 's/reconcilePendingPayment(identity)/ignorePending(identity)/' "all submission paths"
+reject_change no-network-check "$transfer_path" 's/verifyPaymentNetwork(ledger)/skipNetwork(ledger)/' "all submission paths"
+reject_change no-prefix "$client_path" 's/identity.network_prefix == ledger.prefix/true/' "settlement guard"
+reject_change no-genesis "$client_path" 's/identity.network_id == ledger.genesis/true/' "settlement guard"
+reject_change ignore-receipt "$client_path" 's/guard NativeXorTransfer.matchesReceipt(/guard ignoreReceipt(/' "settlement guard"
+reject_change unconfirmed "$client_path" 's/return try await waitForSettlement(hash, origin: ledger.origin, key: key)/return hash/' "settlement guard"
+reject_change allow-local "$client_path" 's/response.scope == "global"/response.scope == "local"/' "settlement guard"
+reject_change wrong-hash "$client_path" 's/reported: response.hash/reported: hash/' "settlement guard"
+reject_change allow-cache "$client_path" 's/response.resolvedFrom == "state"/response.resolvedFrom == "cache"/' "settlement guard"
+reject_change no-height "$client_path" 's/blockHeight ?? 0) > 0/blockHeight ?? 0) >= 0/' "settlement guard"
+reject_change signed-only "$codec_path" 's/matches(hash: hash, reported: entrypoint)/true/' "external receipt hash equality"
+reject_change ignore-signed "$codec_path" 's/matches(hash: hash, reported: signed)/true/' "external receipt hash equality"
+reject_change ignore-legacy "$codec_path" 's/matches(hash: hash, reported: legacy)/true/' "external receipt hash equality"
+reject_change ignore-format "$codec_path" 's/13579bdf/0123456789abcdef/' "external receipt hash equality"
+reject_change remove-negative-test fearlessTests/IrohaToriiClientTests.swift 's/testInvalidLocalTransactionHashDoesNotReachTorii/testRemoved/' "settlement test"
 
 fixture="$(new_fixture nexus-enabled)"
 node - "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift" <<'NODE'

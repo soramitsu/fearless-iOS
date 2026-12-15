@@ -2205,20 +2205,23 @@ final class IrohaTransferService: TransferServiceProtocol {
             }
         }
 
-        let signedTransfer = try await signer.buildAndSignTransfer(context.signingRequest)
-
-        guard !signedTransfer.signedTransaction.isEmpty else {
-            throw TransferServiceError.transferFailed(reason: "Iroha transfer signer returned an empty transaction")
-        }
-
-        let receipt = try await toriiClient.submitTransaction(
-            noritoBytes: signedTransfer.signedTransaction,
-            baseURL: context.toriiBaseURL
+        let request = context.signingRequest
+        let ledger: NativeXorTransfer.Ledger = request.network == "taira" ? .taira : .minamoto
+        let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
+        guard chain.chainId == network.chainId, transfer.chainAsset.chain.chainId == network.chainId,
+              request.network == Self.networkKey(for: network), request.chainId == network.protocolChainId,
+              context.toriiBaseURL == ledger.origin else { throw IrohaToriiRouteError.invalidBaseURL }
+        let identity = IrohaPaymentIdentity(
+            ledger: ledger, asset: request.assetDefinitionId, sender: request.sourceAccountId,
+            recipient: request.destinationAccountId, amount: request.amount, metadata: metadata
         )
-
-        return signedTransfer.transactionHashHex
-            ?? receipt.payload.signedTransactionHash
-            ?? receipt.payload.txHash
+        // Do not contact the network for a production route that cannot sign.
+        if !(signer is UnavailableIrohaTransferSigner) {
+            try await toriiClient.verifyPaymentNetwork(ledger)
+            if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }
+        }
+        let payment = try await signer.buildAndSignTransfer(request)
+        return try await toriiClient.submitAndConfirm(payment, identity: identity)
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {

@@ -1,4 +1,5 @@
 import Foundation
+import SSFUtils
 
 enum IrohaToriiRouteError: Error, Equatable {
     case invalidBaseURL
@@ -147,6 +148,14 @@ enum IrohaToriiRoutes {
 
     static func normalizeAccountID(_ accountID: String) throws -> String {
         try normalizePathValue(accountID, error: .invalidAccountID)
+    }
+
+    static func normalizeAssetDefinitionId(_ value: String) throws -> String {
+        guard (20 ... 64).contains(value.utf8.count),
+              value.range(of: #"^[1-9A-HJ-NP-Za-km-z]{20,64}\z"#, options: .regularExpression) != nil else {
+            throw IrohaToriiRouteError.invalidAsset
+        }
+        return value
     }
 
     static func normalizeAssetSelector(_ asset: String) throws -> String {
@@ -446,8 +455,12 @@ struct IrohaAccountHistoryItem: Codable, Equatable {
     let amount: String?
     let transactionHash: String?
     let operationID: String?
+    var blockHeight: UInt64? = nil
+    var feeReceipt: XorFeeReceipt? = nil
 
     private enum CodingKeys: String, CodingKey {
+        case blockHeight = "block_height"
+        case feeReceipt = "nexus_fee_receipt"
         case id
         case source
         case type
@@ -549,7 +562,7 @@ struct IrohaTransactionSubmissionReceipt: Codable, Equatable {
 }
 
 struct IrohaTransactionSubmissionPayload: Codable, Equatable {
-    let txHash: String
+    let txHash: String?
     let entrypointHash: String
     let signedTransactionHash: String?
     let submittedAtMs: Int64

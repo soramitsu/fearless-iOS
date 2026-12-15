@@ -942,7 +942,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                         assetName: "xor",
                         assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
                         quantity: "0.25",
-                        scope: "rewards"
+                        scope: "dataspace:1"
                     )
                 ],
                 nextCursor: nil,
@@ -984,12 +984,14 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                     UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
                 )
                 let discoveryId = UUID().uuidString
+                    .replacingOccurrences(of: "-", with: "")
+                    .replacingOccurrences(of: "0", with: "a")
                 let discoveryKey = AssetKey(ecosystem: "iroha", chainId: chain.chainId, assetId: discoveryId)
                 let quantities = includeValidNativeRow ? ["2", quantity] : [quantity]
-                var items = quantities.map {
+                var items = quantities.enumerated().map { index, value in
                     IrohaAccountAssetListItem(
                         accountID: address, asset: asset.id, assetID: asset.id,
-                        assetName: nil, assetAlias: nil, quantity: $0, scope: "global"
+                        assetName: nil, assetAlias: nil, quantity: value, scope: "dataspace:\(index)"
                     )
                 }
                 items.append(IrohaAccountAssetListItem(
@@ -1069,7 +1071,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         }
     }
 
-    func testIrohaAcceptsZeroAndEmptyHoldingsAndIgnoresOtherAccounts() async throws {
+    func testIrohaAcceptsZeroAndEmptyHoldings() async throws {
         for quantities in [[], ["0", "0.0000000000000000000000000000"]] {
             let chain = UniversalWalletRegistry.tairaChainModel
             let asset = try XCTUnwrap(chain.assets.first)
@@ -1077,16 +1079,12 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             let address = try XCTUnwrap(
                 UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
             )
-            var items = quantities.map {
+            let items = quantities.enumerated().map { index, quantity in
                 IrohaAccountAssetListItem(
                     accountID: address, asset: asset.id, assetID: asset.id,
-                    assetName: nil, assetAlias: nil, quantity: $0, scope: "global"
+                    assetName: nil, assetAlias: nil, quantity: quantity, scope: "dataspace:\(index)"
                 )
             }
-            items.append(IrohaAccountAssetListItem(
-                accountID: "another-account", asset: "unknown", assetID: "unknown",
-                assetName: nil, assetAlias: nil, quantity: "invalid", scope: "global"
-            ))
             let client = IrohaToriiClientStub(
                 accountAssetsResponse: IrohaAccountAssetListResponse(
                     items: items, nextCursor: nil, total: Int64(items.count)
@@ -1100,6 +1098,42 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             XCTAssertEqual(balance.data.free, .zero)
             XCTAssertNotNil(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).lastSuccess)
         }
+    }
+
+    func testIrohaHoldingsRejectWrongAccountAssetScopeAndOverflow() throws {
+        let chain = UniversalWalletRegistry.tairaChainModel
+        let asset = try XCTUnwrap(chain.assets.first)
+        let address = "testuAccount"
+        let chainAsset = ChainAsset(chain: chain, asset: asset)
+        func row(
+            _ owner: String?, _ id: String, _ scope: String?, quantity: String = "1", alternate: String? = nil
+        ) -> IrohaAccountAssetListItem {
+            IrohaAccountAssetListItem(
+                accountID: owner, asset: id, assetID: alternate, assetName: asset.id,
+                assetAlias: asset.currencyId, quantity: quantity, scope: scope
+            )
+        }
+        let good = row(address, asset.id, "global")
+        for bad in [
+            row(nil, asset.id, "global"), row("testuaccount", asset.id, "global"),
+            row(address, asset.id, "global", alternate: "different"), row(address, "xor#universal", "global"),
+            row(address, asset.id, nil), row(address, asset.id, "dataspace:01"),
+            row(address, asset.id, "dataspace:18446744073709551616"), row(address, asset.id, "local"), good
+        ] {
+            XCTAssertThrowsError(try IrohaAccountInfoMapping.validateHoldings([good, bad], address: address))
+        }
+        let different = row(address, "61CtjvNd9T3THAR65GsMVHr82Bjc", "global")
+        try IrohaAccountInfoMapping.validateHoldings([good, different], address: address)
+        let balance = try IrohaAccountInfoMapping.irohaAccountInfo(for: chainAsset, address: address, items: [different])
+        XCTAssertEqual(balance.data.free, .zero)
+        let maximum = (BigUInt(1) << 511) - 1
+        let units = maximum / 1_000_000_000
+        let large = row(address, asset.id, "dataspace:1", quantity: String(units))
+        XCTAssertThrowsError(try IrohaAccountInfoMapping.irohaAccountInfo(
+            for: chainAsset, address: address, items: [large, good]
+        ))
+        XCTAssertThrowsError(try IrohaAccountInfoMapping.irohaPlanks(from: String(maximum + 1), precision: 0))
+        XCTAssertThrowsError(try IrohaAccountInfoMapping.irohaPlanks(from: " 1", precision: 9))
     }
 
     func testIrohaPaddedQuantitiesPreserveExactPlankAmounts() async throws {
@@ -1173,6 +1207,51 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(client.assetDefinitionInvocations.count, 1)
         XCTAssertEqual(client.assetDefinitionInvocations.first?.selector, "xor#universal")
         XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://taira.sora.org")
+    }
+
+    func testDisabledMinamotoProfileChecksCanonicalXORForAnExplicitlyImportedAccount() async throws {
+        let chain = UniversalWalletRegistry.minamotoChainModel
+        let asset = try XCTUnwrap(chain.assets.first)
+        XCTAssertTrue(chain.disabled)
+        let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+        let address = try XCTUnwrap(
+            UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+        )
+        let client = IrohaToriiClientStub(
+            accountAssetsResponse: IrohaAccountAssetListResponse(
+                items: [
+                    IrohaAccountAssetListItem(
+                        accountID: address,
+                        asset: asset.id,
+                        assetID: asset.id,
+                        assetName: "xor",
+                        assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
+                        quantity: "1.123456789",
+                        scope: "global"
+                    )
+                ],
+                nextCursor: nil,
+                total: 1
+            ),
+            aliasResolution: Self.minamotoXORAliasResolution,
+            assetDefinitionResponse: Self.minamotoXORDefinition
+        )
+        let service = makeAccountInfoRemoteService(irohaToriiClient: client)
+
+        let result = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+
+        let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
+        XCTAssertEqual(asset.id, "6QkzMtaz7jvBUWnMcuqmR59X4JU2")
+        XCTAssertEqual(asset.currencyId, "xor#universal")
+        XCTAssertEqual(asset.precision, 9)
+        XCTAssertEqual(
+            balance.data.free,
+            try XCTUnwrap(BigUInt("1123456789"))
+        )
+        XCTAssertEqual(client.aliasResolutionInvocations, ["https://minamoto.sora.org"])
+        XCTAssertEqual(client.assetDefinitionInvocations.count, 1)
+        XCTAssertEqual(client.assetDefinitionInvocations.first?.selector, "xor#universal")
+        XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://minamoto.sora.org")
     }
 
     func testProductionTairaRejectsMissingOrWrongCanonicalXORScale() async throws {
@@ -1433,7 +1512,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let address = try XCTUnwrap(
             UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
         )
-        let firstPageItems = (0 ..< IrohaToriiRoutes.maxLimit).map { _ in
+        let firstPageItems = (0 ..< IrohaToriiRoutes.maxLimit).map { index in
             IrohaAccountAssetListItem(
                 accountID: address,
                 asset: asset.id,
@@ -1441,7 +1520,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                 assetName: "xor",
                 assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
                 quantity: "0.001",
-                scope: "global"
+                scope: "dataspace:\(index)"
             )
         }
         let finalItem = IrohaAccountAssetListItem(
@@ -1451,7 +1530,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             assetName: "xor",
             assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
             quantity: "1",
-            scope: "bonus"
+            scope: "global"
         )
         let client = IrohaToriiClientStub(
             accountAssetsResponses: [
@@ -2080,6 +2159,30 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
     )
     private static let tairaXORDefinition = IrohaAssetDefinitionListItem(
         id: "6TEAJqbb8oEPmLncoNiMRbLEK6tw",
+        name: "xor",
+        alias: "xor#universal",
+        ownedBy: nil,
+        metadata: [:],
+        aliasBinding: nil,
+        spec: IrohaAssetDefinitionSpec(scale: 9)
+    )
+    private static let minamotoXORAliasResolution = IrohaAssetAliasResolution(
+        alias: "xor#universal",
+        assetDefinitionID: "6QkzMtaz7jvBUWnMcuqmR59X4JU2",
+        assetName: "xor",
+        description: nil,
+        logo: nil,
+        source: "world_state",
+        aliasBinding: IrohaAssetDefinitionAliasBinding(
+            alias: "xor#universal",
+            status: "permanent",
+            leaseExpiryMs: nil,
+            graceUntilMs: nil,
+            boundAtMs: 1_786_967_275_740
+        )
+    )
+    private static let minamotoXORDefinition = IrohaAssetDefinitionListItem(
+        id: "6QkzMtaz7jvBUWnMcuqmR59X4JU2",
         name: "xor",
         alias: "xor#universal",
         ownedBy: nil,
@@ -2927,6 +3030,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(hash, Self.signedTransactionHash)
         XCTAssertEqual(toriiClient.lastSubmittedNorito, Self.signedTransaction)
         XCTAssertEqual(toriiClient.lastSubmitBaseURL, "https://taira.sora.org")
+        XCTAssertEqual(toriiClient.verifiedLedger, .taira)
+        XCTAssertTrue(toriiClient.checkedStatus)
         XCTAssertEqual(signer.lastRequest?.amount, "1.25")
         XCTAssertEqual(signer.lastRequest?.assetDefinitionId, Self.irohaAsset.id)
         XCTAssertEqual(signer.lastRequest?.authority, sourceAddress)
@@ -2986,6 +3091,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(hash, Self.signedTransactionHash)
         XCTAssertEqual(toriiClient.lastSubmittedNorito, Self.signedTransaction)
         XCTAssertEqual(toriiClient.lastSubmitBaseURL, "https://minamoto.sora.org")
+        XCTAssertEqual(toriiClient.verifiedLedger, .minamoto)
+        XCTAssertTrue(toriiClient.checkedStatus)
         XCTAssertEqual(signer.lastRequest?.amount, "1.25")
         XCTAssertEqual(signer.lastRequest?.assetDefinitionId, Self.irohaAsset.id)
         XCTAssertEqual(signer.lastRequest?.authority, sourceAddress)
@@ -3118,6 +3225,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(signer.lastRequest?.metadata.values.count, 4)
         XCTAssertEqual(toriiClient.lastSubmittedNorito, Self.signedTransaction)
         XCTAssertEqual(toriiClient.lastSubmitBaseURL, "https://minamoto.sora.org")
+        XCTAssertEqual(toriiClient.verifiedLedger, .minamoto)
+        XCTAssertTrue(toriiClient.checkedStatus)
     }
 
     func testIrohaWalletSmokeMetadataSnapshotDoesNotAliasInputOrReturnedValues() throws {
@@ -3599,7 +3708,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     private static let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
     private static let otherMnemonic = "legal winner thank year wave sausage worth useful legal winner thank yellow"
     private static let signedTransaction = Data([1, 2, 3, 4])
-    private static let signedTransactionHash = "signed-transaction-hash"
+    private static let signedTransactionHash = String(repeating: "d", count: 64)
     private static let irohaRouteActionHash = "sha256:" + String(repeating: "1", count: 64)
     private static let irohaWalletCommit = String(repeating: "a", count: 40)
     private static var validIrohaWalletSmokeMetadata: [String: String] {
@@ -3610,10 +3719,6 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
             IrohaWalletSmokeTransactionMetadata.walletCommitKey: irohaWalletCommit
         ]
     }
-
-    private static let receiptTxHash = "receipt-tx-hash"
-    private static let receiptEntrypointHash = "receipt-entrypoint-hash"
-    private static let receiptSignedTransactionHash = "receipt-signed-transaction-hash"
 
     private final class IrohaTransferSignerStub: IrohaTransferSigning {
         private(set) var lastRequest: IrohaTransferSigningRequest?
@@ -3713,6 +3818,14 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     }
 
     private final class IrohaSubmitClientStub: IrohaToriiClientProtocol {
+        private(set) var verifiedLedger: NativeXorTransfer.Ledger?
+        private(set) var checkedStatus = false
+
+        func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {
+            XCTAssertNil(lastSubmittedNorito)
+            verifiedLedger = ledger
+        }
+
         private(set) var lastSubmittedNorito: Data?
         private(set) var lastSubmitBaseURL: String?
 
@@ -3756,9 +3869,9 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
 
             return IrohaTransactionSubmissionReceipt(
                 payload: IrohaTransactionSubmissionPayload(
-                    txHash: SendDependencyContainerUniversalWalletRoutingTests.receiptTxHash,
-                    entrypointHash: SendDependencyContainerUniversalWalletRoutingTests.receiptEntrypointHash,
-                    signedTransactionHash: SendDependencyContainerUniversalWalletRoutingTests.receiptSignedTransactionHash,
+                    txHash: SendDependencyContainerUniversalWalletRoutingTests.signedTransactionHash,
+                    entrypointHash: SendDependencyContainerUniversalWalletRoutingTests.signedTransactionHash,
+                    signedTransactionHash: SendDependencyContainerUniversalWalletRoutingTests.signedTransactionHash,
                     submittedAtMs: 1,
                     submittedAtHeight: 2,
                     signer: nil
@@ -3768,11 +3881,19 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         }
 
         func transactionStatus(
-            hash _: String,
-            baseURL _: String?,
-            scope _: IrohaTransactionStatusScope
+            hash: String,
+            baseURL: String?,
+            scope: IrohaTransactionStatusScope
         ) async throws -> IrohaPipelineTransactionStatusResponse {
-            throw AccountInfoRemoteServiceStubError.notImplemented
+            XCTAssertEqual(baseURL, verifiedLedger?.origin)
+            XCTAssertEqual(scope, .global)
+            XCTAssertEqual(hash, SendDependencyContainerUniversalWalletRoutingTests.signedTransactionHash)
+            checkedStatus = true
+            return IrohaPipelineTransactionStatusResponse(
+                hash: hash,
+                status: IrohaPipelineTransactionStatus(kind: "Applied", blockHeight: 100, rejectionReason: nil),
+                scope: "global", resolvedFrom: "state"
+            )
         }
     }
 

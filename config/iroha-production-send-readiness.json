@@ -98,7 +98,7 @@
     "secretRequestRepresentation": "immutable-swift-string",
     "secretCopiesReliablyZeroizable": false,
     "secretLifecycleReview": "required-before-sdk-adapter",
-    "submissionHashPolicy": "local-hash-preferred-without-receipt-equality-check",
+    "submissionHashPolicy": "require-external-entrypoint-signed-and-legacy-hash-agreement-then-global-state-applied",
     "receiptHashEqualityRequired": true,
     "acceptedAndFinalizedStatusEvidenceRequired": true
   },

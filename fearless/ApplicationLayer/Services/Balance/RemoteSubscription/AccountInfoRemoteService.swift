@@ -590,7 +590,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             return .solana(network)
         }
 
-        if let network = irohaNetwork(for: chain) {
+        if let network = UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chain.chainId) {
             return .iroha(network)
         }
 
@@ -618,17 +618,6 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             return UniversalWalletRegistry.solanaMainnet
         case UniversalWalletRegistry.solanaDevnet.chainId, UniversalWalletRegistry.solanaDevnet.id:
             return UniversalWalletRegistry.solanaDevnet
-        default:
-            return nil
-        }
-    }
-
-    private func irohaNetwork(for chain: ChainModel) -> UniversalWalletRegistry.IrohaNetwork? {
-        switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
-            return UniversalWalletRegistry.taira
-        case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
-            return UniversalWalletRegistry.nexus
         default:
             return nil
         }
@@ -1222,23 +1211,13 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         do {
-            let baseURL = IrohaAccountInfoMapping.irohaBalanceBaseURL(for: chain, network: network)
-            let validatesCanonicalTairaXor = IrohaAccountInfoMapping.shouldValidateCanonicalTairaXor(network: network)
-            let tairaXorAliasResolution: IrohaAssetAliasResolution?
-            let tairaXorDefinition: IrohaAssetDefinitionListItem?
-            if validatesCanonicalTairaXor {
-                tairaXorAliasResolution = try await irohaToriiClient.resolveAssetAlias(
-                    UniversalWalletRegistry.tairaNativeXorAlias,
-                    baseURL: baseURL
-                )
-                tairaXorDefinition = try await irohaToriiClient.assetDefinition(
-                    selector: UniversalWalletRegistry.tairaNativeXorAlias,
-                    baseURL: baseURL
-                )
-            } else {
-                tairaXorAliasResolution = nil
-                tairaXorDefinition = nil
-            }
+            let baseURL = network.toriiBaseURL?.absoluteString
+            let alias = UniversalWalletRegistry.tairaNativeXorAlias
+            let resolution = try await irohaToriiClient.resolveAssetAlias(alias, baseURL: baseURL)
+            let nativeDefinition = try await irohaToriiClient.assetDefinition(selector: alias, baseURL: baseURL)
+            try IrohaAccountInfoMapping.validateCanonicalXor(
+                network: network, chain: chain, aliasResolution: resolution, definition: nativeDefinition
+            )
             var items: [IrohaAccountAssetListItem] = []
             var cursor: String?
             var pageCount = 0
@@ -1269,10 +1248,10 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 pageCount += 1
             } while cursor != nil
 
-            items = items.filter { IrohaAccountInfoMapping.irohaAccountAsset($0, matchesAddress: address) }
+            try IrohaAccountInfoMapping.validateHoldings(items, address: address)
             let registryIds = Set(chain.assets.map(\.id))
             let requiredDefinitionIds = Set(items.compactMap { item -> String? in
-                let assetId = IrohaAccountInfoMapping.sanitizedAssetText(item.assetID) ?? item.asset
+                let assetId = item.asset
                 guard !registryIds.contains(assetId) else {
                     return nil
                 }
@@ -1283,16 +1262,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 baseURL: baseURL,
                 client: irohaToriiClient
             )
-            let definitions = [tairaXorDefinition].compactMap { $0 } + definitionsResult.items.filter {
-                $0.id != tairaXorDefinition?.id
-            }
-            if let tairaXorAliasResolution, let tairaXorDefinition {
-                try IrohaAccountInfoMapping.validateCanonicalTairaXor(
-                    chain: chain,
-                    aliasResolution: tairaXorAliasResolution,
-                    definition: tairaXorDefinition
-                )
-            }
+            let definitions = [nativeDefinition] + definitionsResult.items.filter { $0.id != nativeDefinition.id }
             let discoveries = try IrohaAccountInfoMapping.discoveredIrohaAssets(
                 from: items,
                 definitions: definitions,

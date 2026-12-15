@@ -1454,6 +1454,41 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         }
     }
 
+    func testMainnetLookupRequiresDedicatedAccountAndLeavesTheChainDisabled() throws {
+        let chain = UniversalWalletRegistry.minamotoChainModel
+        XCTAssertTrue(chain.disabled)
+        XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertFalse(UniversalWalletRegistry.appOwnedProductionChains.contains { $0.chainId == chain.chainId })
+        let account = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let wallet = walletWithChainAccount(
+            chainId: UniversalWalletRegistry.taira.chainId,
+            publicKey: account.publicKey, cryptoType: CryptoType.ed25519.rawValue
+        )
+        XCTAssertNotNil(wallet.fetch(for: UniversalWalletRegistry.tairaChainModel.accountRequest()))
+        XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
+        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+    }
+
+    func testSoraIdentitiesRejectCaseAndPaddingWithoutFallingThroughToAnotherAccount() throws {
+        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
+        for network in [UniversalWalletRegistry.taira, UniversalWalletRegistry.nexus] {
+            let wallet = walletWithChainAccount(chainId: network.chainId, publicKey: key, cryptoType: CryptoType.ed25519.rawValue)
+            for id in [network.id, network.chainId, network.protocolChainId] {
+                XCTAssertEqual(UniversalWalletChainAccountSupport.exactIrohaNetwork(for: id), network)
+                for bad in [id.uppercased(), " " + id, id + "\n"] {
+                    XCTAssertTrue(UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity(bad))
+                    XCTAssertFalse(UniversalWalletChainAccountSupport.chainId(bad, matches: id))
+                    XCTAssertFalse(UniversalWalletChainAccountSupport.chainId(id, matches: bad))
+                    XCTAssertNil(UniversalWalletChainAccountSupport.address(for: bad, publicKey: key))
+                    let chain = Self.chain(bad)
+                    XCTAssertFalse(IrohaHistoryOperationFactory.supports(chain: chain))
+                    XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
+                    XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+                }
+            }
+        }
+    }
+
     func testConflictingTairaAccountsAcrossProtocolAndStorageAliasesAreUnavailable() throws {
         let network = UniversalWalletRegistry.taira
         let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey

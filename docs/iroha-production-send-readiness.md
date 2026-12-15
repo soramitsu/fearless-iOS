@@ -135,10 +135,9 @@ fields retain the 2026-08-20 SDK/node assessment; they are not current deploymen
 identity or approval. Live signing-chain compatibility remains unproven,
 regardless of the now-correct configured UUID and read-only asset scale.
 
-Production Send remains disabled. Wallet balance/history consumers still need
-cursor pagination, complete routed-response validation, and current transaction
-submission handling bound to the local signed hash and state-resolved global
-`Applied` status. The unreachable send seam also has a hard-coded zero fee;
+Production Send remains disabled. The Torii transport rejects partial routed
+pages. Wallet balance and history still require independent checks of cursor
+pagination and account binding. The unreachable send seam also has a hard-coded zero fee;
 authoritative fee resolution and SDK transaction compatibility remain unproven.
 None of these transport fixes approves the blocked signing SDK or release.
 
@@ -150,12 +149,13 @@ adapter needs a reviewed, minimal-lifetime secret boundary, local key/account
 binding, best-effort cleanup of every mutable copy, and explicit acceptance of
 any provider-owned residual copy.
 
-The current unreachable submission seam prefers a locally supplied hash, then
-falls back to either receipt hash, without requiring equality. It also returns
-after submission without proving accepted and finalized status. Before
-enablement, the locally computed canonical hash must exactly match Torii's
-receipt, disagreement or missing hashes must fail closed, and accepted plus
-finalized status must be independently recorded.
+The disabled submission path checks the canonical ledger origin, genesis and
+prefix before an injected signer may sign. The locally supplied hash must match
+both receipt hashes and any legacy alias. Only a matching global, state-resolved
+`Applied` result above height zero returns success. Ambiguous writes stay pending
+across retries. These checks cannot prove that a signer computed the canonical
+hash of the signed bytes. Production still requires independent parity, receipt
+agreement, and separately recorded accepted plus finalized status.
 
 No funded Taira broadcast, funded Nexus broadcast, local/receipt hash-equality
 record, accepted-status record, finalized-status record, or confirmed Nexus

@@ -17,8 +17,10 @@ final class URLSessionUniversalWalletHTTPTransport: UniversalWalletHTTPTransport
     static let maxRetryAfter: TimeInterval = 15 * 60
 
     private let session: URLSession
+    private let validateResponse: ((HTTPURLResponse) throws -> Void)?
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = .shared, validateResponse: ((HTTPURLResponse) throws -> Void)? = nil) {
+        self.validateResponse = validateResponse
         self.session = session
     }
 
@@ -37,6 +39,7 @@ final class URLSessionUniversalWalletHTTPTransport: UniversalWalletHTTPTransport
             throw UniversalWalletHTTPTransportError.httpStatusCode(httpResponse.statusCode, data)
         }
 
+        try validateResponse?(httpResponse)
         return data
     }
 

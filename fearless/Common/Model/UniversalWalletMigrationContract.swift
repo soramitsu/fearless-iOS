@@ -499,6 +499,9 @@ private extension MetaAccountModel {
     }
 
     var irohaAddress: String? {
+        guard !chainAccounts.contains(where: {
+            UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity($0.chainId)
+        }) else { return nil }
         if chainAccounts.contains(where: {
             UniversalWalletChainAccountSupport.chainId($0.chainId, matches: UniversalWalletRegistry.taira.chainId)
         }) {
@@ -508,12 +511,7 @@ private extension MetaAccountModel {
                 )
             }
         }
-        return chainAccount(matching: Self.nexusChainIds).flatMap {
-            UniversalWalletChainAccountSupport.address(
-                for: UniversalWalletRegistry.nexus.chainId,
-                publicKey: $0.publicKey
-            )
-        }
+        return fetch(for: UniversalWalletRegistry.minamotoChainModel.accountRequest())?.toAddress()
     }
 
     func chainAccount(matching chainIds: Set<String>) -> ChainAccountModel? {
@@ -555,11 +553,6 @@ private extension MetaAccountModel {
         UniversalWalletRegistry.solanaMainnet.id,
         UniversalWalletRegistry.solanaDevnet.chainId,
         UniversalWalletRegistry.solanaDevnet.id
-    ]
-
-    static let nexusChainIds: Set<String> = [
-        UniversalWalletRegistry.nexus.chainId,
-        UniversalWalletRegistry.nexus.id
     ]
 }
 

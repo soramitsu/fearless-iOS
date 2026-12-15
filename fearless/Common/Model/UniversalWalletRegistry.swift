@@ -303,9 +303,15 @@ enum UniversalWalletRegistry {
         string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/tokens/coloured/XOR.svg"
     )!
 
-    static let tairaChainModel: ChainModel = {
+    // Stable Nexus storage identifiers preserve existing wallets across the Minamoto launch.
+    static let minamotoNativeXorAssetDefinitionId = "6QkzMtaz7jvBUWnMcuqmR59X4JU2"
+    static let tairaChainModel = irohaChainModel(taira, name: "Taira Testnet")
+    static let minamotoChainModel = irohaChainModel(nexus, name: "SORA Minamoto Mainnet")
+
+    private static func irohaChainModel(_ network: IrohaNetwork, name: String) -> ChainModel {
+        let assetId = network.nativeXorId
         let asset = AssetModel(
-            id: tairaNativeXorAssetDefinitionId,
+            id: assetId,
             name: "SORA XOR",
             symbol: "XOR",
             precision: tairaNativeXorPrecision,
@@ -322,31 +328,31 @@ enum UniversalWalletRegistry {
             coingeckoPriceId: nil
         )
         let toriiNode = ChainNodeModel(
-            url: taira.toriiBaseURL!,
-            name: "Taira Torii",
+            url: network.toriiBaseURL!,
+            name: network == taira ? "Taira Torii" : "Minamoto Torii",
             apikey: nil
         )
         let history = ChainModel.BlockExplorer(
             // History routing is selected by the canonical Iroha chain ID.
             // `subsquid` is only a persisted carrier accepted by SSFModels.
             type: "subsquid",
-            url: taira.toriiBaseURL!
+            url: network.toriiBaseURL!
         )
 
         return ChainModel(
-            rank: 2,
-            disabled: false,
-            chainId: taira.chainId,
+            rank: network == taira ? 2 : 4,
+            disabled: !network.enabledByDefault,
+            chainId: network.chainId,
             parentId: nil,
             paraId: nil,
-            name: "Taira Testnet",
+            name: name,
             assets: [asset],
             xcm: nil,
             nodes: [toriiNode],
             addressPrefix: 0,
             types: nil,
             icon: tairaChainIconURL,
-            options: [.testnet],
+            options: network == taira ? [.testnet] : nil,
             externalApi: ChainModel.ExternalApiSet(
                 staking: nil,
                 history: history,
@@ -358,7 +364,7 @@ enum UniversalWalletRegistry {
             iosMinAppVersion: nil,
             identityChain: nil
         )
-    }()
+    }
 
     // The v13 feed still disables -3 and supplies mainnet pricing and explorer metadata.
     // Keep the testnet entry independent of the legacy TON Connect environment preference.
@@ -457,6 +463,10 @@ enum UniversalWalletRegistry {
         let chainId: String
         /// Configured transaction-envelope identifier. Signing availability is independently gated.
         let protocolChainId: String
+        var nativeXorId: String {
+            self == UniversalWalletRegistry.nexus ? minamotoNativeXorAssetDefinitionId : tairaNativeXorAssetDefinitionId
+        }
+
         let chainDiscriminant: Int
         let toriiBaseURL: URL?
         let enabledByDefault: Bool
@@ -625,6 +635,7 @@ enum UniversalWalletAccountProvisioning {
         var accounts = wallet.chainAccounts
         let slots: [UniversalWalletSlot] = [.bitcoinMainnet, .bitcoinTestnet, .ton, .taira]
         for slot in slots {
+            if slot == .taira, wallet.blocksIrohaAccount(UniversalWalletRegistry.taira) { continue }
             guard !accounts.contains(where: {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: slot.chainId)
             }) else { continue }
@@ -696,6 +707,8 @@ enum UniversalWalletAccountProvisioning {
                 return !wallet.chainAccounts.contains {
                     UniversalWalletChainAccountSupport.isValidSolanaAccount($0, chainId: slot.chainId)
                 }
+            case .taira where wallet.blocksIrohaAccount(UniversalWalletRegistry.taira):
+                return false
             case .ton where wallet.legacyTonAccount != nil:
                 return false
             default:
@@ -746,6 +759,10 @@ enum UniversalWalletAccountProvisioning {
         candidatePublicKeys: [Data],
         isStructurallyValid: (ChainAccountModel) -> Bool
     ) throws -> Bool {
+        if let network = UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chainId),
+           wallet.blocksIrohaAccount(network) {
+            throw UniversalWalletRootRecoveryError.existingAccountUsesDifferentPhrase
+        }
         let accounts = wallet.chainAccounts.filter {
             UniversalWalletChainAccountSupport.chainId($0.chainId, matches: chainId)
         }

@@ -77,6 +77,9 @@ extension MetaAccountModel {
     }
 
     func fetch(for request: ChainAccountRequest) -> ChainAccountResponse? {
+        guard !UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity(request.chainId) else { return nil }
+        if let network = UniversalWalletChainAccountSupport.exactIrohaNetwork(for: request.chainId),
+           blocksIrohaAccount(network) { return nil }
         if request.chainId == TonChainSelection.testnetChainId {
             // Prefer an explicit testnet record. A V4R2 wallet otherwise shares its key across
             // networks. Never fall back to a Substrate account or ignore an invalid TON row.
@@ -115,6 +118,25 @@ extension MetaAccountModel {
                 publicKey: legacyTonAccount.publicKey, name: name, cryptoType: .ed25519,
                 addressPrefix: request.addressPrefix, isEthereumBased: false,
                 isChainAccount: false, walletId: metaId, legacyTonAddress: legacyTonAccount.address
+            )
+        }
+        if UniversalWalletChainAccountSupport.chainId(request.chainId, matches: UniversalWalletRegistry.nexus.chainId) {
+            // Preserve an explicitly imported Minamoto identity. Never substitute another
+            // key when an existing row is invalid or ambiguous.
+            let rows = chainAccounts.filter {
+                UniversalWalletChainAccountSupport.chainId($0.chainId, matches: request.chainId)
+            }
+            let candidate = rows.first
+            guard !request.isEthereumBased, rows.count == 1, let candidate,
+                  candidate.cryptoType == CryptoType.ed25519.rawValue, !candidate.ethereumBased,
+                  candidate.accountId == candidate.publicKey, candidate.publicKey.count == 32,
+                  UniversalWalletChainAccountSupport.address(for: request.chainId, publicKey: candidate.publicKey) != nil
+            else { return nil }
+
+            return ChainAccountResponse(
+                chainId: request.chainId, accountId: candidate.accountId, publicKey: candidate.publicKey,
+                name: name, cryptoType: .ed25519, addressPrefix: request.addressPrefix,
+                isEthereumBased: false, isChainAccount: true, walletId: metaId
             )
         }
         if UniversalWalletChainAccountSupport.chainId(request.chainId, matches: UniversalWalletRegistry.taira.chainId) {
