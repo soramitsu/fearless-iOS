@@ -73,6 +73,43 @@ extension CovM1Tests {
             #expect(app.searchText.isEmpty)
         }
 
+        @Test func searchHidesExcludedAssetDetailsAndRetryActions() async throws {
+            let (app, _) = try await CovM1Make.unlockedApp(PreviewScenario(failingChains: [PreviewCatalog.kusama.id]))
+            app.settings.inspectorVisible = true
+            app.selectedAssetID = PreviewCatalog.dot.id
+            let window = await renderMain(app)
+            defer { window.close() }
+            #expect(window.snapshot().has("Kusama: Network problem"))
+            #expect(!window.snapshot().has("No Asset Selected"))
+
+            app.searchText = "BNB"
+            await window.pump(0.2)
+            let filtered = window.snapshot()
+            #expect(filtered.has("1 asset"))
+            #expect(filtered.has("No Asset Selected"))
+            #expect(app.selectedAssetID == nil)
+            #expect(!filtered.has("Kusama: Network problem"))
+            #expect(filtered.button("Retry") == nil)
+
+            app.searchText = ""
+            await window.pump(0.2)
+            #expect(window.snapshot().has("Kusama: Network problem"))
+            #expect(app.selectedAssetID == nil)
+        }
+
+        @Test func filteringByEcosystemHidesThePreviousNetworksInspector() async throws {
+            let (app, _) = try await CovM1Make.unlockedApp()
+            app.settings.inspectorVisible = true
+            app.selectedAssetID = PreviewCatalog.dot.id
+            let window = await renderMain(app)
+            defer { window.close() }
+            #expect(!window.snapshot().has("No Asset Selected"))
+            #expect(await window.press("Ethereum & EVM"))
+            await window.pump(0.2)
+            #expect(window.snapshot().has("No Asset Selected"))
+            #expect(app.selectedAssetID == nil)
+        }
+
         @Test func aSearchWithOneMatchCountsOneAsset() async throws {
             let (app, _) = try await CovM1Make.unlockedApp()
             app.searchText = "BNB"
@@ -80,6 +117,16 @@ extension CovM1Tests {
             defer { window.close() }
             #expect(window.snapshot().has("1 asset"))
             #expect(window.tableRowCounts.contains(1))
+        }
+
+        @Test func whitespaceDoesNotTurnAnEmptyPortfolioIntoASearchMiss() async throws {
+            let (app, _) = try await CovM1Make.unlockedApp()
+            app.settings.hiddenAssetKeys = Set(app.portfolio.rows(for: app.selectedWallet).map(\.id.description))
+            app.searchText = "   "
+            let window = await renderMain(app)
+            defer { window.close() }
+            #expect(window.snapshot().has("No Assets to Show"))
+            #expect(window.snapshot().button("Clear Search") == nil)
         }
 
         @Test func everythingFilteredOutOffersToShowZeroBalances() async throws {
@@ -98,11 +145,14 @@ extension CovM1Tests {
             let gate = CovM1Gate()
             let services = CovM1Make.services(catalog: { CovM1Catalog(base: $0, gate: gate) })
             let (app, _) = try await CovM1Make.startedApp(services: services)
+            app.selectedAssetID = PreviewCatalog.dot.id
             let window = await renderMain(app)
             defer { window.close() }
             #expect(window.snapshot().has("Loading assets…"))
+            #expect(app.selectedAssetID == PreviewCatalog.dot.id)
             await gate.open()
             #expect(await window.waitFor("assets"))
+            #expect(app.selectedAssetID == PreviewCatalog.dot.id)
         }
 
         @Test func loadingAndFailedBalancesShowInTheBalanceColumn() async throws {

@@ -184,7 +184,10 @@ final class ActivityStore {
                 // last indexed rows and the cursor that continues those rows.
                 items = Self.merge(page.items, into: items)
             } else {
-                items = Self.merge(page.items, into: [])
+                // A partial refresh replaces the healthy networks only. Local
+                // transfers can still update rows on an unavailable network.
+                let retained = items.filter { page.unavailable[$0.assetID.chainID] != nil }
+                items = Self.merge(page.items, into: retained)
                 nextCursor = page.nextCursor
             }
             firstPageUnavailable = page.unavailable
@@ -242,6 +245,12 @@ final class ActivityStore {
         let assetByID = Dictionary(assets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let chainByID = Dictionary(chains.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return items.map { ActivityRow(item: $0, asset: assetByID[$0.assetID], chain: chainByID[$0.assetID.chainID]) }
+    }
+
+    func pendingCount(chains: [Chain], showTestnets: Bool) -> Int {
+        guard !showTestnets else { return pendingCount }
+        let hidden = Set(chains.filter(\.isTestnet).map(\.id))
+        return items.filter { $0.status == .pending && !hidden.contains($0.assetID.chainID) }.count
     }
 
     var pendingCount: Int {

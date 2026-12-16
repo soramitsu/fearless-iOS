@@ -242,8 +242,8 @@ struct SendFormView: View {
                     }
                     .frame(minWidth: 56)
                 }
-                .disabled(!model.canUseFiat)
-                .help(model.canUseFiat ? "Switch between \(model.asset?.symbol ?? "the asset") and \(model.fiat.code.uppercased())" : "This asset has no price")
+                .disabled(!model.canSwitchAmountUnit)
+                .help(model.canSwitchAmountUnit ? "Switch between \(model.asset?.symbol ?? "the asset") and \(model.fiat.code.uppercased())" : "This asset has no price")
                 .accessibilityLabel("Amount unit: \(unitName). Switch unit")
                 Button("Max") { Task { await model.setMax() } }
                     .help("Send everything that can be sent after the fee")

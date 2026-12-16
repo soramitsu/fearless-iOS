@@ -7,6 +7,20 @@ import WalletCore
 @MainActor
 @Suite("Portfolio")
 struct PortfolioTests {
+    @Test func rowsForAnotherWalletWaitForItsBalances() async throws {
+        let fixture = try await Fixture.make()
+        let savings = try #require(try await fixture.services.wallets.wallets().first { $0.id == PreviewSampleData.savingsWalletID })
+        let rows = fixture.store.rows(for: savings)
+        #expect(!rows.isEmpty)
+        #expect(rows.allSatisfy { $0.balance == .loading })
+        #expect(PortfolioSummary(rows: rows).pricedRowCount == 0)
+        #expect(fixture.rows.contains { $0.hasBalance })
+
+        await fixture.store.refresh(wallet: savings, fiat: .usd, includeTestnets: false)
+        #expect(fixture.store.rows(for: savings).contains { $0.hasBalance })
+        #expect(fixture.store.rows(for: fixture.wallet).allSatisfy { $0.balance == .loading })
+    }
+
     @Test func totalsAreTheSumOfPricedHoldings() async throws {
         let fixture = try await Fixture.make()
         let rows = AssetFilter(showTestnets: false).apply(to: fixture.rows)

@@ -50,6 +50,27 @@ private let german = Locale(identifier: "de_DE")
         #expect(TokenAmount(decimalString: huge, decimals: 0, locale: posix)?.units == huge)
     }
 
+    @Test func groupingCannotChangeTheMagnitudeOfAPastedAmount() {
+        for text in ["1,25", "0,001", "1.234,56", "1,2,3", "1.2 34", "12\n34", "1,234 567", "1'2"] {
+            #expect(TokenAmount(decimalString: text, decimals: 10, locale: us) == nil, "refuse \(text)")
+        }
+        #expect(TokenAmount(decimalString: "1,234.56", decimals: 10, locale: german) == nil)
+        #expect(TokenAmount(decimalString: "1.2,3", decimals: 10, locale: german) == nil)
+        for text in ["1,234,567.89", "1'234'567.89", "1\u{202F}234\u{202F}567.89"] {
+            #expect(TokenAmount(decimalString: text, decimals: 2, locale: us)?.units == "123456789")
+        }
+        #expect(TokenAmount(decimalString: "1.234.567,89", decimals: 2, locale: german)?.units == "123456789")
+    }
+
+    @Test func regionalGroupingKeepsTheFinalThreeDigitGroup() {
+        let india = Locale(identifier: "en_IN")
+        for value in ["12,34,567.89", "1,234,567.89", "1234567.89"] {
+            #expect(TokenAmount(decimalString: value, decimals: 2, locale: india)?.units == "123456789")
+        }
+        #expect(TokenAmount(decimalString: "1,23,45", decimals: 2, locale: india) == nil)
+        #expect(TokenAmount(decimalString: "12,34,567.89", decimals: 2, locale: us) == nil)
+    }
+
     @Test func rejectsAmbiguousOrLossyInput() {
         #expect(TokenAmount(decimalString: "", decimals: 2, locale: posix) == nil)
         #expect(TokenAmount(decimalString: ".", decimals: 2, locale: posix) == nil)

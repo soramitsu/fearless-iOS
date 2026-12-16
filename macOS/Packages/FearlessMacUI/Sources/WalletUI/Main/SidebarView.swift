@@ -16,7 +16,9 @@ struct SidebarView: View {
             Section("Wallet") {
                 row(.portfolio)
                 row(.assets)
-                row(.activity, count: app.activity.pendingCount)
+                row(.activity, count: app.activity.pendingCount(
+                    chains: app.portfolio.chains, showTestnets: app.settings.showTestnets
+                ))
                 row(.polkaswap)
             }
             Section("Manage") {

@@ -26,21 +26,20 @@ struct AssetsView: View {
         return filter.apply(to: allRows).sorted(using: sortOrder)
     }
 
-    private var selectedRow: AssetRow? {
-        guard let id = app.selectedAssetID else { return nil }
-        return allRows.first { $0.id == id }
-    }
-
     private var inspectorPresented: Binding<Bool> {
         Binding(get: { app.settings.inspectorVisible }, set: { app.settings.inspectorVisible = $0 })
     }
 
     var body: some View {
         let rows = rows
+        let selectedRow = rows.first { $0.id == app.selectedAssetID }
+        let selectionHidden = app.portfolio.catalogLoaded && app.selectedAssetID != nil && selectedRow == nil
+        let visibleChains = Set(rows.map { $0.chain.id })
+        let failures = app.portfolio.failedChains.filter { visibleChains.contains($0.chain.id) }
         VStack(spacing: 0) {
             filterBar(count: rows.count)
             Divider()
-            ForEach(app.portfolio.failedChains, id: \.chain.id) { failure in
+            ForEach(failures, id: \.chain.id) { failure in
                 InlineMessage("\(failure.chain.name): \(failure.message)", kind: .warning) {
                     Button("Retry") { Task { await app.refresh() } }
                         .controlSize(.small)
@@ -59,6 +58,9 @@ struct AssetsView: View {
         .frame(minWidth: 380, minHeight: 300)
         .onChange(of: ecosystems) {
             if let ecosystem, !ecosystems.contains(ecosystem) { self.ecosystem = nil }
+        }
+        .onChange(of: selectionHidden, initial: true) { _, hidden in
+            if hidden { app.selectedAssetID = nil }
         }
         .inspector(isPresented: inspectorPresented) {
             AssetInspector(app: app, row: selectedRow)
@@ -155,11 +157,11 @@ struct AssetsView: View {
             .width(min: 84, ideal: 94, max: 170)
         }
         .contextMenu(forSelectionType: AssetID.self) { ids in
-            if let id = ids.first, let row = allRows.first(where: { $0.id == id }) {
+            if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 AssetContextMenu(app: app, row: row)
             }
         } primaryAction: { ids in
-            if let id = ids.first {
+            if let id = ids.first, rows.contains(where: { $0.id == id }) {
                 app.selectedAssetID = id
                 app.settings.inspectorVisible = true
             }
@@ -170,7 +172,7 @@ struct AssetsView: View {
         if allRows.isEmpty {
             LoadingStateView("Loading assets…")
                 .background(Color(nsColor: .controlBackgroundColor))
-        } else if !app.searchText.isEmpty {
+        } else if !app.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             EmptyStateView("No Results", message: "No asset matches “\(app.searchText)”.", systemImage: "magnifyingglass") {
                 Button("Clear Search") { app.searchText = "" }
             }

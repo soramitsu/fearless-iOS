@@ -21,11 +21,6 @@ struct ActivityView: View {
             .sorted(using: sortOrder)
     }
 
-    private var selectedRow: ActivityRow? {
-        guard let id = app.selectedActivityID else { return nil }
-        return allRows.first { $0.id == id }
-    }
-
     private var inspectorPresented: Binding<Bool> {
         Binding(get: { app.settings.inspectorVisible }, set: { app.settings.inspectorVisible = $0 })
     }
@@ -79,7 +74,7 @@ struct ActivityView: View {
         // minimum, wrapping text in a banner would inflate its minimum height.
         .frame(minWidth: 380, minHeight: 300)
         .inspector(isPresented: inspectorPresented) {
-            ActivityInspector(app: app, row: selectedRow)
+            ActivityInspector(app: app, row: rows.first { $0.id == app.selectedActivityID })
                 .inspectorColumnWidth(min: 260, ideal: 296, max: 400)
         }
     }
@@ -87,6 +82,7 @@ struct ActivityView: View {
     private var unavailable: [(id: String, name: String, text: String, older: Bool)] {
         let activity = app.activity
         return activity.unavailable
+            .filter { app.settings.showTestnets || app.portfolio.chain($0.key)?.isTestnet != true }
             .map { entry in
                 let name = app.portfolio.chain(entry.key)?.name ?? "A network"
                 let older = activity.firstPageUnavailable[entry.key] == nil
@@ -235,7 +231,7 @@ struct ActivityView: View {
             .width(min: 90, ideal: 96, max: 130)
         }
         .contextMenu(forSelectionType: String.self) { ids in
-            if let id = ids.first, let row = allRows.first(where: { $0.id == id }) {
+            if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 ActivityContextMenu(app: app, row: row)
             }
         } primaryAction: { ids in

@@ -33,30 +33,8 @@ public struct TokenAmount: Hashable, Codable, Sendable, Comparable, CustomString
     /// is never rounded silently.
     public init?(decimalString text: String, decimals: Int, locale: Locale = .current) {
         guard (0...Self.maximumDecimals).contains(decimals) else { return nil }
-        let decimalSeparator = locale.decimalSeparator ?? "."
-        var cleaned = String(text.unicodeScalars.filter { scalar in
-            !CharacterSet.whitespacesAndNewlines.contains(scalar) && scalar != "'" && scalar != "\u{2019}"
-        }.map(Character.init))
-        guard !cleaned.isEmpty else { return nil }
-
-        if decimalSeparator == "," {
-            if cleaned.contains(",") {
-                cleaned = cleaned.replacingOccurrences(of: ".", with: "")
-                cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
-            }
-        } else {
-            cleaned = cleaned.replacingOccurrences(of: ",", with: "")
-        }
-
-        let parts = cleaned.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count <= 2 else { return nil }
-        let integerPart = String(parts[0])
-        let fractionPart = parts.count == 2 ? String(parts[1]) : ""
-        guard !(integerPart.isEmpty && fractionPart.isEmpty),
-              integerPart.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
-              fractionPart.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 })
-        else { return nil }
-
+        guard let parts = Self.decimalParts(text, locale: locale) else { return nil }
+        let (integerPart, fractionPart) = parts
         var fraction = fractionPart
         while fraction.count > decimals, fraction.hasSuffix("0") {
             fraction.removeLast()
@@ -64,6 +42,42 @@ public struct TokenAmount: Hashable, Codable, Sendable, Comparable, CustomString
         guard fraction.count <= decimals else { return nil }
         let padded = fraction + String(repeating: "0", count: decimals - fraction.count)
         self.init(trustedUnits: Self.normalized((integerPart.isEmpty ? "0" : integerPart) + padded), decimals: decimals)
+    }
+
+    /// The same input rules apply to token quantities and fiat estimates.
+    /// Validate grouping before removing it so "1,25" cannot become 125 in English.
+    public static func decimalParts(_ text: String, locale: Locale) -> (whole: String, fraction: String)? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usesComma = locale.decimalSeparator == "," && trimmed.contains(",")
+        let separator: Character = usesComma ? "," : "."
+        let parts = trimmed.split(separator: separator, omittingEmptySubsequences: false)
+        guard parts.count == 1 || parts.count == 2 else { return nil }
+        let whole = parts[0]
+        let fraction = parts.count == 2 ? String(parts[1]) : ""
+        guard !whole.isEmpty || !fraction.isEmpty,
+              fraction.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        guard let group = whole.first(where: { !$0.isASCII || !$0.isNumber }) else {
+            return (String(whole), fraction)
+        }
+
+        let punctuation: Character = usesComma ? "." : ","
+        let allowed: [Character] = [punctuation, " ", "\u{00A0}", "\u{2009}", "\u{202F}", "'", "\u{2019}"]
+        guard allowed.contains(group) else { return nil }
+        let groups = whole.split(separator: group, omittingEmptySubsequences: false)
+        guard let first = groups.first, (1...3).contains(first.count), first.first != "0",
+              groups.last?.count == 3,
+              groups.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+
+        // The wallet groups by thousands. Some locales also group the higher digits in pairs.
+        let middle = groups.dropFirst().dropLast()
+        if !middle.allSatisfy({ $0.count == 3 }) {
+            let format = NumberFormatter()
+            format.locale = locale
+            format.numberStyle = .decimal
+            guard format.secondaryGroupingSize == 2, first.count <= 2,
+                  middle.allSatisfy({ $0.count == 2 }) else { return nil }
+        }
+        return (groups.joined(), fraction)
     }
 
     private init(trustedUnits: String, decimals: Int) {

@@ -90,7 +90,7 @@ final class SendModel: Identifiable {
         onCompleted: @escaping () -> Void = {}
     ) {
         self.wallet = wallet
-        self.rows = rows
+        self.rows = Self.quotedRows(rows, in: fiat)
         self.fiat = fiat
         self.services = services
         self.locale = locale
@@ -105,6 +105,20 @@ final class SendModel: Identifiable {
     }
 
     // MARK: Selection
+
+    /// A refresh can supply a quote for a different display currency.
+    /// Keep the balance but omit unusable quotes from entry, fees and review.
+    private static func quotedRows(_ rows: [AssetRow], in fiat: FiatCurrency) -> [AssetRow] {
+        rows.map { row in
+            guard let quote = row.price else { return row }
+            guard quote.value > 0, quote.currency.code.lowercased() == fiat.code.lowercased() else {
+                var unpriced = row
+                unpriced.price = nil
+                return unpriced
+            }
+            return row
+        }
+    }
 
     var selectedRow: AssetRow? {
         guard let assetID else { return nil }
@@ -125,15 +139,19 @@ final class SendModel: Identifiable {
         guard id != assetID, rows.contains(where: { $0.id == id }) else { return }
         assetID = id
         preparation = nil
-        // Fiat entry needs a price; fall back to the asset's own unit.
-        if amountUnit == .fiat, selectedRow?.price == nil { amountUnit = .asset }
+        // Without a quote the previous fiat value cannot be converted into tokens.
+        if amountUnit == .fiat, !canUseFiat {
+            amountUnit = .asset
+            amountText = ""
+            amountTouched = false
+        }
         if !recipientText.isEmpty { scheduleRecipientValidation(immediately: true) }
         schedulePreparation(immediately: true)
     }
 
     /// Replaces the balances (after a refresh) without touching the input.
     func updateRows(_ newRows: [AssetRow]) {
-        rows = newRows
+        rows = Self.quotedRows(newRows, in: fiat)
     }
 
     var isSubstrate: Bool { chain?.ecosystem == .substrate }
@@ -149,6 +167,7 @@ final class SendModel: Identifiable {
     // MARK: Amount
 
     var canUseFiat: Bool { selectedRow?.price != nil }
+    var canSwitchAmountUnit: Bool { canUseFiat || amountUnit == .fiat }
 
     /// The amount in the asset's smallest unit, or nil when the text is not
     /// a valid amount. Parsing never rounds: too many decimals is an error.
@@ -176,6 +195,7 @@ final class SendModel: Identifiable {
         case .asset:
             return "Enter a number with at most \(asset.decimals) decimal places."
         case .fiat:
+            guard canUseFiat else { return "Price unavailable. Switch to \(asset.symbol) or wait for a price." }
             return "Enter an amount in \(fiat.code.uppercased())."
         }
     }
@@ -193,7 +213,7 @@ final class SendModel: Identifiable {
     }
 
     func toggleAmountUnit() {
-        guard canUseFiat || amountUnit == .fiat, let asset else { return }
+        guard canSwitchAmountUnit, let asset else { return }
         let amount = parsedAmount
         let price = selectedRow?.price?.value
         switch amountUnit {
@@ -201,12 +221,12 @@ final class SendModel: Identifiable {
             amountUnit = .fiat
             if let amount, let price {
                 amountText = Self.plainFiat(amount.fiatValue(unitPrice: price), locale: locale)
+            } else {
+                amountText = ""
             }
         case .fiat:
             amountUnit = .asset
-            if let amount {
-                amountText = Self.localized(amount, decimals: asset.decimals, locale: locale)
-            }
+            amountText = amount.map { Self.localized($0, decimals: asset.decimals, locale: locale) } ?? ""
         }
     }
 
@@ -558,17 +578,9 @@ final class SendModel: Identifiable {
     // MARK: Number helpers
 
     static func decimal(from text: String, locale: Locale) -> Decimal? {
-        let separator = locale.decimalSeparator ?? "."
-        var cleaned = text.filter { !$0.isWhitespace && $0 != "'" && $0 != "\u{2019}" }
-        if separator == "," {
-            if cleaned.contains(",") {
-                cleaned = cleaned.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
-            }
-        } else {
-            cleaned = cleaned.replacingOccurrences(of: ",", with: "")
-        }
-        guard !cleaned.isEmpty, cleaned.allSatisfy({ $0.isNumber || $0 == "." }), cleaned.filter({ $0 == "." }).count <= 1 else { return nil }
-        return Decimal(string: cleaned, locale: Locale(identifier: "en_US_POSIX"))
+        guard let parts = TokenAmount.decimalParts(text, locale: locale) else { return nil }
+        let plain = parts.fraction.isEmpty ? parts.whole : parts.whole + "." + parts.fraction
+        return Decimal(string: plain, locale: Locale(identifier: "en_US_POSIX"))
     }
 
     /// Token amount worth `fiat` at `price`, rounded down to at most eight

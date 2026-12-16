@@ -66,6 +66,36 @@ struct Fix101ActivityStoreTests {
         )
     }
 
+    @Test func partialRefreshKeepsOnlyUnavailableNetworksAndUpdatesLocalTransfers() async throws {
+        let (services, main, savings, scripted) = try await wallets()
+        let store = ActivityStore(services: services)
+        var kusama = Fix101Activity.item("old-ksm", 200)
+        kusama.assetID = PreviewCatalog.ksm.id
+        scripted.setNewest(ActivityPage(items: [
+            Fix101Activity.item("sent", 400, .pending), Fix101Activity.item("old-dot", 300), kusama
+        ], nextCursor: cursor))
+        await store.refresh(wallet: main)
+
+        kusama.id = "new-ksm"
+        kusama.timestamp = Date(timeIntervalSince1970: 500)
+        let outage = [PreviewCatalog.dot.chainID: "offline"]
+        scripted.setNewest(ActivityPage(items: [kusama, Fix101Activity.item("sent", 400)], unavailable: outage))
+        await store.refresh(wallet: main)
+        #expect(store.items.map(\.id) == ["new-ksm", "sent", "old-dot"])
+        #expect(store.pendingCount == 0)
+        #expect(store.unavailable == outage)
+        #expect(!store.hasOlder)
+
+        scripted.setNewest(ActivityPage(items: [Fix101Activity.item("fresh", 600)]))
+        await store.refresh(wallet: main)
+        #expect(store.items.map(\.id) == ["fresh"])
+        #expect(store.unavailable.isEmpty)
+
+        scripted.setNewest(ActivityPage(items: [], unavailable: outage))
+        await store.refresh(wallet: savings)
+        #expect(store.items.isEmpty)
+    }
+
     @Test func aFailedRefreshKeepsTheLoadedPagesAndTheirCursor() async throws {
         let (services, main, _, scripted) = try await wallets()
         let store = ActivityStore(services: services, pageSize: 2)
@@ -160,6 +190,45 @@ extension CovM1Tests {
             #expect(snapshot.button("Load Older")?.enabled == true)
             #expect(await window.press("Load Older"))
             #expect(await waitUntil { app.activity.items.count == 3 })
+        }
+
+        @Test func hiddenTestnetsDoNotLeaveActivityDetailsOrRetryBanners() async throws {
+            var testnet = Fix101Activity.item("test-transfer", 1_700_000_400, .pending)
+            testnet.assetID = PreviewCatalog.westend.nativeAssetID
+            let scripted = Fix101Activity(newest: ActivityPage(
+                items: [testnet, Fix101Activity.item("main", 1_700_000_300)],
+                unavailable: [PreviewCatalog.westend.id: "Offline"]
+            ))
+            let settings = makeSettings()
+            settings.showTestnets = true
+            settings.inspectorVisible = true
+            let (app, _) = try await CovM1Make.unlockedApp(services: CovM1Make.services(activity: { _ in scripted }), settings: settings)
+            app.selectedActivityID = testnet.id
+            let window = await render(app)
+            defer { window.close() }
+            #expect(app.activity.pendingCount(chains: app.portfolio.chains, showTestnets: settings.showTestnets) == 1)
+            #expect(window.snapshot().has("Westend: Offline"))
+            #expect(!window.snapshot().has("No Entry Selected"))
+
+            settings.showTestnets = false
+            await window.pump(0.2)
+            let filtered = window.snapshot()
+            #expect(app.activity.pendingCount(chains: app.portfolio.chains, showTestnets: settings.showTestnets) == 0)
+            #expect(filtered.has("1 entry"))
+            #expect(!filtered.has("Westend: Offline"))
+            #expect(filtered.has("No Entry Selected"))
+        }
+
+        @Test func searchDoesNotLeaveAnExcludedTransferInTheInspector() async throws {
+            let (app, _) = try await CovM1Make.unlockedApp()
+            app.settings.inspectorVisible = true
+            app.selectedActivityID = try #require(app.activity.items.first).id
+            let window = await render(app)
+            defer { window.close() }
+            app.searchText = "no-matching-transfer"
+            await window.pump(0.2)
+            #expect(window.snapshot().has("No Results"))
+            #expect(window.snapshot().has("No Entry Selected"))
         }
 
         @Test func networksWithoutAFeedGetACalmNoteAndOnlyTransientFailuresARetry() async throws {
