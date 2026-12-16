@@ -388,6 +388,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
         guard chainAsset != newChainAsset else { return }
         filters = WalletTransactionHistoryViewFactory.transactionHistoryFilters(for: newChainAsset.chain)
         chainAsset = newChainAsset
+        presenter?.didReceive(filters: filters)
         resetHistoryContext()
     }
 

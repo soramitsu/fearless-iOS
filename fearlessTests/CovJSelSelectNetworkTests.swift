@@ -125,22 +125,25 @@ final class CovJSelSelectNetworkTests: XCTestCase {
         XCTAssertEqual(presenter.numberOfItems, 3)
         XCTAssertEqual(view.reloadCount, 5)
 
-        presenter.selectItem(at: 0)
-        presenter.willDisappear()
-        presenter.selectItem(at: 2)
-        presenter.willDisappear()
-        presenter.selectItem(at: 40)
-        XCTAssertEqual(router.completions.count, 4, "closing after choosing a network does not complete twice")
-        XCTAssertNil(router.completions[0].chain)
-        XCTAssertNil(router.completions[1].chain)
-        XCTAssertEqual(router.completions[2].chain?.chainId, beta.chainId)
-        XCTAssertNil(router.completions[3].chain)
-        XCTAssertTrue(router.completions.allSatisfy { $0.tag == 7 })
-
         presenter.applyLocalization()
         XCTAssertEqual(view.reloadCount, 6)
         presenter.didReceiveChains(result: .failure(CovJError("networks")))
         XCTAssertEqual(router.errors.compactMap { $0 as? CovJError }, [CovJError("networks")])
+
+        presenter.selectItem(at: 40)
+        XCTAssertTrue(router.completions.isEmpty)
+        presenter.selectItem(at: 0)
+        presenter.willDisappear()
+        presenter.selectItem(at: 2)
+        presenter.willDisappear()
+        XCTAssertEqual(router.completions.count, 1)
+        XCTAssertNil(router.completions.first?.chain)
+        XCTAssertEqual(router.completions.first?.tag, 7)
+
+        presenter.applyLocalization()
+        presenter.didReceiveChains(result: .failure(CovJError("late")))
+        XCTAssertEqual(view.reloadCount, 6)
+        XCTAssertEqual(router.errors.count, 1)
     }
 
     func testPresenterWithoutAllNetworksRowStartsFromTheFirstChain() throws {
@@ -211,7 +214,7 @@ final class CovJSelSelectNetworkTests: XCTestCase {
         }
     }
 
-    func testControllerRendersRowsAndForwardsSearchSelectionAndDisappearance() throws {
+    func testControllerForwardsSearchAndSelectionWithoutCancellingOnTemporaryDisappearance() throws {
         let manager = try CovJSelFixture.manager()
         let presenter = CovJSelSelectNetworkListSpy(items: [
             SelectableIconDetailsListViewModel(title: "Alpha", subtitle: nil, icon: nil, isSelected: true, identifier: "a"),
@@ -259,8 +262,9 @@ final class CovJSelSelectNetworkTests: XCTestCase {
         XCTAssertEqual(root.locale, manager.selectedLocale)
 
         controller.viewWillDisappear(false)
-        XCTAssertEqual(presenter.disappearances, 1)
+        XCTAssertEqual(presenter.disappearances, 0)
         controller.viewDidDisappear(false)
+        XCTAssertEqual(presenter.disappearances, 0)
         XCTAssertNil(controller.keyboardHandler)
     }
 

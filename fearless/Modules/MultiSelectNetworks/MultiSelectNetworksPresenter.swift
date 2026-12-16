@@ -20,7 +20,7 @@ final class MultiSelectNetworksPresenter {
 
     private let canSelect: Bool
     private let dataSource: [ChainModel]
-    private let selectedChains: [ChainModel.Id]?
+    private var selectedChains: Set<ChainModel.Id>
     private let viewModelFactory: MultiSelectNetworksViewModelFactory
 
     private var viewModel: MultiSelectNetworksViewModel?
@@ -40,7 +40,7 @@ final class MultiSelectNetworksPresenter {
     ) {
         self.canSelect = canSelect
         self.dataSource = dataSource
-        self.selectedChains = selectedChains
+        self.selectedChains = Set(selectedChains ?? [])
         self.viewModelFactory = viewModelFactory
         self.moduleOutput = moduleOutput
         self.interactor = interactor
@@ -50,55 +50,15 @@ final class MultiSelectNetworksPresenter {
 
     // MARK: - Private methods
 
-    private func provideViewModel(indexPath: IndexPath?) {
-        var selectedChains = viewModel?.cells.filter { $0.isSelected }.map { $0.chainId } ?? self.selectedChains
-        if viewModel != nil {
-            selectedChains = viewModel?.cells.filter { $0.isSelected }.map { $0.chainId }
-            var filtredCells = viewModel?.cells
-            if let searchText = searchText, searchText.isNotEmpty {
-                filtredCells = filtredCells?.filter { $0.chainName.lowercased().contains(searchText.lowercased()) }
-            }
-            if let indexPath = indexPath, let toggledViewModel = filtredCells?[safe: indexPath.row]?.toggle() {
-                if toggledViewModel.isSelected {
-                    selectedChains?.append(toggledViewModel.chainId)
-                } else {
-                    selectedChains?.removeAll(where: { $0 == toggledViewModel.chainId })
-                }
-            }
-        }
-
+    private func provideViewModel() {
         let viewModel = viewModelFactory.buildViewModel(
             dataSource: dataSource,
-            selectedChains: selectedChains,
+            selectedChains: Array(selectedChains),
             searchText: searchText,
             locale: selectedLocale
         )
-        view?.didReceive(viewModel: viewModel)
-
-        if searchText != nil, searchText?.isNotEmpty == true {
-            let cells = self.viewModel?.cells ?? []
-            let searchCells = viewModel.cells
-            let newCells = (searchCells + cells).uniq(predicate: { $0.chainId })
-            let viewModel = self.viewModel?.replace(cells: newCells)
-            self.viewModel = viewModel
-        } else {
-            self.viewModel = viewModel
-        }
-    }
-
-    private func provideSelectAllViewModel() {
-        guard canSelect else {
-            return
-        }
-        let selectedChains = viewModel?.allIsSelected == false ? dataSource.map { $0.chainId } : []
-        let viewModel = viewModelFactory.buildViewModel(
-            dataSource: dataSource,
-            selectedChains: selectedChains,
-            searchText: nil,
-            locale: selectedLocale
-        )
-        view?.didReceive(viewModel: viewModel)
         self.viewModel = viewModel
+        view?.didReceive(viewModel: viewModel)
     }
 }
 
@@ -106,7 +66,14 @@ final class MultiSelectNetworksPresenter {
 
 extension MultiSelectNetworksPresenter: MultiSelectNetworksViewOutput {
     func selectAllDidTapped() {
-        provideSelectAllViewModel()
+        guard canSelect, let viewModel = viewModel, !viewModel.cells.isEmpty else { return }
+        let visibleIDs = viewModel.cells.map(\.chainId)
+        if viewModel.allIsSelected {
+            selectedChains.subtract(visibleIDs)
+        } else {
+            selectedChains.formUnion(visibleIDs)
+        }
+        provideViewModel()
     }
 
     func doneButtonDidTapped() {
@@ -114,27 +81,28 @@ extension MultiSelectNetworksPresenter: MultiSelectNetworksViewOutput {
             router.dismiss(view: view)
             return
         }
-        let selectedChains = viewModel?.cells.filter { $0.isSelected }.map { $0.chainId }.uniq(predicate: { $0 })
-        moduleOutput?.selectedChain(ids: selectedChains)
+        let selection = dataSource.map(\.chainId).filter { selectedChains.contains($0) }.uniq(predicate: { $0 })
+        moduleOutput?.selectedChain(ids: selection)
         router.dismiss(view: view)
     }
 
     func searchTextDidChanged(_ text: String?) {
-        searchText = text
-        provideViewModel(indexPath: nil)
+        searchText = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        provideViewModel()
     }
 
     func didSelectRow(at indexPath: IndexPath) {
-        guard canSelect else {
-            return
+        guard canSelect, let id = viewModel?.cells[safe: indexPath.row]?.chainId else { return }
+        if !selectedChains.insert(id).inserted {
+            selectedChains.remove(id)
         }
-        provideViewModel(indexPath: indexPath)
+        provideViewModel()
     }
 
     func didLoad(view: MultiSelectNetworksViewInput) {
         self.view = view
         interactor.setup(with: self)
-        provideViewModel(indexPath: nil)
+        provideViewModel()
     }
 }
 
@@ -145,7 +113,10 @@ extension MultiSelectNetworksPresenter: MultiSelectNetworksInteractorOutput {}
 // MARK: - Localizable
 
 extension MultiSelectNetworksPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard view != nil else { return }
+        provideViewModel()
+    }
 }
 
 extension MultiSelectNetworksPresenter: MultiSelectNetworksModuleInput {}

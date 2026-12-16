@@ -67,6 +67,8 @@ final class HistoryInteractorLifecycleTests: XCTestCase {
         XCTAssertEqual(try fixture.call(1).chain, asset.chain)
         XCTAssertEqual(try fixture.call(1).asset, asset.asset)
         XCTAssertTrue(try fixture.call(1).filters.isEmpty)
+        XCTAssertEqual(fixture.output.filterDeliveries.count, 2)
+        XCTAssertTrue(try XCTUnwrap(fixture.output.filterDeliveries.last).isEmpty)
         let deliveries = fixture.output.deliveries.count
         await(try fixture.call()).complete(.success(HistoryInteractorModels.page(["old-chain"])))
         XCTAssertEqual(fixture.output.deliveries.count, deliveries)

@@ -673,6 +673,8 @@ private final class HistoryWireframeSpy: WalletTransactionHistoryWireframeProtoc
 }
 
 private struct HistoryViewModelFactory: WalletTransactionHistoryViewModelFactoryProtocol {
+    func updateChainAsset(_: ChainAsset) {}
+
     func merge(newItems: [AssetTransactionData], into existingViewModels: inout [WalletTransactionHistorySection], locale _: Locale) throws -> [SectionedListDifference<WalletTransactionHistorySection, WalletTransactionHistoryCellViewModel>] {
         let items = newItems.map { WalletTransactionHistoryCellViewModel(transaction: $0, address: "peer", icon: nil, transactionType: "Transfer", amountString: "1 ETH", timeString: "12:00", statusIcon: nil, status: .commited, incoming: false, imageViewModel: nil) }
         existingViewModels.append(WalletTransactionHistorySection(title: "Today", items: items))
@@ -706,4 +708,63 @@ private final class HistoryViewSpy: UIViewController, WalletTransactionHistoryVi
     func set(contentInsets _: UIEdgeInsets, for _: DraggableState) {}
     func canDrag(from _: DraggableState) -> Bool { false }
     func animate(progress _: Double, from _: DraggableState, to _: DraggableState, finalFrame _: CGRect) {}
+}
+
+extension WalletTransactionHistoryTests {
+    func testSwitchingHistoryAssetFormatsTransfersWithTheNewSymbol() throws {
+        let fixture = try HistoryInteractorFixture(in: self)
+        let initial = fixture.sut.chainAsset
+        let replacement = AssetModel(
+            id: "7", name: "Second token", symbol: "NEXT", precision: 4,
+            isUtility: false, isNative: false, type: .normal
+        )
+        let presenter = WalletTransactionHistoryPresenter(
+            interactor: fixture.sut,
+            wireframe: WalletTransactionHistoryWireframe(),
+            viewModelFactory: WalletTransactionHistoryViewModelFactory(
+                balanceFormatterFactory: AssetBalanceFormatterFactory(), includesFeeInAmount: false,
+                transactionTypes: [.incoming, .outgoing], chainAsset: initial, iconGenerator: UniversalIconGenerator()
+            ),
+            chainAsset: initial, logger: Logger.shared, localizationManager: LocalizationManager.shared
+        )
+        presenter.updateTransactionHistory(for: ChainAsset(chain: initial.chain, asset: replacement))
+        let page = AssetTransactionPageData(transactions: [historyTransfer("received", assetId: replacement.id)])
+        presenter.didReceive(pageData: page, reload: true)
+        let amount = try XCTUnwrap(presenter.viewModels.first?.items.first?.amountString)
+        XCTAssertTrue(amount.contains("NEXT"), amount)
+        XCTAssertFalse(amount.contains("SYN"), amount)
+    }
+
+    func testInvalidPageDoesNotLeavePartialRowsOrDuplicateThemOnRetry() throws {
+        let chainAsset = try HistoryInteractorModels.chainAsset()
+        let factory = WalletTransactionHistoryViewModelFactory(
+            balanceFormatterFactory: AssetBalanceFormatterFactory(), includesFeeInAmount: false,
+            transactionTypes: [.incoming], chainAsset: chainAsset,
+            iconGenerator: UniversalIconGenerator()
+        )
+        let locale = Locale(identifier: "en_US")
+        var sections: [WalletTransactionHistorySection] = []
+        _ = try factory.merge(newItems: [historyTransfer("first")], into: &sections, locale: locale)
+        let original = try XCTUnwrap(sections.first)
+        let next = historyTransfer("next")
+        let bad = historyTransfer("bad", type: "Unsupported")
+        XCTAssertThrowsError(try factory.merge(newItems: [next, bad], into: &sections, locale: locale))
+        XCTAssertEqual(original.items.map(\.transaction.transactionId), ["first"])
+
+        _ = try factory.merge(newItems: [next], into: &sections, locale: locale)
+        XCTAssertTrue(sections.first === original)
+        XCTAssertEqual(original.items.map(\.transaction.transactionId), ["first", "next"])
+    }
+
+    private func historyTransfer(
+        _ identifier: String,
+        assetId: String = "0",
+        type: String = TransactionType.incoming.rawValue
+    ) -> AssetTransactionData {
+        AssetTransactionData(
+            transactionId: identifier, status: .commited, assetId: assetId, peerId: "peer",
+            peerFirstName: nil, peerLastName: nil, peerName: nil, details: "",
+            amount: .init(value: 1), fees: [], timestamp: 100, type: type, reason: nil, context: nil
+        )
+    }
 }

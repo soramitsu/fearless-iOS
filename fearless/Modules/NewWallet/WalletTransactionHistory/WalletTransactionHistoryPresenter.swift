@@ -36,6 +36,7 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryModuleInput
     func updateTransactionHistory(for chainAsset: ChainAsset?) {
         if let chainAsset = chainAsset {
             self.chainAsset = chainAsset
+            viewModelFactory.updateChainAsset(chainAsset)
             interactor.chainAssetChanged(chainAsset)
         } else {
             interactor.reload()

@@ -36,8 +36,10 @@ final class SelectNetworkViewController: SelectableListViewController<SelectionI
         configure()
     }
 
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // A temporary cover or a cancelled swipe leaves the picker active.
+        guard isBeingDismissed || isMovingFromParent || navigationController?.isBeingDismissed == true else { return }
         output.willDisappear()
     }
 

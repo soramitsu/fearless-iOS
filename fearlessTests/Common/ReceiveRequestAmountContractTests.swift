@@ -34,6 +34,69 @@ final class ReceiveRequestAmountContractTests: XCTestCase {
         XCTAssertEqual(try fixture.soraInfo(1).amount, "25")
     }
 
+    func testPercentageRequestImmediatelyReplacesThePreviousInput() async throws {
+        let fixture = try ReceiveRequestFixture(sora: true)
+        defer { fixture.finish() }
+        await fixture.start(self)
+        fixture.balance(10000)
+        await fixture.request(self, index: 1) { fixture.presenter.selectAmountPercentage(0.25) }
+        XCTAssertEqual((fixture.view.inputs.last ?? nil)?.decimalAmount, 25)
+        await fixture.request(self, index: 2) { fixture.presenter.selectAmountPercentage(1) }
+        XCTAssertEqual((fixture.view.inputs.last ?? nil)?.decimalAmount, 100)
+        XCTAssertEqual(try fixture.soraInfo(2).amount, "100")
+    }
+
+    func testPercentageRequestDropsFractionsOfTheSmallestUnit() async throws {
+        let fixture = try ReceiveRequestFixture(sora: true)
+        defer { fixture.finish() }
+        await fixture.start(self)
+        fixture.balance(103)
+        await fixture.request(self, index: 1) { fixture.presenter.selectAmountPercentage(0.25) }
+        XCTAssertEqual(try fixture.soraInfo(1).amount, "0.25")
+        XCTAssertEqual((fixture.view.inputs.last ?? nil)?.decimalAmount, Decimal(string: "0.25"))
+        await fixture.request(self, index: 2) { fixture.balance(107) }
+        XCTAssertEqual(try fixture.soraInfo(2).amount, "0.26")
+        XCTAssertEqual((fixture.view.inputs.last ?? nil)?.decimalAmount, Decimal(string: "0.26"))
+    }
+
+    func testMaxPreservesSmallUnitsBeyondSixDecimals() async throws {
+        let fixture = try ReceiveRequestFixture(sora: true)
+        defer { fixture.finish() }
+        await fixture.start(self)
+        let asset = ChainAsset(chain: fixture.asset.chain, asset: AssetModel(
+            id: "precise", name: "Precise", symbol: "PRE", precision: 10,
+            currencyId: "precise", isUtility: false, isNative: false, type: .soraAsset
+        ))
+        await fixture.request(self, index: 1) {
+            fixture.presenter.assetSelection(didCompleteWith: asset, contextTag: nil)
+        }
+        fixture.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1)), for: asset)
+        await fixture.request(self, index: 2) { fixture.presenter.selectAmountPercentage(1) }
+        XCTAssertEqual(try fixture.soraInfo(2).amount, "0.0000000001")
+        XCTAssertEqual((fixture.view.inputs.last ?? nil)?.decimalAmount, Decimal(string: "0.0000000001"))
+    }
+
+    func testMaxKeepsAllEighteenDecimalPlacesInTheFieldAndRequest() async throws {
+        let fixture = try ReceiveRequestFixture(sora: true)
+        defer { fixture.finish() }
+        await fixture.start(self)
+        let asset = ChainAsset(chain: fixture.asset.chain, asset: AssetModel(
+            id: "mixed", name: "Mixed", symbol: "MIX", precision: 18,
+            currencyId: "mixed", isUtility: false, isNative: false, type: .soraAsset
+        ))
+        await fixture.request(self, index: 1) {
+            fixture.presenter.assetSelection(didCompleteWith: asset, contextTag: nil)
+        }
+        let info = AccountInfo(ethBalance: 1_000_000_000_000_000_001)
+        fixture.presenter.didReceiveAccountInfo(result: .success(info), for: asset)
+        await fixture.request(self, index: 2) { fixture.presenter.selectAmountPercentage(1) }
+        let expected = "1.000000000000000001"
+        let input = try XCTUnwrap(fixture.view.inputs.last ?? nil)
+        XCTAssertEqual(input.displayAmount, expected)
+        XCTAssertEqual(input.decimalAmount, Decimal(string: expected))
+        XCTAssertEqual(try fixture.soraInfo(2).amount, expected)
+    }
+
     func testPercentageRequestUpdatesWhenCurrentBalanceChanges() async throws {
         let fixture = try ReceiveRequestFixture(sora: true); defer { fixture.finish() }
         await fixture.start(self)
