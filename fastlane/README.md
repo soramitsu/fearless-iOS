@@ -20,16 +20,16 @@ Xcode's signed-in session is not reusable by Fastlane.
 Set `FASTLANE_ITC_TEAM_ID` as well when the Apple account belongs to multiple
 App Store Connect teams, so unattended runs cannot stop at a team prompt.
 
-The wrapper requires the reviewed Homebrew Fastlane version and bypasses the
-repository-root CocoaPods Gemfile, which intentionally supports Ruby 2.6:
+Use the [maintained Ruby toolchain](../docs/ruby-toolchain.md) and install
+Fastlane from the separate frozen `fastlane/Gemfile.lock`. The wrapper verifies
+the reviewed Fastlane version before loading any lane.
 
 ```sh
-brew install fastlane
+scripts/ruby-bundle.sh --fastlane install
 scripts/fastlane.sh --version
 ```
 
-`fastlane/Gemfile` and its lockfile are provided for environments that install
-a separate Ruby 3.2+ bundle. Do not add Fastlane to the root Gemfile.
+Keep Fastlane separate from the root CocoaPods bundle.
 
 ## Finish the already uploaded build
 
