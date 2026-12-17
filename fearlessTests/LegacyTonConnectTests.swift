@@ -475,6 +475,39 @@ final class LegacyTonConnectStoreTests: XCTestCase {
         try await store.remove(original)
     }
 
+    func testRetiredBridgeOnUpgradeUsesCurrentRouteForBothTONNetworks() async throws {
+        for environment in ["odachi", "tachi"] {
+            let fixture = try TonConnectFixtureCoreDataService()
+            let saved = "https://fearless-ton-bridge.\(environment).soramitsu.co.jp/bridge"
+            for network in ["-239", "-3"] {
+                try fixture.insertBridge(network: network, url: XCTUnwrap(URL(string: saved)))
+                let store = LegacyTonConnectStore(service: fixture, keys: TonConnectFakeSessionKeys())
+                let resolved = try await store.bridgeURL(network: network)
+                for method in ["events", "message"] {
+                    let endpoint = try LegacyTonConnectBridgeTransport.endpoint(bridge: resolved, method: method, query: [])
+                    XCTAssertEqual(endpoint.host, "connect.ton.org")
+                    XCTAssertEqual(endpoint.scheme, "https")
+                    XCTAssertEqual(endpoint.path, "/bridge/\(method)")
+                }
+            }
+        }
+    }
+
+    func testRetiredBridgeMatchPreservesCustomPathsAndRejectsInvalidURLs() async throws {
+        let fixture = try TonConnectFixtureCoreDataService()
+        let store = LegacyTonConnectStore(service: fixture, keys: TonConnectFakeSessionKeys())
+        let original = "https://fearless-ton-bridge.odachi.soramitsu.co.jp/bridge"
+        let custom = try XCTUnwrap(URL(string: original + "/custom"))
+        try fixture.insertBridge(network: "-239", url: custom)
+        try fixture.insertBridge(network: "-3", url: XCTUnwrap(URL(string: original + "?invalid=true")))
+        let retained = try await store.bridgeURL(network: "-239")
+        XCTAssertEqual(retained, custom)
+        do {
+            _ = try await store.bridgeURL(network: "-3")
+            XCTFail("Invalid saved bridges must not fall back to another route")
+        } catch LegacyTonConnectError.unavailableBridge {}
+    }
+
     func testInvalidSessionDoesNotHideOtherSessionsAndBridgeUsesRetainedChain() async throws {
         let fixture = try TonConnectFixtureCoreDataService()
         let original = try tonConnectTestSession()
