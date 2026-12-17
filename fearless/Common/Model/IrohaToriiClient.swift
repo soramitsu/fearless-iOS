@@ -82,14 +82,16 @@ actor PendingXorPayments {
         var entrypoint: String?
         var signed: String?
         var legacy: String?
+        var appliedWithoutReceipt: Bool?
     }
 
     private var submitting = Set<String>()
 
     static func fileURL(for key: String) throws -> URL {
         let files = FileManager.default
-        let directory = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("PendingXorPayments", isDirectory: true)
+        let directory = try files.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        ).appendingPathComponent("PendingXorPayments", isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory.appendingPathComponent(key.replacingOccurrences(of: "/", with: "_"))
     }
@@ -102,7 +104,8 @@ actor PendingXorPayments {
                 throw IrohaToriiRouteError.invalidHash
             }
             return entry
-        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+        } catch let error as NSError
+            where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
             // A previous version stored only the local hash. It cannot prove receipt equality.
             guard let old = UserDefaults.standard.object(forKey: key) else { return nil }
             guard let hash = old as? String, NativeXorTransfer.isTransactionHash(hash) else {
@@ -122,7 +125,10 @@ actor PendingXorPayments {
     func reserve(_ key: String, hash: String) throws -> String? {
         if let previous = try existing(key) { return previous }
         let data = try JSONEncoder().encode(Entry(key: key, hash: hash))
-        try data.write(to: Self.fileURL(for: key), options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication])
+        try data.write(
+            to: Self.fileURL(for: key),
+            options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication]
+        )
         submitting.insert(key)
         return nil
     }
@@ -134,9 +140,15 @@ actor PendingXorPayments {
         entry.entrypoint = receipt.entrypointHash
         entry.signed = receipt.signedTransactionHash
         entry.legacy = receipt.txHash
-        let data = try JSONEncoder().encode(entry)
-        try data.write(to: Self.fileURL(for: key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try replace(entry)
         submitting.remove(key)
+    }
+
+    private func replace(_ entry: Entry) throws {
+        let data = try JSONEncoder().encode(entry)
+        try data.write(
+            to: Self.fileURL(for: entry.key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
     }
 
     func submissionInterrupted(_ key: String) {
@@ -145,16 +157,21 @@ actor PendingXorPayments {
     }
 
     func clear(_ key: String, hash: String, applied: Bool) throws {
-        guard !submitting.contains(key), let entry = try read(key), entry.hash == hash else {
+        guard !submitting.contains(key), var entry = try read(key), entry.hash == hash else {
             throw IrohaToriiRouteError.invalidHash
         }
+        let missingReceipt = TransferServiceError.transferFailed(
+            reason: "Applied without a verified receipt. Do not resend. Check Activity. " + hash
+        )
+        // A later contradictory status cannot release an already applied reservation.
+        guard entry.appliedWithoutReceipt != true else { throw missingReceipt }
         if applied {
             guard NativeXorTransfer.matchesReceipt(
                 hash: hash, entrypoint: entry.entrypoint, signed: entry.signed, legacy: entry.legacy
             ) else {
-                throw TransferServiceError.transferFailed(
-                    reason: "Applied without a verified receipt. Do not resend. Check Activity. " + hash
-                )
+                entry.appliedWithoutReceipt = true
+                try replace(entry)
+                throw missingReceipt
             }
         }
         do {
@@ -255,7 +272,9 @@ extension IrohaToriiClientProtocol {
             try await PendingXorPayments.shared.saveReceipt(receipt.payload, key: key, hash: hash)
         } catch {
             await PendingXorPayments.shared.submissionInterrupted(key)
-            throw TransferServiceError.transferFailed(reason: "Submission unconfirmed. Do not resend. Check Activity. " + hash)
+            throw TransferServiceError.transferFailed(
+                reason: "Submission unconfirmed. Do not resend. Check Activity. " + hash
+            )
         }
         return try await waitForSettlement(hash, origin: ledger.origin, key: key)
     }
@@ -322,6 +341,16 @@ extension IrohaToriiClientProtocol {
     }
 }
 
+private struct IrohaPaymentCapabilities: Decodable {
+    let networkID: String
+    let networkPrefix: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case networkID = "network_id"
+        case networkPrefix = "network_prefix"
+    }
+}
+
 final class IrohaToriiClient: IrohaToriiClientProtocol {
     private let transport: UniversalWalletHTTPTransport
     private let defaultNetwork: UniversalWalletRegistry.IrohaNetwork
@@ -341,15 +370,11 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
     }
 
     func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {
-        struct Capabilities: Decodable {
-            let network_id: String
-            let network_prefix: Int
-        }
         let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
         guard let origin = network.toriiBaseURL, origin.absoluteString == ledger.origin,
               network.chainDiscriminant == ledger.prefix else { throw IrohaToriiRouteError.invalidBaseURL }
-        let identity: Capabilities = try await get(origin.appendingPathComponent("v1/accounts/capabilities"))
-        guard identity.network_id == ledger.genesis, identity.network_prefix == ledger.prefix else {
+        let identity: IrohaPaymentCapabilities = try await get(origin.appendingPathComponent("v1/accounts/capabilities"))
+        guard identity.networkID == ledger.genesis, identity.networkPrefix == ledger.prefix else {
             throw ConvenienceError(error: "Unexpected SORA network")
         }
     }

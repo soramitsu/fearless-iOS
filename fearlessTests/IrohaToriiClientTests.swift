@@ -106,7 +106,9 @@ final class IrohaToriiClientTests: XCTestCase {
     func testOnlyStoredMatchingReceiptCanRecoverAfterInterruptedPolling() async throws {
         let hash = Self.hash
         let payment = IrohaSignedTransfer(signedTransaction: Data([1]), transactionHashHex: hash)
-        let identity = IrohaPaymentIdentity(ledger: .taira, asset: "XOR", sender: "from", recipient: UUID().uuidString, amount: "1")
+        let identity = IrohaPaymentIdentity(
+            ledger: .taira, asset: "XOR", sender: "from", recipient: UUID().uuidString, amount: "1"
+        )
         let file = try PendingXorPayments.fileURL(for: identity.key)
         defer { try? FileManager.default.removeItem(at: file) }
         let initial = FakeIrohaToriiTransport()
@@ -155,7 +157,9 @@ final class IrohaToriiClientTests: XCTestCase {
         let hash = Self.hash
         let payment = IrohaSignedTransfer(signedTransaction: Data([1]), transactionHashHex: hash)
         for legacy in [false, true] {
-            let identity = IrohaPaymentIdentity(ledger: .taira, asset: "XOR", sender: "from", recipient: UUID().uuidString, amount: "1")
+            let identity = IrohaPaymentIdentity(
+                ledger: .taira, asset: "XOR", sender: "from", recipient: UUID().uuidString, amount: "1"
+            )
             let file = try PendingXorPayments.fileURL(for: identity.key)
             defer {
                 try? FileManager.default.removeItem(at: file)
@@ -176,9 +180,11 @@ final class IrohaToriiClientTests: XCTestCase {
             }
             let retry = FakeIrohaToriiTransport()
             let client = IrohaToriiClient(transport: retry)
-            for _ in 0 ..< 2 {
+            // Even a later contradictory rejection cannot make a second POST safe.
+            for terminal in ["Applied", "Rejected", "Expired"] {
                 retry.enqueue(Data("""
-                {"hash":"\(hash)","scope":"global","resolved_from":"state","status":{"kind":"Applied","block_height":100}}
+                {"hash":"\(hash)","scope":"global","resolved_from":"state",
+                 "status":{"kind":"\(terminal)","block_height":100}}
                 """.utf8))
                 do {
                     _ = try await client.submitAndConfirm(payment, identity: identity)
@@ -191,12 +197,14 @@ final class IrohaToriiClientTests: XCTestCase {
                 let held = try await PendingXorPayments().existing(identity.key)
                 XCTAssertEqual(held, hash)
             }
-            XCTAssertEqual(retry.requestedURLs.count, 2)
+            XCTAssertEqual(retry.requestedURLs.count, 3)
         }
     }
 
     func testInterruptedReservationAndCorruptStorageBlockNewPost() async throws {
-        let identity = IrohaPaymentIdentity(ledger: .taira, asset: "XOR", sender: "from", recipient: UUID().uuidString, amount: "1")
+        let identity = IrohaPaymentIdentity(
+            ledger: .taira, asset: "XOR", sender: "from", recipient: UUID().uuidString, amount: "1"
+        )
         let file = try PendingXorPayments.fileURL(for: identity.key)
         defer { try? FileManager.default.removeItem(at: file) }
         let payment = IrohaSignedTransfer(signedTransaction: Data([1]), transactionHashHex: Self.hash)
@@ -234,7 +242,9 @@ final class IrohaToriiClientTests: XCTestCase {
         }
         XCTAssertTrue(transport.requestedURLs.isEmpty)
     }
+}
 
+extension IrohaToriiClientTests {
     func testRoutedPagesRequireThePublicRouteOrCompleteFanout() throws {
         func check(_ path: String, _ headers: [String: String], status: Int = 200, prefix: String = "") throws {
             let url = try XCTUnwrap(URL(string: "https://taira.sora.org" + prefix + "/v1/" + path))
@@ -562,7 +572,9 @@ final class IrohaToriiClientTests: XCTestCase {
             "https://minamoto.sora.org/v1/accounts/\(Self.encodedNexusAccount)"
         )
     }
+}
 
+extension IrohaToriiClientTests {
     private final class FakeIrohaToriiTransport: UniversalWalletHTTPTransport {
         var losePostResponse = false
         private var queuedResponses: [Data] = []
@@ -600,9 +612,15 @@ final class IrohaToriiClientTests: XCTestCase {
     }
 
     private static let account = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
-    private static let encodedAccount = "testu%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
+    private static let encodedAccount =
+        "testu%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1" +
+        "%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF" +
+        "%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
     private static let nexusAccount = "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
-    private static let encodedNexusAccount = "sorau%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
+    private static let encodedNexusAccount =
+        "sorau%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1" +
+        "%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF" +
+        "%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
     private static let hash = String(repeating: "a", count: 63) + "1"
     private static let cursor = "AQ85p7D_UiA0KVpysGJxmhOHWzUwMTUsbnVsbCxudWxsXQ"
     private static let nextCursor = "AQ8i6N21Sx9weHBz63OYcjWdWzQ1MTcsbnVsbCxudWxsXQ"

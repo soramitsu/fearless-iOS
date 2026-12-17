@@ -286,21 +286,24 @@ function requireSteps(start, steps) {
     index = position + step.length;
   }
 }
+requireSteps('private struct IrohaPaymentCapabilities: Decodable {', [
+  'case networkID = "network_id"', 'case networkPrefix = "network_prefix"',
+]);
 requireSteps('func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {', [
   'origin.absoluteString == ledger.origin', 'network.chainDiscriminant == ledger.prefix',
   'origin.appendingPathComponent("v1/accounts/capabilities")',
-  'guard identity.network_id == ledger.genesis, identity.network_prefix == ledger.prefix else',
+  'guard identity.networkID == ledger.genesis, identity.networkPrefix == ledger.prefix else',
 ]);
 requireSteps('func reserve(_ key:', [
   'if let previous = try existing(key) { return previous }',
-  'try data.write(to: Self.fileURL(for: key), options: [.withoutOverwriting,',
+  'try data.write(', 'to: Self.fileURL(for: key),', 'options: [.withoutOverwriting,',
   'submitting.insert(key)', 'return nil',
 ]);
 requireSteps('func clear(_ key:', [
-  'let entry = try read(key), entry.hash == hash else', 'if applied {',
+  'var entry = try read(key), entry.hash == hash else', 'guard entry.appliedWithoutReceipt != true else', 'if applied {',
   'guard NativeXorTransfer.matchesReceipt(',
   'hash: hash, entrypoint: entry.entrypoint, signed: entry.signed, legacy: entry.legacy',
-  'throw TransferServiceError.transferFailed(', 'try FileManager.default.removeItem(',
+  'entry.appliedWithoutReceipt = true', 'try replace(entry)', 'throw missingReceipt', 'try FileManager.default.removeItem(',
 ]);
 requireSteps('func reconcilePendingPayment(', [
   'guard let previous = try await PendingXorPayments.shared.existing(identity.key) else { return nil }',

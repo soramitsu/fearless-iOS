@@ -159,8 +159,9 @@ reservation. Settlement rechecks those hashes on both initial and resumed
 requests. A lost or conflicting receipt, including older records containing
 only a local hash, cannot turn into a successful payment on a later status
 check. A globally applied payment with no verified receipt stays reserved for
-manual review. Only a verified application or a definitive state rejection or
-expiry clears the reservation. The client never resubmits to recover a receipt.
+manual review, even if a later response contradicts that status. For payments
+outside that hold, only a verified application or a definitive state rejection
+or expiry clears the reservation. The client never resubmits to recover a receipt.
 
 These checks cannot prove that a signer computed the canonical
 hash of the signed bytes. Production still requires independent parity, receipt
