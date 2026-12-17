@@ -71,23 +71,97 @@ final class IrohaNoRedirectHTTPTransport: UniversalWalletHTTPTransport {
     }
 }
 
-/// Store only transaction hashes, indexed by a digest of the public payment
-/// details. An ambiguous write must be reconciled before another submission.
-private actor PendingXorPayments {
+/// Persist the reservation before POST. Only the public transaction hashes and
+/// a digest of the payment details are needed to verify a receipt after restart.
+actor PendingXorPayments {
     static let shared = PendingXorPayments()
 
-    func existing(_ key: String) -> String? {
-        UserDefaults.standard.string(forKey: key)
+    private struct Entry: Codable {
+        let key: String
+        let hash: String
+        var entrypoint: String?
+        var signed: String?
+        var legacy: String?
     }
 
-    func reserve(_ key: String, hash: String) -> String? {
-        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
-        UserDefaults.standard.set(hash, forKey: key)
+    private var submitting = Set<String>()
+
+    static func fileURL(for key: String) throws -> URL {
+        let files = FileManager.default
+        let directory = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("PendingXorPayments", isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent(key.replacingOccurrences(of: "/", with: "_"))
+    }
+
+    private func read(_ key: String) throws -> Entry? {
+        do {
+            let data = try Data(contentsOf: Self.fileURL(for: key))
+            let entry = try JSONDecoder().decode(Entry.self, from: data)
+            guard entry.key == key, NativeXorTransfer.isTransactionHash(entry.hash) else {
+                throw IrohaToriiRouteError.invalidHash
+            }
+            return entry
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+            // A previous version stored only the local hash. It cannot prove receipt equality.
+            guard let old = UserDefaults.standard.object(forKey: key) else { return nil }
+            guard let hash = old as? String, NativeXorTransfer.isTransactionHash(hash) else {
+                throw IrohaToriiRouteError.invalidHash
+            }
+            return Entry(key: key, hash: hash)
+        }
+    }
+
+    func existing(_ key: String) throws -> String? {
+        guard !submitting.contains(key) else {
+            throw TransferServiceError.transferFailed(reason: "Submission in progress. Do not resend.")
+        }
+        return try read(key)?.hash
+    }
+
+    func reserve(_ key: String, hash: String) throws -> String? {
+        if let previous = try existing(key) { return previous }
+        let data = try JSONEncoder().encode(Entry(key: key, hash: hash))
+        try data.write(to: Self.fileURL(for: key), options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication])
+        submitting.insert(key)
         return nil
     }
 
-    func clear(_ key: String, hash: String) {
-        guard UserDefaults.standard.string(forKey: key) == hash else { return }
+    func saveReceipt(_ receipt: IrohaTransactionSubmissionPayload, key: String, hash: String) throws {
+        guard submitting.contains(key), var entry = try read(key), entry.hash == hash else {
+            throw IrohaToriiRouteError.invalidHash
+        }
+        entry.entrypoint = receipt.entrypointHash
+        entry.signed = receipt.signedTransactionHash
+        entry.legacy = receipt.txHash
+        let data = try JSONEncoder().encode(entry)
+        try data.write(to: Self.fileURL(for: key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        submitting.remove(key)
+    }
+
+    func submissionInterrupted(_ key: String) {
+        // Keep the reservation even if the server never returned a receipt.
+        submitting.remove(key)
+    }
+
+    func clear(_ key: String, hash: String, applied: Bool) throws {
+        guard !submitting.contains(key), let entry = try read(key), entry.hash == hash else {
+            throw IrohaToriiRouteError.invalidHash
+        }
+        if applied {
+            guard NativeXorTransfer.matchesReceipt(
+                hash: hash, entrypoint: entry.entrypoint, signed: entry.signed, legacy: entry.legacy
+            ) else {
+                throw TransferServiceError.transferFailed(
+                    reason: "Applied without a verified receipt. Do not resend. Check Activity. " + hash
+                )
+            }
+        }
+        do {
+            try FileManager.default.removeItem(at: Self.fileURL(for: key))
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError {
+            guard UserDefaults.standard.string(forKey: key) == hash else { throw IrohaToriiRouteError.invalidHash }
+        }
         UserDefaults.standard.removeObject(forKey: key)
     }
 }
@@ -156,7 +230,7 @@ extension IrohaToriiClientProtocol {
 
     /// A pending payment must be resolved before asking the wallet to sign again.
     func reconcilePendingPayment(_ identity: IrohaPaymentIdentity) async throws -> String? {
-        guard let previous = await PendingXorPayments.shared.existing(identity.key) else { return nil }
+        guard let previous = try await PendingXorPayments.shared.existing(identity.key) else { return nil }
         return try await waitForSettlement(previous, origin: identity.ledger.origin, key: identity.key)
     }
 
@@ -166,7 +240,7 @@ extension IrohaToriiClientProtocol {
         let ledger = identity.ledger
         let key = identity.key
         try Task.checkCancellation()
-        if let previous = await PendingXorPayments.shared.reserve(key, hash: hash) {
+        if let previous = try await PendingXorPayments.shared.reserve(key, hash: hash) {
             // A retry only checks the earlier payment, even after relaunch.
             return try await waitForSettlement(previous, origin: ledger.origin, key: key)
         }
@@ -178,8 +252,10 @@ extension IrohaToriiClientProtocol {
             ) else {
                 throw IrohaToriiRouteError.invalidHash
             }
+            try await PendingXorPayments.shared.saveReceipt(receipt.payload, key: key, hash: hash)
         } catch {
-            throw TransferServiceError.transferFailed(reason: "Submission unconfirmed. Check Activity before retrying. " + hash)
+            await PendingXorPayments.shared.submissionInterrupted(key)
+            throw TransferServiceError.transferFailed(reason: "Submission unconfirmed. Do not resend. Check Activity. " + hash)
         }
         return try await waitForSettlement(hash, origin: ledger.origin, key: key)
     }
@@ -194,10 +270,10 @@ extension IrohaToriiClientProtocol {
                 if response.resolvedFrom == "state" {
                     switch response.status.kind {
                     case "Applied" where (response.status.blockHeight ?? 0) > 0:
-                        await PendingXorPayments.shared.clear(key, hash: hash)
+                        try await PendingXorPayments.shared.clear(key, hash: hash, applied: true)
                         return hash
                     case "Rejected", "Expired":
-                        await PendingXorPayments.shared.clear(key, hash: hash)
+                        try await PendingXorPayments.shared.clear(key, hash: hash, applied: false)
                         throw TransferServiceError.transferFailed(reason: "Transfer rejected or expired.")
                     default: break
                     }

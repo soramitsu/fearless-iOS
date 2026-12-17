@@ -255,6 +255,9 @@ for marker in \
   'func testConfirmRequiresGlobalSettlementAndReconcilesAfterRetry()' \
   'func testReceiptRequiresBothCanonicalExternalHashesAndAnyLegacyAliasToAgree()' \
   'func testSettlementRejectsWrongScopeOrHashAndNeverRepostsAnAmbiguousPayment()' \
+  'func testOnlyStoredMatchingReceiptCanRecoverAfterInterruptedPolling()' \
+  'func testLostSubmissionResponseNeverResendsOrReportsAppliedWithoutReceipt()' \
+  'func testInterruptedReservationAndCorruptStorageBlockNewPost()' \
   'func testInvalidLocalTransactionHashDoesNotReachTorii()' \
   'func testDeploymentBindsBothNetworkIDAndPrefix()'; do
   require_fixed "$TORII_TEST" "$marker" "settlement test '$marker'"
@@ -288,6 +291,21 @@ requireSteps('func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) asyn
   'origin.appendingPathComponent("v1/accounts/capabilities")',
   'guard identity.network_id == ledger.genesis, identity.network_prefix == ledger.prefix else',
 ]);
+requireSteps('func reserve(_ key:', [
+  'if let previous = try existing(key) { return previous }',
+  'try data.write(to: Self.fileURL(for: key), options: [.withoutOverwriting,',
+  'submitting.insert(key)', 'return nil',
+]);
+requireSteps('func clear(_ key:', [
+  'let entry = try read(key), entry.hash == hash else', 'if applied {',
+  'guard NativeXorTransfer.matchesReceipt(',
+  'hash: hash, entrypoint: entry.entrypoint, signed: entry.signed, legacy: entry.legacy',
+  'throw TransferServiceError.transferFailed(', 'try FileManager.default.removeItem(',
+]);
+requireSteps('func reconcilePendingPayment(', [
+  'guard let previous = try await PendingXorPayments.shared.existing(identity.key) else { return nil }',
+  'return try await waitForSettlement(previous, origin: identity.ledger.origin, key: identity.key)',
+]);
 requireSteps('func submitAndConfirm(', [
   'guard !payment.signedTransaction.isEmpty, let hash = payment.transactionHashHex,',
   'NativeXorTransfer.isTransactionHash(hash) else', 'PendingXorPayments.shared.reserve(key, hash: hash)',
@@ -295,7 +313,8 @@ requireSteps('func submitAndConfirm(', [
   'let receipt = try await submitTransaction(noritoBytes: payment.signedTransaction, baseURL: ledger.origin)',
   'guard NativeXorTransfer.matchesReceipt(', 'hash: hash, entrypoint: receipt.payload.entrypointHash,',
   'signed: receipt.payload.signedTransactionHash, legacy: receipt.payload.txHash',
-  'throw IrohaToriiRouteError.invalidHash', 'throw TransferServiceError.transferFailed(',
+  'throw IrohaToriiRouteError.invalidHash', 'try await PendingXorPayments.shared.saveReceipt(receipt.payload, key: key, hash: hash)',
+  'await PendingXorPayments.shared.submissionInterrupted(key)', 'throw TransferServiceError.transferFailed(',
   'return try await waitForSettlement(hash, origin: ledger.origin, key: key)',
 ]);
 requireSteps('private func waitForSettlement(', [
@@ -304,7 +323,8 @@ requireSteps('private func waitForSettlement(', [
   'guard NativeXorTransfer.matches(hash: hash, reported: response.hash), response.scope == "global" else { break }',
   'if response.resolvedFrom == "state" {', 'switch response.status.kind {',
   'case "Applied" where (response.status.blockHeight ?? 0) > 0:',
-  'await PendingXorPayments.shared.clear(key, hash: hash)', 'return hash', 'case "Rejected", "Expired":',
+  'try await PendingXorPayments.shared.clear(key, hash: hash, applied: true)', 'return hash', 'case "Rejected", "Expired":',
+  'try await PendingXorPayments.shared.clear(key, hash: hash, applied: false)',
   'throw TransferServiceError.transferFailed(', 'throw TransferServiceError.transferFailed(',
 ]);
 NODE

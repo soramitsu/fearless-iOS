@@ -153,7 +153,16 @@ The disabled submission path checks the canonical ledger origin, genesis and
 prefix before an injected signer may sign. The locally supplied hash must match
 both receipt hashes and any legacy alias. Only a matching global, state-resolved
 `Applied` result above height zero returns success. Ambiguous writes stay pending
-across retries. These checks cannot prove that a signer computed the canonical
+across retries. Before posting, the client writes a protected reservation keyed
+by the payment digest. A matching response adds the receipt hashes to that
+reservation. Settlement rechecks those hashes on both initial and resumed
+requests. A lost or conflicting receipt, including older records containing
+only a local hash, cannot turn into a successful payment on a later status
+check. A globally applied payment with no verified receipt stays reserved for
+manual review. Only a verified application or a definitive state rejection or
+expiry clears the reservation. The client never resubmits to recover a receipt.
+
+These checks cannot prove that a signer computed the canonical
 hash of the signed bytes. Production still requires independent parity, receipt
 agreement, and separately recorded accepted plus finalized status.
 
