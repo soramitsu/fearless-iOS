@@ -1295,6 +1295,51 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://minamoto.sora.org")
     }
 
+    func testProductionMinamotoCatalogMapsCanonicalXORAtLivePrecision() async throws {
+        let chain = UniversalWalletRegistry.minamotoChainModel
+        let asset = try XCTUnwrap(chain.assets.first)
+        // A phrase wallet without a Minamoto row reads Minamoto with its single Iroha key.
+        let wallet = try walletWithIrohaAccount(chainId: UniversalWalletRegistry.taira.chainId)
+        let address = try XCTUnwrap(
+            UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+        )
+        let client = IrohaToriiClientStub(
+            accountAssetsResponse: IrohaAccountAssetListResponse(
+                items: [
+                    IrohaAccountAssetListItem(
+                        accountID: address,
+                        asset: asset.id,
+                        assetID: asset.id,
+                        assetName: "xor",
+                        assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
+                        quantity: "1.123456789",
+                        scope: "global"
+                    )
+                ],
+                nextCursor: nil,
+                total: 1
+            ),
+            aliasResolution: Self.minamotoXORAliasResolution,
+            assetDefinitionResponse: Self.minamotoXORDefinition
+        )
+        let service = makeAccountInfoRemoteService(irohaToriiClient: client)
+
+        let result = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+
+        let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
+        XCTAssertEqual(asset.id, "6QkzMtaz7jvBUWnMcuqmR59X4JU2")
+        XCTAssertEqual(asset.currencyId, "xor#universal")
+        XCTAssertEqual(asset.precision, 9)
+        XCTAssertEqual(
+            balance.data.free,
+            try XCTUnwrap(BigUInt("1123456789"))
+        )
+        XCTAssertEqual(client.aliasResolutionInvocations, ["https://minamoto.sora.org"])
+        XCTAssertEqual(client.assetDefinitionInvocations.count, 1)
+        XCTAssertEqual(client.assetDefinitionInvocations.first?.selector, "xor#universal")
+        XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://minamoto.sora.org")
+    }
+
     func testProductionTairaRejectsMissingOrWrongCanonicalXORScale() async throws {
         let chain = UniversalWalletRegistry.tairaChainModel
         let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
