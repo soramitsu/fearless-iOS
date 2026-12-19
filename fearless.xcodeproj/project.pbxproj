@@ -3033,7 +3033,9 @@
 		FAE601AA2ECA700100000001 /* SolanaHistoryOperationFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601AB2ECA700100000001 /* SolanaHistoryOperationFactory.swift */; };
 		FAE601AC2ECA700100000001 /* SolanaHistoryOperationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601AD2ECA700100000001 /* SolanaHistoryOperationFactoryTests.swift */; };
 		FAE601AE2ECA700100000001 /* IrohaHistoryOperationFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601AF2ECA700100000001 /* IrohaHistoryOperationFactory.swift */; };
+		FAE601AE2ECC700700000007 /* NativeTransferHistoryOperationFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601AF2ECC700700000007 /* NativeTransferHistoryOperationFactory.swift */; };
 		FAE601B02ECA700100000001 /* IrohaHistoryOperationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601B12ECA700100000001 /* IrohaHistoryOperationFactoryTests.swift */; };
+		FAE601B02ECC700700000007 /* NativeTransferHistoryOperationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601B12ECC700700000007 /* NativeTransferHistoryOperationFactoryTests.swift */; };
 		FAE601B22ECA700100000001 /* PasskeyBackupContract.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601B32ECA700100000001 /* PasskeyBackupContract.swift */; };
 		FAE601B42ECA700100000001 /* EtherscanHistoryOperationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601B52ECA700100000001 /* EtherscanHistoryOperationFactoryTests.swift */; };
 		FAE9EB9D288AB74D009390B6 /* AnalyticsRewardsFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE9EB9C288AB74D009390B6 /* AnalyticsRewardsFlow.swift */; };
@@ -6335,7 +6337,9 @@
 		FAE601AB2ECA700100000001 /* SolanaHistoryOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaHistoryOperationFactory.swift; sourceTree = "<group>"; };
 		FAE601AD2ECA700100000001 /* SolanaHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaHistoryOperationFactoryTests.swift; sourceTree = "<group>"; };
 		FAE601AF2ECA700100000001 /* IrohaHistoryOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrohaHistoryOperationFactory.swift; sourceTree = "<group>"; };
+		FAE601AF2ECC700700000007 /* NativeTransferHistoryOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTransferHistoryOperationFactory.swift; sourceTree = "<group>"; };
 		FAE601B12ECA700100000001 /* IrohaHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrohaHistoryOperationFactoryTests.swift; sourceTree = "<group>"; };
+		FAE601B12ECC700700000007 /* NativeTransferHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTransferHistoryOperationFactoryTests.swift; sourceTree = "<group>"; };
 		FAE601B32ECA700100000001 /* PasskeyBackupContract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyBackupContract.swift; sourceTree = "<group>"; };
 		FAE601B52ECA700100000001 /* EtherscanHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EtherscanHistoryOperationFactoryTests.swift; sourceTree = "<group>"; };
 		FAE9EB9C288AB74D009390B6 /* AnalyticsRewardsFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsRewardsFlow.swift; sourceTree = "<group>"; };
@@ -9539,6 +9543,7 @@
 				FAE601A92ECA700100000001 /* UniversalWalletAccountAddressResolverTests.swift */,
 				FAE601AD2ECA700100000001 /* SolanaHistoryOperationFactoryTests.swift */,
 				FAE601B12ECA700100000001 /* IrohaHistoryOperationFactoryTests.swift */,
+				FAE601B12ECC700700000007 /* NativeTransferHistoryOperationFactoryTests.swift */,
 				FAE601B52ECA700100000001 /* EtherscanHistoryOperationFactoryTests.swift */,
 				FAE6018D2ECA700100000001 /* BitcoinSendServiceTests.swift */,
 				FAE601492ECA700100000001 /* UniversalWalletIndexerClientFactoryTests.swift */,
@@ -13812,6 +13817,7 @@
 				FAE601A32ECA700100000001 /* BitcoinHistoryOperationFactory.swift */,
 				FAE601AB2ECA700100000001 /* SolanaHistoryOperationFactory.swift */,
 				FAE601AF2ECA700100000001 /* IrohaHistoryOperationFactory.swift */,
+				FAE601AF2ECC700700000007 /* NativeTransferHistoryOperationFactory.swift */,
 				AE26E70B2DFA1C7E001FD062 /* TonModels.swift */,
 			);
 			path = Main;
@@ -17383,6 +17389,7 @@
 				FAE601A22ECA700100000001 /* BitcoinHistoryOperationFactory.swift in Sources */,
 				FAE601AA2ECA700100000001 /* SolanaHistoryOperationFactory.swift in Sources */,
 				FAE601AE2ECA700100000001 /* IrohaHistoryOperationFactory.swift in Sources */,
+				FAE601AE2ECC700700000007 /* NativeTransferHistoryOperationFactory.swift in Sources */,
 				07DFA44D289A37B70035A8AB /* ModalSheetBlurPresentationAppearanceAnimator.swift in Sources */,
 				8401F24F24E524900081D8F8 /* String+Helpers.swift in Sources */,
 				F4113B3F260C77FF00DF4DBA /* StakingRewardPayoutsViewLayout.swift in Sources */,
@@ -19429,6 +19436,7 @@
 				FAE601A82ECA700100000001 /* UniversalWalletAccountAddressResolverTests.swift in Sources */,
 				FAE601AC2ECA700100000001 /* SolanaHistoryOperationFactoryTests.swift in Sources */,
 				FAE601B02ECA700100000001 /* IrohaHistoryOperationFactoryTests.swift in Sources */,
+				FAE601B02ECC700700000007 /* NativeTransferHistoryOperationFactoryTests.swift in Sources */,
 				FAE601B42ECA700100000001 /* EtherscanHistoryOperationFactoryTests.swift in Sources */,
 				FAE6018C2ECA700100000001 /* BitcoinSendServiceTests.swift in Sources */,
 				FAE601482ECA700100000001 /* UniversalWalletIndexerClientFactoryTests.swift in Sources */,

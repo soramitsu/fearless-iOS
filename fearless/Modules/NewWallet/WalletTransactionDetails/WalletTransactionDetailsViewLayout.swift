@@ -97,6 +97,7 @@ final class WalletTransactionDetailsViewLayout: UIView {
         receiverView.subtitleLabel?.text = viewModel.to
         senderView.subtitleLabel?.text = viewModel.from
         amountView.valueLabel.text = viewModel.amount
+        feeView.isHidden = viewModel.fee == nil
         feeView.valueLabel.text = viewModel.fee
 
         switch viewModel.transaction.status {

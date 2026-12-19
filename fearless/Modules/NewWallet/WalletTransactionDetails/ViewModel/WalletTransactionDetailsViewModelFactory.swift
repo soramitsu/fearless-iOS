@@ -36,7 +36,8 @@ class WalletTransactionDetailsViewModelFactory: WalletTransactionDetailsViewMode
             return nil
         }
 
-        let hash = transaction.transactionId
+        let nativeTransferHash = transaction.context?[NativeTransferHistoryOperationFactory.hashKey]
+        let hash = nativeTransferHash ?? transaction.transactionId
         var status: String
         var statusIcon: UIImage?
         switch transaction.status {
@@ -66,10 +67,10 @@ class WalletTransactionDetailsViewModelFactory: WalletTransactionDetailsViewMode
             let to = transactionType == .incoming ? accountAddress : transaction.peerName
             let amountString = tokenFormatter.stringFromDecimal(transaction.amount.decimalValue)
             let fee: Decimal = transaction.fees.map(\.amount.decimalValue).reduce(0, +)
-            let feeString = feeFormatter?.stringFromDecimal(fee)
+            let feeString = nativeTransferHash == nil ? feeFormatter?.stringFromDecimal(fee) : nil
 
             let total = transaction.amount.decimalValue + fee
-            let totalString = tokenFormatter.stringFromDecimal(total)
+            let totalString = nativeTransferHash == nil ? tokenFormatter.stringFromDecimal(total) : nil
             let signString = transactionType == .incoming ? "+" : "-"
             let signedAmountString = amountString.map { signString.appending($0) }
 

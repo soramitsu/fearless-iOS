@@ -95,7 +95,7 @@ extension WalletTransactionDetailsPresenter: WalletTransactionDetailsPresenterPr
     }
 
     func didTapExtrinsicView() {
-        if let viewModel = viewModel {
+        if let viewModel = viewModel, !viewModel.extrinsicHash.isEmpty {
             wireframe.presentOptions(
                 with: viewModel.extrinsicHash,
                 locale: selectedLocale,

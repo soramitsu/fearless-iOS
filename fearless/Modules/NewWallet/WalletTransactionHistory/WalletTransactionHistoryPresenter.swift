@@ -127,7 +127,8 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
     ) {
         historyRecoveryNeeded = false
         view?.didStopLoading()
-        guard chainAsset.chain.externalApi?.history != nil || offersExplorerInsteadOfEmptyHistory else {
+        guard chainAsset.chain.externalApi?.history != nil || offersExplorerInsteadOfEmptyHistory ||
+            NativeTransferHistoryOperationFactory(chainAsset: chainAsset) != nil else {
             didReceiveUnsupported()
             return
         }
