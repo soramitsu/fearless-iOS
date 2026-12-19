@@ -151,23 +151,26 @@ and on the local validator
 
 ## History
 
-The SORA Solana indexer (`si.soramitsu.io`) is used for history only when it proves, through
-its service-info, that it serves the wallet's cluster; it serves Solana testnet, and its
-service-info and account routes answer 404. Rows from it are therefore never shown on mainnet
-today, and rows from an indexer for another cluster are never shown at all. Whenever the app
-has no rows for the wallet (404, another cluster, an outage, or no transfers yet), the history
-screen says "See your full Solana history on Solscan" and offers "View on explorer", which opens
-`https://solscan.io/account/<address>` (`?cluster=devnet` on devnet), the address page the
-browser extension links to. It never ends in an empty list or a "not supported" notice. The
-receipt after a send shows the signature, which the unknown-outcome sheets also let the user
-copy.
+The wallet requests finalized signatures and parsed transactions through the same
+genesis-checked RPC clients as balance reads. A SOL page queries the wallet. A token page
+checks the mint program and queries the wallet and its associated token account. When
+the provider supports owner lookups, it also checks up to six other current token accounts
+for that mint, sorted by address. This finds deposits whose transaction omits the wallet.
+Closed or additional accounts can still be absent. Each page returns up to four transfers.
+It scans up to eight signatures when recent transactions are unrelated and retains each
+feed's position. More can advance an empty page without losing earlier rows. The reads
+disclose these addresses to the selected RPC providers.
 
-Tests: `WalletTransactionHistoryTests`
-(`testSolanaHistoryWithoutRows_offersSolscanInsteadOfAnEmptyListOrNotSupported`,
-`testSolanaHistoryWithVerifiedRows_showsThemWithoutTheExplorerNotice`,
-`testSolanaHistory_whenTheIndexerHasNothing_thenTheInteractorAndPresenterOfferSolscan`,
-`testSolanaAndBitcoinHistoryOfferTheExplorerOfTheWalletsAddress`),
-`SolanaHistoryOperationFactoryTests.testIndexerThatIsMissingOrOnAnotherCluster_neverSuppliesMainnetRows`.
+The app shows single system transfers and SPL transfers with verified owner, mint,
+program and precision. Both the checked and legacy transfer forms require matching balance
+changes for successful transfers. A Token-2022 recipient sees the net amount credited after
+withholding. The app checks the requested signature and slot, excludes rent and omits
+ambiguous program operations such as swaps. Missing transaction bodies can be skipped
+without discarding other verified rows. Solscan remains available for empty or unavailable
+history. Explicit indexer clients still have to verify their service network.
+
+Tests include `SolanaHistoryOperationFactoryTests` and both token cases in
+`SolanaLocalChainE2ETests`.
 
 Send and Confirm read the SOL balance as well when sending a token, because the fee (and any
 token account the transfer opens) is paid in SOL.
@@ -239,11 +242,12 @@ unit price, before the transfer):
 | SOL | 2,000 |
 | SPL token to an existing token account | 40,000 |
 | SPL token that opens the recipient's token account | 100,000 |
+| Each additional source account in the same payment | +12,000 |
 
 The unit price is the 75th percentile of `getRecentPrioritizationFees` for the accounts the
-transfer writes, at least 1,000 and at most 2,000,000 micro-lamports per unit, so the largest
-transfer's priority fee is at most 0.0002 SOL. The quote is kept for two minutes per recipient
-and asset, so the transfer pays the fee the user reviewed. A transaction that ran out of
+transfer writes. The price ranges from 1,000 to 2,000,000 micro-lamports per unit.
+For a budget over 100,000 units the upper bound falls to keep the priority fee at or below
+0.0002 SOL. The quote is kept for two minutes per recipient, asset and set of sources. A transaction that ran out of
 units would fail in simulation, before anything is sent.
 
 Tests: `SolanaTransferTransactionBuilderTests` (`testNativeTransferWithComputeBudgetPutsLimitThenPriceBeforeTheTransfer`,
@@ -254,13 +258,28 @@ and on the local validator `testSolSend_paysTheQuotedFeeWithItsPriorityFeeAndThe
 
 ## Tokens
 
-SOL and standard SPL Token transfers are supported (`TransferChecked`, with an idempotent
-associated-token-account create when the recipient has none). A token held under Token-2022
-is refused with "This token can't be sent yet … It stays in your wallet, and you can still
-receive it", because its extensions (transfer fees, hooks) need review screens this version
-does not have. The source is the wallet's associated token account for the mint, or else the
-account holding the most of it; a transfer larger than one account holds is refused ("Not
-enough tokens").
+The wallet sends SOL, classic SPL tokens and plain Token-2022 tokens. Both the quote and
+the send check the mint, all sources and associated destination in one confirmed RPC snapshot.
+The mint must be initialized, exactly 82 bytes long and match the selected program and
+precision. Accounts must be initialized and match the mint and owner. Token-2022 also
+allows the 170-byte account with just ImmutableOwner. Mints with fees, hooks or other
+extensions remain unavailable.
+
+The wallet prefers the associated token account if it covers the payment. Otherwise it
+uses the largest eligible balances first, up to 16 accounts for one mint. Frozen balances
+remain visible. A single transaction includes one checked transfer per source and at most
+one idempotent instruction to open the recipient’s account. The recipient receives one
+payment and the sender pays one network fee. Rent is quoted for 165 bytes on classic SPL
+or 170 bytes on plain Token-2022 when an account needs to be opened.
+
+A payment using several accounts needs a current quote. Changing a source, amount,
+recipient, network fee or rent requires another review. The wallet checks the
+[legacy transaction size limit](https://solana.com/docs/core/transactions) before signing.
+If the payment needs more accounts than one transaction supports, try a smaller amount.
+
+The local Solana fixture includes three token accounts per mint. The two token tests
+send to both new and existing accounts, check SOL and token balances and read finalized
+sender and recipient history.
 
 ## A broadcast whose outcome is unknown (double-pay guard)
 

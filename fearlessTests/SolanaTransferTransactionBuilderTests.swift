@@ -2,6 +2,32 @@
 import XCTest
 
 final class SolanaTransferTransactionBuilderTests: XCTestCase {
+    func testSplitTokenCompilerBindsTotalAndKeepsMaximumPacketWithinLimit() throws {
+        let accounts = try (10 ... 25).map { index in
+            try SolanaTokenPlan.Amount(address: Self.deriveAddress(index), units: 2)
+        }
+        let plan = try SolanaTokenPlan(holdings: accounts, associated: nil, amount: 31)
+        func build(_ amount: Int64, source: String) throws -> SolanaUnsignedTokenSendTransaction {
+            try SolanaTransferTransactionBuilder.buildTokenSendChecked(
+                ownerAddress: Self.owner, sourceTokenAccount: source,
+                mintAddress: Self.mint, rawAmount: amount, decimals: 6,
+                recentBlockhash: Self.blockhash, tokenProgram: .token2022,
+                destinationWalletAddress: Self.destinationWallet,
+                computeBudget: .init(unitLimit: 280_000, unitPriceMicroLamports: 1000),
+                sourcePlan: plan
+            )
+        }
+        let first = try XCTUnwrap(plan.debits.first?.address)
+        let unsigned = try build(31, source: first)
+        XCTAssertLessThanOrEqual(unsigned.transaction.count, 1232)
+        XCTAssertEqual(unsigned.sourcePlan.debits.count, 16)
+        XCTAssertEqual(unsigned.sourcePlan.debits.last?.units, 1)
+        XCTAssertEqual(unsigned.message[3], 24)
+        XCTAssertEqual(unsigned.message[4 + 24 * 32 + 32], 19)
+        XCTAssertThrowsError(try build(30, source: first))
+        XCTAssertThrowsError(try build(31, source: Self.sourceTokenAccount))
+    }
+
     func testCompositeTokenCompilerMatchesEstablishedSingleTransferWireBytes() throws {
         let direct = try SolanaTransferTransactionBuilder.buildTokenTransferChecked(
             ownerAddress: Self.owner, sourceTokenAccount: Self.sourceTokenAccount,

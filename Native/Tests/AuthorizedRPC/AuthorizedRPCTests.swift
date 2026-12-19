@@ -368,9 +368,9 @@ final class NetworkHarness {
     let rpc: WebSocketEngine
     let socket: WebSocket
     let writer: WSEngine
-    init(connected: Bool = true) {
+    init(connected: Bool = true, pingInterval: TimeInterval = 0) {
         let url = URL(string: "wss://example.invalid")!
-        rpc = WebSocketEngine(connectionName: "fixture", url: url, reachabilityManager: Reachable(), processingQueue: queue, autoconnect: false, pingInterval: 0)
+        rpc = WebSocketEngine(connectionName: "fixture", url: url, reachabilityManager: Reachable(), processingQueue: queue, autoconnect: false, pingInterval: pingInterval)
         writer = WSEngine(transport: transport, headerValidator: HeaderChecker(), framer: framer)
         socket = WebSocket(request: URLRequest(url: url), engine: writer)
         socket.callbackQueue = queue

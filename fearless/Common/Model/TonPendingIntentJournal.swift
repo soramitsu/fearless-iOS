@@ -219,7 +219,7 @@ enum TonPendingIntentJournalCodec {
             }
             let transactionRequest = TonTransferTransactionRequest(
                 asset: asset,
-                network: connect?.network ?? .mainnet,
+                network: identity.network,
                 senderAddress: identity.sender,
                 recipientAddress: identity.recipient,
                 amountNanotons: identity.amountNanotons,
@@ -619,7 +619,8 @@ extension TonPendingIntentJournalCodec {
                   connect?.publicKey == publicKey else { throw TonPendingIntentJournalError.corrupted }
         } else {
             guard record.tonConnectRequestBase64 == nil, record.tonConnectEffectsBase64 == nil,
-                  record.network == "mainnet" else { throw TonPendingIntentJournalError.corrupted }
+                  record.network == "mainnet" || (record.network == "testnet" && jetton == nil)
+            else { throw TonPendingIntentJournalError.corrupted }
             connect = nil
             effects = nil
         }
@@ -627,7 +628,7 @@ extension TonPendingIntentJournalCodec {
             (jetton.map { .jetton(masterAddress: $0.masterAddress) } ?? .nativeTon)
         let requestDetails = TonNativeSendRequest(
             asset: asset,
-            network: connect?.network ?? .mainnet,
+            network: record.network == "testnet" ? .testnet : .mainnet,
             mnemonic: "",
             senderAddress: record.senderRaw,
             recipientAddress: record.recipientRaw,

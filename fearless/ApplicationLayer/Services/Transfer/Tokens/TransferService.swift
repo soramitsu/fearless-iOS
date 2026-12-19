@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SSFModels
 import SSFExtrinsicKit
@@ -129,6 +130,7 @@ private struct BitcoinTransferFeeQuoteIdentity: Equatable {
     let amountSats: Int64
     let recipientAddress: String
     let sourceAddress: String
+    let recovery: BitcoinKeyDerivation.Recovery?
     let network: BitcoinIndexerNetwork
     let baseURL: String?
 }
@@ -331,7 +333,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
                     sources: sources,
                     recipientAddress: quoteIdentity.recipientAddress,
                     network: context.network,
-                    baseURL: context.baseURL
+                    baseURL: context.baseURL,
+                    validateAccount: { try self.validateRecovery(quoteIdentity) }
                 )
                 guard amountSats <= maxSend.spendableSats, maxSend.maxAmountSats >= maxSend.minimumAmountSats else {
                     throw BitcoinUtxoSelectionError.insufficientFunds
@@ -432,7 +435,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
                     baseURL: context.baseURL
                 ),
                 scope: scope,
-                replacing: replacing
+                replacing: replacing,
+                validateAccount: { try self.validateRecovery(quoteIdentity) }
             )
         } catch BitcoinUtxoSelectionError.requiredInputUnavailable {
             // The replacement can no longer spend the earlier transfer's coins, so it could not
@@ -537,13 +541,21 @@ final class BitcoinTransferService: TransferServiceProtocol {
             changeAddress: context.sourceAddress,
             requiredOutpoints: requiredOutpoints,
             network: context.network,
-            baseURL: context.baseURL
+            baseURL: context.baseURL,
+            validateAccount: { try self.validateRecovery(quoteIdentity) }
         )
+    }
+
+    private func validateRecovery(_ identity: BitcoinTransferFeeQuoteIdentity) throws {
+        try Task.checkCancellation()
+        guard descriptorProvider.descriptor(for: wallet, chain: chain)?.recovery == identity.recovery else {
+            throw BitcoinSendServiceError.feeQuoteMismatch
+        }
     }
 
     private func invalidateBalance(for context: BitcoinTransferContext) async {
         await BitcoinWalletBalanceCache.shared.invalidate(
-            balanceCacheKey(for: context)
+            balanceCacheKey(for: context, descriptor: descriptorProvider.descriptor(for: wallet, chain: chain))
         )
     }
 
@@ -662,6 +674,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
             amountSats: amountSats,
             recipientAddress: recipient.address,
             sourceAddress: context.sourceAddress,
+            recovery: descriptorProvider.descriptor(for: wallet, chain: chain)?.recovery,
             network: context.network,
             baseURL: context.baseURL
         )
@@ -724,7 +737,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
         )
         do {
             let result = try await BitcoinWalletBalanceCache.shared.value(
-                for: balanceCacheKey(for: context),
+                for: balanceCacheKey(for: context, descriptor: descriptor),
                 staleOnFailure: true
             ) {
                 try await self.balanceSync.balance(
@@ -750,6 +763,18 @@ final class BitcoinTransferService: TransferServiceProtocol {
         secret: UniversalWalletSecret?,
         failure: (String) -> TransferServiceError
     ) async throws -> [BitcoinUtxoSource] {
+        if let secret,
+           let descriptor = descriptorProvider.descriptor(for: wallet, chain: chain),
+           descriptor.recovery != nil {
+            let derived = try BitcoinKeyDerivation.deriveAccountDescriptor(
+                mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: descriptor.network, purpose: .wrapped
+            )
+            guard descriptor.wrappedDescriptor == derived else {
+                throw failure("Bitcoin recovery account verification failed")
+            }
+            return try await resolveSpendSources(context: context, descriptor: descriptor, failure: failure)
+        }
+
         let firstSource = BitcoinUtxoSource(
             address: context.sourceAddress,
             derivationPath: bitcoinKeyDerivationNetwork(for: context.network).firstReceivePath
@@ -761,7 +786,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
         do {
             let keyNetwork = bitcoinKeyDerivationNetwork(for: context.network)
             let result = try await BitcoinWalletBalanceCache.shared.value(
-                for: balanceCacheKey(for: context),
+                for: balanceCacheKey(for: context, descriptor: nil),
                 staleOnFailure: true
             ) {
                 try await self.balanceSync.balance(
@@ -786,7 +811,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
     }
 
     private func balanceCacheKey(
-        for context: BitcoinTransferContext
+        for context: BitcoinTransferContext,
+        descriptor: BitcoinKeyDerivation.AccountDescriptor?
     ) -> BitcoinWalletBalanceCache.Key {
         let network = bitcoinNetwork(for: chain)
         return BitcoinWalletBalanceCache.Key(
@@ -796,7 +822,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
             gapLimit: network?.defaultGapLimit
                 ?? UniversalWalletRegistry.bitcoinMainnet.defaultGapLimit,
             maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead,
-            account: context.sourceAddress
+            account: descriptor?.cacheAccount(context.sourceAddress) ?? context.sourceAddress
         )
     }
 
@@ -920,10 +946,12 @@ final class TonTransferService: TransferServiceProtocol {
         let amountNanotons: String
         let bounce: Bool
         let jetton: TonJettonTransferDetails?
+        var network: TonTransferNetwork = .mainnet
 
         var request: TonNativeEstimateRequest {
             TonNativeEstimateRequest(
                 asset: jetton.map { .jetton(masterAddress: $0.masterAddress) } ?? .nativeTon,
+                network: network,
                 publicKey: publicKey,
                 senderAddress: senderAddress,
                 recipientAddress: recipientAddress,
@@ -1010,7 +1038,9 @@ final class TonTransferService: TransferServiceProtocol {
 
     func submit(transfer: Transfer) async throws -> String {
         #if !DEBUG
-            guard wallet.legacyTonAccount != nil else { throw TransferServiceError.tonProductionSendDisabled }
+            guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil else {
+                throw TransferServiceError.tonProductionSendDisabled
+            }
         #endif
         let resolved = try await resolveTransfer(
             for: transfer,
@@ -1156,7 +1186,7 @@ final class TonTransferService: TransferServiceProtocol {
            asset.id == UniversalWalletRegistry.tonNativeAssetId || asset.id.uppercased() == "TON",
            asset.symbol.uppercased() == "TON", asset.precision == 9,
            asset.type == nil || asset.type == .normal { return true }
-        return allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
+        return TonChainSelection.network(for: chainAsset.chain) == .mainnet && allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
             asset.type != .normal && asset.ethereumType == nil && asset.precision <= 255 &&
             (try? TonTransferTransactionBuilder.canonicalMainnetAddress(asset.id, basechainOnly: true)) != nil
     }
@@ -1173,12 +1203,8 @@ final class TonTransferService: TransferServiceProtocol {
             throw failure("TON transfer chain does not match the selected service")
         }
 
-        let chainId = chain.chainId.lowercased()
-        guard !(chain.options ?? []).contains(.testnet),
-              chainId == TonChainSelection.mainnetChainId ||
-              chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId ||
-              chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.id
-        else {
+        guard let network = TonChainSelection.network(for: chain),
+              TonChainSelection.network(for: transfer.chainAsset.chain) == network else {
             throw failure("Unsupported TON network: \(chain.chainId)")
         }
 
@@ -1223,7 +1249,7 @@ final class TonTransferService: TransferServiceProtocol {
         let bounce: Bool
         do {
             bounce = try TonTransferTransactionBuilder.requiredBounceFlag(
-                forRecipientAddress: transfer.receiver
+                forRecipientAddress: transfer.receiver, network: network
             )
         } catch {
             throw failure("TON recipient address or bounce policy is invalid")
@@ -1235,7 +1261,8 @@ final class TonTransferService: TransferServiceProtocol {
             recipientAddress: transfer.receiver,
             amountNanotons: transfer.amount.description,
             bounce: bounce,
-            jetton: nil
+            jetton: nil,
+            network: network
         )
     }
 }
@@ -1370,42 +1397,19 @@ final class SolanaTransferService: TransferServiceProtocol {
             context: context,
             failure: TransferServiceError.cannotEstimateFee(reason:)
         )
-        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
-            transfer.receiver,
-            purpose: .tokenTransfer,
-            rpcClient: rpcClient,
-            rpcURL: rpcURL
-        )
-        let destinationTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-            walletAddress: recipient.address,
-            mintAddress: token.mintAddress,
-            tokenProgram: .splToken
-        )
-        let destinationTokenAccountExists = try await rpcClient.accountExists(
-            address: destinationTokenAccount,
-            commitment: .confirmed,
-            rpcURL: rpcURL
-        )
-        let budget = await computeBudget(
-            for: SolanaComputeBudgetQuoteKey(
-                kind: destinationTokenAccountExists ? .tokenTransfer : .tokenTransferOpeningAccount,
-                recipient: recipient.address,
-                assetId: transfer.chainAsset.asset.id
-            ),
-            writableAccounts: [context.sourceAddress, token.sourceTokenAccount, destinationTokenAccount]
-        )
         let blockhash = try await rpcClient.latestBlockhash(commitment: .confirmed, rpcURL: rpcURL)
         let unsigned = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
             ownerAddress: context.sourceAddress,
             sourceTokenAccount: token.sourceTokenAccount,
-            destinationTokenAccount: destinationTokenAccountExists ? destinationTokenAccount : nil,
+            destinationTokenAccount: token.destinationExists ? token.destination : nil,
             mintAddress: token.mintAddress,
             rawAmount: token.rawAmount,
             decimals: token.decimals,
             recentBlockhash: blockhash.value.blockhash,
-            tokenProgram: .splToken,
-            destinationWalletAddress: destinationTokenAccountExists ? nil : recipient.address,
-            computeBudget: budget
+            tokenProgram: token.program,
+            destinationWalletAddress: token.destinationExists ? nil : token.recipient,
+            computeBudget: token.budget,
+            sourcePlan: token.plan
         )
         let fee = try await rpcClient.feeForMessage(
             unsigned.messageBase64,
@@ -1416,15 +1420,17 @@ final class SolanaTransferService: TransferServiceProtocol {
         guard let fee else {
             throw TransferServiceError.cannotEstimateFee(reason: "Solana token transfer fee is unavailable")
         }
-        guard !destinationTokenAccountExists else {
-            return (BigUInt(UInt64(fee)), .zero)
-        }
-
-        let rent = BigUInt(UInt64(try await rpcClient.minimumBalanceForRentExemption(
-            dataLength: SolanaRecipientValidator.tokenAccountDataLength,
+        let deposit = token.destinationExists ? 0 : try await rpcClient.minimumBalanceForRentExemption(
+            dataLength: token.program.associatedAccountSize,
             commitment: .confirmed,
             rpcURL: rpcURL
-        )))
+        )
+        guard fee > 0, token.destinationExists || deposit > 0 else {
+            throw TransferServiceError.cannotEstimateFee(reason: "Solana token transfer costs are unavailable")
+        }
+        try Task.checkCancellation()
+        budgetQuotes.saveReview(token, costs: SolanaTokenCosts(fee: fee, rent: deposit))
+        let rent = BigUInt(UInt64(deposit))
         return (BigUInt(UInt64(fee)) + rent, rent)
     }
 
@@ -1605,30 +1611,7 @@ final class SolanaTransferService: TransferServiceProtocol {
             context: context,
             failure: TransferServiceError.transferFailed(reason:)
         )
-        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
-            transfer.receiver,
-            purpose: .tokenTransfer,
-            rpcClient: rpcClient,
-            rpcURL: rpcURL
-        )
-        let destinationTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-            walletAddress: recipient.address,
-            mintAddress: token.mintAddress,
-            tokenProgram: .splToken
-        )
-        let destinationTokenAccountExists = try await rpcClient.accountExists(
-            address: destinationTokenAccount,
-            commitment: .confirmed,
-            rpcURL: rpcURL
-        )
-        let budget = await computeBudget(
-            for: SolanaComputeBudgetQuoteKey(
-                kind: destinationTokenAccountExists ? .tokenTransfer : .tokenTransferOpeningAccount,
-                recipient: recipient.address,
-                assetId: transfer.chainAsset.asset.id
-            ),
-            writableAccounts: [context.sourceAddress, token.sourceTokenAccount, destinationTokenAccount]
-        )
+        let costs = try budgetQuotes.reviewedCosts(for: token)
         let prepared = try await sendService.prepareTokenTransfer(
             SolanaTokenSendRequest(
                 mnemonic: secret.mnemonic,
@@ -1638,10 +1621,13 @@ final class SolanaTransferService: TransferServiceProtocol {
                 decimals: token.decimals,
                 passphrase: secret.passphrase,
                 rpcURL: rpcURL,
-                tokenProgram: .splToken,
-                destinationWalletAddress: recipient.address,
-                computeBudget: budget
-            )
+                tokenProgram: token.program,
+                destinationWalletAddress: token.recipient,
+                computeBudget: token.budget
+            ),
+            expectedDestinationExists: token.destinationExists,
+            sourcePlan: token.plan,
+            reviewedCosts: costs
         )
 
         return PreparedBroadcast(
@@ -1662,9 +1648,14 @@ final class SolanaTransferService: TransferServiceProtocol {
         }
 
         let recentFees = (try? await rpcClient.recentPrioritizationFees(accounts: writableAccounts, rpcURL: rpcURL)) ?? []
+        // Allow a further 12k units per checked debit while keeping the
+        // existing 0.0002 SOL upper bound on the priority fee.
+        let extra = UInt32(max(0, key.sources.count - 1)) * 12000
+        let limit = SolanaPriorityFeePolicy.unitLimit(for: key.kind) + extra
+        let price = SolanaPriorityFeePolicy.unitPrice(recentFees: recentFees)
         let budget = SolanaComputeBudget(
-            unitLimit: SolanaPriorityFeePolicy.unitLimit(for: key.kind),
-            unitPriceMicroLamports: SolanaPriorityFeePolicy.unitPrice(recentFees: recentFees)
+            unitLimit: limit,
+            unitPriceMicroLamports: min(price, 200_000_000_000 / UInt64(limit))
         )
         budgetQuotes.save(budget, for: key)
         return budget
@@ -1817,34 +1808,26 @@ final class SolanaTransferService: TransferServiceProtocol {
         return rawAmount
     }
 
-    /// The token account to send from: the sender's associated token account when it holds the
-    /// amount, otherwise the largest account that does. The balance shown is the sum over every
-    /// token account of the mint, so an amount no single account holds is refused with
-    /// `tokenBalanceSplit` rather than as a missing balance.
-    static func sourceTokenHolding(
+    static func sourceTokenPlan(
         among holdings: [UniversalWalletIndexedAssetBalance],
-        associatedTokenAccount: String?,
-        rawAmount: BigUInt
-    ) throws -> UniversalWalletIndexedAssetBalance? {
-        func amount(_ holding: UniversalWalletIndexedAssetBalance) -> BigUInt {
-            BigUInt(holding.amount) ?? .zero
+        associatedTokenAccount: String,
+        rawAmount: UInt64
+    ) throws -> SolanaTokenPlan {
+        let candidates = try holdings.map { balance -> SolanaTokenPlan.Amount in
+            guard let address = balance.tokenAccountId, let units = UInt64(balance.amount) else {
+                throw SolanaTransferRefusal.unsupportedTokenProgram
+            }
+            return .init(address: address, units: units)
         }
-
-        let associated = holdings.first { $0.tokenAccountId != nil && $0.tokenAccountId == associatedTokenAccount }
-        if let associated, amount(associated) >= rawAmount {
-            return associated
-        }
-        if let covering = holdings.filter({ amount($0) >= rawAmount }).max(by: { amount($0) < amount($1) }) {
-            return covering
-        }
-
-        let total = holdings.reduce(BigUInt.zero) { $0 + amount($1) }
-        if holdings.count > 1, total >= rawAmount {
+        do {
+            return try SolanaTokenPlan(holdings: candidates, associated: associatedTokenAccount, amount: rawAmount)
+        } catch SolanaTokenPlan.Failure.tooManyAccounts {
             throw SolanaTransferRefusal.tokenBalanceSplit
+        } catch SolanaTokenPlan.Failure.insufficientBalance {
+            throw SolanaTransferRefusal.insufficientTokenBalance
+        } catch {
+            throw SolanaTransferRefusal.unsupportedTokenProgram
         }
-
-        // Not enough in all accounts together: the balance check reports it.
-        return associated ?? holdings.max { amount($0) < amount($1) }
     }
 
     private func resolveTokenTransferContext(
@@ -1868,40 +1851,48 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw failure("Solana token balance is unavailable for \(transfer.chainAsset.asset.symbol)")
         }
 
-        let splHoldings = holdings.filter { $0.tokenProgram == Self.splTokenProgramName }
-        guard !splHoldings.isEmpty else {
+        guard let first = holdings.first,
+              let mint = first.contractAddress?.nonEmpty ?? first.assetId.nonEmpty,
+              mint == transfer.chainAsset.asset.id,
+              let program = [SolanaTokenProgram.splToken, .token2022].first(where: { $0.balanceProgram == first.tokenProgram }),
+              holdings.allSatisfy({
+                  ($0.contractAddress?.nonEmpty ?? $0.assetId) == mint && $0.tokenProgram == program.balanceProgram
+              }) else {
             throw SolanaTransferRefusal.unsupportedTokenProgram
         }
-
-        let associated = splHoldings.first.flatMap { holding -> String? in
-            guard let mint = holding.contractAddress?.nonEmpty ?? holding.assetId.nonEmpty else {
-                return nil
-            }
-            return try? SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-                walletAddress: context.sourceAddress,
-                mintAddress: mint,
-                tokenProgram: .splToken
-            )
-        }
-        let balance = try Self.sourceTokenHolding(
-            among: splHoldings,
-            associatedTokenAccount: associated,
-            rawAmount: BigUInt(rawAmount)
+        let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: context.sourceAddress, mintAddress: mint, tokenProgram: program
         )
-
-        guard let balance, let sourceTokenAccount = balance.tokenAccountId?.nonEmpty else {
-            throw failure("Solana token source account is unavailable for \(transfer.chainAsset.asset.symbol)")
-        }
-
-        guard let mintAddress = balance.contractAddress?.nonEmpty ?? balance.assetId.nonEmpty else {
-            throw failure("Solana token mint is unavailable for \(transfer.chainAsset.asset.symbol)")
-        }
-
+        let plan = try Self.sourceTokenPlan(
+            among: holdings.filter { !balances.frozenTokenAccounts.contains($0.tokenAccountId ?? "") },
+            associatedTokenAccount: associated, rawAmount: UInt64(rawAmount)
+        )
+        let sources = plan.debits.map(\.address)
+        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
+            transfer.receiver, purpose: .tokenTransfer, rpcClient: rpcClient, rpcURL: rpcURL
+        ).address
+        let destination = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: recipient, mintAddress: mint, tokenProgram: program
+        )
+        let accounts = try await rpcClient.tokenPaymentAccounts(
+            mint: mint, sources: sources, destination: destination, rpcURL: rpcURL
+        )
+        try accounts.validate(
+            program: program, mintAddress: mint, decimals: first.decimals,
+            sender: context.sourceAddress, recipient: recipient, plan: plan
+        )
+        let destinationExists = accounts.destination != nil
+        let budget = await computeBudget(
+            for: SolanaComputeBudgetQuoteKey(
+                kind: destinationExists ? .tokenTransfer : .tokenTransferOpeningAccount,
+                recipient: recipient, assetId: mint, sources: sources
+            ),
+            writableAccounts: [context.sourceAddress] + sources + [destination]
+        )
         return SolanaTokenTransferContext(
-            sourceTokenAccount: sourceTokenAccount,
-            mintAddress: mintAddress,
-            decimals: balance.decimals,
-            rawAmount: rawAmount
+            plan: plan, mintAddress: mint, decimals: first.decimals, rawAmount: rawAmount,
+            program: program, recipient: recipient, destination: destination,
+            destinationExists: destinationExists, budget: budget
         )
     }
 
@@ -1916,8 +1907,6 @@ final class SolanaTransferService: TransferServiceProtocol {
         let identifiers = [asset.id, asset.currencyId].compactMap { $0?.nonEmpty }
         return identifiers.contains { $0 == balance.assetId || $0 == balance.contractAddress }
     }
-
-    private static let splTokenProgramName = "spl-token"
 }
 
 /// How large a compute budget each kind of transfer asks for and what it bids per unit.
@@ -1965,6 +1954,7 @@ private struct SolanaComputeBudgetQuoteKey: Hashable {
     let kind: SolanaPriorityFeePolicy.TransferKind
     let recipient: String
     let assetId: String
+    var sources: [String] = []
 }
 
 private final class SolanaComputeBudgetQuoteStore {
@@ -1972,6 +1962,34 @@ private final class SolanaComputeBudgetQuoteStore {
 
     private let lock = NSLock()
     private var quotes: [SolanaComputeBudgetQuoteKey: (budget: SolanaComputeBudget, quotedAt: Date)] = [:]
+
+    private struct Review {
+        let token: SolanaTokenTransferContext
+        let costs: SolanaTokenCosts
+        let date: Date
+    }
+
+    private var review: Review?
+
+    func saveReview(_ token: SolanaTokenTransferContext, costs: SolanaTokenCosts) {
+        lock.lock()
+        defer { lock.unlock() }
+        review = Review(token: token, costs: costs, date: Date())
+    }
+
+    func reviewedCosts(for token: SolanaTokenTransferContext) throws -> SolanaTokenCosts? {
+        lock.lock()
+        defer { lock.unlock() }
+        // Existing single-account callers can send without a draft.
+        if review == nil, token.plan.debits.count == 1 { return nil }
+        guard let review, review.token == token,
+              (0 ..< Self.maxAge).contains(Date().timeIntervalSince(review.date)) else {
+            throw TransferServiceError.transferFailed(
+                reason: "The Solana payment changed. Review the amount and fee again."
+            )
+        }
+        return review.costs
+    }
 
     func budget(for key: SolanaComputeBudgetQuoteKey) -> SolanaComputeBudget? {
         lock.lock()
@@ -1990,11 +2008,17 @@ private final class SolanaComputeBudgetQuoteStore {
 }
 
 protocol IrohaTransferSigning {
-    func buildAndSignTransfer(_ request: IrohaTransferSigningRequest) async throws -> IrohaSignedTransfer
+    func buildAndSignTransfer(
+        _ request: IrohaTransferSigningRequest,
+        signDigest: (Data) throws -> Data
+    ) async throws -> IrohaSignedTransfer
 }
 
 struct UnavailableIrohaTransferSigner: IrohaTransferSigning {
-    func buildAndSignTransfer(_: IrohaTransferSigningRequest) async throws -> IrohaSignedTransfer {
+    func buildAndSignTransfer(
+        _: IrohaTransferSigningRequest,
+        signDigest _: (Data) throws -> Data
+    ) async throws -> IrohaSignedTransfer {
         throw TransferServiceError.transferFailed(reason: "Iroha transfer signing codec is unavailable")
     }
 }
@@ -2101,9 +2125,6 @@ struct IrohaTransferSigningRequest: Equatable {
     let derivationPath: String
     let destinationAccountId: String
     let metadata: IrohaTransactionMetadata
-    let mnemonicOrSeed: String
-    /// The wallet password when the Taira account is the one it protects.
-    var passphrase: String = ""
     let network: String
     let signingPublicKeyHex: String
     let sourceAccountId: String
@@ -2113,6 +2134,57 @@ struct IrohaTransferSigningRequest: Equatable {
 struct IrohaSignedTransfer: Equatable {
     let signedTransaction: Data
     let transactionHashHex: String?
+}
+
+/// Explicitly injected for a reviewed, bounded XOR payment. This adapter never
+/// selects a network from the destination or accepts additional instructions.
+struct ReviewedIrohaTransferSigner: IrohaTransferSigning {
+    let ledger: NativeXorTransfer.Ledger
+    let approvedFee: String
+    var clock: () -> UInt64 = { UInt64(Date().timeIntervalSince1970 * 1000) }
+
+    func buildAndSignTransfer(
+        _ request: IrohaTransferSigningRequest,
+        signDigest: (Data) throws -> Data
+    ) async throws -> IrohaSignedTransfer {
+        let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
+        let invalid = NativeXorTransfer.Failure.invalidPayment
+        guard request.network == (ledger == .taira ? "taira" : "nexus"),
+              request.chainId == network.protocolChainId,
+              request.assetDefinitionId == ledger.xor, request.metadata == .none,
+              request.authority == request.sourceAccountId,
+              request.sourceAssetId == ledger.xor + "#" + request.sourceAccountId,
+              request.derivationPath == UniversalWalletDerivationPaths.irohaDefault else { throw invalid }
+        let recipient = try IrohaAddressCodec.parse(request.destinationAccountId, expectedDiscriminant: ledger.prefix)
+        let source = try IrohaAddressCodec.parse(request.sourceAccountId, expectedDiscriminant: ledger.prefix)
+        guard source.publicKeyHex == request.signingPublicKeyHex, source.i105 == request.authority,
+              recipient.i105 == request.destinationAccountId, let sender = Data(irohaConnectHex: source.publicKeyHex),
+              let destination = Data(irohaConnectHex: recipient.publicKeyHex) else { throw invalid }
+        let payment = try NativeXorTransfer(
+            ledger: ledger, sender: sender, recipient: destination, amount: request.amount, fee: approvedFee, created: clock()
+        )
+        let checked = try IrohaConnectTransactionReviewer.review(
+            payment.payload, expectation: .init(
+                networkID: try IrohaConnectNetworkID.parse(ledger.genesis), networkPrefix: ledger.prefix,
+                authority: request.authority, signingPublicKey: sender
+            )
+        )
+        let review = checked.review
+        guard checked.payloadHash == payment.payloadHash, let transfer = review.transfer,
+              transfer.asset.definitionID == ledger.xor, transfer.scope == nil, transfer.quantity == request.amount,
+              transfer.destination == recipient.i105, review.metadata == nil, review.nonce == nil,
+              review.fee.payer == .authority, review.fee.gasLimit == nil, review.fee.chargeLimits.count == 1,
+              let limit = review.fee.chargeLimits.first, limit.kind == .nexus, limit.asset.definitionID == ledger.xor,
+              limit.maxAmount == approvedFee, review.ttlMs == String(NativeXorTransfer.ttl) else { throw invalid }
+        try Task.checkCancellation()
+        let signature = try signDigest(checked.payloadHash)
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: sender)
+        guard key.isValidSignature(signature, for: checked.payloadHash) else { throw invalid }
+        try Task.checkCancellation()
+        return try IrohaSignedTransfer(
+            signedTransaction: payment.finalize(signature: signature, now: clock()), transactionHashHex: payment.transactionHash
+        )
+    }
 }
 
 final class IrohaTransferService: TransferServiceProtocol {
@@ -2137,17 +2209,82 @@ final class IrohaTransferService: TransferServiceProtocol {
         self.mnemonicProvider = mnemonicProvider
     }
 
-    func estimateFee(for transfer: Transfer) async throws -> BigUInt {
-        _ = try resolveContext(
-            for: transfer,
-            failure: TransferServiceError.cannotEstimateFee(reason:)
-        )
+    private func verifyTerms(_ context: IrohaTransferContext) async throws {
+        guard let reviewed = signer as? ReviewedIrohaTransferSigner else { return }
+        // Mainnet vectors may be checked offline. The service must never
+        // authorize a mainnet transaction with the testnet adapter.
+        guard reviewed.ledger == .taira,
+              context.toriiBaseURL == reviewed.ledger.origin,
+              context.signingRequest.assetDefinitionId == reviewed.ledger.xor,
+              reviewed.approvedFee == NativeXorTransfer.feeLimit else { throw NativeXorTransfer.Failure.unavailableFee }
+        try await toriiClient.verifyXorTerms(ledger: reviewed.ledger)
+    }
 
-        return .zero
+    private func verifySpendableXor(_ request: IrohaTransferSigningRequest, amount: BigUInt) async throws {
+        let ledger = NativeXorTransfer.Ledger.taira
+        var cursor: String?
+        var seen = Set<String>()
+        var balance: BigUInt?
+        repeat {
+            try Task.checkCancellation()
+            let page = try await toriiClient.accountAssets(
+                accountID: request.sourceAccountId, baseURL: ledger.origin, limit: IrohaToriiRoutes.maxLimit,
+                cursor: cursor, network: UniversalWalletRegistry.taira
+            )
+            guard page.items.count <= IrohaToriiRoutes.maxLimit else { throw IrohaToriiRouteError.invalidLimit }
+            for item in page.items where item.asset == ledger.xor && item.scope == "global" {
+                guard balance == nil, item.accountID == request.sourceAccountId, item.quantity.utf8.count <= 155,
+                      item.quantity == item.quantity.trimmingCharacters(in: .whitespacesAndNewlines),
+                      item.assetID == nil || item.assetID == ledger.xor || item.assetID == request.sourceAssetId
+                else { throw IrohaToriiRouteError.invalidAsset }
+                balance = try IrohaAccountInfoMapping.irohaPlanks(from: item.quantity, precision: 9)
+            }
+            cursor = page.nextCursor
+            if let next = cursor {
+                guard !next.isEmpty, seen.count < 999, seen.insert(next).inserted else {
+                    throw IrohaToriiRouteError.invalidCursor
+                }
+            }
+        } while cursor != nil
+        guard let balance, balance >= amount + BigUInt(NativeXorTransfer.feeUnits) else {
+            throw TransferServiceError.transferFailed(reason: "Insufficient global XOR for the payment and fee.")
+        }
+    }
+
+    func estimateFee(for transfer: Transfer) async throws -> BigUInt {
+        let context = try resolveContext(for: transfer, failure: TransferServiceError.cannotEstimateFee(reason:))
+        // The disabled production adapter still has no authoritative fee quote.
+        guard signer is ReviewedIrohaTransferSigner else {
+            throw TransferServiceError.cannotEstimateFee(reason: "Verified SORA fee unavailable")
+        }
+        guard transfer.chainAsset.asset.precision == 9, transfer.chainAsset.chain.chainId == chain.chainId else {
+            throw NativeXorTransfer.Failure.invalidPayment
+        }
+        try await verifyTerms(context)
+        return BigUInt(NativeXorTransfer.feeUnits)
     }
 
     func submit(transfer: Transfer) async throws -> String {
-        try await submitValidated(transfer: transfer, metadata: .none)
+        if let reviewed = signer as? ReviewedIrohaTransferSigner {
+            guard transfer.chainAsset.asset.precision == 9, transfer.chainAsset.chain.chainId == chain.chainId else {
+                throw NativeXorTransfer.Failure.invalidPayment
+            }
+            let context = try resolveContext(for: transfer, failure: TransferServiceError.transferFailed(reason:))
+            guard reviewed.ledger == .taira, context.toriiBaseURL == reviewed.ledger.origin else {
+                throw NativeXorTransfer.Failure.unavailableFee
+            }
+            let identity = context.paymentIdentity
+            if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }
+            try await verifyTerms(context)
+            try await verifySpendableXor(context.signingRequest, amount: transfer.amount)
+            try Task.checkCancellation()
+            let payment = try await reviewed.buildAndSignTransfer(context.signingRequest) { digest in
+                let key = try self.signingKey(for: context.signingRequest)
+                return try key.signature(for: digest)
+            }
+            return try await toriiClient.submitAndConfirm(payment, identity: identity)
+        }
+        return try await submitValidated(transfer: transfer, metadata: .none)
     }
 
     /// Operator evidence hook only. This does not install a signer, enable Nexus,
@@ -2204,20 +2341,23 @@ final class IrohaTransferService: TransferServiceProtocol {
             }
         }
 
-        let signedTransfer = try await signer.buildAndSignTransfer(context.signingRequest)
+        let identity = context.paymentIdentity
+        guard context.toriiBaseURL == identity.ledger.origin else { throw IrohaToriiRouteError.invalidBaseURL }
+        if !(signer is UnavailableIrohaTransferSigner) {
+            if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }
+            guard !(signer is ReviewedIrohaTransferSigner) else { throw NativeXorTransfer.Failure.invalidPayment }
+            _ = try signingKey(for: context.signingRequest)
+        }
+        // The operator metadata seam has no access to a payment signature.
+        let signedTransfer = try await signer.buildAndSignTransfer(context.signingRequest) { _ in
+            throw NativeXorTransfer.Failure.invalidPayment
+        }
 
         guard !signedTransfer.signedTransaction.isEmpty else {
             throw TransferServiceError.transferFailed(reason: "Iroha transfer signer returned an empty transaction")
         }
 
-        let receipt = try await toriiClient.submitTransaction(
-            noritoBytes: signedTransfer.signedTransaction,
-            baseURL: context.toriiBaseURL
-        )
-
-        return signedTransfer.transactionHashHex
-            ?? receipt.payload.signedTransactionHash
-            ?? receipt.payload.txHash
+        return try await toriiClient.submitAndConfirm(signedTransfer, identity: identity)
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
@@ -2288,29 +2428,18 @@ final class IrohaTransferService: TransferServiceProtocol {
             throw failure("Iroha recipient address is invalid")
         }
 
-        guard let secret = try mnemonicProvider.secret(for: wallet, chain: chain) else {
-            throw failure("Iroha mnemonic root material is unavailable")
+        let assetDefinitionId: String
+        if signer is ReviewedIrohaTransferSigner {
+            guard transfer.chainAsset.asset.id == network.nativeXorId else {
+                throw failure("Use the native XOR definition for this network")
+            }
+            assetDefinitionId = network.nativeXorId
+        } else {
+            assetDefinitionId = try Self.normalizeAssetDefinitionId(
+                transfer.chainAsset.asset.id,
+                failure: failure
+            )
         }
-
-        let derivedAddress: String
-        do {
-            derivedAddress = try IrohaKeyDerivation.deriveAddress(
-                mnemonic: secret.mnemonic,
-                passphrase: secret.passphrase,
-                chainDiscriminant: network.chainDiscriminant
-            ).i105
-        } catch {
-            throw failure("Iroha mnemonic root material is invalid")
-        }
-
-        guard derivedAddress == sourceDetails.i105 else {
-            throw failure("Iroha mnemonic does not match selected wallet")
-        }
-
-        let assetDefinitionId = try Self.normalizeAssetDefinitionId(
-            transfer.chainAsset.asset.id,
-            failure: failure
-        )
         let amount = try Self.normalizeAmount(
             rawAmount: transfer.amount,
             precision: Int(transfer.chainAsset.asset.precision),
@@ -2327,14 +2456,29 @@ final class IrohaTransferService: TransferServiceProtocol {
                 derivationPath: UniversalWalletDerivationPaths.irohaDefault,
                 destinationAccountId: destinationAddress,
                 metadata: metadata,
-                mnemonicOrSeed: secret.mnemonic,
-                passphrase: secret.passphrase,
                 network: Self.networkKey(for: network),
                 signingPublicKeyHex: sourceDetails.publicKeyHex,
                 sourceAccountId: sourceDetails.i105,
                 sourceAssetId: "\(assetDefinitionId)#\(sourceDetails.i105)"
             )
         )
+    }
+
+    /// Resolve the selected wallet synchronously. No mnemonic, passphrase
+    /// or private key travels in a signing request or across a suspension.
+    private func signingKey(for request: IrohaTransferSigningRequest) throws -> Curve25519.Signing.PrivateKey {
+        try Task.checkCancellation()
+        guard let secret = try mnemonicProvider.secret(for: wallet, chain: chain) else {
+            throw TransferServiceError.transferFailed(reason: "Iroha mnemonic root material is unavailable")
+        }
+        var bytes = try IrohaKeyDerivation.deriveAccount(mnemonic: secret.mnemonic, passphrase: secret.passphrase).privateKey
+        defer { bytes.resetBytes(in: 0 ..< bytes.count) }
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: bytes)
+        guard key.publicKey.rawRepresentation == Data(irohaConnectHex: request.signingPublicKeyHex) else {
+            throw TransferServiceError.transferFailed(reason: "Iroha mnemonic does not match selected wallet")
+        }
+        try Task.checkCancellation()
+        return key
     }
 
     private static func irohaNetwork(
@@ -2439,14 +2583,29 @@ private struct SolanaTransferContext {
     let network: UniversalWalletRegistry.SolanaNetwork
 }
 
-private struct SolanaTokenTransferContext {
-    let sourceTokenAccount: String
+private struct SolanaTokenTransferContext: Equatable {
+    let plan: SolanaTokenPlan
+    var sourceTokenAccount: String { plan.debits[0].address }
     let mintAddress: String
     let decimals: Int
     let rawAmount: Int64
+    let program: SolanaTokenProgram
+    let recipient: String
+    let destination: String
+    let destinationExists: Bool
+    let budget: SolanaComputeBudget
 }
 
 private struct IrohaTransferContext {
+    var paymentIdentity: IrohaPaymentIdentity {
+        IrohaPaymentIdentity(
+            ledger: signingRequest.network == "taira" ? .taira : .minamoto,
+            asset: signingRequest.assetDefinitionId, sender: signingRequest.sourceAccountId,
+            recipient: signingRequest.destinationAccountId, amount: signingRequest.amount,
+            metadata: signingRequest.metadata
+        )
+    }
+
     let toriiBaseURL: String
     let signingRequest: IrohaTransferSigningRequest
 }

@@ -112,6 +112,7 @@ enum CovHChainAccountFixture {
         case .claimCrowdloanRewards: return "claim"
         case let .useStoredAccount(address): return "stored:\(address)"
         case .useWalletAccount: return "walletAccount"
+        case .wrappedBitcoin: return "wrappedBitcoin"
         case .switchToPasswordAccount: return "passwordAccount"
         }
     }

@@ -42,11 +42,17 @@ final class FearlessMacLaunchTests: XCTestCase {
     private func checkWebsiteHandoff(title: String, browserURL: URL, expectedError: String, qrLink: String, expectedNotice: String) async throws {
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
-        let window = app.windows[title]
+        let window = app.windows["Website Connections"]
 
         if title == "WalletConnect" {
             app.menuBars.menuBarItems["Wallet"].click()
-            app.menuItems["WalletConnect…"].click()
+            app.menuItems["Connect Website…"].click()
+            XCTAssertTrue(window.waitForExistence(timeout: 10))
+            XCTAssertTrue(window.buttons["Paste Link"].exists)
+            XCTAssertTrue(window.staticTexts["TON Connect"].exists)
+            XCTAssertTrue(window.staticTexts["Iroha Connect"].exists)
+            window.buttons[XCUIIdentifierCloseWindow].click()
+            app.typeKey("k", modifierFlags: .command)
             XCTAssertTrue(window.waitForExistence(timeout: 10))
             window.buttons[XCUIIdentifierCloseWindow].click()
         }
@@ -97,14 +103,14 @@ final class FearlessMacLaunchTests: XCTestCase {
 
         let password = try createDisposablePhraseWallet()
         let main = app.windows["main"]
-        let sidebar = main.buttons["TON Connect"]
+        let sidebar = main.buttons["Connect Website"]
         let instance = try runningTestApplication()
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.allowsRunningApplicationSubstitution = false
         configuration.environment = app.launchEnvironment
         configuration.arguments = app.launchArguments
         _ = try await NSWorkspace.shared.open([uri], withApplicationAt: instance, configuration: configuration)
-        let web = app.windows["TON Connect"]
+        let web = app.windows["Website Connections"]
         let sign = web.buttons["Sign In and Connect"]
         XCTAssertTrue(sign.waitForExistence(timeout: 45))
         XCTAssertTrue(web.staticTexts["ton-connect.github.io"].exists)
@@ -151,8 +157,8 @@ final class FearlessMacLaunchTests: XCTestCase {
             app.launchArguments[option + 1] = folder.path
         }
         let password = try createDisposablePhraseWallet()
-        let web = app.windows["TON Connect"]
-        app.windows["main"].buttons["TON Connect"].click()
+        let web = app.windows["Website Connections"]
+        app.windows["main"].buttons["Connect Website"].click()
         for site in websites {
             let fixture = folder.appending(path: site.id + (site.deepLink == true ? ".url" : ".png"))
             NSLog("TON_NATIVE_READY %@", site.id)
@@ -232,7 +238,7 @@ final class FearlessMacLaunchTests: XCTestCase {
         let finish = main.buttons["Create Wallet"]
         XCTAssertTrue(finish.waitForExistence(timeout: 20))
         finish.click()
-        let sidebar = main.buttons["TON Connect"]
+        let sidebar = main.buttons["Connect Website"]
         XCTAssertTrue(sidebar.waitForExistence(timeout: 30))
         return password
     }
@@ -275,7 +281,7 @@ final class FearlessMacLaunchTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
         let instance = try runningTestApplication()
-        let window = app.windows["Iroha Connect"]
+        let window = app.windows["Website Connections"]
         func fixture(scheme: String, node: String, networkID: String, sid: String) throws -> URL {
             var link = URLComponents()
             link.scheme = scheme

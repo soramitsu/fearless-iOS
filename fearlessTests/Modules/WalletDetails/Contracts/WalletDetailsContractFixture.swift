@@ -77,6 +77,7 @@ final class WalletDetailsContractFixture {
         case .replace: return "replace"
         case .useStoredAccount: return "stored"
         case .useWalletAccount: return "wallet"
+        case .wrappedBitcoin: return "wrappedBitcoin"
         case .switchToPasswordAccount: return "password"
         case .subscan: return "subscan"
         case .polkascan: return "polkascan"
@@ -90,6 +91,7 @@ final class WalletDetailsContractFixture {
 
 final class WalletDetailsInputProbe: WalletDetailsInteractorInputProtocol {
     func selectChainAccount(_: ChainAccountSelection, chain _: ChainModel) {}
+    func setWrappedBitcoin(_: Bool, chain _: ChainModel) {}
     func switchToPasswordAccount(_: UniversalWalletNoPasswordAccount) {}
 
     var setups = 0

@@ -22,7 +22,17 @@ struct Catalog: ChainCatalogServicing {
     }
 
     struct Network: Decodable {
+        var ton: TonNetwork? {
+            TonNetwork.allCases.first { $0.chainID == id }
+        }
+
+        var iroha: IrohaConnectNetwork? {
+            IrohaConnectNetwork.allCases.first { $0.chainID == id }
+        }
+
         var ecosystem: Ecosystem {
+            if ton != nil { return .ton }
+            if iroha != nil { return .iroha }
             if id == .solanaMainnet { return .solana }
             if id == Catalog.bitcoinID { return .bitcoin }
             return evmID == nil ? .substrate : .evm
@@ -41,7 +51,7 @@ struct Catalog: ChainCatalogServicing {
     }
 
     /// Tokens with a coloured icon in `remote-config/production/icons/tokens/coloured/`.
-    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL", "BTC"]
+    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL", "BTC", "TON"]
 
     static let networks: [Network] = {
         guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),
@@ -92,6 +102,8 @@ struct Catalog: ChainCatalogServicing {
                 let kind: AssetKind
                 if id.isNative {
                     kind = .native
+                } else if network.id == .solanaMainnet, token.key.hasPrefix("spl:") {
+                    kind = .spl(mint: String(token.key.dropFirst(4)))
                 } else if token.key.hasPrefix("asset:") {
                     kind = .substrateAsset(id: String(token.key.dropFirst(6)))
                 } else {

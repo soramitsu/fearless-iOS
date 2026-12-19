@@ -430,6 +430,8 @@ private extension HTTPResponse {
 protocol ChainRegistryProtocol: AnyObject {
     var availableChainIds: Set<ChainModel.Id>? { get }
     var availableChains: [ChainModel] { get }
+    /// Includes enabled Substrate networks whose connection could not be created.
+    var substrateChainsForStatus: [ChainModel] { get }
     var chainsTypesMap: [String: Data] { get }
 
     func resetConnection(for chainId: ChainModel.Id)
@@ -456,6 +458,10 @@ protocol ChainRegistryProtocol: AnyObject {
 }
 
 extension ChainRegistryProtocol {
+    var substrateChainsForStatus: [ChainModel] {
+        availableChains.filter { !$0.disabled && getConnection(for: $0.chainId) != nil }
+    }
+
     // Unqualified implementations cannot authorize new-feature signing.
     func getChainForMutationAuthorization(for _: ChainModel.Id) -> ChainModel? { nil }
 
@@ -495,6 +501,8 @@ final class ChainRegistry {
     // MARK: - State
 
     private var chains: [ChainModel] = []
+    // Setup failures belong in the status sheet, never in the set of usable chains.
+    private var failedSubstrateSetups: [ChainModel.Id: ChainModel] = [:]
     private var storedChainsTypesMap: [String: Data] = [:]
     private var runtimeVersionSubscriptions: [ChainModel.Id: SpecVersionSubscriptionProtocol] = [:]
     private var tonApiClientFactory: TonAPIClientFactory?
@@ -576,6 +584,7 @@ final class ChainRegistry {
     /// Setting a held chain up again would add a second entry for it, keep the pool's connection to
     /// the old node and leak the first runtime version subscription.
     private func handleStoredChain(_ storedChain: ChainModel) throws {
+        failedSubstrateSetups[storedChain.chainId] = nil
         let currentChain = chains.first { $0.chainId == storedChain.chainId }
         // Stored data can predate this build: retirement applies before any download succeeds.
         guard let offeredChain = NetworkRetirement.offered(storedChain), !offeredChain.disabled else {
@@ -632,6 +641,7 @@ final class ChainRegistry {
     }
 
     private func handleDelete(_ chainId: ChainModel.Id) {
+        failedSubstrateSetups[chainId] = nil
         guard let removedChain = chains.first(where: { $0.chainId == chainId }) else {
             return
         }
@@ -670,11 +680,15 @@ final class ChainRegistry {
     }
 
     private func handleNewSubstrateChain(newChain: ChainModel) throws {
-        guard let substrateConnectionPool = self.substrateConnectionPool else {
-            return
+        let connection: ChainConnection
+        do {
+            guard let substrateConnectionPool else { throw ChainRegistryError.connectionUnavailable }
+            connection = try substrateConnectionPool.setupConnection(for: newChain)
+        } catch {
+            failedSubstrateSetups[newChain.chainId] = newChain
+            throw error
         }
-
-        let connection = try substrateConnectionPool.setupConnection(for: newChain)
+        failedSubstrateSetups[newChain.chainId] = nil
         let chainTypes = chainsTypesMap[newChain.chainId]
 
         runtimeProviderPool.setupRuntimeProvider(for: newChain, chainTypes: chainTypes)
@@ -685,24 +699,8 @@ final class ChainRegistry {
     }
 
     private func handleUpdatedSubstrateChain(updatedChain: ChainModel) throws {
-        guard let substrateConnectionPool = self.substrateConnectionPool else {
-            return
-        }
-
-        clearRuntimeSubscription(for: updatedChain.chainId)
-        runtimeProviderPool.destroyRuntimeProvider(for: updatedChain.chainId)
-        runtimeSyncService.unregister(chainId: updatedChain.chainId)
-        substrateConnectionPool.resetConnection(for: updatedChain.chainId)
-        chains = chains.filter { $0.chainId != updatedChain.chainId }
-
-        let connection = try substrateConnectionPool.setupConnection(for: updatedChain)
-        let chainTypes = chainsTypesMap[updatedChain.chainId]
-
-        runtimeProviderPool.setupRuntimeProvider(for: updatedChain, chainTypes: chainTypes)
-        runtimeSyncService.register(chain: updatedChain, with: connection)
-        setupRuntimeVersionSubscription(for: updatedChain, connection: connection)
-
-        chains.append(updatedChain)
+        handleDeletedSubstrateChain(chainId: updatedChain.chainId)
+        try handleNewSubstrateChain(newChain: updatedChain)
     }
 
     private func handleDeletedSubstrateChain(chainId: ChainModel.Id) {
@@ -828,14 +826,20 @@ final class ChainRegistry {
 // MARK: - ChainRegistryProtocol
 
 extension ChainRegistry: ChainRegistryProtocol {
+    var substrateChainsForStatus: [ChainModel] {
+        readLock.concurrentlyRead {
+            chains.filter { chainKind(for: $0) == .substrate } + Array(failedSubstrateSetups.values)
+        }
+    }
+
     var availableChainIds: Set<ChainModel.Id>? {
         readLock.concurrentlyRead {
             var availableIds = Set(runtimeVersionSubscriptions.keys)
             availableIds.formUnion(chains.filter { $0.isEthereum }.map(\.chainId))
 
-            if let tonChainId = chains.first(where: shouldUseTonChain)?.chainId {
-                availableIds.insert(tonChainId)
-            }
+            availableIds.formUnion(chains.filter {
+                !$0.disabled && TonChainSelection.network(for: $0) != nil
+            }.map(\.chainId))
 
             return availableIds
         }
@@ -1040,10 +1044,28 @@ extension ChainRegistry: ChainRegistryProtocol {
     }
 
     func retryConnection(for chainId: ChainModel.Id) {
-        guard let currentConnection = getConnection(for: chainId) else {
+        if let currentConnection = getConnection(for: chainId) {
+            currentConnection.retryNow()
             return
         }
-        currentConnection.connectIfNeeded()
+        // Re-read inside the writer so a delayed tap cannot revive a removed
+        // chain, overwrite a node change, or duplicate a successful retry.
+        readLock.exclusivelyWrite { [weak self] in
+            guard let self, self.getConnection(for: chainId) == nil else { return }
+            do {
+                if let failed = self.failedSubstrateSetups[chainId] {
+                    try self.handleNewSubstrateChain(newChain: failed)
+                } else if let chain = self.chains.first(where: { $0.chainId == chainId }),
+                          self.chainKind(for: chain) == .substrate {
+                    try self.handleUpdatedSubstrateChain(updatedChain: chain)
+                } else {
+                    return
+                }
+            } catch {
+                self.logger?.error("Could not restore connection for \(chainId)")
+            }
+            self.eventCenter.notify(with: ChainsSetupCompleted())
+        }
     }
 }
 
@@ -1073,7 +1095,7 @@ private extension ChainRegistry {
 
     func shouldUseTonChain(_ chain: ChainModel) -> Bool {
         let isTestnetEnabled = LocalToggleService.shared.tonEnvListToggle.storageValue
-        return TonChainSelection.matchesSelectedEnvironment(chain: chain, isTestnetEnabled: isTestnetEnabled)
+        return chain.isTonCompatibilityChain && TonChainSelection.matchesSelectedEnvironment(chain: chain, isTestnetEnabled: isTestnetEnabled)
     }
 }
 

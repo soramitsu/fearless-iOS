@@ -87,7 +87,7 @@ struct NetworksView: View {
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 420)
         }
         .task(id: app.selectedNetworkID) {
-            await app.networkNodes.load(selectedChain?.ecosystem == .bitcoin ? nil : selectedChain)
+            await app.networkNodes.load([.bitcoin, .iroha, .ton].contains(selectedChain?.ecosystem) ? nil : selectedChain)
         }
     }
 
@@ -141,7 +141,11 @@ struct NetworkInspector: View {
                         }
                     }
 
-                    if chain.ecosystem != .bitcoin {
+                    if chain.ecosystem == .ton {
+                        InlineMessage("Use a recovery phrase wallet to send and receive Toncoin with your TON Connect address.", kind: .info)
+                    } else if chain.ecosystem == .iroha {
+                        InlineMessage("Use a recovery phrase wallet to receive XOR and view activity. Direct sends are unavailable.", kind: .info)
+                    } else if chain.ecosystem != .bitcoin {
                         InspectorSection("Node") {
                             NodesEditorView(model: app.networkNodes)
                         }

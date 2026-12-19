@@ -16,25 +16,22 @@ struct SidebarView: View {
             Section("Wallet") {
                 row(.portfolio)
                 row(.assets)
-                row(.activity, count: app.activity.pendingCount)
+                row(.activity, count: app.activity.pendingCount(
+                    chains: app.portfolio.chains, showTestnets: app.settings.showTestnets
+                ))
                 row(.polkaswap)
             }
             Section("Manage") {
                 row(.networks, count: app.portfolio.failedChains.count)
-                if app.tonWebsites != nil {
-                    Button { openWindow(id: FearlessScenes.tonWindowID) } label: {
-                        Label("TON Connect", systemImage: "qrcode.viewfinder")
-                    }.buttonStyle(.plain)
-                }
-                if app.iroha != nil {
-                    Button { openWindow(id: FearlessScenes.irohaWindowID) } label: {
-                        Label("Iroha Connect", systemImage: "link")
-                    }.buttonStyle(.plain)
-                }
-                if app.connections != nil {
+                if !app.websiteServices.isEmpty {
                     Button { openWindow(id: FearlessScenes.connectionsWindowID) } label: {
-                        Label("WalletConnect", systemImage: "qrcode.viewfinder")
-                    }.buttonStyle(.plain)
+                        Label("Connect Website", systemImage: "qrcode.viewfinder")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .badge(app.websiteReviews.isEmpty ? app.websiteSessionCount : app.websiteReviews.count)
+                    .help("Connect or manage websites with WalletConnect, TON Connect or Iroha Connect (⌘K)")
                 }
             }
         }

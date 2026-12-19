@@ -145,6 +145,7 @@ enum UniversalWalletSlot: String, CaseIterable, Hashable {
 
     /// The account this slot holds in `wallet`, when it is a well-formed derived account.
     func storedAccount(in wallet: MetaAccountModel) -> ChainAccountModel? {
+        if self == .taira, wallet.blocksIrohaAccount(UniversalWalletRegistry.taira) { return nil }
         let accounts = wallet.chainAccounts.filter { account in
             guard UniversalWalletChainAccountSupport.chainId(account.chainId, matches: chainId) else {
                 return false

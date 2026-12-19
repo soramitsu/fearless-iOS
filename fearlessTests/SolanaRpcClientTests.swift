@@ -49,6 +49,59 @@ final class SolanaRpcClientTests: XCTestCase {
         XCTAssertEqual(((transport.requestBodies[5]["params"] as? [Any])?[1] as? [String: Any])?["maxRetries"] as? Int, 3)
     }
 
+    func testTokenPaymentSnapshotRequiresThreeExactBoundedAccounts() async throws {
+        func row(_ size: Int) -> [String: Any] {
+            [
+                "data": [Data(repeating: 0, count: size).base64EncodedString(), "base64"],
+                "executable": false, "space": size, "owner": SolanaTokenProgram.token2022.programAddress
+            ]
+        }
+        func read(_ rows: [Any]) async throws -> SolanaTokenPaymentAccounts {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "id": 1, "jsonrpc": "2.0", "result": ["context": ["slot": 5], "value": rows]
+            ])
+            let transport = FakeSolanaRpcTransport(fixedResponse: data)
+            let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC,
+                                             expectedGenesisHash: UniversalWalletRegistry.solanaDevnet.genesisHash)
+            let result = try await client.tokenPaymentAccounts(
+                mint: Self.accountAddress, sources: [Self.splTokenAccount],
+                destination: Self.token2022Account, rpcURL: nil
+            )
+            let body = try XCTUnwrap(transport.requestBodies.first)
+            XCTAssertEqual(body["method"] as? String, "getMultipleAccounts")
+            let params = try XCTUnwrap(body["params"] as? [Any])
+            XCTAssertEqual(params.first as? [String], [Self.accountAddress, Self.splTokenAccount, Self.token2022Account])
+            let options = try XCTUnwrap(params.last as? [String: Any])
+            XCTAssertEqual(options["dataSlice"] as? [String: Int], ["offset": 0, "length": 170])
+            XCTAssertEqual(options["commitment"] as? String, "confirmed")
+            return result
+        }
+
+        let existing = try await read([row(82), row(165), row(170)])
+        XCTAssertEqual(existing.destination?.bytes.count, 170)
+        let missing = try await read([row(82), row(170), NSNull()])
+        XCTAssertNil(missing.destination)
+        var truncated = row(170)
+        truncated["space"] = 192
+        var executable = row(82)
+        executable["executable"] = true
+        var wrongEncoding = row(165)
+        wrongEncoding["data"] = ["AA==", "base58"]
+        let invalid: [[Any]] = [
+            [], [row(82), row(165)], [NSNull(), row(165), NSNull()], [row(82), NSNull(), NSNull()],
+            [row(82), row(165), truncated], [executable, row(165), NSNull()], [row(82), wrongEncoding, NSNull()],
+            [row(82), row(171), NSNull()], [row(82), row(165), row(170), NSNull()]
+        ]
+        for rows in invalid {
+            do {
+                _ = try await read(rows)
+                XCTFail("An incomplete or malformed token snapshot was accepted")
+            } catch {
+                XCTAssertTrue(error is SolanaTransferRefusal || error is SolanaRpcClientError)
+            }
+        }
+    }
+
     func testRejectsUnsafeURLsMalformedPayloadsAndInvalidOptionsBeforeFetch() async throws {
         XCTAssertThrowsError(try SolanaRpcRoutes.normalizeRPCURL("http://api.mainnet-beta.solana.com")) { error in
             XCTAssertEqual(error as? SolanaRpcClientError, .invalidRPCURL)

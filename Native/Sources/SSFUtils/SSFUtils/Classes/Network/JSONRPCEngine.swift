@@ -24,14 +24,23 @@ public struct JSONRPCRequest: Equatable {
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.requestId == rhs.requestId }
 }
 
-struct JSONRPCResponseHandler<T: Decodable>: JSONRPCResponseHandling {
+protocol JSONRPCResponseConfirming: JSONRPCResponseHandling {
+    func handle(data: Data, onSuccess: (String) -> Void)
+}
+
+struct JSONRPCResponseHandler<T: Decodable>: JSONRPCResponseConfirming {
     public let completionClosure: (Result<T, Error>) -> Void
 
     public func handle(data: Data) {
+        handle(data: data, onSuccess: { _ in })
+    }
+
+    func handle(data: Data, onSuccess: (String) -> Void) {
         do {
             let decoder = JSONDecoder()
             let response = try decoder.decode(JSONRPCData<T>.self, from: data)
 
+            onSuccess(response.jsonrpc)
             completionClosure(.success(response.result))
 
         } catch {
@@ -144,11 +153,15 @@ public protocol JSONRPCEngine: AnyObject {
     func reconnect(url: URL)
 
     func connectIfNeeded()
+    /// A user-initiated retry can advance a scheduled attempt immediately.
+    func retryNow()
     func disconnectIfNeeded()
     func unsubsribe(_ identifier: UInt16) throws
 }
 
 public extension JSONRPCEngine {
+    func retryNow() { connectIfNeeded() }
+
     func cancelForIdentifier(_ identifier: UInt16, writeAuthorization: JSONRPCWriteAuthorizing) {}
 
     func callMethod<P: Codable, T: Decodable>(

@@ -12,7 +12,7 @@ TRANSFER_TEST="$ROOT_DIR/fearlessTests/ApplicationLayer/Services/FeatureToggle/T
 REGISTRY="$ROOT_DIR/fearless/Common/Model/UniversalWalletRegistry.swift"
 PROJECT="$ROOT_DIR/fearless.xcodeproj/project.pbxproj"
 PODFILE="$ROOT_DIR/Podfile"
-EXPECTED_MANIFEST_SHA256="6966449a0ebbcf759201e0de2aa0081a05e30242f8ba75f1cfac78fbd5c8dd99"
+EXPECTED_MANIFEST_SHA256="4ecc4109c291e8cdd504ff87740ed7ad7dc58833598c356c7e70f022b70f7c25"
 
 fail() {
   echo "[iroha-send-readiness][ios][error] $*" >&2
@@ -180,17 +180,17 @@ assert(network?.liveTairaAlternateXorAlias === 'xor#sora.universal', 'live Taira
 assert(network?.liveTairaAlternateXorScale === 9, 'live Taira distinct XOR scale drifted');
 assert(network?.canonicalAssetMapping === 'public-torii-xor-universal-fixed-scale-9', 'canonical asset mapping evidence drifted');
 assert(network?.authoritativeFeePolicy === 'absent', 'authoritative fee policy must remain blocked');
-assert(network?.currentFeeEstimate === 'hardcoded-zero', 'current zero-fee behavior must remain explicit');
+assert(network?.currentFeeEstimate === 'fail-closed-typed-error-authoritative-policy-unavailable', 'unverified fees must fail closed');
 assert(network?.liveTairaNodeVersion === '2.0.0-rc.2.0', 'live Taira node version drifted');
 assert(network?.historicalLiveTairaNodeCommit === '039af2d65e10b773be5031ab8fc07cf27b40e30d', 'live Taira node commit drifted');
 assert(network?.sdkToDeployedNodeCompatibility === 'not-proven', 'SDK/deployed-node compatibility must remain blocked');
 
 const security = manifest.securityBoundary;
 assert(security?.defaultSigner === 'UnavailableIrohaTransferSigner', 'unexpected security-boundary signer');
-assert(security?.secretRequestRepresentation === 'immutable-swift-string', 'secret representation risk drifted');
+assert(security?.secretRequestRepresentation === 'public-fields-only', 'secret representation risk drifted');
 assert(security?.secretCopiesReliablyZeroizable === false, 'secret zeroization gap must remain explicit');
 assert(security?.secretLifecycleReview === 'required-before-sdk-adapter', 'secret lifecycle review gate drifted');
-assert(security?.submissionHashPolicy === 'local-hash-preferred-without-receipt-equality-check', 'submission hash-policy gap drifted');
+assert(security?.submissionHashPolicy === 'require-external-entrypoint-signed-and-legacy-hash-agreement-then-global-state-applied', 'submission hash policy drifted');
 assert(security?.receiptHashEqualityRequired === true, 'receipt hash equality must be required');
 assert(security?.acceptedAndFinalizedStatusEvidenceRequired === true, 'accepted/finalized evidence must be required');
 
@@ -214,8 +214,8 @@ require_fixed "$TRANSFER_SERVICE" \
   'throw TransferServiceError.transferFailed(reason: "Iroha transfer signing codec is unavailable")' \
   "unavailable signer exception"
 require_fixed "$TRANSFER_SERVICE" \
-  'let mnemonicOrSeed: String' \
-  "immutable Swift secret risk marker"
+  'let signature = try signDigest(checked.payloadHash)' \
+  "reviewed digest signing boundary"
 require_fixed "$TRANSFER_SERVICE" \
   'struct IrohaWalletSmokeTransactionMetadata: Equatable' \
   "wallet-smoke immutable metadata snapshot"
@@ -245,18 +245,28 @@ done
 require_fixed "$TRANSFER_SERVICE" \
   'chainId: network.protocolChainId' \
   "configured protocol signing-chain marker"
+TORII_CLIENT="$ROOT_DIR/fearless/Common/Model/IrohaToriiClient.swift"
+XOR_CODEC="$ROOT_DIR/Native/Sources/SSFUtils/SSFUtils/Classes/Common/NativeXorTransfer.swift"
 require_fixed "$TRANSFER_SERVICE" \
-  'return .zero' \
-  "unresolved zero-fee marker"
-require_fixed "$TRANSFER_SERVICE" \
-  'return signedTransfer.transactionHashHex' \
-  "local-hash-preferred submission marker"
-require_fixed "$TRANSFER_SERVICE" \
-  '?? receipt.payload.signedTransactionHash' \
-  "receipt signed-transaction hash fallback"
-require_fixed "$TRANSFER_SERVICE" \
-  '?? receipt.payload.txHash' \
-  "receipt transaction hash fallback"
+  'throw TransferServiceError.cannotEstimateFee(reason: "Verified SORA fee unavailable")' \
+  "typed unavailable fee"
+for marker in \
+  'NativeXorTransfer.isTransactionHash(hash)' \
+  'guard NativeXorTransfer.matchesReceipt(' \
+  'hash: hash, entrypoint: receipt.payload.entrypointHash,' \
+  'signed: receipt.payload.signedTransactionHash, legacy: receipt.payload.txHash' \
+  'return try await waitForSettlement(hash, origin: ledger.origin, key: key)' \
+  'NativeXorTransfer.matches(hash: hash, reported: response.hash), response.scope == "global"' \
+  'if response.resolvedFrom == "state"' \
+  'case "Applied" where (response.status.blockHeight ?? 0) > 0:'; do
+  require_fixed "$TORII_CLIENT" "$marker" "settlement guard '$marker'"
+done
+for marker in \
+  '"13579bdf".utf8.contains(last)' \
+  'isTransactionHash(hash) && matches(hash: hash, reported: entrypoint) &&' \
+  'matches(hash: hash, reported: signed) && (legacy == nil || matches(hash: hash, reported: legacy))'; do
+  require_fixed "$XOR_CODEC" "$marker" "external receipt hash equality '$marker'"
+done
 require_fixed "$SEND_CONTAINER" \
   'return IrohaTransferService(wallet: wallet, chain: chainAsset.chain)' \
   "send container fail-closed construction"
@@ -337,8 +347,21 @@ const requestStart = transfer.indexOf('struct IrohaTransferSigningRequest: Equat
 const requestEnd = transfer.indexOf('\n}\n\nstruct IrohaSignedTransfer:', requestStart);
 if (requestStart < 0 || requestEnd < 0) fail('Iroha signing request boundary is missing');
 const request = transfer.slice(requestStart, requestEnd);
-if ((request.match(/let mnemonicOrSeed: String/g) ?? []).length !== 1) {
-  fail('signing request must retain exactly one audited immutable Swift secret field while blocked');
+const publicFields = [
+  'amount', 'assetDefinitionId', 'authority', 'chainId', 'derivationPath', 'destinationAccountId',
+  'metadata', 'network', 'signingPublicKeyHex', 'sourceAccountId', 'sourceAssetId',
+].map(name => `let ${name}: ${name === 'metadata' ? 'IrohaTransactionMetadata' : 'String'}`);
+if (request.split('\n').slice(1).map(line => line.trim()).join('\n') !== publicFields.join('\n')) {
+  fail('signing request must contain only the reviewed public payment fields');
+}
+const service = transfer.slice(transfer.indexOf('final class IrohaTransferService:'));
+const keyStart = service.indexOf('private func signingKey(');
+const keyEnd = service.indexOf('private static func irohaNetwork(', keyStart);
+if (keyStart < 0 || keyEnd <= keyStart ||
+    !service.slice(keyStart, keyEnd).includes('mnemonicProvider.secret(for: wallet, chain: chain)') ||
+    service.slice(keyStart, keyEnd).includes('await ') ||
+    /mnemonicProvider[.](secret|mnemonic)\(/.test(service.slice(0, keyStart) + service.slice(keyEnd, service.indexOf('private struct IrohaTransferContext')))) {
+  fail('wallet credentials must be confined to the synchronous key lookup');
 }
 if ((request.match(/let metadata: IrohaTransactionMetadata/g) ?? []).length !== 1) {
   fail('signing request must retain exactly one audited transaction metadata field');
@@ -364,14 +387,23 @@ if (!evidenceSubmit.includes('IrohaWalletSmokeTransactionMetadata.validatedSnaps
     !evidenceSubmit.includes('metadata: .walletSmoke(metadata)')) {
   fail('operator evidence must cross the validated wallet-smoke metadata boundary');
 }
-const expectedFallback = `return signedTransfer.transactionHashHex
-            ?? receipt.payload.signedTransactionHash
-            ?? receipt.payload.txHash`;
-if ((submit.match(/return signedTransfer[.]transactionHashHex/g) ?? []).length !== 1 || !submit.includes(expectedFallback)) {
-  fail('unreviewed submission hash fallback changed without readiness review');
+const ordinaryConfirm = 'return try await toriiClient.submitAndConfirm(payment, identity: identity)';
+const operatorConfirm = 'return try await toriiClient.submitAndConfirm(signedTransfer, identity: identity)';
+const reconcile = 'if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }';
+if (!ordinarySubmit.includes(ordinaryConfirm) || !submit.includes(operatorConfirm) ||
+    [ordinarySubmit, submit].some(path => path.includes('submitTransaction(') || path.includes('return signedTransfer.') ||
+      !path.includes(reconcile) || path.indexOf(reconcile) > path.indexOf('signingKey(for:'))) {
+  fail('all submission paths must reconcile before signing and use verified settlement');
 }
-if (submit.includes('transactionStatus(') || submit.includes('finalized')) {
-  fail('submission finality behavior changed without readiness review');
+const checks = ['try await verifyTerms(context)', 'try await verifySpendableXor(context.signingRequest, amount: transfer.amount)',
+  'reviewed.buildAndSignTransfer(', 'signingKey(for:', ordinaryConfirm].map(step => ordinarySubmit.indexOf(step));
+if (checks.some((position, i) => position < 0 || (i > 0 && position <= checks[i - 1]))) {
+  fail('fee and spendable balance must be verified before signing');
+}
+const fee = service.slice(service.indexOf('func estimateFee('), service.indexOf('func submit(transfer:'));
+if (!fee.includes('guard signer is ReviewedIrohaTransferSigner else {') ||
+    !fee.includes('throw TransferServiceError.cannotEstimateFee(') || fee.includes('return .zero')) {
+  fail('unverified fees must fail closed');
 }
 NODE
 

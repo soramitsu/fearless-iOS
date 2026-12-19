@@ -22,6 +22,8 @@ extension WalletCore.CryptoType {
 /// The vault owns this record. In particular, derivation paths can contain a password.
 struct WalletSecret: Codable {
     var entropy: Data?
+    // Existing encrypted vault records predate this field and use Ed25519.
+    fileprivate var nexusAlgorithm: NexusKeyAlgorithm?
     fileprivate var rawSeed: Data?
     fileprivate var keys: [Key]
     fileprivate(set) var bitcoinAccount: WalletAccount?
@@ -71,21 +73,28 @@ struct WalletSecret: Codable {
         )
     }
 
-    func bitcoinSigningKeys(paths: [String]) throws -> [String: Data] {
+    func wrappedBitcoinDescriptor() throws -> BitcoinKeyDerivation.AccountDescriptor {
+        guard let bitcoinAccount else { throw WalletError.unsupportedChain }
+        let (phrase, passphrase) = try bitcoinPhrase()
+        let native = try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: phrase, passphrase: passphrase)
+        guard native == (try WalletKeys.bitcoinDescriptor(bitcoinAccount)) else { throw WalletError.invalidSeed }
+        return try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: phrase, passphrase: passphrase, purpose: .wrapped)
+    }
+
+    func bitcoinSigningKeys(
+        paths: [String],
+        wrapped: BitcoinKeyDerivation.AccountDescriptor? = nil
+    ) throws -> [String: Data] {
         guard let bitcoinAccount else { throw WalletError.unsupportedChain }
         let descriptor = try WalletKeys.bitcoinDescriptor(bitcoinAccount)
         let (phrase, passphrase) = try bitcoinPhrase()
-        let accountPath = BitcoinKeyDerivation.Network.mainnet.accountPath + "/"
         var signingKeys: [String: Data] = [:]
         for path in Set(paths) {
-            guard path.hasPrefix(accountPath) else { throw WalletError.invalidSeed }
-            let components = path.dropFirst(accountPath.count).split(separator: "/", omittingEmptySubsequences: false)
-            guard components.count == 2,
-                  let change = UInt32(components[0]), let index = UInt32(components[1]),
-                  let canonicalPath = try? BitcoinKeyDerivation.getReceivePath(index: index, change: change),
-                  path == canonicalPath else { throw WalletError.invalidSeed }
+            guard let child = try? BitcoinKeyDerivation.Purpose.spendingPath(path, network: .mainnet),
+                  let account = child.purpose == .native ? descriptor : wrapped,
+                  account.purpose == child.purpose, account.network == .mainnet else { throw WalletError.invalidSeed }
             let key = try BitcoinKeyDerivation.deriveKey(mnemonic: phrase, passphrase: passphrase, derivationPath: path)
-            guard key.publicKey == (try descriptor.publicKey(change: change, index: index)) else {
+            guard key.publicKey == (try account.publicKey(change: child.change, index: child.index)) else {
                 throw WalletError.storage("Bitcoin signing account failed verification.")
             }
             signingKeys[path] = key.privateKey
@@ -122,7 +131,26 @@ struct WalletSecret: Codable {
                         publicKey: derived.publicKey.rawRepresentation, secretKey: derived.rawRepresentation))
     }
 
+    func nexusPublicKey() throws -> Data {
+        let algorithm = nexusAlgorithm ?? .ed25519
+        guard algorithm.available else { throw WalletError.unknown("ML-DSA requires macOS 26 or later.") }
+        if algorithm == .secp256k1 {
+            let (phrase, password) = try bitcoinPhrase()
+            return try BitcoinKeyDerivation.deriveKey(mnemonic: phrase, passphrase: password, derivationPath: "m/44'/617'/0'/0'").publicKey
+        }
+        let child = try universalWalletKey(children: [44, 617, 0, 0])
+        if algorithm == .ed25519 { return child.publicKey.rawRepresentation }
+        return try algorithm.postQuantumKey(childSeed: child.rawRepresentation).publicKey
+    }
+
+    func requireNexusSigner() throws {
+        guard (nexusAlgorithm ?? .ed25519) == .ed25519 else {
+            throw WalletError.transferRejected("This Mac can sign Nexus transfers and IrohaConnect requests only with Ed25519.")
+        }
+    }
+
     func proveIrohaConnection(_ challenge: IrohaConnectionChallenge) throws -> IrohaConnectionProof {
+        try requireNexusSigner()
         let key = try universalWalletKey(children: [44, 617, 0, 0])
         let publicKey = key.publicKey.rawRepresentation
         let accountID = try challenge.network.accountAddress(publicKey: publicKey)
@@ -131,6 +159,7 @@ struct WalletSecret: Codable {
     }
 
     func signIrohaTransaction(_ transaction: IrohaReviewedTransaction) throws -> Data {
+        try requireNexusSigner()
         let key = try universalWalletKey(children: [44, 617, 0, 0])
         let publicKey = key.publicKey.rawRepresentation
         let account = try transaction.network.accountAddress(publicKey: publicKey)
@@ -162,7 +191,8 @@ struct WalletSecret: Codable {
             words: IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords(),
             options: DerivationOptions(
                 substrateCryptoType: substrate.type, substrateDerivationPath: substrate.path ?? "",
-                evmDerivationPath: evmPath, substratePasswordRule: substrate.rule ?? .nfkd
+                evmDerivationPath: evmPath, substratePasswordRule: substrate.rule ?? .nfkd,
+                nexusAlgorithm: nexusAlgorithm ?? .ed25519
             )
         )
     }
@@ -183,7 +213,8 @@ struct WalletSecret: Codable {
         } else {
             throw WalletError.storage("This wallet’s signing accounts cannot be backed up together.")
         }
-        guard try WalletKeys.importSource(material.source).accounts == accounts() else {
+        let restored = try WalletKeys.importSource(material.source)
+        guard try restored.accounts == accounts(), restored.secret?.nexusAlgorithm == nexusAlgorithm else {
             throw WalletError.storage("The backup does not reproduce every signing account.")
         }
         return material
@@ -294,9 +325,10 @@ enum WalletKeys {
                 publicKey: ethPair.publicKey().rawData(),
                 secretKey: ethPair.privateKey().rawData()
             )
-            return try imported(keys: [substrate, ethereum], entropy: mnemonic.entropy(), origin: .mnemonic)
+            return try imported(keys: [substrate, ethereum], entropy: mnemonic.entropy(), origin: .mnemonic,
+                                nexusAlgorithm: options.nexusAlgorithm)
         case let .seed(hex, ecosystem, options):
-            guard ecosystem != .bitcoin, let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
+            guard ecosystem != .bitcoin, ecosystem != .iroha, ecosystem != .ton, let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
             let key: Key
             if ecosystem == .solana {
                 let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
@@ -442,10 +474,15 @@ enum WalletKeys {
         keys: [Key],
         entropy: Data? = nil,
         rawSeed: Data? = nil,
-        origin: WalletOrigin
+        origin: WalletOrigin,
+        nexusAlgorithm: NexusKeyAlgorithm = .ed25519
     ) throws -> Imported {
         var secret = WalletSecret(entropy: entropy, rawSeed: rawSeed, keys: keys)
         if entropy != nil {
+            if nexusAlgorithm != .ed25519 {
+                secret.nexusAlgorithm = nexusAlgorithm
+                _ = try secret.nexusPublicKey()
+            }
             try secret.provisionSolanaAccount()
             try secret.provisionBitcoinAccount()
         }
@@ -636,6 +673,7 @@ enum WalletKeys {
             guard account.publicKey.count == 32 else { throw WalletError.invalidAddress("Invalid Solana public key.") }
             return SolanaWire.base58(account.publicKey)
         case .evm: return try checksum(account.publicKey)
+        case .iroha, .ton: throw WalletError.unsupportedChain
         case .bitcoin: return try bitcoinDescriptor(account).address(change: 0, index: 0)
         case .substrate:
             guard let prefix, prefix < 16384 else { throw WalletError.unsupportedChain }
@@ -653,6 +691,13 @@ enum WalletKeys {
     static func validate(_ address: String, on chain: Catalog.Network) -> RecipientValidation {
         if address.isEmpty {
             return .empty
+        }
+        if let network = chain.ton {
+            return TonNode.validate(address, network: network)
+        }
+        if let deployment = chain.iroha {
+            return deployment.accepts(address: address) ? .valid(normalized: address)
+                : .wrongNetwork(reason: "Use an address formatted for " + chain.name + ".")
         }
         if chain.ecosystem == .solana {
             return SolanaWire.decode(address) == nil ? .invalid(reason: "Enter a valid Solana address.") : .valid(normalized: address)

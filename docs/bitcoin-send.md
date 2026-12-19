@@ -7,8 +7,7 @@ Every statement here is covered by a test named below.
 
 ## Recipients
 
-The wallet's own coins are native SegWit (BIP84, `bc1q…`). It pays every standard address
-type in use (`BitcoinAddressSupport`):
+The wallet generates native SegWit addresses (BIP84). The table shows supported recipients.
 
 | Type | Mainnet | Testnet | Output size | Smallest amount |
 |---|---|---|---|---|
@@ -28,6 +27,23 @@ Change always returns to the wallet's own `bc1q…` address.
 
 Tests: `BitcoinAddressSupportTests` (BIP173/BIP350 vectors, scripts, dust limits, signed
 outputs), `BitcoinLocalChainE2ETests.testEveryPayableAddressType_receivesTheExactAmountAtTheQuotedFee`.
+
+## Recovering wrapped SegWit coins
+
+In Wallet Details, open the Bitcoin network's actions and select **Find older Bitcoin (BIP49)**.
+Confirm to scan account zero on the selected network. The public indexer can link the
+additional addresses to the wallet. Each receive and change branch has its own gap limit.
+The app keeps the public recovery descriptor on this device for the selected wallet,
+network and displayed account. **Stop including older Bitcoin addresses** removes it.
+New deposits and change continue to use native SegWit.
+
+A payment can combine native coins and P2SH-wrapped P2WPKH coins. Each wrapped input
+adds 23 virtual bytes for the pushed witness program. An account change invalidates a
+pending fee review. The app checks the recovery public key against the signing root
+before spending. Other P2SH scripts and other BIP49 accounts are outside this scan.
+
+Coverage includes `BitcoinAccountDescriptorTests`, `BitcoinTransactionBuilderTests` and
+`BitcoinLocalChainE2ETests.testWrappedRecoverySpendsBothBranchesAndNativeCoinAndMinesWithReviewedFee`.
 
 ## Fee
 

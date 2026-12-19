@@ -34,7 +34,8 @@ enum ContactsAssembly {
         guard
             let historyOperationFactory = HistoryOperationFactoriesAssembly.createOperationFactory(
                 chain: source.chain,
-                txStorage: AnyDataProviderRepository(txStorage)
+                txStorage: AnyDataProviderRepository(txStorage),
+                wallet: wallet
             )
         else {
             return nil

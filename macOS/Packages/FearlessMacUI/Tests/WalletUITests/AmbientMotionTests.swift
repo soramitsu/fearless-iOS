@@ -26,6 +26,25 @@ struct AmbientMotionTests {
         }
     }
 
+    @Test func sakuraStartsInViewAndKeepsFalling() {
+        let size = CGSize(width: 460, height: 420)
+        let bounds = CGRect(origin: .zero, size: size)
+        let first = SakuraPetals.Petal(index: 0, placement: .window, size: size, time: 0)
+        let later = SakuraPetals.Petal(index: 0, placement: .window, size: size, time: 1)
+        #expect(bounds.contains(first.center))
+        #expect(later.center.y > first.center.y)
+        #expect(later.center.x != first.center.x)
+        #expect(later.rotation != first.rotation)
+        // Long after the first petals have fallen, both margins still have visible petals.
+        for second in [0.0, 15, 60, 3_600] {
+            let centers = (0 ..< 8).map {
+                SakuraPetals.Petal(index: $0, placement: .window, size: size, time: second).center
+            }.filter { bounds.contains($0) }
+            #expect(centers.contains { $0.x < 20 })
+            #expect(centers.contains { $0.x > size.width - 20 })
+        }
+    }
+
     @Test func theClockHoldsWhilePausedAndResumesWithoutAJump() {
         let clock = AmbientClock()
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
@@ -43,19 +62,25 @@ struct AmbientMotionTests {
         #expect(clock.seconds(at: start.addingTimeInterval(3_800)) == 6)
     }
 
-    @Test func brandScreensDrawNoFramesInABackgroundWindow() async {
-        // The positive control: the halo and the glows animate in a window in use.
+    @Test(arguments: [false, true])
+    func brandScreensDrawNoFramesInABackgroundWindow(sakura: Bool) async {
+        // Check the sakura separately so that a running halo cannot hide a stalled petal animation.
         // A loaded machine draws fewer frames, so wait up to 20 s for a few.
-        let active = await framesDrawn(controlActiveState: .key, seconds: 20, enough: 6)
-        let background = await framesDrawn(controlActiveState: .inactive, seconds: 1.5)
+        let active = await framesDrawn(sakura: sakura, controlActiveState: .key, seconds: 20, enough: 6)
+        let background = await framesDrawn(sakura: sakura, controlActiveState: .inactive, seconds: 1.5)
         #expect(active >= 6, "frames in an active window: \(active)")
         #expect(background == 0, "frames in a background window: \(background)")
     }
 
-    /// Hosts the lock screen's decoration far outside every display and
+    /// Hosts the decoration far outside every display and
     /// counts the frames it draws after the first layout, for `seconds` or
     /// until `enough` frames are drawn.
-    private func framesDrawn(controlActiveState: ControlActiveState, seconds: TimeInterval, enough: Int = .max) async -> Int {
+    private func framesDrawn(
+        sakura: Bool,
+        controlActiveState: ControlActiveState,
+        seconds: TimeInterval,
+        enough: Int = .max
+    ) async -> Int {
         _ = NSApplication.shared
         // Small, so each frame is cheap: the blur scales with the window.
         let size = NSSize(width: 320, height: 240)
@@ -67,8 +92,12 @@ struct AmbientMotionTests {
         )
         window.isReleasedWhenClosed = false
         let content = ZStack {
-            BrandBackdrop()
-            SolarHalo(size: 176)
+            if sakura {
+                SakuraPetals(.window)
+            } else {
+                BrandBackdrop()
+                SolarHalo(size: 176)
+            }
         }
         .environment(\.controlActiveState, controlActiveState)
         window.contentView = NSHostingView(rootView: content)

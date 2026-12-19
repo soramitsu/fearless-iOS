@@ -15,7 +15,7 @@ enum FWDialModel: Equatable {
         guard total > 0 else {
             return tracker.isSyncing ? .busy : .settled
         }
-        let done = tracker.connections.values.filter { $0 == .connected }.count
+        let done = tracker.connections.values.filter { $0.state == .connected }.count
         return .counts(done: done, failed: tracker.unreachable, total: total)
     }
 
@@ -150,10 +150,10 @@ final class FWSyncDialView: UIView {
 
     private func arcPath(_ ranges: [ClosedRange<Double>], radius: CGFloat? = nil) -> CGPath {
         let path = UIBezierPath()
-        let r = radius ?? self.radius
+        let arcRadius = radius ?? self.radius
         for range in ranges {
             path.append(UIBezierPath(
-                arcCenter: ringCenter, radius: r,
+                arcCenter: ringCenter, radius: arcRadius,
                 startAngle: CGFloat(-Double.pi / 2 + range.lowerBound * 2 * .pi),
                 endAngle: CGFloat(-Double.pi / 2 + range.upperBound * 2 * .pi),
                 clockwise: true
@@ -176,13 +176,15 @@ final class FWSyncDialView: UIView {
         litLayer.strokeColor = (state.phase == .syncing ? core : rest).cgColor
         failedLayer.path = arcPath(segments.compactMap { tokens.dialSegment($0, state.failed) })
         for (index, piece) in cometPieces.enumerated() {
-            let a = -tokens.dial.cometTurn * Double(index) / 10
-            let b = -tokens.dial.cometTurn * Double(index + 1) / 10
-            piece.path = arcPath([b ... a])
+            let end = -tokens.dial.cometTurn * Double(index) / 10
+            let start = -tokens.dial.cometTurn * Double(index + 1) / 10
+            piece.path = arcPath([start ... end])
             piece.lineWidth = width
         }
         let dot = radius * 0.36
-        dotLayer.path = UIBezierPath(ovalIn: CGRect(x: ringCenter.x - dot, y: ringCenter.y - dot, width: dot * 2, height: dot * 2)).cgPath
+        dotLayer.path = UIBezierPath(ovalIn: CGRect(
+            x: ringCenter.x - dot, y: ringCenter.y - dot, width: dot * 2, height: dot * 2
+        )).cgPath
         dotLayer.isHidden = !state.phase.isSettled
         sealRing.path = arcPath([0 ... 1])
         sealRing.lineWidth = max(1, width * 0.35)
@@ -226,12 +228,17 @@ final class FWSyncDialView: UIView {
     }
 }
 
-/// The dial and, while syncing, the count beside it in cyan tabular figures. The accessible label is the app's
-/// existing connection words with the two numbers.
-final class FWSyncDialRow: UIView {
+/// The count and the dial share one target, even after the count settles and disappears.
+final class FWSyncDialRow: UIControl {
     let dial: FWSyncDialView
     let countLabel = UILabel()
     private let stack = UIStackView()
+    private let disclosure = UIImageView(image: UIImage(systemName: "chevron.forward"))
+
+    override var isHighlighted: Bool {
+        didSet { stack.alpha = isHighlighted ? 0.55 : 1 }
+    }
+
     var locale: Locale = .current {
         didSet { updateAccessibility() }
     }
@@ -244,25 +251,37 @@ final class FWSyncDialRow: UIView {
             for: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         )
         countLabel.adjustsFontForContentSizeCategory = true
+        countLabel.adjustsFontSizeToFitWidth = true
+        countLabel.minimumScaleFactor = 0.45
         countLabel.isHidden = true
         countLabel.isAccessibilityElement = false
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = 6
+        stack.spacing = 4
+        stack.isUserInteractionEnabled = false
+        disclosure.contentMode = .scaleAspectFit
+        disclosure.tintColor = FWSunlit.Palette.textSecondary
+        disclosure.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
         // The count sits to the dial's left, so the dial keeps its place when the count goes.
         stack.addArrangedSubview(countLabel)
         stack.addArrangedSubview(dial)
+        stack.addArrangedSubview(disclosure)
         addSubview(stack)
         // Right-aligned: the dial keeps its place and the count grows to its left.
         stack.snp.makeConstraints { make in
-            make.top.bottom.trailing.equalToSuperview()
+            make.centerY.trailing.equalToSuperview()
             make.leading.greaterThanOrEqualToSuperview()
+            make.leading.equalToSuperview().priority(249)
+        }
+        disclosure.snp.makeConstraints { make in
+            make.width.equalTo(8)
+            make.height.equalTo(12)
         }
         dial.snp.makeConstraints { make in
             make.size.equalTo(FWSyncDialView.side)
         }
         isAccessibilityElement = true
-        accessibilityTraits = [.staticText, .updatesFrequently]
+        accessibilityIdentifier = "walletHomeNetworkStatus"
         updateAccessibility()
     }
 
@@ -282,11 +301,20 @@ final class FWSyncDialRow: UIView {
     private func updateAccessibility() {
         let languages = locale.rLanguages
         let state = dial.model.state
-        if state.phase.isSettled {
-            accessibilityLabel = R.string.localizable.networkStatusConnected(preferredLanguages: languages)
+        isEnabled = state.total > 0
+        disclosure.alpha = isEnabled ? 1 : 0
+        if isEnabled {
+            accessibilityTraits = [.button, .updatesFrequently]
+            accessibilityLabel = R.string.localizable.networkStatusTitle(preferredLanguages: languages)
+            accessibilityValue = R.string.localizable.networkStatusSummary(
+                state.done, state.total, preferredLanguages: languages
+            )
         } else {
-            let words = R.string.localizable.networkStatusConnecting(preferredLanguages: languages)
-            accessibilityLabel = dial.model.countText.map { "\(words) \($0)" } ?? words
+            accessibilityTraits = [.staticText, .updatesFrequently]
+            accessibilityLabel = state.phase.isSettled
+                ? R.string.localizable.networkStatusTitle(preferredLanguages: languages)
+                : R.string.localizable.networkStatusConnecting(preferredLanguages: languages)
+            accessibilityValue = nil
         }
     }
 }

@@ -240,7 +240,8 @@ struct WalletBackupMaterial: Codable {
             canExportEthereumMnemonic: wallet.canExportEthereumMnemonic, unusedChainIds: wallet.unusedChainIds,
             selectedCurrency: wallet.selectedCurrency, networkManagmentFilter: wallet.networkManagmentFilter,
             assetsVisibility: wallet.assetsVisibility, hasBackup: true, favouriteChainIds: wallet.favouriteChainIds,
-            legacyTonAccount: wallet.legacyTonAccount
+            legacyTonAccount: wallet.legacyTonAccount,
+            blockedIrohaChainIds: wallet.blockedIrohaChainIds
         )
     }
 }

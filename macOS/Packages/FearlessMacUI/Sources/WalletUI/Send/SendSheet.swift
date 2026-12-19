@@ -242,8 +242,8 @@ struct SendFormView: View {
                     }
                     .frame(minWidth: 56)
                 }
-                .disabled(!model.canUseFiat)
-                .help(model.canUseFiat ? "Switch between \(model.asset?.symbol ?? "the asset") and \(model.fiat.code.uppercased())" : "This asset has no price")
+                .disabled(!model.canSwitchAmountUnit)
+                .help(model.canSwitchAmountUnit ? "Switch between \(model.asset?.symbol ?? "the asset") and \(model.fiat.code.uppercased())" : "This asset has no price")
                 .accessibilityLabel("Amount unit: \(unitName). Switch unit")
                 Button("Max") { Task { await model.setMax() } }
                     .help("Send everything that can be sent after the fee")
@@ -296,7 +296,7 @@ struct SendFormView: View {
 
     private var feeSection: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Network fee")
+            Text(model.feeTitle)
                 .foregroundStyle(.secondary)
             Spacer()
             if model.isPreparing, model.feeText == nil {

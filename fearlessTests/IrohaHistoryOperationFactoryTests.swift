@@ -1,6 +1,7 @@
 import RobinHood
 import SSFModels
 import XCTest
+import SSFUtils
 @testable import fearless
 
 final class IrohaHistoryOperationFactoryTests: XCTestCase {
@@ -53,6 +54,38 @@ final class IrohaHistoryOperationFactoryTests: XCTestCase {
         XCTAssertEqual(transaction.amount.decimalValue, Decimal(string: "1.23"))
         XCTAssertEqual(transaction.timestamp, 1_704_067_200)
         XCTAssertEqual(transaction.type, TransactionType.outgoing.rawValue)
+    }
+
+    func testHistoryShowsOnlyFeesSettledByThisAccountForThisTransaction() throws {
+        var row = Self.historyItem(id: "payment", direction: "outgoing", amount: "1", transactionHash: String(repeating: "ab", count: 32))
+        row.blockHeight = 12
+        let receipt: [String: Any] = [
+            "version": 2, "source_id": String(repeating: "AB", count: 32), "block_height": 12,
+            "fee_asset_id": Self.assetId, "fee_amount": "0.010000001",
+            "debit_source": ["kind": "account", "value": Self.tairaAddress]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: receipt)
+        row.feeReceipt = try JSONDecoder().decode(XorFeeReceipt.self, from: data)
+        let encoded = try JSONEncoder().encode(XCTUnwrap(row.feeReceipt))
+        XCTAssertEqual(try JSONDecoder().decode(XorFeeReceipt.self, from: encoded), row.feeReceipt)
+        for foreign in [String(repeating: "AB", count: 31), String(repeating: "ab", count: 32),
+                        String(repeating: "CD", count: 32), String(repeating: "ZZ", count: 32)] {
+            var invalid = receipt
+            invalid["source_id"] = foreign
+            let other = try JSONDecoder().decode(XorFeeReceipt.self, from: JSONSerialization.data(withJSONObject: invalid))
+            XCTAssertNil(other.paid(by: Self.tairaAddress, asset: Self.assetId, height: 12, hash: row.transactionHash))
+        }
+        var invalid = receipt
+        invalid["source_id"] = Array(repeating: 171, count: 32)
+        let malformed = try JSONDecoder().decode(XorFeeReceipt.self, from: JSONSerialization.data(withJSONObject: invalid))
+        XCTAssertNil(malformed.paid(by: Self.tairaAddress, asset: Self.assetId, height: 12, hash: row.transactionHash))
+        let client = FakeIrohaToriiClient(historyResponses: [Self.historyResponse(items: [row])])
+        let page = try XCTUnwrap(execute(Self.tairaHistoryOperation(client: client, count: 10)))
+        XCTAssertEqual(page.transactions.first?.fees.first?.amount.decimalValue, Decimal(string: "0.010000001"))
+        row.blockHeight = 13
+        let mismatch = FakeIrohaToriiClient(historyResponses: [Self.historyResponse(items: [row])])
+        let other = try XCTUnwrap(execute(Self.tairaHistoryOperation(client: mismatch, count: 10)))
+        XCTAssertTrue(try XCTUnwrap(other.transactions.first).fees.isEmpty)
     }
 
     func testScansFullRawOnlyPageBeforeReturningLaterTransfers() throws {
@@ -249,6 +282,9 @@ final class IrohaHistoryOperationFactoryTests: XCTestCase {
             ),
             Self.historyItem(id: "zero", direction: "incoming", amount: "0"),
             Self.historyItem(id: "unknown-direction", direction: "sideways", amount: "1"),
+            Self.historyItem(id: "missing-result", direction: "incoming", amount: "1", resultOk: nil),
+            Self.historyItem(id: "invalid-status", direction: "incoming", amount: "1", status: "success"),
+            Self.historyItem(id: "case", direction: "incoming", amount: "1", account: Self.tairaAddress.uppercased()),
             Self.historyItem(id: "inconsistent", direction: "incoming", amount: "1", status: "SUCCESS", resultOk: false)
         ]
         let client = FakeIrohaToriiClient(historyResponses: [Self.historyResponse(items: invalidRows)])
@@ -259,7 +295,7 @@ final class IrohaHistoryOperationFactoryTests: XCTestCase {
         XCTAssertNil(page.context)
     }
 
-    func testNexusHistoryUsesToriiRESTAndPreservesCustomEndpoint() throws {
+    func testMinamotoHistoryUsesCanonicalToriiDespitePersistedEndpoint() throws {
         let client = FakeIrohaToriiClient(historyResponses: [
             Self.historyResponse(
                 items: [
@@ -289,7 +325,7 @@ final class IrohaHistoryOperationFactoryTests: XCTestCase {
         let invocation = try XCTUnwrap(client.accountHistoryInvocations.first)
         XCTAssertEqual(client.accountHistoryInvocations.count, 1)
         XCTAssertEqual(invocation.accountID, Self.nexusAddress)
-        XCTAssertEqual(invocation.baseURL, "https://nexus.example")
+        XCTAssertEqual(invocation.baseURL, "https://minamoto.sora.org")
         XCTAssertEqual(invocation.network, UniversalWalletRegistry.nexus)
         XCTAssertEqual(invocation.limit, 10)
         XCTAssertNil(invocation.cursor)

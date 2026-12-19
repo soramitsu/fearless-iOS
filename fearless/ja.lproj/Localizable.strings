@@ -545,6 +545,11 @@
 "network.managment.favourite" = "お気に入り";
 "network.status.connected" = "接続済み";
 "network.status.connecting" = "接続しています...";
+"network.status.title" = "ネットワークの状態";
+"network.status.summary" = "%2$d件中%1$d件に接続済み";
+"network.status.pending" = "接続待ち";
+"network.status.unreachable" = "接続不可";
+"network.status.stale" = "未接続のネットワークでは、残高が最新でない可能性があります。";
 "network.url.address" = "URLアドレス";
 "nft.choose.recipient.title" = "Choose recipient";
 "nft.collection.available.nfts" = "%sコレクションで利用可能なNFT";
@@ -1374,7 +1379,7 @@
 
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "残高が複数のトークンアカウントに分かれています";
-"solana.transfer.token_balance_split.message" = "このトークンの残高は複数のトークンアカウントに分かれていて、この金額を単独で保有しているアカウントはありません。まず少ない金額を送り、その後で残りを送ってください。何も送信されていません。";
+"solana.transfer.token_balance_split.message" = "この送金には17個以上のトークンアカウントが必要です。金額を減らしてお試しください。送金は行われていません。";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "保存済みデータへのアクセス";
@@ -1535,7 +1540,7 @@
 "solana.transfer.insufficient_token.title" = "トークンが不足しています";
 "solana.transfer.insufficient_token.message" = "このウォレットには、1 つのアカウントにそれだけのこのトークンがありません。金額を減らして、もう一度お試しください。何も送信されていません。";
 "solana.transfer.token_program_unsupported.title" = "このトークンはまだ送金できません";
-"solana.transfer.token_program_unsupported.message" = "このバージョンで送金できるのは SOL と標準の SPL トークンです。このトークンはまだ対応していない Token-2022 を使用しています。トークンはウォレットに残り、引き続き受け取ることもできます。";
+"solana.transfer.token_program_unsupported.message" = "標準の SPL または拡張機能のない Token-2022 の送金を確認できませんでした。送金は行われていません。";
 "solana.transfer.copy_signature" = "トランザクション ID をコピー";
 "solana.transfer.unknown.title" = "送金ステータスを確認できません";
 "solana.transfer.unknown.message" = "Solana ネットワークがこの送金を受け付けた可能性があります。別のウォレットやアプリから再送しないでください。Fearless は署名済みのトランザクションを保持しています。再試行すると同じトランザクションが送信されるため、二重に支払われることはありません。Solana の送金は約 2 分以内に完了するか期限切れになります。\n%@";

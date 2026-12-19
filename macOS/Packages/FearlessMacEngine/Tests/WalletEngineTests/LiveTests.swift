@@ -35,14 +35,30 @@ final class LiveTests: XCTestCase {
             let refreshed = await svc.balances.balances(of: wallet.id, assets: retry)
             balances.merge(refreshed) { _, latest in latest }
         }
-        XCTAssertEqual(balances.count, 14)
+        // The SORA token registry grows independently of the bundled networks.
+        let chains = await svc.catalog.chains()
+        XCTAssertEqual(balances.count, assets.count)
+        XCTAssertEqual(Set(balances.keys), Set(assets.map(\.id)))
+        XCTAssertTrue(Set(chains.map(\.nativeAssetID)).isSubset(of: Set(balances.keys)))
+        XCTAssertEqual(wallet.ecosystems, [.substrate, .evm])
         for asset in assets {
+            let chain = try XCTUnwrap(chains.first { $0.id == asset.id.chainID })
+            let response = try XCTUnwrap(balances[asset.id])
+            if !wallet.ecosystems.contains(chain.ecosystem) {
+                guard case .failure(.unsupportedChain) = response else {
+                    XCTFail("Expected an unsupported chain for \(asset.id) without a matching wallet account")
+                    continue
+                }
+                continue
+            }
             do {
-                let balance = try XCTUnwrap(balances[asset.id]).get()
+                let balance = try response.get()
                 XCTAssertEqual(balance.assetID, asset.id)
             } catch { XCTFail("\(asset.id): \(error.localizedDescription)") }
         }
-        for chain in await svc.catalog.chains() where chain.isTestnet {
+        let testnets = chains.filter { $0.isTestnet && wallet.ecosystems.contains($0.ecosystem) }
+        XCTAssertEqual(Set(testnets.map(\.name)), ["Westend", "Sepolia"])
+        for chain in testnets {
             let address: String
             if let prefix = chain.ss58Prefix {
                 address = try WalletKeys.address(WalletAccount(

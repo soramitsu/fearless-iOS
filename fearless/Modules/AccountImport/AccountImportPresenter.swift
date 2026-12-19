@@ -232,19 +232,13 @@ private extension AccountImportPresenter {
         // (`UniversalRootRecoveryOperation`): no raw seed, JSON or derivation options.
         return isDedicatedBitcoinChainFlow ||
             UniversalWalletRegistry.solanaNetwork(for: model.chain.chainId) != nil ||
-            UniversalWalletChainAccountSupport.chainId(
-                model.chain.chainId,
-                matches: UniversalWalletRegistry.taira.chainId
-            )
+            UniversalWalletRegistry.irohaNetwork(for: model.chain.chainId) != nil
     }
 
     var dedicatedUniversalCryptoType: CryptoType {
         guard case let .chain(model) = flow,
               UniversalWalletRegistry.solanaNetwork(for: model.chain.chainId) != nil ||
-              UniversalWalletChainAccountSupport.chainId(
-                  model.chain.chainId,
-                  matches: UniversalWalletRegistry.taira.chainId
-              ) else {
+              UniversalWalletRegistry.irohaNetwork(for: model.chain.chainId) != nil else {
             return .ecdsa
         }
 

@@ -19,9 +19,7 @@ public struct FearlessScenes: Scene {
     private let tonWebsites: TonWebsitesModel?
     @State private var store: SceneModelStore
     @Environment(\.openWindow) private var openWindow
-    static let tonWindowID = "ton-connect"
-    static let irohaWindowID = "iroha-connect"
-    static let connectionsWindowID = "solana-websites"
+    static let connectionsWindowID = "website-connections"
 
     /// Creating the scenes is free of side effects: the app model (which
     /// reads UserDefaults) is built once, when the first scene needs it.
@@ -57,50 +55,29 @@ public struct FearlessScenes: Scene {
                     switch (url.scheme?.lowercased(), url.host?.lowercased()) {
                     case ("iroha", _), ("irohaconnect", _), ("fearless", "connect"):
                         guard let iroha = app.iroha else { return }
-                        openWindow(id: Self.irohaWindowID)
                         Task { await iroha.open(url.absoluteString) }
                     case ("fearless", _), ("wc", _):
                         guard let connections = app.connections else { return }
-                        openWindow(id: Self.connectionsWindowID)
                         Task { await connections.open(url.absoluteString) }
                     default: break
                     }
                 }
         }
         .handlesExternalEvents(matching: ["*"])
-        .onChange(of: tonWebsites?.presentation) { _, _ in
-            openWindow(id: Self.tonWindowID)
-            NSApp.activate(ignoringOtherApps: true)
-            NSApp.windows.first { $0.identifier?.rawValue == Self.tonWindowID }?.makeKeyAndOrderFront(nil)
-        }
-        .onChange(of: iroha?.presentation) { _, _ in
-            openWindow(id: Self.irohaWindowID)
-            NSApp.activate(ignoringOtherApps: true)
-        }
-        .onChange(of: connections?.presentation) { _, _ in
-            openWindow(id: Self.connectionsWindowID)
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        .onChange(of: tonWebsites?.presentation) { presentConnections() }
+        .onChange(of: iroha?.presentation) { presentConnections() }
+        .onChange(of: connections?.presentation) { presentConnections() }
         .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)
         .commands {
             FearlessCommands(app: app)
         }
 
-        Window("TON Connect", id: Self.tonWindowID) {
-            if let model = app.tonWebsites { TonWebsitesView(app: app, model: model) }
+        Window("Website Connections", id: Self.connectionsWindowID) {
+            WebsiteConnectionsView(app: app)
         }
-        .defaultSize(width: 560, height: 500)
-
-        Window("WalletConnect", id: Self.connectionsWindowID) {
-            if let connections = app.connections { WalletConnectView(app: app, model: connections) }
-        }
-        .defaultSize(width: 560, height: 540)
-
-        Window("Iroha Connect", id: Self.irohaWindowID) {
-            if let iroha = app.iroha { IrohaWebsitesView(app: app, model: iroha) }
-        }
-        .defaultSize(width: 560, height: 430)
+        .defaultSize(width: 590, height: 530)
+        .windowResizability(.contentMinSize)
 
         Settings {
             SettingsView(app: app)
@@ -118,6 +95,12 @@ public struct FearlessScenes: Scene {
         }
         .defaultSize(width: 560, height: 520)
         .windowResizability(.contentSize)
+    }
+
+    private func presentConnections() {
+        openWindow(id: Self.connectionsWindowID)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first { $0.identifier?.rawValue == Self.connectionsWindowID }?.makeKeyAndOrderFront(nil)
     }
 
     static func isTonLink(_ url: URL) -> Bool {

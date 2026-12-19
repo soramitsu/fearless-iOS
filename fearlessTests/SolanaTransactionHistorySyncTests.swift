@@ -1,6 +1,65 @@
 import XCTest
 @testable import fearless
 
+extension SolanaTransactionHistorySyncTests {
+    func testSplitCheckedTransferSeparatesDebitsFromWithheldCredit() throws {
+        typealias Row = [String: Any]
+        let program = SolanaTransferTransactionBuilder.token2022ProgramAddress
+        let associated = SolanaTransferTransactionBuilder.associatedTokenProgramAddress
+        let asset = SolanaTokenMovement.Asset(mint: "mint", program: program, decimals: 6, allowsWithheldFee: true)
+        let accounts: [Row] = ["payer", "a", "b", "out"].map { ["pubkey": $0, "signer": $0 == "payer"] }
+        func amount(_ value: String) -> Row { ["amount": value, "decimals": 6] }
+        func balance(_ index: Int, _ owner: String, _ value: String) -> Row {
+            [
+                "accountIndex": index, "mint": "mint", "owner": owner,
+                "uiTokenAmount": amount(value), "programId": program
+            ]
+        }
+        func transfer(_ source: String, _ value: String) -> Row {
+            let fields: Row = [
+                "source": source, "destination": "out", "mint": "mint",
+                "authority": "payer", "tokenAmount": amount(value)
+            ]
+            return ["programId": program, "parsed": ["type": "transferChecked", "info": fields] as Row]
+        }
+        let create: Row = [
+            "programId": associated,
+            "parsed": ["type": "createIdempotent", "info": [
+                "account": "out", "wallet": "peer", "mint": "mint", "source": "payer",
+                "tokenProgram": program, "systemProgram": "11111111111111111111111111111111"
+            ]] as Row
+        ]
+        let meta: Row = [
+            "innerInstructions": [Row](), "preBalances": [30, 1, 1, 0], "postBalances": [20, 1, 1, 5], "fee": 5,
+            "err": NSNull(), "preTokenBalances": [balance(1, "payer", "100"), balance(2, "payer", "200")],
+            "postTokenBalances": [balance(1, "payer", "0"), balance(2, "payer", "190"), balance(3, "peer", "107")]
+        ]
+        func parse(_ actions: [Row], _ evidence: Row) -> SolanaTokenMovement? {
+            SolanaTokenMovement.verified(
+                actions: actions, accounts: accounts, meta: evidence, asset: asset, associatedProgram: associated
+            )
+        }
+        let valid = [create, transfer("a", "100"), transfer("b", "10")]
+        let payment = try XCTUnwrap(parse(valid, meta))
+        XCTAssertEqual(payment.debit, 110)
+        XCTAssertEqual(payment.credit, 107)
+        XCTAssertEqual(payment.sources, ["a", "b"])
+        XCTAssertNil(parse(Array(valid.dropFirst()), meta))
+        XCTAssertNil(parse([create, transfer("a", "100"), transfer("a", "10")], meta))
+        XCTAssertNil(parse([create, transfer("a", "101"), transfer("b", "10")], meta))
+        var wrongOwner = meta
+        wrongOwner["preTokenBalances"] = [balance(1, "payer", "100"), balance(2, "another", "200")]
+        XCTAssertNil(parse(valid, wrongOwner))
+        var unrelated = meta
+        unrelated["postBalances"] = [20, 0, 2, 5]
+        XCTAssertNil(parse(valid, unrelated))
+        var hook = meta
+        hook["innerInstructions"] = [["index": 1, "instructions": [Row]()] as Row]
+        XCTAssertNil(parse(valid, hook))
+    }
+
+}
+
 final class SolanaTransactionHistorySyncTests: XCTestCase {
     func testNormalizesNativeSOLTransactionHistoryFromSI() async throws {
         let client = FakeSolanaIndexerClient(

@@ -161,3 +161,35 @@ final class IrohaConnectionSigningTests: XCTestCase {
         XCTAssertThrowsError(try challenge().preimage(accountID: ""))
     }
 }
+
+extension IrohaConnectionSigningTests {
+    func testNexusKeyChoiceSurvivesVaultAndFileRestore() throws {
+        let vectors: [(NexusKeyAlgorithm, String)] = [
+            (.ed25519, "029dd94ebe582974c333651340fc3979dde8acfc693893b54a5d7634b91de2e0"),
+            (.secp256k1, "b704d877b6fbd82aa359b8c8a475415c3dbd97b5f9cd202cb97b795554fb5073"),
+            (.mlDSA65, "fed18e26c4466d2c0a967cffa4bac592b2c44f50608687f708c872c19ea48ffb"),
+            (.mlDSA87, "3ff576586bed51cba27091afa7d999ab5a9a7f1160a34031a22a4e3b124b0e0d")
+        ]
+        for (algorithm, digest) in vectors where algorithm.available {
+            let options = DerivationOptions(nexusAlgorithm: algorithm)
+            let source = try WalletKeys.importSource(.mnemonic(words: words, options: options))
+            let original = try XCTUnwrap(source.secret)
+            let encoded = try JSONEncoder().encode(original)
+            let secret = try JSONDecoder().decode(WalletSecret.self, from: encoded)
+            let key = try secret.nexusPublicKey()
+            XCTAssertEqual(SHA256.hash(data: key).map { String(format: "%02x", $0) }.joined(), digest)
+            XCTAssertEqual(try secret.mnemonicBackup().options.nexusAlgorithm, algorithm)
+            let backup = try secret.fileMaterial(name: "Fixture")
+            let restored = try XCTUnwrap(WalletKeys.importSource(backup.source).secret)
+            XCTAssertEqual(try restored.nexusPublicKey(), key)
+            for network in IrohaConnectNetwork.allCases {
+                let address = try network.accountAddress(publicKey: key)
+                XCTAssertEqual(NexusKeyAlgorithm.forAddress(address), algorithm)
+                if algorithm != .ed25519 {
+                    XCTAssertThrowsError(try secret.proveIrohaConnection(challenge(network: network)))
+                    XCTAssertThrowsError(try network.accountKey(address: address))
+                }
+            }
+        }
+    }
+}

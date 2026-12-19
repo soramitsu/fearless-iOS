@@ -66,6 +66,9 @@ public protocol WalletServicing: Sendable {
     func address(of id: WalletID, on chainID: ChainID) async throws -> String
     /// An address for a new payment. Bitcoin can use a fresh address as its account is used.
     func receiveAddress(of id: WalletID, on chainID: ChainID) async throws -> String
+    /// BIP49 discovery is opt-in for one wallet until lock. Nil approval turns it off.
+    func wrappedBitcoinEnabled(for id: WalletID) async -> Bool
+    func setWrappedBitcoin(for id: WalletID, approval: UserApproval?) async throws
 }
 
 public protocol ChainCatalogServicing: Sendable {
@@ -140,6 +143,12 @@ public extension ActivityServicing {
 }
 
 extension WalletServicing {
+    public func wrappedBitcoinEnabled(for _: WalletID) async -> Bool { false }
+
+    public func setWrappedBitcoin(for _: WalletID, approval _: UserApproval?) async throws {
+        throw WalletError.unsupportedChain
+    }
+
     public func receiveAddress(of id: WalletID, on chainID: ChainID) async throws -> String {
         try await address(of: id, on: chainID)
     }

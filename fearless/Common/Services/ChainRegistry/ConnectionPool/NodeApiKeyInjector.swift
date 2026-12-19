@@ -35,4 +35,31 @@ struct NodeApiKeyInjector {
             return node.url.appendingPathComponent(apiKey)
         }
     }
+
+    // For networks without a second public endpoint, use the app's existing
+    // provider account only when configured. Never persist a credential URL.
+    func authenticatedBackup(for chainId: ChainModel.Id, catalog: [ChainNodeModel]) -> URL? {
+        guard !apiKey.isEmpty else { return nil }
+        let primary: String
+        let network: String
+        switch chainId {
+        case "a85cfb9b9fd4d622a5b28289a02347af987d8f73fa3108450e2b4a11c1ce5755":
+            (primary, network) = ("rpc.basilisk.cloud", "basilisk")
+        case "e7e0962324a3b86c83404dbea483f25fb5dab4c224791c81b756cfc948006174":
+            (primary, network) = ("parachain-rpc.origin-trail.network", "neuroweb")
+        case "5d3c298622d5634ed019bf61ea4b71655030015bde9beb0d6a24743714462c86":
+            (primary, network) = ("rpc-pendulum.prd.pendulumchain.tech", "pendulum")
+        case Chain.soraMain.genesisHash:
+            (primary, network) = ("mof2.sora.org", "sora-mainnet")
+        case Chain.liberland.genesisHash:
+            (primary, network) = ("liberland-rpc.n.dwellir.com", "liberland")
+        default:
+            return nil
+        }
+        guard catalog.contains(where: { $0.url.absoluteString == "wss://\(primary)" }),
+              let url = URL(string: "wss://api-\(network).n.dwellir.com") else { return nil }
+        let node = ChainNodeModel(url: url, name: "Dwellir", apikey: nil)
+        guard let authenticated = injectKey(nodes: [node]).first, authenticated != url else { return nil }
+        return authenticated
+    }
 }

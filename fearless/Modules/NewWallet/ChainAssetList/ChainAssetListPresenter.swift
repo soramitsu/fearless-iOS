@@ -368,10 +368,7 @@ final class ChainAssetListPresenter {
     private func requiresDedicatedUniversalAccount(for chain: ChainModel) -> Bool {
         UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil ||
             UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil ||
-            UniversalWalletChainAccountSupport.chainId(
-                chain.chainId,
-                matches: UniversalWalletRegistry.taira.chainId
-            )
+            UniversalWalletRegistry.irohaNetwork(for: chain.chainId) != nil
     }
 
     private func isAccountMissing(for chain: ChainModel) -> Bool {
@@ -382,11 +379,8 @@ final class ChainAssetListPresenter {
             )
     }
 
-    private func isTaira(_ chain: ChainModel) -> Bool {
-        UniversalWalletChainAccountSupport.chainId(
-            chain.chainId,
-            matches: UniversalWalletRegistry.taira.chainId
-        )
+    private func isReadOnlyIroha(_ chain: ChainModel) -> Bool {
+        UniversalWalletRegistry.irohaNetwork(for: chain.chainId) != nil
     }
 }
 
@@ -530,7 +524,7 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         guard actionType == .send || actionType == .receive else { return }
         let available = members.filter { member in
             actionType == .receive || (member.value.transferable > .zero &&
-                member.chainAsset.chain.isSupported && !isTaira(member.chainAsset.chain))
+                member.chainAsset.chain.isSupported && !isReadOnlyIroha(member.chainAsset.chain))
         }.sorted { lhs, rhs in
             if actionType == .send, lhs.value.transferable != rhs.value.transferable {
                 return lhs.value.transferable > rhs.value.transferable
@@ -579,7 +573,7 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         guard let row = currentTokenRow(groupId: groupId, walletId: walletId, request: request),
               let member = row.model.allChildren.first(where: { $0.chainAsset.assetKey == key }),
               action != .send || (member.value.transferable > .zero &&
-                  member.chainAsset.chain.isSupported && !isTaira(member.chainAsset.chain)),
+                  member.chainAsset.chain.isSupported && !isReadOnlyIroha(member.chainAsset.chain)),
               let cell = presentedViewModel?.tokenChildCells[key] else { return }
         didTapAction(actionType: action, viewModel: cell)
     }
@@ -616,8 +610,8 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
 
         switch actionType {
         case .send:
-            guard !isTaira(viewModel.chainAsset.chain) else {
-                // Taira remains receive/read-only until the audited Iroha
+            guard !isReadOnlyIroha(viewModel.chainAsset.chain) else {
+                // Both SORA networks remain receive/read-only until the audited Iroha
                 // signing and fee-readiness gate is explicitly enabled.
                 return
             }

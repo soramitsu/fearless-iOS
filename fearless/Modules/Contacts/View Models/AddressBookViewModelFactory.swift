@@ -30,24 +30,24 @@ final class AddressBookViewModelFactory: AddressBookViewModelFactoryProtocol {
             cellViewModels: recentContactsViewModels
         )
 
-        let contactsFirstLetters: [Character] = Array(Set(savedContacts
-                .sorted { $0.name < $1.name }
-                .compactMap { contact in
-                    contact.name.first
-                }
-        ))
-        let savedContactsSections: [ContactsTableSectionModel] = contactsFirstLetters.map { firstLetter in
-            let contacts = savedContacts.filter { contact in
-                contact.name.first?.lowercased() == firstLetter.lowercased()
-            }
+        let sortedContacts = savedContacts.sorted {
+            let lhs = $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rhs = $1.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let order = lhs.compare(rhs, options: .caseInsensitive, locale: locale)
+            return order == .orderedSame ? $0.address < $1.address : order == .orderedAscending
+        }
+        let grouped = Dictionary(grouping: sortedContacts) { contact in
+            let name = contact.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.first.map { String($0).uppercased(with: locale) } ?? "#"
+        }
+        let initials = grouped.keys.sorted { $0.compare($1, locale: locale) == .orderedAscending }
+        let savedContactsSections = initials.map { initial in
+            let contacts = grouped[initial] ?? []
             let cellModels = contacts.map { contact in
                 ContactTableCellModel(contactType: .saved(contact), delegate: cellsDelegate)
             }
-            return ContactsTableSectionModel(name: String(firstLetter), cellViewModels: cellModels)
+            return ContactsTableSectionModel(name: initial, cellViewModels: cellModels)
         }
-        if savedContacts.isEmpty, recentContacts.isEmpty {
-            return []
-        }
-        return ([recentContactsSection] + savedContactsSections).filter { $0.cellViewModels.isNotEmpty }
+        return recentContacts.isEmpty ? savedContactsSections : [recentContactsSection] + savedContactsSections
     }
 }

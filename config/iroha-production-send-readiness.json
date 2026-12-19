@@ -82,7 +82,7 @@
     "liveTairaAlternateXorScale": 9,
     "canonicalAssetMapping": "public-torii-xor-universal-fixed-scale-9",
     "authoritativeFeePolicy": "absent",
-    "currentFeeEstimate": "hardcoded-zero",
+    "currentFeeEstimate": "fail-closed-typed-error-authoritative-policy-unavailable",
     "liveTairaNodeVersion": "2.0.0-rc.2.0",
     "sdkToDeployedNodeCompatibility": "not-proven",
     "protocolChainId": "fc56984b-2be7-431d-840e-21514d1883f0",
@@ -95,10 +95,10 @@
   },
   "securityBoundary": {
     "defaultSigner": "UnavailableIrohaTransferSigner",
-    "secretRequestRepresentation": "immutable-swift-string",
+    "secretRequestRepresentation": "public-fields-only",
     "secretCopiesReliablyZeroizable": false,
     "secretLifecycleReview": "required-before-sdk-adapter",
-    "submissionHashPolicy": "local-hash-preferred-without-receipt-equality-check",
+    "submissionHashPolicy": "require-external-entrypoint-signed-and-legacy-hash-agreement-then-global-state-applied",
     "receiptHashEqualityRequired": true,
     "acceptedAndFinalizedStatusEvidenceRequired": true
   },

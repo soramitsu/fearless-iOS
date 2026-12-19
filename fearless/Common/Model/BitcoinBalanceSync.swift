@@ -244,13 +244,18 @@ actor BitcoinWalletBalanceCache {
 
         do {
             let result = try await task.value
-            entries[key] = Entry(value: result, createdAt: now())
-            backoffs[key] = nil
-            inFlight[key] = nil
+            guard !task.isCancelled else { throw CancellationError() }
+            if inFlight[key] == task {
+                entries[key] = Entry(value: result, createdAt: now())
+                backoffs[key] = nil
+                inFlight[key] = nil
+            }
             return result
         } catch {
-            inFlight[key] = nil
-            if let retryAfter = Self.rateLimitRetryAfter(error) {
+            guard !task.isCancelled else { throw CancellationError() }
+            let current = inFlight[key] == task
+            if current { inFlight[key] = nil }
+            if current, let retryAfter = Self.rateLimitRetryAfter(error) {
                 let count = (backoffs[key]?.consecutiveRateLimits ?? 0) + 1
                 let exponential = Self.initialRateLimitBackoff * pow(2, Double(min(count - 1, 10)))
                 let delay = min(max(exponential, retryAfter), Self.maxRateLimitBackoff)
@@ -268,12 +273,17 @@ actor BitcoinWalletBalanceCache {
     }
 
     func invalidate(_ key: Key) {
+        inFlight.removeValue(forKey: key)?.cancel()
         entries[key] = nil
     }
 
     /// A wallet that switched to the Bitcoin address its password protects scans another
     /// account; no scan of the old one may answer for it.
     func invalidate(walletId: MetaAccountId) {
+        // Stop pending address lookups as soon as the wallet's recovery scope changes.
+        for key in inFlight.keys.filter({ $0.walletId == walletId }) {
+            inFlight.removeValue(forKey: key)?.cancel()
+        }
         entries = entries.filter { $0.key.walletId != walletId }
     }
 

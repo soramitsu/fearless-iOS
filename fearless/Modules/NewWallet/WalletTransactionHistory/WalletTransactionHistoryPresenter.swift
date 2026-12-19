@@ -12,6 +12,7 @@ final class WalletTransactionHistoryPresenter {
     private let logger: LoggerProtocol
 
     private var historyRecoveryNeeded = false
+    private var awaitingFirstTransferPage = false
     private var filters: [FilterSet]?
     private(set) var viewModels: [WalletTransactionHistorySection] = []
 
@@ -36,6 +37,7 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryModuleInput
     func updateTransactionHistory(for chainAsset: ChainAsset?) {
         if let chainAsset = chainAsset {
             self.chainAsset = chainAsset
+            viewModelFactory.updateChainAsset(chainAsset)
             interactor.chainAssetChanged(chainAsset)
         } else {
             interactor.reload()
@@ -113,6 +115,7 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
 
     func didResetHistory() {
         historyRecoveryNeeded = false
+        awaitingFirstTransferPage = false
         viewModels = []
         view?.didReceive(state: .loading)
     }
@@ -132,9 +135,24 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
             return
         }
 
-        let locale = localizationManager?.selectedLocale ?? Locale.current
+        // A bounded history scan can return a cursor without any transfers for this asset.
+        // Keep cached rows until a refresh finds its first page, then replace rather than append.
+        if offersExplorerInsteadOfEmptyHistory, pageData.transactions.isEmpty, pageData.context != nil {
+            awaitingFirstTransferPage = reload || awaitingFirstTransferPage
+            let viewModel = WalletTransactionHistoryViewModel(
+                sections: viewModels,
+                lastChanges: [],
+                filtering: buildFiltering(for: chainAsset.chain),
+                pagination: .manual(canViewExplorer: interactor.historyExplorerURL() != nil)
+            )
+            view?.didReceive(state: reload ? .reloaded(viewModel: viewModel) : .loaded(viewModel: viewModel))
+            return
+        }
 
-        var viewModels = reload ? [] : self.viewModels
+        let replaceRows = reload || (awaitingFirstTransferPage && !pageData.transactions.isEmpty)
+        awaitingFirstTransferPage = false
+        let locale = localizationManager?.selectedLocale ?? Locale.current
+        var viewModels = replaceRows ? [] : self.viewModels
         do {
             let viewChanges = try viewModelFactory.merge(
                 newItems: pageData.transactions,
@@ -153,7 +171,7 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
                 filtering: buildFiltering(for: chainAsset.chain)
             )
 
-            let state: WalletTransactionHistoryViewState = reload
+            let state: WalletTransactionHistoryViewState = replaceRows
                 ? .reloaded(viewModel: viewModel)
                 : .loaded(viewModel: viewModel)
             view?.didReceive(state: state)
@@ -163,12 +181,14 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
         }
     }
 
-    /// Solana history comes from an optional indexer that may be missing, serve another cluster
-    /// (its rows are then refused before they reach this screen) or have nothing for the wallet.
-    /// The public explorer always has the full record, so the screen never ends in an empty
-    /// list or a "not supported" notice: it offers the explorer link instead.
+    /// Offer the address explorer if a native history provider is unavailable or exhausted.
+    var isBitcoinHistory: Bool {
+        BitcoinHistoryOperationFactory.supports(chain: chainAsset.chain)
+    }
+
     private var offersExplorerInsteadOfEmptyHistory: Bool {
-        UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
+        UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil ||
+            BitcoinHistoryOperationFactory.supports(chain: chainAsset.chain)
     }
 
     private func presentExplorerOnlyHistory() {

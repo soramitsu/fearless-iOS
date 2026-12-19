@@ -405,6 +405,7 @@ struct DerivationDetailsView: View {
                 row("Polkadot key type", options.substrateCryptoType.displayName)
                 row("Polkadot derivation path", options.substrateDerivationPath.isEmpty ? "None" : options.substrateDerivationPath)
                 row("Ethereum derivation path", options.evmDerivationPath)
+                LabeledContent("SORA Nexus signing key", value: options.nexusAlgorithm.title)
                 if options.substratePasswordRule != .nfkd {
                     GridRow {
                         Text("Polkadot password read by")

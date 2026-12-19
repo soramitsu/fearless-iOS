@@ -44,6 +44,7 @@ final class WalletMainContainerAssembly {
         let interactor = WalletMainContainerInteractor(
             accountRepository: AnyDataProviderRepository(accountRepository),
             chainRepository: AnyDataProviderRepository(chainRepository),
+            chainRegistry: chainRegistry,
             wallet: wallet,
             operationQueue: OperationManagerFacade.sharedDefaultQueue,
             eventCenter: EventCenter.shared,
@@ -84,7 +85,16 @@ final class WalletMainContainerAssembly {
             balanceInfoViewController: balanceInfoModule.view.controller,
             pageControllers: [assetListModule.view.controller, nftModule.view.controller],
             output: presenter,
-            localizationManager: localizationManager
+            localizationManager: localizationManager,
+            networkActions: .init(
+                retry: { chainRegistry.retryConnection(for: $0) },
+                nodePicker: { id in
+                    guard let chain = chainRegistry.substrateChainsForStatus.first(where: { $0.chainId == id }) else {
+                        return nil
+                    }
+                    return NodeSelectionViewFactory.createView(chain: chain)?.controller
+                }
+            )
         )
 
         return (view, presenter)

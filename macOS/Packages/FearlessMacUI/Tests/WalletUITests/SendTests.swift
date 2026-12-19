@@ -61,6 +61,68 @@ struct SendFormTests {
         #expect(testnet.amountUnit == .asset)
     }
 
+    @Test func fiatAndTokenEntryBothRefuseMalformedGrouping() async throws {
+        let fixture = try await Fixture.make()
+        let model = fixture.sendModel()
+        for unit in [SendModel.AmountUnit.asset, .fiat] {
+            if unit == .fiat { model.toggleAmountUnit() }
+            for text in ["1,25", "0,001", "12\n34", "1.234,56"] {
+                model.amountText = text
+                #expect(model.parsedAmount == nil)
+                #expect(model.amountFormatError != nil)
+            }
+        }
+    }
+
+    @Test func switchingToAnUnpricedAssetCannotTurnDollarsIntoTokens() async throws {
+        let fixture = try await Fixture.make()
+        let model = fixture.sendModel()
+        model.toggleAmountUnit()
+        model.amountText = "41.2"
+        #expect(model.parsedAmount == amount("10", 10))
+        model.selectAsset(PreviewCatalog.eth.id)
+        #expect(model.amountUnit == .fiat)
+        #expect(model.amountText == "41.2")
+        model.selectAsset(PreviewCatalog.wnd.id)
+        #expect(model.amountUnit == .asset)
+        #expect(model.amountText.isEmpty)
+        #expect(model.parsedAmount == nil)
+        #expect(!model.canReview)
+    }
+
+    @Test func aQuoteInAnotherCurrencyOrAtZeroCannotConvertADraft() async throws {
+        let fixture = try await Fixture.make()
+        let model = fixture.sendModel()
+        let original = try #require(model.selectedRow)
+        model.toggleAmountUnit()
+        model.amountText = "41.2"
+        var row = original
+        row.price?.currency = .jpy
+        model.updateRows([row])
+        #expect(!model.canUseFiat)
+        #expect(model.parsedAmount == nil)
+        #expect(model.convertedAmountText == nil)
+        row = original
+        row.price?.value = 0
+        model.updateRows([row])
+        #expect(!model.canUseFiat)
+        #expect(model.parsedAmount == nil)
+        model.updateRows([original])
+        #expect(model.parsedAmount == amount("10", 10))
+    }
+
+    @Test func changingUnitDoesNotReinterpretInvalidTokenTextAsFiat() async throws {
+        let fixture = try await Fixture.make()
+        let model = fixture.sendModel()
+        model.amountText = "41.20000000001"
+        #expect(model.parsedAmount == nil)
+        model.toggleAmountUnit()
+        #expect(model.amountUnit == .fiat)
+        #expect(model.amountText.isEmpty)
+        #expect(model.parsedAmount == nil)
+        #expect(!model.canReview)
+    }
+
     @Test func maxFillsTheEnginesMaximum() async throws {
         let fixture = try await Fixture.make()
         let model = fixture.sendModel()

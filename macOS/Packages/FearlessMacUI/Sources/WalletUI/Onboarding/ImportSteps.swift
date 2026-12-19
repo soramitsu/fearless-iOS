@@ -82,6 +82,10 @@ struct ImportPhraseStep: View {
                     InlineMessage("The phrase is valid.", kind: .success)
                 }
 
+                NexusKeyPicker(selection: $model.derivation.nexusAlgorithm).disabled(model.isWorking)
+                if model.derivation.substrateDerivationPath.contains("///") || model.derivation.evmDerivationPath.contains("///") {
+                    InlineMessage("The derivation password changes both Nexus addresses. Android and iOS use the words alone for Nexus. Check the original address before receiving funds.", kind: .warning)
+                }
                 DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
                     DerivationOptionsForm(options: $model.derivation, showsEVM: true)
                         .padding(.top, 8)
@@ -793,6 +797,14 @@ struct ConfirmStep: View {
                 }
                 if let preview = model.addressPreview {
                     AddressPreviewCard(preview: preview)
+                }
+                if let key = model.confirmedNexusKey {
+                    LabeledContent("SORA Nexus signing key", value: key.title)
+                    if key.isPostQuantum {
+                        InlineMessage(NexusKeyAlgorithm.localWarning, kind: .warning, boxed: true)
+                    } else if key == .secp256k1 {
+                        Text(key.explanation).font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 if model.path == .create, model.createBackup == .encryptedFile {
                     Text("Next, choose your recovery methods and save the encrypted file.")

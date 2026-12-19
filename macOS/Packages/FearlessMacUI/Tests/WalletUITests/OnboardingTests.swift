@@ -217,6 +217,35 @@ struct OnboardingTests {
         #expect(receive.explorerURL?.lastPathComponent == address)
     }
 
+    @Test func nexusReceiveUsesOnlyTheMatchingEd25519AccountForPayment() throws {
+        let network = IrohaConnectNetwork.taira
+        let address = try network.accountAddress(publicKey: Data(repeating: 1, count: 32))
+        let local = try network.accountAddress(publicKey: Data(repeating: 1, count: 1952))
+        #expect(ReceiveModel.AddressState.resolve(address, on: network.chainID) == .loaded(address))
+        #expect(ReceiveModel.AddressState.resolve(local, on: network.chainID) == .viewOnly(.mlDSA65, local))
+        if case .failed = ReceiveModel.AddressState.resolve(address, on: IrohaConnectNetwork.minamoto.chainID) {
+            return
+        }
+        Issue.record("An address from the other network was accepted.")
+    }
+
+    @Test func nexusChoiceFollowsTheConfirmedPhraseAndResetsForTheNextWallet() async throws {
+        let (model, _, _) = makeModel(.emptyWalletList, mode: .firstWallet)
+        await model.choose(.importPhrase)
+        model.phraseEntry.setText(PreviewWalletServices.samplePhrase(.words12).joined(separator: " "), at: 0)
+        await model.phraseEntry.revalidate()
+        let original = try #require(model.livePreviewKey)
+        model.derivation.nexusAlgorithm = .secp256k1
+        #expect(model.livePreviewKey != original)
+        await model.continueImport()
+        #expect(model.confirmedNexusKey == .secp256k1)
+        model.back()
+        #expect(model.confirmedNexusKey == nil)
+        model.back()
+        await model.choose(.create)
+        #expect(model.derivation.nexusAlgorithm == .ed25519)
+    }
+
     @Test func importingAPhraseStoresABackedUpWallet() async throws {
         let (model, services, finished) = makeModel(.emptyWalletList, mode: .firstWallet)
         await model.choose(.importPhrase)

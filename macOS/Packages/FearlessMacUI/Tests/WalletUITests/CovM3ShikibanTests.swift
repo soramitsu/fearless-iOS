@@ -252,9 +252,12 @@ struct CovM3SealTests {
         defer { window.close() }
         await window.pump(0.05)
         model.stage = .sent
-        await window.pump(0.4)
-        let sent = try #require(window.snapshot())
-        #expect(sent.cyan() > 0, "the comet runs while the transfer is in flight")
+        // Both stages animate. Check the sent frame after SwiftUI has applied the change.
+        #expect(await window.settle(timeout: 2 * ShikibanTokens.sealCometSeconds) {
+            guard window.node(label: "Transfer progress")?.value == SealStage.sent.spokenDescription,
+                  let sent = window.snapshot() else { return false }
+            return sent.cyan() > 0
+        }, "the comet runs while the transfer is in flight")
         model.failed = true
         try await Task.sleep(for: .seconds(2.0))
         await window.pump(0.05)

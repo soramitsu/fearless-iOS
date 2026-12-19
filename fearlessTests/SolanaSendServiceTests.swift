@@ -141,7 +141,8 @@ final class SolanaSendServiceTests: XCTestCase {
         // Solana takes from the sender's SOL to open one, because both leave the wallet.
         XCTAssertEqual(fee, BigUInt(5_000 + 2_039_280))
         XCTAssertEqual(signature, rpc.sentSignature)
-        XCTAssertEqual(rpc.accountExistsRequests, Array(repeating: destinationTokenAccount, count: 3))
+        XCTAssertEqual(rpc.paymentDestinations, [destinationTokenAccount, destinationTokenAccount])
+        XCTAssertEqual(rpc.accountExistsRequests, [destinationTokenAccount])
         XCTAssertEqual(rpc.rentDataLengthRequests, [165, 165])
         XCTAssertEqual(Set(rpc.urls), [Self.mainnetRPC])
         XCTAssertEqual(balanceSync.invocations, Array(
@@ -254,29 +255,29 @@ final class SolanaSendServiceTests: XCTestCase {
         }
     }
 
-    /// The balance shown sums every token account of the mint; the send picks one account that
-    /// holds the amount. An empty associated token account next to a funded one must not make
-    /// every send fail as "not enough tokens".
-    func testTokenSendSourceIsAnAccountThatHoldsTheAmount() throws {
+    func testTokenPlanPrefersOneAccountAndCombinesBalancesDeterministically() throws {
         let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-            walletAddress: Self.sender,
-            mintAddress: Self.mint,
-            tokenProgram: .splToken
+            walletAddress: Self.sender, mintAddress: Self.mint, tokenProgram: .splToken
         )
-        let pick = { (holdings: [UniversalWalletIndexedAssetBalance], amount: BigUInt) in
-            try SolanaTransferService.sourceTokenHolding(
+        func pick(_ holdings: [UniversalWalletIndexedAssetBalance], _ amount: UInt64) throws -> SolanaTokenPlan {
+            try SolanaTransferService.sourceTokenPlan(
                 among: holdings, associatedTokenAccount: associated, rawAmount: amount
-            )?.tokenAccountId
+            )
         }
-        let emptyAssociated = Self.tokenIndexedBalance(amount: "0", tokenAccount: associated)
-        let smallAssociated = Self.tokenIndexedBalance(amount: "5", tokenAccount: associated)
+        let small = Self.tokenIndexedBalance(amount: "5", tokenAccount: associated)
         let other = Self.tokenIndexedBalance(amount: "100")
-
-        XCTAssertEqual(try pick([emptyAssociated, other], 100), Self.sourceTokenAccount)
-        XCTAssertEqual(try pick([smallAssociated, other], 6), Self.sourceTokenAccount)
-        XCTAssertEqual(try pick([smallAssociated, other], 5), associated, "the associated account first when it holds the amount")
-        XCTAssertEqual(try pick([other], 101), Self.sourceTokenAccount, "too little in total is the balance check's to report")
-        XCTAssertThrowsError(try pick([smallAssociated, other], 104)) {
+        XCTAssertEqual(try pick([small, other], 6).debits.map(\.address), [Self.sourceTokenAccount])
+        XCTAssertEqual(try pick([small, other], 5).debits.map(\.address), [associated])
+        let combined = try pick([small, other], 104)
+        XCTAssertEqual(combined, try pick([other, small], 104))
+        XCTAssertEqual(combined.debits.map(\.units), [100, 4])
+        XCTAssertThrowsError(try pick([other, other], 104))
+        XCTAssertThrowsError(try pick([other], 101)) {
+            XCTAssertEqual($0 as? SolanaTransferRefusal, .insufficientTokenBalance)
+        }
+        let many = (1 ... 17).map { Self.tokenIndexedBalance(amount: "1", tokenAccount: "account-\($0)") }
+        XCTAssertEqual(try pick(many, 16).debits.count, 16)
+        XCTAssertThrowsError(try pick(many, 17)) {
             XCTAssertEqual($0 as? SolanaTransferRefusal, .tokenBalanceSplit)
         }
     }
@@ -315,22 +316,58 @@ final class SolanaSendServiceTests: XCTestCase {
         XCTAssertEqual(signature, rpc.sentSignature)
 
         let splitRpc = FakeSolanaRpcClient()
-        do {
-            _ = try await service(
-                [
-                    Self.tokenIndexedBalance(amount: "1000000", tokenAccount: associated),
-                    Self.tokenIndexedBalance(amount: "1000000")
-                ],
-                splitRpc
-            ).estimateFee(for: transfer)
-            XCTFail("an amount no single token account holds is refused")
-        } catch {
-            XCTAssertEqual(error as? SolanaTransferRefusal, .tokenBalanceSplit)
-        }
-        XCTAssertNil(splitRpc.sentSignature)
+        let split = try service([
+            Self.tokenIndexedBalance(amount: "1000000", tokenAccount: associated),
+            Self.tokenIndexedBalance(amount: "1000000")
+        ], splitRpc)
+        _ = try await split.estimateFee(for: transfer)
+        let splitSignature = try await split.submit(transfer: transfer)
+        XCTAssertEqual(splitSignature, splitRpc.sentSignature)
+        XCTAssertEqual(splitRpc.paymentSources, Array(repeating: [associated, Self.sourceTokenAccount], count: 2))
+        XCTAssertEqual(splitRpc.feeMessages.count, 2)
+        XCTAssertEqual(splitRpc.feeMessages.first, splitRpc.feeMessages.last)
+        XCTAssertEqual(splitRpc.simulatedTransactions.count, 1)
     }
 
-    func testSolanaTransferServiceRejectsToken2022UntilPolicyUIIsSupported() async throws {
+    func testSplitTokenChangesStopBeforeSigning() async throws {
+        let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let transfer = Transfer(
+            chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
+            amount: BigUInt(1_250_000), receiver: Self.recipient, tip: nil, appId: nil
+        )
+        for kind in ["source", "fee", "deposit", "frozen", "noQuote"] {
+            let rpc = FakeSolanaRpcClient()
+            let sync = FakeSolanaTransferBalanceSync(nativeLamports: "2000000000", tokenBalances: [
+                Self.tokenIndexedBalance(amount: "900000"),
+                Self.tokenIndexedBalance(amount: "800000", tokenAccount: try Self.deriveAddress(7))
+            ])
+            let service = try SolanaTransferService(
+                wallet: wallet, chain: chain, rpcClient: rpc, balanceSync: sync,
+                mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+                pendingStore: Self.isolatedPendingStore()
+            )
+            if kind != "noQuote" { _ = try await service.estimateFee(for: transfer) }
+            switch kind {
+            case "source":
+                sync.tokenBalances[1] = Self.tokenIndexedBalance(
+                    amount: "800000", tokenAccount: try Self.deriveAddress(8)
+                )
+            case "fee": rpc.fee = 5500
+            case "deposit": rpc.rentLamports += 1
+            case "frozen": rpc.freezeLast = true
+            default: break
+            }
+            do {
+                _ = try await service.submit(transfer: transfer)
+                XCTFail("Accepted \(kind)")
+            } catch {}
+            XCTAssertNil(rpc.sentSignature)
+            XCTAssertTrue(rpc.simulatedTransactions.isEmpty)
+        }
+    }
+
+    func testSolanaTransferServiceRejectsToken2022WhenMintHasAnotherOwner() async throws {
         let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
         let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
         let rpc = FakeSolanaRpcClient()
@@ -368,7 +405,124 @@ final class SolanaSendServiceTests: XCTestCase {
         } catch {
             XCTFail("Unexpected Token-2022 transfer fee error: \(error)")
         }
-        XCTAssertEqual(rpc.calls, 0)
+        XCTAssertEqual(rpc.paymentDestinations.count, 1)
+        XCTAssertTrue(rpc.feeMessages.isEmpty)
+        XCTAssertTrue(rpc.simulatedTransactions.isEmpty)
+    }
+
+    func testPlainToken2022QuotesAndSendsWithTheSameProgramAndDeposit() async throws {
+        let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let destination = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: Self.recipient, mintAddress: Self.mint, tokenProgram: .token2022
+        )
+        let transfer = Transfer(
+            chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
+            amount: BigUInt(1_250_000), receiver: Self.recipient, tip: nil, appId: nil
+        )
+        for exists in [false, true] {
+            let rpc = FakeSolanaRpcClient(rentLamports: 2_074_080, existingAccounts: exists ? [destination] : [])
+            rpc.paymentProgram = .token2022
+            let service = try SolanaTransferService(
+                wallet: wallet, chain: chain, rpcClient: rpc,
+                balanceSync: FakeSolanaTransferBalanceSync(
+                    nativeLamports: "2000000000",
+                    tokenBalances: [Self.tokenIndexedBalance(amount: "5000000", tokenProgram: "token-2022")]
+                ),
+                mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+                pendingStore: Self.isolatedPendingStore()
+            )
+            let quote = try await service.estimateFeeQuote(for: transfer)
+            XCTAssertEqual(quote.accountCreationDeposit, exists ? .zero : BigUInt(2_074_080))
+            XCTAssertEqual(quote.fee, quote.accountCreationDeposit + 5000)
+            let signature = try await service.submit(transfer: transfer)
+            XCTAssertEqual(signature, rpc.sentSignature)
+            XCTAssertEqual(rpc.paymentDestinations, [destination, destination])
+            XCTAssertEqual(rpc.rentDataLengthRequests, exists ? [] : [170, 170])
+            XCTAssertEqual(rpc.feeMessages.count, 2)
+            XCTAssertEqual(rpc.feeMessages.first, rpc.feeMessages.last)
+        }
+    }
+
+    func testPlainTokenPreflightRejectsExtensionsAndMisdirectedOrFrozenAccounts() throws {
+        let program = SolanaTokenProgram.token2022
+        let rows = try Self.paymentRows(program: program, destinationExists: true)
+        let validSource = try XCTUnwrap(rows.sources.first)
+        let destination = try XCTUnwrap(rows.destination)
+        typealias Row = SolanaTokenPaymentAccounts.Account
+        func check(_ mint: Row, _ source: Row, _ recipient: Row, amount: Int64 = 1) throws {
+            try SolanaTokenPaymentAccounts(mint: mint, sources: [source], destination: recipient).validate(
+                program: program, mintAddress: Self.mint, decimals: 6,
+                sender: Self.sender, recipient: Self.recipient,
+                plan: SolanaTokenPlan(
+                    holdings: [.init(address: Self.sourceTokenAccount, units: UInt64(amount))],
+                    associated: nil, amount: UInt64(amount)
+                )
+            )
+        }
+        func changed(_ row: Row, _ index: Int) -> Row {
+            var data = row.bytes
+            data[index] ^= 1
+            return Row(program: row.program, bytes: data)
+        }
+
+        try check(rows.mint, validSource, destination, amount: 5_000_000)
+        XCTAssertThrowsError(try check(rows.mint, validSource, destination, amount: 5_000_001))
+        let extendedMint = Row(program: rows.mint.program, bytes: rows.mint.bytes + Data([0]))
+        XCTAssertThrowsError(try check(extendedMint, validSource, destination))
+        for offset in [44, 45] {
+            XCTAssertThrowsError(try check(changed(rows.mint, offset), validSource, destination))
+        }
+        for offset in [0, 32, 108, 109, 165, 166, 167, 168, 169] {
+            XCTAssertThrowsError(try check(rows.mint, changed(validSource, offset), destination))
+            XCTAssertThrowsError(try check(rows.mint, validSource, changed(destination, offset)))
+        }
+        let wrongProgram = Row(program: SolanaTokenProgram.splToken.programAddress, bytes: destination.bytes)
+        XCTAssertThrowsError(try check(rows.mint, validSource, wrongProgram))
+        let plain = Row(program: destination.program, bytes: destination.bytes.prefix(165))
+        try check(rows.mint, validSource, plain)
+        XCTAssertThrowsError(try check(rows.mint, validSource, .init(program: plain.program, bytes: plain.bytes.dropLast())))
+    }
+
+    func testChangedDestinationOrProgramStopsTokenSigning() async throws {
+        let rpc = FakeSolanaRpcClient()
+        let service = SolanaSendService(rpcClient: rpc)
+        await assertSendError(.tokenBalanceMismatch) {
+            _ = try await service.prepareTokenTransfer(
+                Self.tokenRequest(destinationTokenAccount: nil, destinationWalletAddress: Self.destinationWallet),
+                expectedDestinationExists: true
+            )
+        }
+        let balances = FakeSolanaSendBalanceProvider(
+            nativeLamports: "9999999999",
+            tokenBalances: [Self.tokenIndexedBalance(amount: "1000000", tokenProgram: "token-2022")]
+        )
+        await assertSendError(.tokenBalanceMismatch) {
+            _ = try await SolanaSendService(rpcClient: rpc, balanceProvider: balances).prepareTokenTransfer(Self.tokenRequest())
+        }
+        XCTAssertTrue(rpc.simulatedTransactions.isEmpty)
+        XCTAssertNil(rpc.sentTransaction)
+    }
+
+    private static func paymentRows(
+        program: SolanaTokenProgram, destinationExists: Bool
+    ) throws -> SolanaTokenPaymentAccounts {
+        var mintBytes = Data(repeating: 0, count: 82)
+        mintBytes[44] = 6
+        mintBytes[45] = 1
+        func holding(_ wallet: String) throws -> SolanaTokenPaymentAccounts.Account {
+            var bytes = Data(repeating: 0, count: 165)
+            bytes[0 ..< 32] = try SolanaTransferTransactionBuilder.decodePublicKey(mint, error: .invalidMint)
+            bytes[32 ..< 64] = try SolanaTransferTransactionBuilder.decodePublicKey(wallet, error: .invalidWallet)
+            bytes[64 ..< 67] = Data([0x40, 0x4B, 0x4C])
+            bytes[108] = 1
+            if program == .token2022 { bytes.append(contentsOf: [2, 7, 0, 0, 0]) }
+            return .init(program: program.programAddress, bytes: bytes)
+        }
+        return try .init(
+            mint: .init(program: program.programAddress, bytes: mintBytes),
+            sources: [holding(sender)], destination: destinationExists ? holding(recipient) : nil
+        )
     }
 
     func testSolanaTransferServiceRejectsMissingMnemonicRootMaterial() async throws {
@@ -712,10 +866,10 @@ final class SolanaSendServiceTests: XCTestCase {
     }
     func verifyCluster(rpcURL _: String?) async throws { try Task.checkCancellation() }
 
-        private let fee: Int64?
+        var fee: Int64?
         private let simulationError: String?
         private let signatureOverride: String?
-        private let rentLamports: Int64
+        var rentLamports: Int64
         private let existingAccounts: Set<String>
         private let accountInfos: [String: SolanaAccountInfo]
         private let recentFees: [Int64]
@@ -789,6 +943,31 @@ final class SolanaSendServiceTests: XCTestCase {
             methods.append("getMinimumBalanceForRentExemption")
             // An empty system account and a token account have different minimums on chain.
             return dataLength == 0 ? Self.emptyAccountRentLamports : rentLamports
+        }
+
+        var paymentProgram = SolanaTokenProgram.splToken
+        var freezeLast = false
+        private(set) var paymentSources: [[String]] = []
+        private(set) var paymentDestinations: [String] = []
+
+        func tokenPaymentAccounts(
+            mint: String, sources: [String], destination: String, rpcURL: String?
+        ) async throws -> SolanaTokenPaymentAccounts {
+            calls += 1
+            urls.append(rpcURL)
+            paymentDestinations.append(destination)
+            XCTAssertEqual(mint, SolanaSendServiceTests.mint)
+            paymentSources.append(sources)
+            let rows = try SolanaSendServiceTests.paymentRows(
+                program: paymentProgram, destinationExists: existingAccounts.contains(destination)
+            )
+            var accounts = Array(repeating: rows.sources[0], count: sources.count)
+            if freezeLast, !accounts.isEmpty {
+                var bytes = rows.sources[0].bytes
+                bytes[108] = 2
+                accounts[accounts.count - 1] = .init(program: paymentProgram.programAddress, bytes: bytes)
+            }
+            return .init(mint: rows.mint, sources: accounts, destination: rows.destination)
         }
 
         func accountExists(
@@ -984,7 +1163,7 @@ final class SolanaSendServiceTests: XCTestCase {
         }
 
         private let nativeLamports: String
-        private let tokenBalances: [UniversalWalletIndexedAssetBalance]
+        var tokenBalances: [UniversalWalletIndexedAssetBalance]
         private(set) var invocations: [Invocation] = []
 
         init(

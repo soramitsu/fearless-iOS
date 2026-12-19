@@ -133,6 +133,9 @@ extension EngineStore: WalletServicing {
         } else {
             try commit(remaining, updating: id, secret: nil)
         }
+        if let previous = wrappedBitcoin.removeValue(forKey: id) {
+            Task { [bitcoin] in await bitcoin.invalidate(previous) }
+        }
     }
 
     private func edit(_ id: WalletID, change: (inout Wallet) -> Void) throws {
@@ -199,6 +202,13 @@ extension EngineStore: WalletServicing {
     func address(of id: WalletID, on chainID: ChainID) throws -> String {
         let chain = try Catalog.chain(chainID)
         let record = try wallet(id)
+        if let network = chain.ton {
+            return try tonAccount(for: id).displayAddress(on: network)
+        }
+        if let deployment = chain.iroha {
+            guard record.hasRecoveryPhrase else { throw WalletError.unsupportedChain }
+            return try deployment.accountAddress(publicKey: unlockedSecret(id).nexusPublicKey())
+        }
         guard let account = record.account(for: chain.ecosystem)
         else { throw WalletError.unsupportedChain }
         return try WalletKeys.address(account, prefix: chain.prefix)
@@ -209,8 +219,27 @@ extension EngineStore: WalletServicing {
         return try WalletKeys.bitcoinDescriptor(account)
     }
 
+    func bitcoinDiscovery(of id: WalletID) throws -> BitcoinDiscovery {
+        try BitcoinDiscovery(native: bitcoinDescriptor(of: id), wrapped: wrappedBitcoin[id])
+    }
+
+    func wrappedBitcoinEnabled(for id: WalletID) async -> Bool {
+        wrappedBitcoin[id] != nil
+    }
+
+    func setWrappedBitcoin(for id: WalletID, approval: UserApproval?) async throws {
+        if let approval {
+            let secret = try await approvedSecret(id, approval)
+            try Task.checkCancellation()
+            wrappedBitcoin[id] = try secret.wrappedBitcoinDescriptor()
+        } else if let previous = wrappedBitcoin.removeValue(forKey: id) {
+            await bitcoin.invalidate(previous)
+        }
+    }
+
     func bitcoinSigningKeys(of id: WalletID, paths: [String], approval: UserApproval) async throws -> [String: Data] {
-        try await approvedSecret(id, approval).bitcoinSigningKeys(paths: paths)
+        let secret = try await approvedSecret(id, approval)
+        return try secret.bitcoinSigningKeys(paths: paths, wrapped: wrappedBitcoin[id])
     }
 }
 

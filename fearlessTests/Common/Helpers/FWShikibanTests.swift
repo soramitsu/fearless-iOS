@@ -458,19 +458,35 @@ final class FWSyncDialTests: XCTestCase {
         XCTAssertFalse(still.isCometRunning)
     }
 
-    func testTheRowShowsTheCountOnlyWhileSyncingAndReusesExistingWords() {
+    func testDialIsActionableOnlyWithTrackedNetworksAndReadsOutPartialResults() {
         let row = FWSyncDialRow()
         row.locale = Locale(identifier: "en")
+        XCTAssertFalse(row.isEnabled)
+        XCTAssertFalse(row.accessibilityTraits.contains(.button))
         row.set(.counts(done: 9, failed: 0, total: 14), animated: false)
         XCTAssertEqual(row.countLabel.text, "9 / 14")
         XCTAssertFalse(row.countLabel.isHidden)
-        XCTAssertEqual(
-            row.accessibilityLabel,
-            R.string.localizable.networkStatusConnecting(preferredLanguages: ["en"]) + " 9 / 14"
-        )
+        XCTAssertTrue(row.isEnabled)
+        XCTAssertTrue(row.accessibilityTraits.contains(.button))
+        XCTAssertEqual(row.accessibilityLabel, "Network status")
+        XCTAssertEqual(row.accessibilityValue, "9 of 14 connected")
+        row.set(.counts(done: 12, failed: 2, total: 14), animated: false)
+        XCTAssertTrue(row.countLabel.isHidden)
+        XCTAssertTrue(row.isEnabled)
+        XCTAssertEqual(row.accessibilityValue, "12 of 14 connected")
         row.set(.counts(done: 14, failed: 0, total: 14), animated: false)
         XCTAssertTrue(row.countLabel.isHidden)
-        XCTAssertEqual(row.accessibilityLabel, R.string.localizable.networkStatusConnected(preferredLanguages: ["en"]))
+        XCTAssertEqual(row.accessibilityValue, "14 of 14 connected")
+        row.locale = Locale(identifier: "ja")
+        row.set(.counts(done: 32, failed: 1, total: 36), animated: false)
+        XCTAssertEqual(row.accessibilityLabel, "ネットワークの状態")
+        XCTAssertEqual(row.accessibilityValue, "36件中32件に接続済み")
+        row.set(.busy, animated: false)
+        XCTAssertFalse(row.isEnabled)
+        XCTAssertNil(row.accessibilityValue)
+        row.set(.settled, animated: false)
+        XCTAssertFalse(row.isEnabled)
+        XCTAssertEqual(row.accessibilityLabel, "ネットワークの状態")
     }
 }
 

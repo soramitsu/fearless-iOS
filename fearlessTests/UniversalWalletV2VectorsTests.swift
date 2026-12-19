@@ -127,9 +127,13 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(nexusRow.account?.toAddress(), nexusAddress)
         XCTAssertEqual(nexusRow.account?.publicKey.hexString, nexus["publicKeyHex"] as? String)
         XCTAssertNotEqual(nexusAddress, tairaAddress)
+        let minamoto = UniversalWalletRegistry.minamotoChainModel
+        XCTAssertEqual(UniversalWalletAccountAddressResolver.address(for: minamoto, wallet: wallet), nexusAddress)
+        XCTAssertTrue(UniversalWalletChainAccountSupport.hasValidDedicatedAccount(in: wallet, for: minamoto.chainId))
         XCTAssertTrue(nexusRow.chain.disabled)
         XCTAssertTrue(nexusRow.chain.nodes.isEmpty)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
         XCTAssertTrue(UniversalWalletRegistry.taira.enabledByDefault)
 
         XCTAssertEqual(Set(wallet.chainAccounts.map(\.chainId)), [
@@ -318,6 +322,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(UniversalWalletRegistry.nexus.toriiBaseURL?.absoluteString, "https://minamoto.sora.org")
         XCTAssertEqual(UniversalWalletRegistry.nexusRegistryEntry.endpoints.map(\.url), ["https://minamoto.sora.org"])
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
     }
 
     func testDerivationConstantsMatchFixtureDefaults() throws {

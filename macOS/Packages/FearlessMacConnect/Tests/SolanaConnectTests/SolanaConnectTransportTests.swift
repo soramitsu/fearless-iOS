@@ -118,7 +118,11 @@ final class SolanaConnectTransportTests: XCTestCase {
     func testAdHocMacPersistsTopicSecretsInTheSelectedProfileKeychain() throws {
         let service = "jp.co.soramitsu.fearlesswallet.test." + UUID().uuidString
         let profile = KeychainSecretStore(service: service, accessGroup: nil, usesDataProtectionKeychain: false)
-        defer { profile.deleteSecrets() }
+        XCTAssertNil(try profile.loadSecrets())
+        defer {
+            profile.deleteSecrets()
+            XCTAssertNil(try profile.loadSecrets(), "The temporary WalletConnect profile must be removed")
+        }
         let data = Data("test relay state".utf8)
         try profile.saveSecrets(data)
         let reopened = KeychainSecretStore(service: service, accessGroup: nil, usesDataProtectionKeychain: false)

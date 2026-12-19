@@ -288,6 +288,7 @@ struct PhraseRevealStep: View {
             compact: compact
         ) {
             VStack(alignment: .leading, spacing: 14) {
+                NexusKeyPicker(selection: $model.derivation.nexusAlgorithm).disabled(model.isWorking)
                 Button("Use Encrypted Backup") { Task { await model.useEncryptedBackup() } }
                     .brandProminentButton()
                     .disabled(model.phrase.isEmpty || model.isWorking)

@@ -112,7 +112,7 @@ extension SelectAssetPresenter: SelectAssetViewOutput {
     }
 
     func searchItem(with text: String?) {
-        query = text?.lowercased()
+        query = text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         applySearch()
     }
 

@@ -7,6 +7,7 @@ struct SolanaBlockhashValidity: Codable {
     let slot: UInt64
     let lastValidBlockHeight: UInt64
     let sender: String?
+    var accountDeposit: UInt64? = nil
 }
 
 struct SolanaRPCAccount {
@@ -34,17 +35,26 @@ extension NetworkServices {
     }
 
     func solanaQuote(_ chain: ChainID, sender: String, recipient: String, lamports: UInt64) async throws -> Quote {
+        try await solanaMessageQuote(chain, sender: sender, deposit: 0) { hash in
+            try SolanaWire.transferMessage(sender: sender, recipient: recipient, lamports: lamports, blockhash: hash)
+        }
+    }
+
+    func solanaMessageQuote(_ chain: ChainID, sender: String, deposit: UInt64, build: (String) throws -> Data) async throws -> Quote {
         let commitment = ["commitment": "confirmed"]
         let latest = try await rpc(chain, "getLatestBlockhash", [commitment]) as? [String: Any]
         guard let value = latest?["value"] as? [String: Any], let hash = value["blockhash"] as? String else {
             throw WalletError.network("Missing Solana blockhash.")
         }
-        let message = try SolanaWire.transferMessage(sender: sender, recipient: recipient, lamports: lamports, blockhash: hash)
+        let message = try build(hash)
         let response = try await rpc(chain, "getFeeForMessage", [message.base64EncodedString(), commitment]) as? [String: Any]
         let context = latest?["context"] as? [String: Any]
         let validity = try SolanaBlockhashValidity(slot: Self.solanaInteger(context?["slot"]),
-                                                 lastValidBlockHeight: Self.solanaInteger(value["lastValidBlockHeight"]), sender: sender)
-        return try .solana(message: message, fee: Self.solanaInteger(response?["value"]), validity: validity)
+                                                 lastValidBlockHeight: Self.solanaInteger(value["lastValidBlockHeight"]), sender: sender,
+                                                 accountDeposit: deposit == 0 ? nil : deposit)
+        let (total, overflow) = try Self.solanaInteger(response?["value"]).addingReportingOverflow(deposit)
+        guard !overflow else { throw WalletError.network("Invalid Solana account deposit.") }
+        return .solana(message: message, fee: total, validity: validity)
     }
 
     func solanaAccount(_ address: String, on chain: ChainID) async throws -> SolanaRPCAccount? {

@@ -202,13 +202,14 @@ final class PortfolioStore {
     func rows(for wallet: Wallet?) -> [AssetRow] {
         guard let wallet else { return [] }
         let chainByID = Dictionary(chains.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let walletBalances = walletID == wallet.id ? balances : [:]
         let ecosystems = wallet.ecosystems
         return assets.compactMap { asset in
             guard let chain = chainByID[asset.chainID], ecosystems.contains(chain.ecosystem) else { return nil }
             return AssetRow(
                 asset: asset,
                 chain: chain,
-                balance: balances[asset.id] ?? .loading,
+                balance: walletBalances[asset.id] ?? .loading,
                 price: asset.priceID.flatMap { prices[$0] }
             )
         }

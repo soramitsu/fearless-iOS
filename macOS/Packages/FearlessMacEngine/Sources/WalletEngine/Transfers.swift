@@ -26,11 +26,19 @@ enum Quote {
     case evm(EVMTransfer)
     case solana(message: Data, fee: UInt64, validity: SolanaBlockhashValidity)
     case bitcoin(BitcoinQuote)
+    case ton(TonPayment)
+    case iroha(ReviewedXorPayment)
+    var accountDeposit: UInt64? {
+        if case let .solana(_, _, validity) = self { return validity.accountDeposit }
+        return nil
+    }
     var cost: BigUInt {
         switch self {
         case let .substrate(_, _, _, fee, _): return fee
         case let .evm(tx): return tx.cost
         case let .solana(_, fee, _): return BigUInt(fee)
+        case let .ton(payment): return BigUInt(payment.fee.units) ?? 0
+        case .iroha: return BigUInt(NativeXorTransfer.feeUnits)
         case let .bitcoin(tx): return BigUInt(tx.selection.feeSats)
         }
     }
@@ -116,6 +124,45 @@ extension NetworkServices: TransferServicing {
         return fee
     }
 
+    private func evaluateXor(_ request: TransferRequest, network: IrohaConnectNetwork,
+                             review: FeeReview?) async throws -> (TransferPreparation, Result<Quote, WalletError>) {
+        guard network.walletSendEnabled, request.assetID == .native(network.chainID), request.amount.decimals == 9,
+              let units = BigUInt(request.amount.units) else { throw WalletError.unsupportedAsset }
+        let wallet = try await store.wallet(request.walletID)
+        let sender = try await store.address(of: request.walletID, on: network.chainID)
+        guard NexusKeyAlgorithm.forAddress(sender) == .ed25519 else {
+            throw WalletError.transferRejected("Sending on this Mac requires an Ed25519 SORA Nexus key.")
+        }
+        let ledger = IrohaLedger(deployment: network, session: session)
+        let balance = try await ledger.funds(address: sender).transferable
+        try await ledger.verifyTerms()
+        let cost = BigUInt(NativeXorTransfer.feeUnits)
+        let fee = try Self.amount(cost, decimals: 9)
+        let available = try Self.amount(balance > cost ? balance - cost : 0, decimals: 9)
+        var result = TransferPreparation(request: request, fee: .init(assetID: request.assetID, amount: fee),
+                                         issues: [], maxSendable: available)
+        if wallet.isWatchOnly || !wallet.hasRecoveryPhrase { result.issues.append(.watchOnlyWallet) }
+        if request.amount.isZero { result.issues.append(.amountIsZero) }
+        if units > balance { result.issues.append(.insufficientBalance(available: available)) }
+        else if units + cost > balance { result.issues.append(.insufficientBalanceForFee(fee: fee)) }
+        if !network.accepts(address: request.recipient) || NexusKeyAlgorithm.forAddress(request.recipient) != .ed25519 {
+            result.issues.append(.invalidRecipient("Use an Ed25519 address for " + network.displayName + "."))
+        } else if request.recipient == sender { result.issues.append(.recipientIsSender) }
+        guard result.canSubmit else {
+            return (result, .failure(.transferRejected("Review the transfer issues before submitting.")))
+        }
+        let draft = try ReviewedXorPayment(network: network, from: sender, recipient: request.recipient,
+                                           amount: request.amount.plainString, fee: NativeXorTransfer.feeLimit, now: Date())
+        if let review {
+            guard case let .iroha(previous) = review.quote, previous.payment.ledger == draft.payment.ledger,
+                  previous.payment.sender == draft.payment.sender, previous.payment.recipient == draft.payment.recipient,
+                  previous.payment.amount == draft.payment.amount, previous.payment.fee == draft.payment.fee else {
+                throw WalletError.transferRejected("Review the updated payment before signing.")
+            }
+        }
+        return (result, .success(.iroha(draft)))
+    }
+
     private func evaluate(_ req: TransferRequest, review: FeeReview? = nil) async -> (TransferPreparation, Result<Quote, WalletError>) {
         if req.assetID.chainID == Catalog.bitcoinID {
             return await evaluateBitcoin(req, review: review)
@@ -123,6 +170,12 @@ extension NetworkServices: TransferServicing {
         var result = TransferPreparation(request: req, fee: nil, issues: [], maxSendable: nil)
         do {
             let chain = try Catalog.chain(req.assetID.chainID)
+            if let network = chain.ton {
+                return try await evaluateTon(req, network: network, review: review)
+            }
+            if let network = chain.iroha {
+                return try await evaluateXor(req, network: network, review: review)
+            }
             let soraAsset = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[req.assetID] : nil
             guard let decimals = chain.id == .soraMainnet ? soraAsset?.decimals : chain.assets.first(where: { $0.key == req.assetID.key })?.decimals,
                   let native = chain.assets.first, req.amount.decimals == decimals,
@@ -196,6 +249,9 @@ extension NetworkServices: TransferServicing {
                 }
                 if chain.ecosystem == .solana {
                     guard let lamports = UInt64(exactly: quantity) else { throw WalletError.unsupportedAsset }
+                    if !req.assetID.isNative, recipientIsValid, sender != dest {
+                        return try await solanaTokenQuote(req.assetID, sender: sender, recipient: dest, amount: lamports)
+                    }
                     return try await solanaQuote(chain.id, sender: sender, recipient: dest, lamports: lamports)
                 }
                 return try await .evm(evmQuote(normalized, chain: chain, sender: sender, amount: quantity))
@@ -205,12 +261,27 @@ extension NetworkServices: TransferServicing {
                 quote = try await .evm(refresh(tx, chain: chain.id, sender: sender))
             } else {
                 quote = try await freshQuote(quotedAmount)
+                if let review, case let .solana(current, _, _) = quote, !req.assetID.isNative {
+                    guard case let .solana(previous, _, _) = review.quote,
+                          SolanaWire.samePayment(previous, current),
+                          quote.accountDeposit == review.quote.accountDeposit, quote.cost == review.quote.cost else {
+                        throw WalletError.transferRejected(
+                            "Solana token accounts or costs changed. Review the payment again."
+                        )
+                    }
+                }
                 if let review, quote.cost > review.quote.cost {
                     throw WalletError.transferRejected("The current fee exceeds the reviewed fee. Review again.")
                 }
             }
             let fee = try Self.amount(quote.cost, decimals: native.decimals)
             result.fee = FeeEstimate(assetID: .native(chain.id), amount: fee)
+            if case let .solana(_, _, validity) = quote, let rent = validity.accountDeposit {
+                guard review == nil || review?.quote.accountDeposit == rent else {
+                    throw WalletError.transferRejected("The recipient account deposit changed. Review the transfer again.")
+                }
+                result.fee?.accountDeposit = try Self.amount(BigUInt(rent), decimals: native.decimals)
+            }
             let feeBalance = req.assetID.isNative ? balance : try await funds(
                 .native(chain.id),
                 address: sender,
@@ -228,7 +299,13 @@ extension NetworkServices: TransferServicing {
                 result.issues.append(.insufficientBalanceForFee(fee: fee))
             }
             let cost = req.assetID.isNative ? quote.cost : 0
-            if chain.ecosystem == .solana, recipientIsValid, !amount.isZero, amount <= capacity.maximum {
+            if chain.ecosystem == .solana, !req.assetID.isNative, feeBalance.transferable > quote.cost {
+                let minimum = try await BigUInt(Self.solanaInteger(rpc(chain.id, "getMinimumBalanceForRentExemption", [0])))
+                if feeBalance.transferable - quote.cost < minimum {
+                    result.issues.append(.wouldReapSender(minimumRemaining: try Self.amount(minimum, decimals: native.decimals)))
+                }
+            }
+            if chain.ecosystem == .solana, req.assetID.isNative, recipientIsValid, !amount.isZero, amount <= capacity.maximum {
                 // A system account may close at zero, but a transfer must not
                 // leave either account with a new rent-paying balance.
                 let minimum = try await BigUInt(Self.solanaInteger(rpc(chain.id, "getMinimumBalanceForRentExemption", [0])))
@@ -295,6 +372,11 @@ extension NetworkServices: TransferServicing {
     /// Substrate paths and password rules of one phrase share its EVM account).
     func transferSlot(_ request: TransferRequest) async throws -> String {
         let id = request.assetID.chainID
+        if let network = try Catalog.chain(id).ton {
+            let sender = try await store.tonAccount(for: request.walletID)
+            return TonTransferTransactionRequest.submissionKey(network: network == .testnet ? .testnet : .mainnet,
+                                                                sender: sender.rawAddress)
+        }
         return try await id.rawValue + "/" + store.address(of: request.walletID, on: id)
     }
 
@@ -343,6 +425,24 @@ extension NetworkServices: TransferServicing {
                 )
                 bytes = try rt.encode(builder, crypto: type, signature: sig)
                 hash = try bytes.blake2b32().toHex(includePrefix: true)
+            case let .ton(payment):
+                guard payment.request.submissionKey == slot else { throw WalletError.invalidSeed }
+                mortality = nil
+                let signed = try await store.signTonSubmission(payment.request,
+                    walletID: request.walletID, approval: approval, epoch: store.generation)
+                bytes = signed.boc
+                hash = signed.messageHashHex
+            case let .iroha(draft):
+                let previous = try await store.localTransfers(shownIn: request.walletID)
+                guard !previous.contains(where: {
+                    $0.item.assetID == request.assetID && $0.item.status == .pending &&
+                        $0.item.amount == request.amount && $0.item.counterparty == request.recipient
+                }) else {
+                    throw WalletError.transferRejected("This payment is pending. Check Activity before sending again.")
+                }
+                mortality = nil
+                bytes = try await draft.authorize(wallet: request.walletID, signer: store, approval: approval)
+                hash = draft.payment.transactionHash
             case let .solana(message, _, validity):
                 let recipient = request.recipient.trimmingCharacters(in: .whitespacesAndNewlines)
                 let pending = try await store.localTransfers(shownIn: request.walletID).filter {
@@ -388,7 +488,7 @@ extension NetworkServices: TransferServicing {
                 direction: .outgoing,
                 counterparty: bitcoinQuote?.recipient ?? request.recipient,
                 amount: request.amount,
-                fee: prepared.fee?.amount,
+                fee: chain.iroha != nil ? nil : try quote.accountDeposit.map { try Self.amount(quote.cost - BigUInt($0), decimals: 9) } ?? prepared.fee?.amount,
                 timestamp: Date(),
                 status: .pending,
                 hash: hash,

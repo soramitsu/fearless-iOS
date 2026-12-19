@@ -35,9 +35,13 @@ struct SendReviewView: View {
                                 }
                                 Divider()
                             }
-                            ReviewRow("Network fee") {
+                            ReviewRow(model.feeTitle) {
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(model.feeText ?? "—").monospacedDigit()
+                                    if let deposit = model.depositText {
+                                        Text("Includes \(deposit) for the recipient’s token account")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                     if let fiat = model.feeFiatText {
                                         Text(fiat).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                                     }

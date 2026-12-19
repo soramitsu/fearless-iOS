@@ -10,7 +10,18 @@ final class ReceiveModel: Identifiable {
     enum AddressState: Equatable {
         case loading
         case loaded(String)
+        case viewOnly(NexusKeyAlgorithm, String)
         case failed(String)
+
+        static func resolve(_ address: String, on chain: ChainID) -> Self {
+            guard let network = IrohaConnectNetwork.allCases.first(where: { $0.chainID == chain }) else {
+                return .loaded(address)
+            }
+            guard network.accepts(address: address), let algorithm = NexusKeyAlgorithm.forAddress(address) else {
+                return .failed("The address does not match this SORA Nexus network.")
+            }
+            return algorithm == .ed25519 ? .loaded(address) : .viewOnly(algorithm, address)
+        }
     }
 
     let id = UUID()
@@ -90,7 +101,7 @@ final class ReceiveModel: Identifiable {
         do {
             let address = try await services.wallets.receiveAddress(of: wallet.id, on: chainID)
             guard current == generation else { return }
-            state = .loaded(address)
+            state = .resolve(address, on: chainID)
         } catch {
             guard current == generation else { return }
             state = .failed(ErrorText.message(for: error))

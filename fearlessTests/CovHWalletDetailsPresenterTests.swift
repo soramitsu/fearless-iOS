@@ -136,6 +136,23 @@ final class CovHWalletDetailsPresenterTests: XCTestCase {
         ])
     }
 
+    func testBitcoinRecoveryRequiresExplicitConfirmation() throws {
+        let wallet = try BitcoinTestWallet.wallet()
+        let chain = BitcoinTestWallet.chain
+        let context = CovHWalletDetailsPresenterContext(flow: .normal(wallet: wallet))
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        context.presenter.showActions(for: chain, account: account)
+        let items = try XCTUnwrap(context.wireframe.actionItems.first)
+        let names = items.map(CovHChainAccountFixture.actionName)
+        let index = try XCTUnwrap(names.firstIndex(of: "wrappedBitcoin"))
+        try XCTUnwrap(context.wireframe.actionCallbacks.first)(index)
+        XCTAssertNil(context.interactor.bitcoinRecovery)
+        let sheet = try XCTUnwrap(context.wireframe.sheets.first)
+        XCTAssertNotNil(sheet.closeAction)
+        sheet.actions.first?.handler?()
+        XCTAssertEqual(context.interactor.bitcoinRecovery, true)
+    }
+
     func testUniversalAccountOffersPasswordSwitch() throws {
         let chain = UniversalWalletRegistry.solanaMainnetChainModel
         let key = Data(repeating: 4, count: 32)

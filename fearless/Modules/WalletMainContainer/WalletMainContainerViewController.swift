@@ -8,6 +8,7 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
     // MARK: Private properties
 
     private let output: WalletMainContainerViewOutput
+    private let networkActions: WalletNetworkStatusViewController.Actions?
 
     private let balanceInfoViewController: UIViewController
     private let pageControllers: [UIViewController]
@@ -18,8 +19,10 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
         balanceInfoViewController: UIViewController,
         pageControllers: [UIViewController],
         output: WalletMainContainerViewOutput,
-        localizationManager: LocalizationManagerProtocol?
+        localizationManager: LocalizationManagerProtocol?,
+        networkActions: WalletNetworkStatusViewController.Actions? = nil
     ) {
+        self.networkActions = networkActions
         self.balanceInfoViewController = balanceInfoViewController
         self.pageControllers = pageControllers
         self.output = output
@@ -88,6 +91,7 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
         rootView.scanQRButton.addTarget(self, action: #selector(handleScanQRTap), for: .touchUpInside)
         rootView.searchButton.addTarget(self, action: #selector(handleSearchTap), for: .touchUpInside)
         rootView.selectNetworkButton.addTarget(self, action: #selector(handleSelectNetworkTap), for: .touchUpInside)
+        rootView.sunlit.syncDial.addTarget(self, action: #selector(showNetworkStatus), for: .touchUpInside)
 
         let walletBalanceTapGesture = UITapGestureRecognizer(target: self, action: #selector(handleBalanceDidTap))
         rootView.walletBalanceViewContainer.addGestureRecognizer(walletBalanceTapGesture)
@@ -124,6 +128,23 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
 
     @objc private func handleSelectNetworkTap() {
         output.didTapSelectNetwork()
+    }
+
+    @objc private func showNetworkStatus() {
+        let home = rootView.sunlit
+        guard presentedViewController == nil, !home.syncTracker.connections.isEmpty else { return }
+
+        let status = WalletNetworkStatusViewController(
+            tracker: home.syncTracker, locale: rootView.locale, actions: networkActions
+        )
+        home.onConnectionsChange = { [weak status] tracker in
+            status?.update(tracker)
+        }
+        let navigation = UINavigationController(rootViewController: status)
+        navigation.modalPresentationStyle = .pageSheet
+        navigation.sheetPresentationController?.prefersGrabberVisible = true
+        navigation.navigationBar.tintColor = FWSunlit.Palette.brandText
+        present(navigation, animated: true)
     }
 
     @objc private func handleBalanceDidTap() {

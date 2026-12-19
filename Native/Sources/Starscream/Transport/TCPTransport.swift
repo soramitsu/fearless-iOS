@@ -218,9 +218,9 @@ public class TCPTransport: AuthorizedTransport, ConnectionEventSerializing, Conn
                 if case .posix(.ETIMEDOUT) = error { event = .timeout }
                 else { event = .waiting(error: error) }
             case .cancelled:
-                invalidateWriteContext(current); event = .cancelled
+                retireCurrent(); event = .cancelled
             case .failed(let error):
-                invalidateWriteContext(current); event = .failed(error)
+                retireCurrent(); event = .failed(error)
             case .setup, .preparing: return
             @unknown default: return
             }
@@ -254,9 +254,16 @@ public class TCPTransport: AuthorizedTransport, ConnectionEventSerializing, Conn
     internal func handleRead(data: Data?, isFinal: Bool, error: NWError?, context current: EventContext) {
         withCurrent(current) {
             if let data = data { delegate?.connectionChanged(state: .receive(data)) }
-            // A delegate may retire/reconnect recursively. Recheck identity
-            // before scheduling another receive, always on this same socket.
-            if !isFinal && error == nil { readLoop(current) }
+            // A receive callback may have replaced this socket. A bare FIN or read error
+            // can end the read loop without a separate failed state from Network.framework.
+            guard context === current, current.generation.isCurrent else { return }
+            if isFinal || error != nil {
+                retireCurrent()
+                let failure: Error = error ?? URLError(.networkConnectionLost)
+                delegate?.connectionChanged(state: .failed(failure))
+            } else {
+                readLoop(current)
+            }
         }
     }
 

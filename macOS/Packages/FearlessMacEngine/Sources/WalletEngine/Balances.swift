@@ -95,7 +95,14 @@ extension NetworkServices: BalanceServicing {
         let chain = try Catalog.chain(asset.chainID)
         let soraToken = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[asset] : nil
         guard chain.id == .soraMainnet ? soraToken != nil : chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
+        if let network = chain.ton {
+            return try await TonNode(network: network, session: session).funds(address)
+        }
+        if let deployment = chain.iroha {
+            return try await IrohaLedger(deployment: deployment, session: session).funds(address: address)
+        }
         if chain.ecosystem == .solana {
+            if !asset.isNative { return try await solanaTokenFunds(asset, owner: address) }
             let account = try await solanaAccount(address, on: chain.id)
             let total = BigUInt(account?.lamports ?? 0)
             return Funds(free: total, total: total, transferable: account?.canTransferSOL == true ? total : 0,
@@ -231,10 +238,10 @@ extension NetworkServices: BalanceServicing {
                     do {
                         if id.chainID == Catalog.bitcoinID {
                             guard id == BitcoinNetworkService.assetID else { throw WalletError.unsupportedAsset }
-                            let descriptor = try await self.store.bitcoinDescriptor(of: walletID)
+                            let descriptor = try await self.store.bitcoinDiscovery(of: walletID)
                             let reserved = try await self.store.reservedBitcoinInputs()
                             let balance = try await self.bitcoin.balance(descriptor, excluding: reserved)
-                            guard try await self.store.bitcoinDescriptor(of: walletID) == descriptor else {
+                            guard try await self.store.bitcoinDiscovery(of: walletID) == descriptor else {
                                 throw WalletError.walletNotFound
                             }
                             return (id, .success(balance))

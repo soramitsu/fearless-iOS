@@ -28,6 +28,16 @@ final class TonTransferTransactionBuilderTests: XCTestCase {
         XCTAssertEqual(result.messageHashHex, "25bdaa831cfc4f67550585691850fcf10b52875682f431a97935346942af07b2")
     }
 
+    func testTestnetUsesFlaggedSenderAndRetainsRecipientBouncePolicy() throws {
+        let sender = try TonSwift.Address.parse(Self.sender).toString(testOnly: true, bounceable: false)
+        let recipient = try TonSwift.Address.parse(Self.recipient).toString(testOnly: true, bounceable: true)
+        let signed = try build(request: makeRequest(network: .testnet, senderAddress: sender, recipientAddress: recipient))
+        XCTAssertEqual(signed.walletAddress, sender)
+        XCTAssertTrue(try TonTransferTransactionBuilder.requiredBounceFlag(forRecipientAddress: recipient, network: .testnet))
+        XCTAssertThrowsError(try TonTransferTransactionBuilder.requiredBounceFlag(forRecipientAddress: recipient))
+        XCTAssertThrowsError(try build(request: makeRequest(network: .testnet)))
+    }
+
     func testSequenceZeroIncludesStateInitAndProducesStableDeploymentMessage() throws {
         let result = try build(
             request: makeRequest(sequenceNumber: 0, comment: nil)
@@ -109,7 +119,7 @@ final class TonTransferTransactionBuilderTests: XCTestCase {
         XCTAssertFalse(result.boc.isEmpty)
     }
 
-    func testRejectsUnsupportedJettonAndTestnetScopeBeforeKeyOrAddressParsing() {
+    func testRejectsUnsupportedJettonsBeforeKeyOrAddressParsing() {
         assertError(
             .unsupportedAsset,
             request: makeRequest(
@@ -122,6 +132,7 @@ final class TonTransferTransactionBuilderTests: XCTestCase {
         assertError(
             .unsupportedNetwork,
             request: makeRequest(
+                asset: .jetton(masterAddress: "unsupported"),
                 network: .testnet,
                 senderAddress: "malformed-sender",
                 recipientAddress: "malformed-recipient"
@@ -944,7 +955,7 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertTrue(remote.broadcastBocs.isEmpty)
     }
 
-    func testUnsupportedJettonAndTestnetFailBeforeAnyRemoteCall() async {
+    func testUnsupportedJettonAndMismatchedTestnetEndpointFailBeforeAnyRemoteCall() async {
         let jettonRemote = FakeRemote()
         let jettonError = await sendError(
             service: makeService(remote: jettonRemote),
@@ -958,7 +969,7 @@ final class TonSendServiceTests: XCTestCase {
             service: makeService(remote: testnetRemote),
             request: makeRequest(network: .testnet)
         )
-        XCTAssertEqual(testnetError as? TonTransferTransactionBuilderError, .unsupportedNetwork)
+        XCTAssertEqual(testnetError as? TonSendServiceError, .untrustedFeeQuoteEndpoint)
         XCTAssertTrue(testnetRemote.callOrder.isEmpty)
     }
 

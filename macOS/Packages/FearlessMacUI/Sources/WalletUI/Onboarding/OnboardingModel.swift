@@ -237,6 +237,13 @@ final class OnboardingModel: Identifiable {
         pendingSource != nil
     }
 
+    var confirmedNexusKey: NexusKeyAlgorithm? {
+        switch pendingSource {
+        case let .created(_, options)?, let .mnemonic(_, options)?: return options.nexusAlgorithm
+        default: return nil
+        }
+    }
+
     var canFinish: Bool {
         step == .confirm && !walletName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingSource != nil && !isWorking
     }
@@ -528,7 +535,7 @@ final class OnboardingModel: Identifiable {
 
     /// The source of the create path: the phrase made here.
     private func createdSource() -> WalletImportSource? {
-        phrase.isEmpty ? nil : .created(words: phrase, options: .standard)
+        phrase.isEmpty ? nil : .created(words: phrase, options: DerivationOptions(nexusAlgorithm: derivation.nexusAlgorithm))
     }
 
     /// True while a confirmation started at `generation` from `source` on

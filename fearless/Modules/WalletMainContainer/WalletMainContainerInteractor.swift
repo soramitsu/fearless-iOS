@@ -10,6 +10,7 @@ final class WalletMainContainerInteractor {
 
     private let accountRepository: AnyDataProviderRepository<MetaAccountModel>
     private let chainRepository: AnyDataProviderRepository<ChainModel>
+    private let chainRegistry: ChainRegistryProtocol?
     private var wallet: MetaAccountModel
     private let operationQueue: OperationQueue
     private let eventCenter: EventCenterProtocol
@@ -34,6 +35,7 @@ final class WalletMainContainerInteractor {
     init(
         accountRepository: AnyDataProviderRepository<MetaAccountModel>,
         chainRepository: AnyDataProviderRepository<ChainModel>,
+        chainRegistry: ChainRegistryProtocol? = nil,
         wallet: MetaAccountModel,
         operationQueue: OperationQueue,
         eventCenter: EventCenterProtocol,
@@ -52,6 +54,7 @@ final class WalletMainContainerInteractor {
     ) {
         self.wallet = wallet
         self.chainRepository = chainRepository
+        self.chainRegistry = chainRegistry
         self.accountRepository = accountRepository
         self.operationQueue = operationQueue
         self.eventCenter = eventCenter
@@ -77,6 +80,24 @@ final class WalletMainContainerInteractor {
     }
 
     // MARK: - Private method
+
+    // Read the live socket pool. A catalog download can finish before the registry
+    // applies its changes, and the first socket events can predate this screen.
+    private func refreshConnections() {
+        guard let chainRegistry else { return }
+        var snapshot: [String: FWSyncTracker.Network] = [:]
+        for chain in chainRegistry.substrateChainsForStatus where !chain.disabled {
+            guard let connection = chainRegistry.getConnection(for: chain.chainId) else {
+                snapshot[chain.chainId] = .init(name: chain.name, state: .unreachable, canRetry: true)
+                continue
+            }
+            let state = (connection as? FailoverChainConnection)?.connectionState ?? .notConnected
+            snapshot[chain.chainId] = .init(
+                name: chain.name, state: WalletSyncUpdate.connection(for: state), canRetry: WalletSyncUpdate.canRetry(state)
+            )
+        }
+        output?.didReceive(syncUpdate: .connections(snapshot))
+    }
 
     private func fetchNetworkManagmentFilter() {
         guard let identifier = wallet.networkManagmentFilter else {
@@ -258,6 +279,7 @@ extension WalletMainContainerInteractor: WalletMainContainerInteractorInput {
     func setup(with output: WalletMainContainerInteractorOutput) {
         self.output = output
         eventCenter.add(observer: self, dispatchIn: .main)
+        refreshConnections()
         fetchNetworkManagmentFilter()
         checkNftAvailability()
         checkStoredWalletRecords()
@@ -410,16 +432,28 @@ extension WalletMainContainerInteractor: EventVisitorProtocol {
         output?.didReceive(syncUpdate: .catalogFailed)
     }
 
+    func processChainsSetupCompleted() {
+        refreshConnections()
+    }
+
     func processChainReconnecting(event: ChainReconnectingEvent) {
+        // Ignore events queued before this chain was removed or its socket replaced.
+        let id = event.chain.chainId
+        let connection = chainRegistry?.getConnection(for: id)
+        if chainRegistry != nil, connection == nil { return }
+        let state = (connection as? FailoverChainConnection)?.connectionState ?? event.state
         output?.didReceive(syncUpdate: .connection(
-            chainId: event.chain.chainId,
-            WalletSyncUpdate.connection(for: event.state)
+            chainId: id,
+            name: event.chain.name,
+            WalletSyncUpdate.connection(for: state),
+            canRetry: WalletSyncUpdate.canRetry(state)
         ))
     }
 }
 
 extension WalletMainContainerInteractor: ApplicationHandlerDelegate {
     func didReceiveWillEnterForeground(notification _: Notification) {
+        refreshConnections()
         checkDeprecatedAccountIssues()
     }
 }

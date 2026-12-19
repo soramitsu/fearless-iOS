@@ -232,6 +232,7 @@
 		07F2B75728A3A4B800280C38 /* ChainCollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F2B75628A3A4B800280C38 /* ChainCollectionView.swift */; };
 		07F2B75C28A6565500280C38 /* assets.json in Resources */ = {isa = PBXBuildFile; fileRef = 07F2B75A28A6533900280C38 /* assets.json */; };
 		07F2B75D28A6565900280C38 /* chains.json in Resources */ = {isa = PBXBuildFile; fileRef = 07F2B75B28A6535B00280C38 /* chains.json */; };
+		91BA36F822C041B8BDA2EC49 /* v13 in Resources */ = {isa = PBXBuildFile; fileRef = 09ED51333EEB46E386601150 /* v13 */; };
 		07F2B75F28AA183C00280C38 /* PrintTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F2B75E28AA183C00280C38 /* PrintTimer.swift */; };
 		07F2B76128AB806400280C38 /* SnapshotHotBootBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F2B76028AB806400280C38 /* SnapshotHotBootBuilder.swift */; };
 		07F2B76328ACDA7800280C38 /* RuntimeHotBootSnapshotFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F2B76228ACDA7800280C38 /* RuntimeHotBootSnapshotFactory.swift */; };
@@ -1162,6 +1163,7 @@
 		6F191B842B23E462DE2B9FFE /* SubqueryHistoryPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79632D46E9C36B53FA74DCF0 /* SubqueryHistoryPipelineTests.swift */; };
 		6F2A4BA0A196E70EF33F6A18 /* CovASelectValidatorsConfirmPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADDF207D3C4BCEED2F529E9 /* CovASelectValidatorsConfirmPresenterTests.swift */; };
 		6FA6FA6944AD6519FB8A2AC0 /* WalletMainContainerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961642321C9AD1885325A3D7 /* WalletMainContainerViewController.swift */; };
+		6FABDA480CD5A2F11A21A8D7 /* WalletNetworkStatusViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96177270AF21106B46140785 /* WalletNetworkStatusViewController.swift */; };
 		6FAC7E8F0DACB3F2AA0BE825 /* LiquidityPoolSupplyConfirmProtocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCCD9A6B753FD1510D3DD311 /* LiquidityPoolSupplyConfirmProtocols.swift */; };
 		6FB403C3E6231358495BA7B3 /* LiquiditySupplyRouterSpy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 918659B789EAE0AAE91DE696 /* LiquiditySupplyRouterSpy.swift */; };
 		6FD2DD65ED06C3E7F6709D61 /* CovBAnalyticsValidatorsModuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E7E4ACAED1C8C621208478F /* CovBAnalyticsValidatorsModuleTests.swift */; };
@@ -4518,6 +4520,8 @@
 		FAE6018E2ECA700100000001 /* SolanaBalanceSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6018F2ECA700100000001 /* SolanaBalanceSync.swift */; };
 		FAE601902ECA700100000001 /* SolanaBalanceSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601912ECA700100000001 /* SolanaBalanceSyncTests.swift */; };
 		FAE601922ECA700100000001 /* SolanaTransactionHistorySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601932ECA700100000001 /* SolanaTransactionHistorySync.swift */; };
+		B1202E5C064D4D4A8964A764 /* SolanaTokenMovement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 422317648A3240248D0C782B /* SolanaTokenMovement.swift */; };
+		70D41E4002C0459AA647E63B /* SolanaTokenPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C95C8B5D67449419D2C663F /* SolanaTokenPlan.swift */; };
 		FAE601942ECA700100000001 /* SolanaTransactionHistorySyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601952ECA700100000001 /* SolanaTransactionHistorySyncTests.swift */; };
 		FAE601962ECA700100000001 /* SolanaRpcClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601972ECA700100000001 /* SolanaRpcClient.swift */; };
 		FAE601982ECA700100000001 /* SolanaRpcClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601992ECA700100000001 /* SolanaRpcClientTests.swift */; };
@@ -4931,6 +4935,7 @@
 		07F2B75628A3A4B800280C38 /* ChainCollectionView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChainCollectionView.swift; sourceTree = "<group>"; };
 		07F2B75A28A6533900280C38 /* assets.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = assets.json; sourceTree = "<group>"; };
 		07F2B75B28A6535B00280C38 /* chains.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = chains.json; sourceTree = "<group>"; };
+		09ED51333EEB46E386601150 /* v13 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = v13; path = "remote-config/production/chains/v13"; sourceTree = SOURCE_ROOT; };
 		07F2B75E28AA183C00280C38 /* PrintTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintTimer.swift; sourceTree = "<group>"; };
 		07F2B76028AB806400280C38 /* SnapshotHotBootBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotHotBootBuilder.swift; sourceTree = "<group>"; };
 		07F2B76228ACDA7800280C38 /* RuntimeHotBootSnapshotFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeHotBootSnapshotFactory.swift; sourceTree = "<group>"; };
@@ -6934,6 +6939,7 @@
 		9599BB701C1F4B83BF940151 /* EraPagingMappingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EraPagingMappingTests.swift; sourceTree = "<group>"; };
 		95E99759DDE4745C97E70F9C /* CovJWcSupportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovJWcSupportTests.swift; sourceTree = "<group>"; };
 		961642321C9AD1885325A3D7 /* WalletMainContainerViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WalletMainContainerViewController.swift; sourceTree = "<group>"; };
+		96177270AF21106B46140785 /* WalletNetworkStatusViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletNetworkStatusViewController.swift; sourceTree = "<group>"; };
 		9622C6C3102EF12BEE78D63D /* AssetSelectionViewFactory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetSelectionViewFactory.swift; sourceTree = "<group>"; };
 		96264E0F052FE9857CEA835C /* RewardEngineBoundaryFollowupTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RewardEngineBoundaryFollowupTests.swift; sourceTree = "<group>"; };
 		965FE8519378268A3ACE8430 /* CovJOnRootSupportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovJOnRootSupportTests.swift; sourceTree = "<group>"; };
@@ -9236,6 +9242,8 @@
 		FAE6018F2ECA700100000001 /* SolanaBalanceSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaBalanceSync.swift; sourceTree = "<group>"; };
 		FAE601912ECA700100000001 /* SolanaBalanceSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaBalanceSyncTests.swift; sourceTree = "<group>"; };
 		FAE601932ECA700100000001 /* SolanaTransactionHistorySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransactionHistorySync.swift; sourceTree = "<group>"; };
+		422317648A3240248D0C782B /* SolanaTokenMovement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = macOS/Packages/FearlessMacEngine/Sources/WalletEngine/Solana/SolanaTokenMovement.swift; sourceTree = SOURCE_ROOT; };
+		2C95C8B5D67449419D2C663F /* SolanaTokenPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = macOS/Packages/FearlessMacEngine/Sources/WalletEngine/Solana/SolanaTokenPlan.swift; sourceTree = SOURCE_ROOT; };
 		FAE601952ECA700100000001 /* SolanaTransactionHistorySyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransactionHistorySyncTests.swift; sourceTree = "<group>"; };
 		FAE601972ECA700100000001 /* SolanaRpcClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaRpcClient.swift; sourceTree = "<group>"; };
 		FAE601992ECA700100000001 /* SolanaRpcClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaRpcClientTests.swift; sourceTree = "<group>"; };
@@ -10448,6 +10456,7 @@
 				57515A7DF6A745AA63CCF985 /* ProtectedKeychainRecoveryCheckViewController.swift */,
 				DEC72ACCA21471C6A9580180 /* WalletMainContainerInteractor.swift */,
 				961642321C9AD1885325A3D7 /* WalletMainContainerViewController.swift */,
+				96177270AF21106B46140785 /* WalletNetworkStatusViewController.swift */,
 				44FDDC470A6921DC2258939E /* WalletMainContainerViewLayout.swift */,
 				D91CE14014311655D9FFC5D4 /* WalletMainContainerViewLayout+Sunlit.swift */,
 				5E096A576B747C09B14FD38D /* WalletMainContainerAssembly.swift */,
@@ -12817,6 +12826,7 @@
 				07F2B75A28A6533900280C38 /* assets.json */,
 				076D9D6129506CE3002762E3 /* polkaswapSettings.json */,
 				07F2B75B28A6535B00280C38 /* chains.json */,
+				09ED51333EEB46E386601150 /* v13 */,
 				07C3397029178D390057C4A5 /* types.json */,
 				84452F7025D5E2B300F47EC5 /* runtime-westend.json */,
 				84452F7125D5E2B300F47EC5 /* runtime-polkadot.json */,
@@ -14287,6 +14297,8 @@
 				FAE6013D2ECA700100000001 /* SolanaIndexerClient.swift */,
 				FAE6018F2ECA700100000001 /* SolanaBalanceSync.swift */,
 				FAE601932ECA700100000001 /* SolanaTransactionHistorySync.swift */,
+				422317648A3240248D0C782B /* SolanaTokenMovement.swift */,
+				2C95C8B5D67449419D2C663F /* SolanaTokenPlan.swift */,
 				FAE601972ECA700100000001 /* SolanaRpcClient.swift */,
 				FAE6019B2ECA700100000001 /* SolanaTransferTransactionBuilder.swift */,
 				FAE6019D2ECA700100000001 /* SolanaSendService.swift */,
@@ -21963,6 +21975,7 @@
 				AE2060B02637068700357578 /* CIKeys.stencil in Resources */,
 				9D5F6A48E7A9166B9341F417 /* NetworkInfoViewController.xib in Resources */,
 				07F2B75D28A6565900280C38 /* chains.json in Resources */,
+				91BA36F822C041B8BDA2EC49 /* v13 in Resources */,
 				84FFE50D261290BC0054EA63 /* NetworkInfoView.xib in Resources */,
 				2624D8CEBB61A185A5E8B994 /* AccountExportPasswordViewController.xib in Resources */,
 				48E7D7072820F66F286A0B9D /* StakingMainViewController.xib in Resources */,
@@ -23390,6 +23403,8 @@
 				FAE6013C2ECA700100000001 /* SolanaIndexerClient.swift in Sources */,
 				FAE6018E2ECA700100000001 /* SolanaBalanceSync.swift in Sources */,
 				FAE601922ECA700100000001 /* SolanaTransactionHistorySync.swift in Sources */,
+				B1202E5C064D4D4A8964A764 /* SolanaTokenMovement.swift in Sources */,
+				70D41E4002C0459AA647E63B /* SolanaTokenPlan.swift in Sources */,
 				FAE601962ECA700100000001 /* SolanaRpcClient.swift in Sources */,
 				FAE6019A2ECA700100000001 /* SolanaTransferTransactionBuilder.swift in Sources */,
 				FAE6019C2ECA700100000001 /* SolanaSendService.swift in Sources */,
@@ -24880,6 +24895,7 @@
 				275BC52008EC63F5A8267064 /* ProtectedKeychainRecoveryCheckViewController.swift in Sources */,
 				CFAC59D34B15A2FAC4CD8256 /* WalletMainContainerInteractor.swift in Sources */,
 				6FA6FA6944AD6519FB8A2AC0 /* WalletMainContainerViewController.swift in Sources */,
+				6FABDA480CD5A2F11A21A8D7 /* WalletNetworkStatusViewController.swift in Sources */,
 				FA7254412AC2E48500EC47A6 /* ABIParsing.swift in Sources */,
 				D403B7725ED25E20A20F9D6A /* WalletMainContainerViewLayout.swift in Sources */,
 				FB2B19263AF357A92912706E /* WalletMainContainerViewLayout+Sunlit.swift in Sources */,

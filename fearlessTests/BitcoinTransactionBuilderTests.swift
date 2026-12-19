@@ -2,6 +2,55 @@ import XCTest
 @testable import fearless
 
 final class BitcoinTransactionBuilderTests: XCTestCase {
+    func testWrappedSegWitVectorAndMixedInputSigning() throws {
+        let words = String(repeating: "abandon ", count: 11) + "about"
+        let account = try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: words, network: .testnet, purpose: .wrapped)
+        let wrapped = try account.address(change: 0, index: 0)
+        XCTAssertEqual(wrapped, "2Mww8dCYPUpKHofjgcXcBCEGmniw9CoaiD2")
+        let path = try BitcoinKeyDerivation.getReceivePath(network: .testnet, purpose: .wrapped)
+        XCTAssertEqual(path, "m/49'/1'/0'/0/0")
+        let nativePath = try BitcoinKeyDerivation.getReceivePath(network: .testnet)
+        let native = try BitcoinKeyDerivation.deriveKey(mnemonic: words, derivationPath: nativePath, network: .testnet)
+        let key = try BitcoinKeyDerivation.deriveKey(mnemonic: words, derivationPath: path, network: .testnet)
+        XCTAssertEqual(key.address, wrapped)
+        XCTAssertThrowsError(try BitcoinKeyDerivation.Purpose.spendingPath(path, network: .mainnet))
+        XCTAssertThrowsError(try BitcoinKeyDerivation.Purpose.spendingPath("m/49'/1'/0'/2/0", network: .testnet))
+        XCTAssertThrowsError(try BitcoinKeyDerivation.Purpose.spendingPath("m/49'/1'/0'/0/01", network: .testnet))
+        XCTAssertThrowsError(try BitcoinIndexerRoutes.normalizeSourceAddress(wrapped, network: .mainnet))
+        XCTAssertThrowsError(try BitcoinIndexerRoutes.normalizeSourceAddress(wrapped.lowercased(), network: .testnet))
+        XCTAssertEqual(try BitcoinIndexerRoutes.normalizeSourceAddress(wrapped, network: .testnet), wrapped)
+
+        let txid = String(repeating: "11", count: 32)
+        let nativeCoin = BitcoinSpendableUtxo(address: native.address, derivationPath: nativePath, txid: txid, valueSats: 10_000, vout: 0)
+        func wrappedCoin(_ address: String, script: String? = nil) -> BitcoinSpendableUtxo {
+            BitcoinSpendableUtxo(address: address, derivationPath: path, scriptPubKey: script, txid: txid, valueSats: 10_000, vout: 1)
+        }
+        let coins = [nativeCoin, wrappedCoin(wrapped)]
+        let selector = BitcoinUtxoSelector()
+        let sweep = try selector.sweep(feeRateSatPerVbyte: 2, utxos: coins)
+        XCTAssertEqual(sweep.feeSats, 402)
+        let selection = try selector.select(
+            amountSats: 15_000, changeAddress: native.address, feeRateSatPerVbyte: 2, network: .testnet, utxos: coins
+        )
+        XCTAssertEqual(selection.feeSats, 464)
+        func build(_ coin: BitcoinSpendableUtxo) throws -> BitcoinBuiltTransaction {
+            try BitcoinTransactionBuilder.buildP2wpkhTransaction(
+                mnemonic: words,
+                inputs: [nativeCoin, coin],
+                outputs: [.init(address: native.address, valueSats: 15_000)],
+                changeAddress: native.address,
+                feeRateSatPerVbyte: 2,
+                network: .testnet
+            )
+        }
+        let signed = try build(wrappedCoin(wrapped))
+        XCTAssertTrue(signed.txHex.contains("0100000017160014"))
+        XCTAssertEqual(signed.feeSats, selection.feeSats)
+        XCTAssertLessThanOrEqual(signed.vsize * 2, Int(signed.feeSats))
+        XCTAssertThrowsError(try build(wrappedCoin(wrapped.lowercased())))
+        XCTAssertThrowsError(try build(wrappedCoin(wrapped, script: "0014")))
+    }
+
     func testBuildsAndSignsMainnetP2wpkhTransactionMatchingWebVector() throws {
         let result = try BitcoinTransactionBuilder.buildP2wpkhTransaction(
             mnemonic: Self.mnemonic,

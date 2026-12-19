@@ -539,6 +539,11 @@ Seed: %@";
 "network.managment.favourite" = "Favorit";
 "network.status.connected" = "Terhubung";
 "network.status.connecting" = "Menghubungkan ...";
+"network.status.title" = "Status jaringan";
+"network.status.summary" = "%1$d dari %2$d jaringan terhubung";
+"network.status.pending" = "Menunggu";
+"network.status.unreachable" = "Tidak dapat dijangkau";
+"network.status.stale" = "Saldo di jaringan yang tidak terhubung mungkin belum diperbarui.";
 "network.url.address" = "Alamat URL";
 "nft.choose.recipient.title" = "Pilih penerima";
 "nft.collection.available.nfts" = "NFT yang tersedia dalam %skoleksi";
@@ -1327,7 +1332,7 @@ akan muncul di sini";
 
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Saldo tersimpan di beberapa akun token";
-"solana.transfer.token_balance_split.message" = "Saldo token ini terbagi di beberapa akun token, dan tidak ada satu pun yang menyimpan jumlah ini sendirian. Kirim jumlah yang lebih kecil terlebih dahulu, lalu kirim sisanya. Tidak ada yang dikirim.";
+"solana.transfer.token_balance_split.message" = "Pembayaran ini memerlukan lebih dari 16 akun token. Coba jumlah yang lebih kecil. Tidak ada yang dikirim.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Akses data tersimpan";
@@ -1502,7 +1507,7 @@ akan muncul di sini";
 "solana.transfer.insufficient_token.title" = "Token tidak cukup";
 "solana.transfer.insufficient_token.message" = "Dompet ini tidak menyimpan token ini sebanyak itu dalam satu akun. Kurangi jumlahnya lalu coba lagi. Tidak ada yang dikirim.";
 "solana.transfer.token_program_unsupported.title" = "Token ini belum bisa dikirim";
-"solana.transfer.token_program_unsupported.message" = "Versi ini dapat mengirim SOL dan token SPL standar. Token ini menggunakan Token-2022, yang belum didukung. Token tetap ada di dompet Anda, dan Anda masih bisa menerimanya.";
+"solana.transfer.token_program_unsupported.message" = "Kami tidak dapat memverifikasi transfer SPL standar atau Token-2022 tanpa ekstensi. Tidak ada token yang dikirim.";
 "solana.transfer.copy_signature" = "Salin ID transaksi";
 "solana.transfer.unknown.title" = "Status transfer tidak diketahui";
 "solana.transfer.unknown.message" = "Jaringan Solana mungkin telah menerima transfer ini. Jangan kirim ulang dari dompet atau aplikasi lain. Fearless menyimpan transaksi yang sudah ditandatangani: mencoba lagi akan mengirim transaksi yang sama, sehingga tidak bisa membayar dua kali. Transfer Solana selesai atau kedaluwarsa dalam sekitar dua menit.\n%@";

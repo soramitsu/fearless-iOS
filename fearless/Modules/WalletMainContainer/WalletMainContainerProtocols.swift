@@ -151,7 +151,17 @@ enum WalletHomeAction: Int, CaseIterable {
 enum WalletSyncUpdate: Equatable {
     case catalog(running: Bool)
     case catalogFailed
-    case connection(chainId: String, FWSyncTracker.Connection)
+    case connections([String: FWSyncTracker.Network])
+    case connection(chainId: String, name: String, FWSyncTracker.Connection, canRetry: Bool = false)
+
+    /// Retry can start a stopped socket or advance a scheduled attempt. Active
+    /// handshakes and offline sockets resume without user intervention.
+    static func canRetry(_ state: WebSocketEngine.State) -> Bool {
+        switch state {
+        case .notConnected, .waitingReconnection: return true
+        case .connecting, .connected, .notReachable: return false
+        }
+    }
 
     /// A connection still trying is syncing; one past the reconnect limit, or not reachable, is unreachable.
     /// A socket that has not started yet counts as connecting, so a cold start never flashes a failure.

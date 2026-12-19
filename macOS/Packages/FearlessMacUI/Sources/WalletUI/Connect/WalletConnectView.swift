@@ -6,7 +6,6 @@ import WalletCore
 struct WalletConnectView: View {
     let app: AppModel
     @Bindable var model: SolanaConnectModel
-    @Environment(\.openWindow) private var openWindow
     @State private var password = ""
     private struct Selection: Equatable {
         let wallet: Wallet?
@@ -14,33 +13,28 @@ struct WalletConnectView: View {
         let unlocked: Bool
     }
 
+    @State private var loading = true
     @State private var addresses: [Ecosystem: String] = [:]
     @State private var biometric = false
     @State private var reviewedCalldata = false
     @State private var selectedEVMNetwork: ChainID?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if app.route == .main, let prompt = model.prompts.first {
-                    confirmation(prompt)
-                } else {
-                    pairing
-                    if app.route != .main {
-                        Divider()
-                        Text("Unlock Fearless or finish setting up your wallet to approve a website.")
-                        Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
-                    } else if !model.sessions.isEmpty { websites }
-                }
-                if app.route == .main && model.isReviewingTransaction && model.prompts.isEmpty {
-                    ProgressView("Checking transaction details…").controlSize(.small)
-                }
-                if let failure = model.failure { InlineMessage(failure, kind: .error) }
-                else if let notice = model.notice { Text(notice).foregroundStyle(.secondary) }
-            }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 12) {
+            if let prompt = model.prompts.first {
+                confirmation(prompt)
+            }
+            if let failure = model.failure {
+                InlineMessage(failure, kind: .error, boxed: true)
+            }
         }
-        .frame(minWidth: 460, minHeight: 360)
         .task(id: Selection(wallet: app.selectedWallet, prompt: model.prompts.first, unlocked: app.isUnlocked)) {
+            loading = true
+            defer {
+                if !Task.isCancelled {
+                    loading = false
+                }
+            }
             addresses = [:]
             selectedEVMNetwork = nil
             biometric = false
@@ -54,32 +48,32 @@ struct WalletConnectView: View {
                     guard !Task.isCancelled else { return }
                     biometric = available == .enabled
                 }
-            } catch { if !Task.isCancelled { model.failure = error.localizedDescription } }
+            } catch {
+                if !Task.isCancelled {
+                    model.failure = error.localizedDescription
+                }
+            }
         }
         .onChange(of: model.prompts.first) { password = ""; reviewedCalldata = false }
-        .onChange(of: app.selectedWalletID) { password = "" }
-        .onChange(of: app.isUnlocked) { if !app.isUnlocked { password = "" } }
+        .onChange(of: app.selectedWalletID) { password = ""; reviewedCalldata = false }
+        .onChange(of: app.isUnlocked) {
+            if !app.isUnlocked {
+                password = ""
+            }
+        }
         .onDisappear { password = "" }
     }
 
-    private var pairing: some View {
-        WebsitePairingForm(
-            instructions: "Choose WalletConnect on the website. Open Fearless directly if offered, scan the code on your screen, or open a saved QR image.",
-            placeholder: "WalletConnect pairing link",
-            selectQR: PairingInput.selectQR,
-            connect: model.open,
-            reportError: { model.failure = $0 }
-        ).id(app.isUnlocked)
-    }
-
-    @ViewBuilder private func confirmation(_ prompt: WebsitePrompt) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Website request").font(.title2.bold())
-            Text(verbatim: prompt.site).font(.headline)
-            if !prompt.verified { Label("Website domain unverified", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+    private func confirmation(_ prompt: WebsitePrompt) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
             switch prompt {
             case let .connect(proposal, _):
-                Text("Choose the wallet to share with this website.")
+                WebsiteRequestHeader(
+                    service: .walletConnect,
+                    site: prompt.site,
+                    title: "Connect to this website?",
+                    unverified: !prompt.verified
+                )
                 walletPicker
                 let options = model.selectableEVMNetworks(for: proposal, addresses: addresses)
                 if !options.isEmpty {
@@ -91,72 +85,109 @@ struct WalletConnectView: View {
                     .accessibilityIdentifier("walletconnect-evm-networks")
                     .disabled(model.busy)
                 }
-                if let grants = try? model.grants(for: proposal, addresses: addresses, evmNetwork: selectedEVMNetwork) {
+                let grants = try? model.grants(for: proposal, addresses: addresses, evmNetwork: selectedEVMNetwork)
+                if loading {
+                    ProgressView("Checking accounts…").controlSize(.small)
+                } else if let grants {
                     ForEach(grants.keys.sorted(), id: \.self) { key in
                         if let grant = grants[key] {
                             let names = Set(grant.accounts.map { model.networkName(for: $0.blockchain) })
-                            Text(verbatim: names.sorted().joined(separator: ", ")).font(.headline)
-                            Text(verbatim: grant.accounts.first?.address ?? "").font(.callout.monospaced()).textSelection(.enabled)
-                            if !grant.methods.isDisjoint(with: ["solana_signTransaction", "solana_signAndSendTransaction", "solana_signAllTransactions"]) {
-                                Text("May request approval for Solana transactions.").font(.callout)
-                            }
-                            if !grant.methods.isDisjoint(with: ["eth_sendTransaction", "eth_signTransaction"]) {
-                                Text("May ask you to sign Ethereum-compatible transactions, including token approvals and swaps.").font(.callout)
-                            }
-                            if grant.methods.contains("eth_signTypedData_v4") {
-                                Text("May ask you to authorize token spending through Permit2.").font(.callout)
-                            }
-                            if !grant.methods.isDisjoint(with: ["personal_sign", "solana_signMessage"]) {
-                                Text("May request approval to sign a message.").font(.callout)
-                            }
+                            WebsitePermissions(
+                                networks: names.sorted(), addresses: Set(grant.accounts.map(\.address)).sorted(),
+                                methods: grant.methods
+                            )
                         }
                     }
-                    Button("Allow Connection") { approve(prompt, evmNetwork: selectedEVMNetwork) }
-                        .buttonStyle(.borderedProminent).disabled(model.busy)
                 } else {
-                    Text("Select a signing wallet that supports the website’s requested networks.").foregroundStyle(.secondary)
+                    InlineMessage(
+                        "Choose a signing wallet that supports the requested networks.",
+                        kind: .warning,
+                        boxed: true
+                    )
                 }
-            case let .sign(request, _, _, granted, payload):
-                let willSubmit = ["solana_signAndSendTransaction", "eth_sendTransaction"].contains(request.method)
-                let action = willSubmit ? "Sign and Submit" : request.method == "eth_signTypedData_v4" ? "Sign Allowance" : "Sign"
-                let canSign = !model.busy && (!payload.requiresCalldataReview || reviewedCalldata)
-                Text(verbatim: model.networkName(for: request.chainId)).foregroundStyle(.secondary)
-                switch payload {
-                case let .personalMessage(_, text):
-                    review(.message(text))
-                case let .ethereumTransaction(transaction, call):
-                    EthereumTransactionDetails(transaction: transaction, call: call, broadcast: willSubmit)
-                    if payload.requiresCalldataReview {
-                        Toggle("I reviewed the undecoded contract call", isOn: $reviewedCalldata)
-                    }
-                case let .permit2(permit, amount):
-                    EthereumPermitDetails(permit: permit, amount: amount)
-                case let .solana(operations):
-                    ForEach(operations.indices, id: \.self) { index in
-                        if operations.count > 1 {
-                            Divider()
-                            Text("Transaction \(index + 1) of \(operations.count)").font(.headline)
-                        }
-                        review(operations[index].review)
-                    }
-                    if willSubmit {
-                        Text("Fearless will submit this transaction to Solana when you approve.").foregroundStyle(.secondary)
-                    } else if request.method != "solana_signMessage" {
-                        Text("The website can submit the signed transaction.").foregroundStyle(.secondary)
-                    }
-                }
-                Text("Connected account: \(granted)").font(.callout.monospaced()).textSelection(.enabled)
-                walletPicker
-                if addresses[request.chainId.namespace == "eip155" ? .evm : .solana] == granted {
-                    ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
-                                  actionTitle: action, canSubmit: canSign,
-                                  submitPassword: { approve(prompt, approval: .password(password)) },
-                                  submitBiometrics: { approve(prompt, approval: .biometrics(reason: "Sign the reviewed website request")) })
-                    Button(action) { approve(prompt, approval: .password(password)) }
-                        .buttonStyle(.borderedProminent).disabled(password.isEmpty || !canSign)
-                } else { Text("Select the wallet for the connected account to sign.").foregroundStyle(.secondary) }
+                WebsiteDecisionBar(
+                    title: "Allow Connection", busy: model.busy,
+                    canApprove: !loading && grants != nil,
+                    decline: { Task { await model.decline(prompt) } },
+                    approve: { approve(prompt, evmNetwork: selectedEVMNetwork) }
+                )
+            case .sign:
+                signature(prompt)
             }
-            Button("Decline", role: .cancel) { Task { await model.decline(prompt) } }.disabled(model.busy)
+        }
+    }
+
+    @ViewBuilder private func signature(_ prompt: WebsitePrompt) -> some View {
+        if case let .sign(request, _, _, granted, payload) = prompt {
+            let willSubmit = ["solana_signAndSendTransaction", "eth_sendTransaction"].contains(request.method)
+            let signTitle = request.method == "eth_signTypedData_v4" ? "Sign Allowance" : "Sign"
+            let action = willSubmit ? "Sign and Submit" : signTitle
+            let canSign = !model.busy && (!payload.requiresCalldataReview || reviewedCalldata)
+            WebsiteRequestHeader(
+                service: .walletConnect,
+                site: prompt.site,
+                title: "Review signature request",
+                unverified: !prompt.verified
+            )
+            VStack(alignment: .leading, spacing: 10) {
+                Label(model.networkName(for: request.chainId), systemImage: "network").font(.headline)
+                Divider()
+                requestDetails(payload, method: request.method, willSubmit: willSubmit)
+            }.frame(maxWidth: .infinity, alignment: .leading).card()
+            Text("Connected account").font(.headline)
+            WebsiteAddress(address: granted)
+            walletPicker
+            let matchesAccount = addresses[request.chainId.namespace == "eip155" ? .evm : .solana] == granted
+            if matchesAccount {
+                ApprovalField(
+                    password: $password,
+                    canUseBiometrics: biometric,
+                    isWorking: model.busy,
+                    error: nil,
+                    actionTitle: action,
+                    canSubmit: canSign,
+                    submitPassword: { approve(prompt, approval: .password(password)) },
+                    submitBiometrics: {
+                        approve(prompt, approval: .biometrics(reason: "Sign the reviewed website request"))
+                    }
+                )
+            } else if !loading {
+                InlineMessage("Choose the wallet for the connected account to sign.", kind: .warning, boxed: true)
+            }
+            WebsiteDecisionBar(
+                title: action, busy: model.busy, canApprove: matchesAccount && canSign && !password.isEmpty,
+                decline: { Task { await model.decline(prompt) } },
+                approve: { approve(prompt, approval: .password(password)) }
+            )
+        }
+    }
+
+    @ViewBuilder private func requestDetails(
+        _ payload: ReviewedWebsiteRequest, method: String, willSubmit: Bool
+    ) -> some View {
+        switch payload {
+        case let .personalMessage(_, text):
+            review(.message(text))
+        case let .ethereumTransaction(transaction, call):
+            EthereumTransactionDetails(transaction: transaction, call: call, broadcast: willSubmit)
+            if payload.requiresCalldataReview {
+                Toggle("I reviewed the undecoded contract call", isOn: $reviewedCalldata)
+            }
+        case let .permit2(permit, amount):
+            EthereumPermitDetails(permit: permit, amount: amount)
+        case let .solana(operations):
+            ForEach(operations.indices, id: \.self) { index in
+                if operations.count > 1 {
+                    Divider()
+                    Text("Transaction \(index + 1) of \(operations.count)").font(.headline)
+                }
+                review(operations[index].review)
+            }
+            if willSubmit {
+                Text("Fearless will submit this transaction to Solana when you approve.").foregroundStyle(.secondary)
+            } else if method != "solana_signMessage" {
+                Text("The website can submit the signed transaction.").foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -165,7 +196,10 @@ struct WalletConnectView: View {
         case let .message(text):
             Text("Sign message").font(.headline)
             Text(verbatim: text).font(.body.monospaced()).textSelection(.enabled).padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                .frame(maxWidth: .infinity, alignment: .leading).background(
+                    .quaternary,
+                    in: RoundedRectangle(cornerRadius: 6)
+                )
         case let .transfer(recipient, lamports):
             Text("Authorize SOL transfer").font(.headline)
             Text("Amount: \(sol(lamports)) SOL")
@@ -204,41 +238,52 @@ struct WalletConnectView: View {
     }
 
     private var walletPicker: some View {
-        VStack(alignment: .leading) {
-            Picker("Wallet", selection: Binding(get: { app.selectedWalletID }, set: { id in
-                guard let id, id != app.selectedWalletID else { return }
-                addresses = [:]
-                Task { await app.selectWallet(id) }
-            })) {
-                ForEach(app.wallets) { wallet in Text(wallet.name).tag(Optional(wallet.id)) }
-            }
-        }
-    }
-
-    private var websites: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Divider()
-            Text("Connected websites").font(.headline)
-            ForEach(model.sessions, id: \.topic) { session in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(verbatim: URL(string: session.peer.url)?.host(percentEncoded: true) ?? "Unknown website")
-                        ForEach(Array(Set(session.accounts.map(\.address))).sorted(), id: \.self) { address in
-                            Text(verbatim: address).font(.caption.monospaced()).textSelection(.enabled)
-                        }
-                    }
-                    Spacer()
-                    Button("Disconnect") { Task { await model.disconnect(session.topic) } }
-                }
-            }
-        }
+        WebsiteWalletPicker(app: app, busy: model.busy) { addresses = [:] }
     }
 
     private func approve(_ prompt: WebsitePrompt, evmNetwork: ChainID? = nil, approval: UserApproval? = nil) {
         guard let wallet = app.selectedWalletID else { return }
         password = ""
         let reviewed = addresses
-        Task { await model.approve(prompt, walletID: wallet, addresses: reviewed, evmNetwork: evmNetwork, approval: approval) }
+        Task { await model.approve(
+            prompt,
+            walletID: wallet,
+            addresses: reviewed,
+            evmNetwork: evmNetwork,
+            approval: approval
+        ) }
     }
+}
 
+private struct WebsitePermissions: View {
+    let networks: [String]
+    let addresses: [String]
+    let methods: Set<String>
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(networks.joined(separator: ", "), systemImage: "network").font(.headline)
+            ForEach(addresses, id: \.self) { address in WebsiteAddress(address: address) }
+            Text("This website will see your public address.")
+            VStack(alignment: .leading, spacing: 7) {
+                if !methods.isDisjoint(with: [
+                    "solana_signTransaction", "solana_signAndSendTransaction", "solana_signAllTransactions"
+                ]) {
+                    Label("May request approval for Solana transactions", systemImage: "arrow.up.right")
+                }
+                if !methods.isDisjoint(with: ["eth_sendTransaction", "eth_signTransaction"]) {
+                    Label(
+                        "May request Ethereum-compatible transactions, token approvals and swaps",
+                        systemImage: "arrow.up.right"
+                    )
+                }
+                if methods.contains("eth_signTypedData_v4") {
+                    Label("May ask you to authorize token spending through Permit2", systemImage: "signature")
+                }
+                if !methods.isDisjoint(with: ["personal_sign", "solana_signMessage"]) {
+                    Label("May ask you to sign messages", systemImage: "signature")
+                }
+            }.font(.callout).foregroundStyle(.secondary)
+        }.card()
+    }
 }

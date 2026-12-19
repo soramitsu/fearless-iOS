@@ -18,6 +18,98 @@ final class BitcoinTests: XCTestCase {
         }
     }
 
+    func testWrappedSegWitVectorAndMixedInputSigning() throws {
+        let words = String(repeating: "abandon ", count: 11) + "about"
+        let account = try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: words, network: .testnet, purpose: .wrapped)
+        let wrapped = try account.address(change: 0, index: 0)
+        XCTAssertEqual(wrapped, "2Mww8dCYPUpKHofjgcXcBCEGmniw9CoaiD2")
+        let path = try BitcoinKeyDerivation.getReceivePath(network: .testnet, purpose: .wrapped)
+        XCTAssertEqual(path, "m/49'/1'/0'/0/0")
+        let nativePath = try BitcoinKeyDerivation.getReceivePath(network: .testnet)
+        let native = try BitcoinKeyDerivation.deriveKey(mnemonic: words, derivationPath: nativePath, network: .testnet)
+        let key = try BitcoinKeyDerivation.deriveKey(mnemonic: words, derivationPath: path, network: .testnet)
+        XCTAssertEqual(key.address, wrapped)
+        XCTAssertThrowsError(try BitcoinKeyDerivation.Purpose.spendingPath(path, network: .mainnet))
+        XCTAssertThrowsError(try BitcoinKeyDerivation.Purpose.spendingPath("m/49'/1'/0'/2/0", network: .testnet))
+        XCTAssertThrowsError(try BitcoinKeyDerivation.Purpose.spendingPath("m/49'/1'/0'/0/01", network: .testnet))
+        XCTAssertThrowsError(try BitcoinIndexerRoutes.normalizeSourceAddress(wrapped, network: .mainnet))
+        XCTAssertThrowsError(try BitcoinIndexerRoutes.normalizeSourceAddress(wrapped.lowercased(), network: .testnet))
+        XCTAssertEqual(try BitcoinIndexerRoutes.normalizeSourceAddress(wrapped, network: .testnet), wrapped)
+
+        let txid = String(repeating: "11", count: 32)
+        let nativeCoin = BitcoinSpendableUtxo(address: native.address, derivationPath: nativePath, txid: txid, valueSats: 10_000, vout: 0)
+        func wrappedCoin(_ address: String, script: String? = nil) -> BitcoinSpendableUtxo {
+            BitcoinSpendableUtxo(address: address, derivationPath: path, scriptPubKey: script, txid: txid, valueSats: 10_000, vout: 1)
+        }
+        let coins = [nativeCoin, wrappedCoin(wrapped)]
+        let selector = BitcoinUtxoSelector()
+        let sweep = try selector.sweep(feeRateSatPerVbyte: 2, utxos: coins)
+        XCTAssertEqual(sweep.feeSats, 402)
+        let selection = try selector.select(
+            amountSats: 15_000, changeAddress: native.address, feeRateSatPerVbyte: 2, network: .testnet, utxos: coins
+        )
+        XCTAssertEqual(selection.feeSats, 464)
+        func build(_ coin: BitcoinSpendableUtxo) throws -> BitcoinBuiltTransaction {
+            try BitcoinTransactionBuilder.buildP2wpkhTransaction(
+                privateKeys: [path: key.privateKey, nativePath: native.privateKey],
+                inputs: [nativeCoin, coin],
+                outputs: [.init(address: native.address, valueSats: 15_000)],
+                changeAddress: native.address,
+                feeSats: selection.feeSats,
+                network: .testnet
+            )
+        }
+        let signed = try build(wrappedCoin(wrapped))
+        XCTAssertTrue(signed.txHex.contains("0100000017160014"))
+        XCTAssertEqual(signed.feeSats, selection.feeSats)
+        XCTAssertLessThanOrEqual(signed.vsize * 2, Int(signed.feeSats))
+        XCTAssertThrowsError(try build(wrappedCoin(wrapped.lowercased())))
+        XCTAssertThrowsError(try build(wrappedCoin(wrapped, script: "0014")))
+    }
+
+    func testWrappedBitcoinRequiresOptInAndUnlockAndKeepsNativeReceive() async throws {
+        let wallet = try await fixture()
+        let service: any WalletServicing = wallet.store
+        let wrapped = try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: Self.words, purpose: .wrapped)
+        let change = try wrapped.address(change: 1, index: 2)
+        wallet.indexer.fund(change)
+        let path = try BitcoinKeyDerivation.getReceivePath(index: 2, change: 1, purpose: .wrapped)
+        let initial = await service.wrappedBitcoinEnabled(for: wallet.id)
+        XCTAssertFalse(initial)
+        do {
+            _ = try await wallet.store.bitcoinSigningKeys(of: wallet.id, paths: [path], approval: .password(password))
+            XCTFail("Used a wrapped key before recovery was enabled")
+        } catch { XCTAssertEqual(error as? WalletError, .invalidSeed) }
+        do {
+            try await service.setWrappedBitcoin(for: wallet.id, approval: .password("incorrect"))
+            XCTFail("Enabled recovery without approval")
+        } catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
+        try await service.setWrappedBitcoin(for: wallet.id, approval: .password(password))
+        let receive = try await service.receiveAddress(of: wallet.id, on: Catalog.bitcoinID)
+        XCTAssertEqual(receive, Self.first)
+        let balances = await wallet.network.balances(of: wallet.id, assets: [BitcoinNetworkService.assetID])
+        let balance = try XCTUnwrap(balances[BitcoinNetworkService.assetID]).get()
+        XCTAssertEqual(balance.transferable.units, "100000")
+        let page = try await wallet.network.activity(of: wallet.id, assets: [BitcoinNetworkService.assetID], before: nil, limit: 5)
+        XCTAssertEqual(page.items.first?.direction, .incoming)
+        let request = try payment(wallet.id)
+        let prepared = await wallet.network.prepare(request)
+        XCTAssertTrue(prepared.canSubmit, String(describing: prepared.issues))
+        XCTAssertEqual(prepared.fee?.amount.units, "328")
+        XCTAssertEqual(prepared.maxSendable?.units, "99734")
+        let stream = try await wallet.network.submit(request, approval: .password(password))
+        _ = try await collect(stream)
+        let bytes = try XCTUnwrap(wallet.indexer.submittedBytes.first)
+        XCTAssertTrue(String(decoding: bytes, as: UTF8.self).contains("0100000017160014"))
+        try await service.setWrappedBitcoin(for: wallet.id, approval: nil)
+        let disabled = await service.wrappedBitcoinEnabled(for: wallet.id)
+        XCTAssertFalse(disabled)
+        try await service.setWrappedBitcoin(for: wallet.id, approval: .password(password))
+        await wallet.store.lock()
+        let locked = await service.wrappedBitcoinEnabled(for: wallet.id)
+        XCTAssertFalse(locked)
+    }
+
     func testSigningMatchesCrossPlatformVector() throws {
         let path = try BitcoinKeyDerivation.getReceivePath()
         let key = try BitcoinKeyDerivation.deriveKey(mnemonic: Self.words, derivationPath: path)
@@ -227,6 +319,8 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
     private var ambiguous = false
     private var conflict = false
     private var coinbase = false
+    private var funded = BitcoinTests.first
+    func fund(_ address: String) { lock.withLock { funded = address } }
     private var tip = 900_000
     var submittedBytes: [Data] { lock.withLock { broadcasts } }
     var hasBroadcast: Bool { !submittedBytes.isEmpty }
@@ -241,7 +335,7 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
         let path = try XCTUnwrap(request.url).path
         let parts = path.split(separator: "/").map(String.init)
         let hash = String(repeating: "aa", count: 32)
-        let (coinbase, tip) = lock.withLock { (coinbase, tip) }
+        let (coinbase, tip, funded) = lock.withLock { (coinbase, tip, funded) }
         let confirmed: [String: Any] = [
             "confirmed": true, "block_hash": BitcoinTests.block,
             "block_height": coinbase ? 899_999 : 800_000, "block_time": 1_700_000_000
@@ -251,7 +345,7 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
         let incoming: [String: Any] = [
             "txid": BitcoinTests.sourceTx, "status": confirmed, "fee": 1_000,
             "vin": inputs,
-            "vout": [["scriptpubkey_address": BitcoinTests.first, "value": 100_000]]
+            "vout": [["scriptpubkey_address": funded, "value": 100_000]]
         ]
         if path.hasSuffix("/block/" + BitcoinTests.block) {
             return (200, try json([
@@ -261,7 +355,7 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
         if path.hasSuffix("/blocks/tip/height") { return (200, Data(String(tip).utf8)) }
         if path.hasSuffix("/fee-estimates") { return (200, try json(["1": 2.5, "2": 2])) }
         if parts.count >= 3, parts[1] == "address" {
-            let active = parts[2] == BitcoinTests.first
+            let active = parts[2] == funded
             switch parts.dropFirst(3).joined(separator: "/") {
             case "":
                 let empty = stats(tx: 0, funded: 0)

@@ -633,16 +633,16 @@
       "ecosystem": "substrate",
       "nodes": [
         {
-          "url": "wss://acala-rpc-0.aca-api.network",
-          "name": "Acala Foundation 0 node"
+          "url": "wss://acala-rpc-3.aca-api.network/ws",
+          "name": "Acala Foundation 3 node"
         },
         {
           "url": "wss://acala-rpc-1.aca-api.network",
           "name": "Acala Foundation 1 node"
         },
         {
-          "url": "wss://acala-rpc-3.aca-api.network/ws",
-          "name": "Acala Foundation 3 node"
+          "url": "wss://acala-rpc-0.aca-api.network",
+          "name": "Acala Foundation 0 node"
         }
       ],
       "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/acala.svg",
@@ -1031,12 +1031,12 @@
       "ecosystem": "substrate",
       "nodes": [
         {
-          "url": "wss://karura-rpc-0.aca-api.network",
-          "name": "Acala Foundation 0 node"
-        },
-        {
           "name": "Dwellir node",
           "url": "wss://karura-rpc.n.dwellir.com"
+        },
+        {
+          "url": "wss://karura-rpc-0.aca-api.network",
+          "name": "Acala Foundation 0 node"
         }
       ],
       "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/Karura.svg",
@@ -2100,7 +2100,7 @@
       "addressPrefix": 31
     },
     {
-      "disabled": true,
+      "disabled": false,
       "chainId": "feb426ca713f0f46c96465b8f039890370cf6bfd687c9076ea2843f58a6ae8a7",
       "parentId": "b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe",
       "paraId": "2113",
@@ -2126,8 +2126,8 @@
       "ecosystem": "substrate",
       "nodes": [
         {
-          "url": "wss://kabocha.jelliedowl.com",
-          "name": "JelliedOwl node"
+          "url": "wss://kabocha-rpc.birdbrain.wtf",
+          "name": "Birdbrain node"
         }
       ],
       "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/Kabocha.svg",
@@ -3317,10 +3317,6 @@
       "ecosystem": "substrate",
       "nodes": [
         {
-          "url": "wss://ws.mof.sora.org",
-          "name": "SORA Parliament Ministry of Finance Node"
-        },
-        {
           "url": "wss://mof2.sora.org",
           "name": "mof2.sora.org WSS"
         }
@@ -3354,6 +3350,10 @@
         {
           "url": "wss://ws.azero.dev",
           "name": "Aleph Zero Foundation node"
+        },
+        {
+          "url": "wss://mainnet.azero.fans",
+          "name": "AZERO Fans"
         }
       ],
       "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/tokens/white/Aleph%20Zero.svg",
@@ -4693,6 +4693,18 @@
         {
           "url": "wss://rpc.matrix.blockchain.enjin.io",
           "name": "Enjin Foundation node"
+        },
+        {
+          "url": "wss://archive.matrix.blockchain.enjin.io",
+          "name": "Enjin archive"
+        },
+        {
+          "url": "wss://enjin-matrix-rpc.n.dwellir.com",
+          "name": "Dwellir"
+        },
+        {
+          "url": "wss://enjin-matrix-chain.matrixed.link",
+          "name": "Matrixed Link"
         }
       ],
       "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/Enjin.svg",
@@ -4733,6 +4745,10 @@
         {
           "url": "wss://rpc.matrix.canary.enjin.io",
           "name": "Enjin Foundation node"
+        },
+        {
+          "url": "wss://archive.matrix.canary.enjin.io",
+          "name": "Enjin archive"
         }
       ],
       "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/Enjin.svg",
@@ -5261,8 +5277,8 @@
       "ecosystem": "substrate",
       "nodes": [
         {
-          "url": "wss://mainnet.liberland.org",
-          "name": "Liberland node"
+          "url": "wss://liberland-rpc.n.dwellir.com",
+          "name": "Dwellir node"
         }
       ],
       "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/liberland.svg",
@@ -5918,6 +5934,10 @@
       {
         "url": "wss://avail-turing-rpc.publicnode.com",
         "name": "AllNode node"
+      },
+      {
+        "url": "wss://turing-rpc.avail.so/ws",
+        "name": "Avail"
       }
     ],
     "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/Avail.svg",
@@ -6256,6 +6276,10 @@
       {
         "url": "wss://public-rpc.mainnet.aventus.io",
         "name": "Aventus node"
+      },
+      {
+        "url": "wss://avn-parachain.mainnet.aventus.io",
+        "name": "Aventus parachain"
       }
     ],
     "icon": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/aventus.svg",

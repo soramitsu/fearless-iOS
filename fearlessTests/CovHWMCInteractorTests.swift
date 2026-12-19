@@ -152,6 +152,7 @@ final class CovHWMCInteractorHarness {
     /// `watching`: the wallet has a watched network, the only kind whose words the check reads.
     init(
         wallet: MetaAccountModel = AccountGenerator.generateMetaAccount(),
+        registry: ChainRegistryProtocol? = nil,
         unlocked: Bool = true,
         watching: Set<UniversalWalletSlot> = [.solana],
         unlockNotifications: NotificationCenter = NotificationCenter()
@@ -172,6 +173,7 @@ final class CovHWMCInteractorHarness {
             chainRepository: AnyDataProviderRepository(
                 ChainRepositoryFactory(storageFacade: SubstrateStorageTestFacade()).createRepository()
             ),
+            chainRegistry: registry,
             wallet: wallet,
             operationQueue: OperationQueue(),
             eventCenter: eventCenter,
@@ -199,6 +201,29 @@ final class CovHWMCInteractorHarness {
 }
 
 final class CovHWMCInteractorTests: XCTestCase {
+    func testSetupReplaysActiveNetworksAndRemovalIgnoresDelayedEvents() {
+        let registry = CovJNetChainRegistryStub()
+        let chain = CovHAssetListFixture.chainAsset().chain
+        registry.active = [chain]
+        let harness = CovHWMCInteractorHarness(registry: registry)
+        harness.setup()
+        let snapshot = WalletSyncUpdate.connections([chain.chainId: .init(name: chain.name, state: .connecting, canRetry: true)])
+        XCTAssertEqual(harness.output.syncUpdates.last, snapshot)
+        registry.active = []
+        registry.failed = [chain]
+        harness.interactor.processChainsSetupCompleted()
+        XCTAssertEqual(harness.output.syncUpdates.last, .connections([
+            chain.chainId: .init(name: chain.name, state: .unreachable, canRetry: true)
+        ]))
+        registry.failed = []
+        harness.interactor.processChainsSetupCompleted()
+        harness.interactor.processChainReconnecting(event: ChainReconnectingEvent(chain: chain, state: .connected))
+        XCTAssertEqual(harness.output.syncUpdates.last, .connections([:]))
+        registry.active = [chain]
+        harness.interactor.didReceiveWillEnterForeground(notification: Notification(name: UIApplication.willEnterForegroundNotification))
+        XCTAssertEqual(harness.output.syncUpdates.last, snapshot)
+    }
+
     func testSetupReadsTheStoredFilterNftsRecordsAndPasswordState() throws {
         let harness = CovHWMCInteractorHarness(wallet: AccountGenerator.generateMetaAccount().replacingNetworkManagmentFilter("popular"))
         harness.inspector.report = StoredWalletRecordsReport(unavailableWalletCount: 1, wallets: [])
@@ -306,7 +331,7 @@ final class CovHWMCInteractorTests: XCTestCase {
         XCTAssertEqual(harness.output.syncUpdates, [
             .catalog(running: true),
             .catalogFailed,
-            .connection(chainId: asset.chain.chainId, .connected),
+            .connection(chainId: asset.chain.chainId, name: asset.chain.name, .connected),
             .catalog(running: false)
         ])
         let issue = try XCTUnwrap(harness.output.controllerIssues.first)

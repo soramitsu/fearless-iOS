@@ -618,7 +618,8 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertTrue(row.chain.nodes.isEmpty)
         XCTAssertNil(row.chain.externalApi)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
-        XCTAssertFalse(UniversalWalletRegistry.appOwnedProductionChains.contains { $0.chainId == row.chain.chainId })
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.appOwnedProductionChains.contains { $0.chainId == row.chain.chainId })
         let actions = WalletDetailsPresenter.baseActions(for: row.chain)
         XCTAssertEqual(actions.count, 1)
         if case .copyAddress = actions[0] {} else {
@@ -685,6 +686,26 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             XCTAssertNil(missingRow.address)
             XCTAssertTrue(missingRow.accountMissing)
         }
+    }
+
+    func testMinamotoUsesSharedIdentityInPortfolioAndReceiveWithoutOfferingSend() throws {
+        let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
+            to: AccountGenerator.generateMetaAccount(), mnemonic: Self.mnemonic
+        )
+        let chain = UniversalWalletRegistry.minamotoChainModel
+        let rows = WalletDetailsViewModelFactory().buildNormalViewModel(
+            flow: .normal(wallet: wallet), chains: UniversalWalletRegistry.appOwnedProductionChains,
+            locale: Locale(identifier: "en"), searchText: "Minamoto"
+        ).sections.flatMap(\.viewModels)
+        XCTAssertEqual(rows.map(\.chain), [chain])
+        XCTAssertFalse(chain.isTestnet)
+        XCTAssertFalse(chain.disabled)
+        let model = ChainAccountViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+            .buildChainAccountViewModel(chainAsset: ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first)),
+                                        wallet: wallet, mode: .extended)
+        XCTAssertEqual(model.address, try XCTUnwrap(rows.first?.address))
+        XCTAssertFalse(model.sendButtonVisible)
+        XCTAssertNil(UniversalWalletRegistry.irohaNetwork(for: "sora-nexus-future"))
     }
 
     func testTairaDetailsExposeReceiveAddressButHideSend() throws {
@@ -1332,6 +1353,24 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertEqual(address, account.addressNonBounceable)
     }
 
+    func testTonTestnetSharesV4R2IdentityButHasIsolatedCatalogAndReceiveAddress() throws {
+        let account = try TonKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let wallet = walletWithChainAccount(chainId: "ton:mainnet", publicKey: account.publicKey,
+                                            cryptoType: CryptoType.ed25519.rawValue)
+        let chain = UniversalWalletRegistry.tonTestnetChainModel
+        XCTAssertEqual(TonChainSelection.network(for: chain), .testnet)
+        XCTAssertTrue(chain.options?.contains(.testnet) == true)
+        XCTAssertFalse(chain.disabled)
+        XCTAssertNil(chain.assets.first?.coingeckoPriceId)
+        XCTAssertEqual(try ChainRegistry.tonAPIBaseURL(for: chain), TonAPIClientFactory.canonicalTestnetOrigin)
+        XCTAssertEqual(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet), account.testnetNonBounceable)
+        XCTAssertEqual(wallet.fetch(for: chain.accountRequest())?.accountId, account.accountHash)
+        XCTAssertTrue(UniversalWalletChainAccountSupport.hasValidDedicatedAccount(in: wallet, for: "-3"))
+        XCTAssertFalse(UniversalWalletChainAccountSupport.chainId("-3", matches: "-239"))
+        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: AccountGenerator.generateMetaAccount()))
+        XCTAssertFalse(PortfolioVisibilityContext.isSendPaused(on: chain, wallet: wallet))
+    }
+
     func testTonAddressResolutionRejectsMissingMalformedAndTestnetAccounts() throws {
         XCTAssertNil(
             UniversalWalletAccountAddressResolver.address(
@@ -1432,6 +1471,26 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
                 XCTAssertEqual(wallet.fetch(for: chain.accountRequest())?.publicKey, key)
                 XCTAssertEqual(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet),
                                UniversalWalletChainAccountSupport.address(for: network.chainId, publicKey: key))
+            }
+        }
+    }
+
+    func testSoraIdentitiesRejectCaseAndPaddingWithoutFallingThroughToAnotherAccount() throws {
+        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
+        for network in [UniversalWalletRegistry.taira, UniversalWalletRegistry.nexus] {
+            let wallet = walletWithChainAccount(chainId: network.chainId, publicKey: key, cryptoType: CryptoType.ed25519.rawValue)
+            for id in [network.id, network.chainId, network.protocolChainId] {
+                XCTAssertEqual(UniversalWalletChainAccountSupport.exactIrohaNetwork(for: id), network)
+                for bad in [id.uppercased(), " " + id, id + "\n"] {
+                    XCTAssertTrue(UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity(bad))
+                    XCTAssertFalse(UniversalWalletChainAccountSupport.chainId(bad, matches: id))
+                    XCTAssertFalse(UniversalWalletChainAccountSupport.chainId(id, matches: bad))
+                    XCTAssertNil(UniversalWalletChainAccountSupport.address(for: bad, publicKey: key))
+                    let chain = Self.chain(bad)
+                    XCTAssertFalse(IrohaHistoryOperationFactory.supports(chain: chain))
+                    XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
+                    XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+                }
             }
         }
     }

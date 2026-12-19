@@ -36,7 +36,7 @@ enum IrohaAccountInfoMapping {
     ) throws -> [(asset: AssetModel, isMetadataMissing: Bool)] {
         let registryIds = Set(chain.assets.map(\.id))
         let groupedItems = Dictionary(grouping: items) { item in
-            sanitizedAssetText(item.assetID) ?? item.asset
+            item.asset
         }
 
         return try groupedItems.compactMap { assetId, heldItems in
@@ -143,29 +143,13 @@ enum IrohaAccountInfoMapping {
         }
     }
 
-    static func irohaBalanceBaseURL(
-        for chain: ChainModel,
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> String? {
-        if network == UniversalWalletRegistry.taira {
-            return network.toriiBaseURL?.absoluteString
-        }
-
-        return chain.externalApi?.history?.url.absoluteString ?? network.toriiBaseURL?.absoluteString
-    }
-
-    static func shouldValidateCanonicalTairaXor(
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> Bool {
-        network == UniversalWalletRegistry.taira
-    }
-
-    static func validateCanonicalTairaXor(
+    static func validateCanonicalXor(
+        network: UniversalWalletRegistry.IrohaNetwork,
         chain: ChainModel,
         aliasResolution: IrohaAssetAliasResolution,
         definition: IrohaAssetDefinitionListItem
     ) throws {
-        let assetId = UniversalWalletRegistry.tairaNativeXorAssetDefinitionId
+        let assetId = network.nativeXorId
         let alias = UniversalWalletRegistry.tairaNativeXorAlias
         guard aliasResolution.alias == alias,
               aliasResolution.assetDefinitionID == assetId,
@@ -183,64 +167,61 @@ enum IrohaAccountInfoMapping {
               chainAsset.isUtility,
               chainAsset.isNative else {
             throw ConvenienceError(
-                error: "Taira XOR does not match the reviewed IrohaSwift/Torii contract"
+                error: "SORA XOR does not match the reviewed IrohaSwift/Torii contract"
             )
         }
     }
+
+    // Validate all pages together before fetching metadata or publishing any balances.
+    static func validateHoldings(_ items: [IrohaAccountAssetListItem], address: String) throws {
+        var seenAssetScopes = Set<String>()
+        for item in items {
+            guard item.accountID == address, !address.isEmpty,
+                  item.assetID == nil || item.assetID == item.asset,
+                  let canonicalScope = item.scope, isCanonicalScope(canonicalScope) else {
+                throw ConvenienceError(error: "Invalid Iroha account asset identity")
+            }
+            let canonicalAsset = try IrohaToriiRoutes.normalizeAssetDefinitionId(item.asset)
+            guard seenAssetScopes.insert("\(canonicalAsset)\u{0}\(canonicalScope)").inserted else {
+                throw ConvenienceError(error: "Duplicate Iroha account asset scope")
+            }
+        }
+    }
+
+    private static func isCanonicalScope(_ scope: String) -> Bool {
+        if scope == "global" { return true }
+        let prefix = "dataspace:"
+        guard scope.hasPrefix(prefix), scope.utf8.count <= prefix.utf8.count + 20,
+              let value = UInt64(scope.dropFirst(prefix.count)) else { return false }
+        return scope == prefix + String(value)
+    }
+
+    private static let maxBalanceInPlanks = (BigUInt(1) << 511) - 1
 
     static func irohaAccountInfo(
         for chainAsset: ChainAsset,
         address: String,
         items: [IrohaAccountAssetListItem]
     ) throws -> AccountInfo {
-        let amounts = try items
-            .filter { irohaAccountAsset($0, matchesAddress: address) && irohaAccountAsset($0, matchesAsset: chainAsset.asset) }
-            .map { try irohaPlanks(from: $0.quantity, precision: chainAsset.asset.precision) }
-
-        guard !amounts.isEmpty else {
-            return AccountInfo(ethBalance: .zero)
+        var total = BigUInt.zero
+        for item in items where item.asset == chainAsset.asset.id {
+            guard item.accountID == address else {
+                throw ConvenienceError(error: "Unexpected Iroha balance account")
+            }
+            let value = try irohaPlanks(from: item.quantity, precision: chainAsset.asset.precision)
+            guard value <= maxBalanceInPlanks - total else {
+                throw ConvenienceError(error: "Iroha account balance exceeds Numeric")
+            }
+            total += value
         }
-
-        let amount = amounts.reduce(BigUInt.zero, +)
-        return AccountInfo(ethBalance: amount)
+        return AccountInfo(ethBalance: total)
     }
 
-    static func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAddress address: String
-    ) -> Bool {
-        guard let accountId = item.accountID, !accountId.isEmpty else {
-            return true
-        }
-
-        return accountId == address
-    }
-
-    static func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAsset asset: AssetModel
-    ) -> Bool {
-        let chainAssetIds = [
-            asset.id,
-            asset.currencyId
-        ].compactMap { $0 }
-
-        let itemAssetIds = [
-            item.asset,
-            item.assetID,
-            item.assetName,
-            item.assetAlias
-        ].compactMap { $0 }
-
-        return itemAssetIds.contains { itemId in
-            chainAssetIds.contains(itemId)
-        }
-    }
-
-    private static func irohaPlanks(from quantity: String, precision: UInt16) throws -> BigUInt {
+    static func irohaPlanks(from quantity: String, precision: UInt16) throws -> BigUInt {
         let normalized = quantity.trimmingCharacters(in: .whitespacesAndNewlines)
         let pattern = #"^(0|[1-9][0-9]*)(\.[0-9]+)?$"#
-        guard normalized.range(of: pattern, options: .regularExpression) != nil else {
+        guard quantity == normalized, quantity.utf8.count <= 512,
+              normalized.range(of: pattern, options: .regularExpression) != nil else {
             throw ConvenienceError(error: "Iroha balance quantity is invalid")
         }
 
@@ -264,7 +245,7 @@ enum IrohaAccountInfoMapping {
             withPad: "0",
             startingAt: 0
         )
-        guard let amount = BigUInt(integerPart + paddedFraction) else {
+        guard let amount = BigUInt(integerPart + paddedFraction), amount <= maxBalanceInPlanks else {
             throw ConvenienceError(error: "Iroha balance quantity is invalid")
         }
         return amount

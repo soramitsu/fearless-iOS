@@ -275,11 +275,8 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         PortfolioVisibilityContext.lacksAppOwnedAccount(chainAsset, wallet: wallet)
     }
 
-    private func isTaira(_ chain: ChainModel) -> Bool {
-        UniversalWalletChainAccountSupport.chainId(
-            chain.chainId,
-            matches: UniversalWalletRegistry.taira.chainId
-        )
+    private func isReadOnlyIroha(_ chain: ChainModel) -> Bool {
+        UniversalWalletRegistry.irohaNetwork(for: chain.chainId) != nil
     }
 
     private func portfolioAssets(
@@ -565,7 +562,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             hideButtonIsVisible: displayType == AssetListDisplayType.chain || metadataTrust.trust != .verified,
             swipeActionsEnabled: !isAccountlessAppOwnedChain(chainAsset, wallet: wallet) &&
                 wallet.fetch(for: chainAsset.chain.accountRequest()) != nil &&
-                !isTaira(chainAsset.chain),
+                !isReadOnlyIroha(chainAsset.chain),
             transferableString: transferableString
         )
 

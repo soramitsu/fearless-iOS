@@ -211,6 +211,90 @@ extension CovM1Tests {
             #expect(await waitUntil { !loading.portfolio.isRefreshing && loading.portfolio.lastUpdated != nil })
         }
 
+        @Test func lateWalletListCannotRestoreAClearedSelection() async {
+            await checkLateWalletList(failure: nil)
+        }
+
+        @Test func lateWalletErrorCannotRestoreAClearedAlert() async {
+            await checkLateWalletList(failure: .storage("disk full"))
+        }
+
+        private func checkLateWalletList(failure: WalletError?) async {
+            let gate = CovM1Gate()
+            let services = CovM1Make.services(wallets: {
+                CovM1Wallets(base: $0, failWallets: failure, walletsGate: gate)
+            })
+            let (clipboard, pasteboard) = CovM1Make.clipboard()
+            defer { pasteboard.releaseGlobally() }
+            let app = AppModel(services: services, settings: makeSettings(), clipboard: clipboard)
+            let opening = Task { await app.handle(.unlocked) }
+            #expect(await waitUntil { app.isUnlocked })
+            await app.handle(.locked)
+            await gate.open()
+            await opening.value
+            #expect(!app.isUnlocked)
+            #expect(app.wallets.isEmpty)
+            #expect(!app.walletsLoaded)
+            #expect(app.selectedWalletID == nil)
+            #expect(app.walletsError == nil)
+        }
+
+        @Test func slowCopyCannotOverwriteTheLatestNetworkAddress() async throws {
+            let gate = CovM1Gate()
+            let started = CovM1LockCounter()
+            let services = CovM1Make.services(wallets: {
+                CovM1Wallets(base: $0, addressGate: gate, heldAddressChain: PreviewCatalog.polkadot.id,
+                             onAddressRequest: { started.count += 1 })
+            })
+            let (app, pasteboard) = try await CovM1Make.unlockedApp(services: services)
+            defer { pasteboard.releaseGlobally() }
+            let slow = Task { await app.copyAddress(on: PreviewCatalog.polkadot) }
+            #expect(await waitUntil { started.count == 1 })
+            await app.copyAddress(on: PreviewCatalog.ethereum)
+            #expect(pasteboard.string(forType: .string) == PreviewSampleData.evmAccount0)
+            await gate.open()
+            await slow.value
+            #expect(pasteboard.string(forType: .string) == PreviewSampleData.evmAccount0)
+            #expect(app.toast?.text == "Ethereum address copied")
+        }
+
+        @Test func slowCopyIsDiscardedAfterSwitchingAwayAndBack() async throws {
+            let gate = CovM1Gate()
+            let started = CovM1LockCounter()
+            let services = CovM1Make.services(wallets: {
+                CovM1Wallets(base: $0, addressGate: gate, onAddressRequest: { started.count += 1 })
+            })
+            let (app, pasteboard) = try await CovM1Make.unlockedApp(services: services)
+            defer { pasteboard.releaseGlobally() }
+            let original = try #require(app.selectedWalletID)
+            let slow = Task { await app.copyAddress(on: PreviewCatalog.polkadot) }
+            #expect(await waitUntil { started.count == 1 })
+            await app.selectWallet(PreviewSampleData.savingsWalletID)
+            #expect(app.selectedWalletID != original)
+            await app.selectWallet(original)
+            await gate.open()
+            await slow.value
+            #expect(pasteboard.string(forType: .string) == nil)
+            #expect(app.toast == nil)
+        }
+
+        @Test func explorerFailureDoesNotFollowTheUserToAnotherWallet() async throws {
+            let gate = CovM1Gate()
+            let started = CovM1LockCounter()
+            let services = CovM1Make.services(wallets: {
+                CovM1Wallets(base: $0, failAddress: .unsupportedChain, addressGate: gate,
+                             onAddressRequest: { started.count += 1 })
+            })
+            let (app, pasteboard) = try await CovM1Make.unlockedApp(services: services)
+            defer { pasteboard.releaseGlobally() }
+            let slow = Task { await app.showAccountInExplorer(on: PreviewCatalog.polkadot) }
+            #expect(await waitUntil { started.count == 1 })
+            await app.selectWallet(PreviewSampleData.savingsWalletID)
+            await gate.open()
+            await slow.value
+            #expect(app.toast == nil)
+        }
+
         @Test func addressErrorsBecomeToasts() async throws {
             let services = CovM1Make.services(wallets: { CovM1Wallets(base: $0, failAddress: .unsupportedChain) })
             let (app, pasteboard) = try await CovM1Make.unlockedApp(services: services)

@@ -142,6 +142,47 @@ final class BitcoinAccountDescriptorTests: XCTestCase {
         XCTAssertNil(store.descriptor(for: wallet, chain: BitcoinTestWallet.chain))
     }
 
+    func testWrappedRecoveryIsBoundToDisplayedAccountAndCanBeRevokedWithoutSecrets() throws {
+        struct Provider: UniversalWalletSlotSecretProviding {
+            let phrase: String
+            func secret(for _: MetaAccountModel, slot _: UniversalWalletSlot) throws -> UniversalWalletSecret? {
+                UniversalWalletSecret(mnemonic: phrase, passphrase: "")
+            }
+        }
+        let defaults = CovHAssetListFixture.defaults()
+        let store = BitcoinAccountDescriptorStore(userDefaults: defaults)
+        let wallet = try BitcoinTestWallet.wallet()
+        let chain = BitcoinTestWallet.chain
+        let wrong = Provider(phrase: "legal winner thank year wave sausage worth useful legal winner thank yellow")
+        let valid = Provider(phrase: Self.mnemonic)
+        XCTAssertThrowsError(try store.setWrappedRecovery(true, wallet: wallet, chain: chain, provider: wrong))
+        try store.setWrappedRecovery(true, wallet: wallet, chain: chain, provider: valid)
+        let reloaded = BitcoinAccountDescriptorStore(userDefaults: defaults)
+        let descriptor = try XCTUnwrap(reloaded.descriptor(for: wallet, chain: chain))
+        let native = try descriptor.address(change: 0, index: 0)
+        XCTAssertNotEqual(descriptor.cacheAccount(native), native)
+        XCTAssertEqual(
+            descriptor.wrappedDescriptor,
+            try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: Self.mnemonic, purpose: .wrapped)
+        )
+        XCTAssertThrowsError(try store.save(XCTUnwrap(descriptor.wrappedDescriptor), walletId: wallet.metaId))
+        let asset = try XCTUnwrap(chain.chainAssets.first)
+        let retained = [asset.chainAssetId: Optional(AccountInfo(ethBalance: BigUInt(12_345)))]
+        RemoteLastKnownBalanceStore.save(retained, chain: chain, walletId: wallet.metaId, userDefaults: defaults)
+        XCTAssertFalse(RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId, userDefaults: defaults).isEmpty)
+        try store.setWrappedRecovery(false, wallet: wallet, chain: chain, provider: wrong)
+        XCTAssertNil(reloaded.descriptor(for: wallet, chain: chain)?.recovery)
+        XCTAssertFalse(RemoteLastKnownBalanceStore.save(
+            retained, chain: chain, walletId: wallet.metaId, userDefaults: defaults,
+            isCurrent: { reloaded.descriptor(for: wallet, chain: chain) == descriptor }
+        ))
+        XCTAssertTrue(RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId, userDefaults: defaults).isEmpty)
+        try store.setWrappedRecovery(true, wallet: wallet, chain: chain, provider: valid)
+        store.forget(walletId: wallet.metaId)
+        XCTAssertNil(reloaded.descriptor(for: wallet, chain: chain))
+        XCTAssertThrowsError(try store.setWrappedRecovery(true, wallet: wallet, chain: chain, provider: valid))
+    }
+
     func testAddingAppOwnedAccountsSavesTheirBitcoinDescriptors() throws {
         let store = BitcoinAccountDescriptorStore(userDefaults: CovHAssetListFixture.defaults())
         for passphrase in ["", "pass"] {

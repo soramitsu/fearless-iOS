@@ -157,15 +157,28 @@ final class SoraArchiveTests: XCTestCase {
         let hash = "0x9cca972282da7c9b20f0eadcf6562b6d508bfd1800a629e34f719af013b6fef5"
         let archive = "0x59d41b0ec179a8a971246f6002dd746fe75d405632f6002958a0236717693611"
         var items: [ActivityItem] = []
-        var cursor: ActivityCursor?
-        repeat {
-            let page = try await live.activity.activity(of: wallet.id, assets: [.native(.soraMainnet)], before: cursor, limit: 2)
-            XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
-            XCTAssertTrue(page.localOnly.isEmpty)
-            XCTAssertTrue(Set(items.map(\.id)).isDisjoint(with: page.items.map(\.id)))
-            items += page.items
-            cursor = page.nextCursor
-        } while cursor != nil && items.count < 20 && !items.contains(where: { $0.hash == archive })
+        // The two transfers are more than 20 rows apart. Page from the block
+        // immediately after each one so later activity cannot move them out of scope.
+        let anchors = [
+            HistoryBoundary(timestamp: 1_775_322_427, id: "", block: 25_558_208),
+            HistoryBoundary(timestamp: 1_764_727_135, id: "", block: 23_798_406)
+        ]
+        for boundary in anchors {
+            var cursor: ActivityCursor? = try HistoryPosition(
+                wallet: wallet.id, filter: [.native(.soraMainnet)], networks: [.init(chain: .soraMainnet, after: boundary)]
+            ).cursor()
+            for _ in 0 ..< 2 {
+                let page = try await live.activity.activity(of: wallet.id, assets: [.native(.soraMainnet)], before: cursor, limit: 2)
+                XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
+                XCTAssertTrue(page.localOnly.isEmpty)
+                XCTAssertFalse(page.items.isEmpty)
+                XCTAssertTrue(Set(items.map(\.id)).isDisjoint(with: page.items.map(\.id)))
+                items += page.items
+                guard let next = page.nextCursor else { break }
+                cursor = next
+            }
+        }
+        XCTAssertGreaterThan(items.count, 4, "At least one historical window must return a second page")
         let precise = try XCTUnwrap(items.first { $0.hash == hash })
         XCTAssertEqual(precise.direction, .incoming)
         XCTAssertEqual(precise.amount.units, "409660926289176532")

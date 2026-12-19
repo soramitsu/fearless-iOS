@@ -10,9 +10,21 @@ It shares the iOS app's open-source native modules in `../Native`
 recovery phrase gives the same addresses on the Mac as on iPhone, Android and
 the browser extension.
 
-Solana mainnet supports native SOL balances, receive addresses, transfer history
-and payments. Phrase wallets use `m/44'/501'/0'/0'` and gain a Solana account
+Solana mainnet supports SOL, USDC and USDT balances and payments. Send tokens
+to a Solana wallet address. A payment can draw from up to 16 token accounts for
+the same mint. Max uses the largest spendable balances and excludes frozen funds.
+Review shows one SOL network fee and any deposit needed to open the recipient’s
+associated token account. A change to the source accounts or costs requires
+another review. The wallet checks up to six other current token accounts per mint
+for incoming activity in addition to the wallet and its associated account.
+
+Phrase wallets use `m/44'/501'/0'/0'` and gain a Solana account
 on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
+
+To send test XOR on SORA Taira, enable **Settings → Show test networks**.
+Use a phrase wallet and a Taira address. Check the amount and fee before
+approving. If confirmation is delayed, check Activity before trying again.
+Minamoto supports receiving, balances and activity. Direct sends remain disabled.
 
 Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for tokens registered on SORA 2 and swap pairs with available liquidity. The wallet compares exact-input quotes across registered DEXes. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
 
@@ -32,6 +44,30 @@ To add a key to an existing backup, select **Add a spare YubiKey to this file**
 before unlocking it and save the updated file. The iPhone app uses a separate
 backup format.
 
+## Connect and manage websites
+
+Choose **Connect Website** in the sidebar or press **⌘K**. The same window
+handles WalletConnect, TON Connect and Iroha Connect. Fearless detects the
+protocol from the link or QR code. Use **Paste Link** for a copied pairing
+link, or drop a single QR image onto the connection panel. If a screen
+contains several pairing codes, select just the window with the one you want.
+
+Review the website, wallet and network before allowing access. If another
+request arrives during review, finish the current one first. **Connected
+websites** lists active connections with their networks and addresses. Choose
+**Disconnect** next to the site to end that connection.
+
+## Receive and send Toncoin
+
+Choose **TON Mainnet** or **TON Testnet** in a recovery-phrase wallet. Receive shows
+a non-bounceable V4R2 address with the test-only flag on testnet. Check the network
+before sharing it. The two networks have separate balances and activity. Only mainnet
+TON contributes to the fiat total.
+
+For a native payment, paste a checksummed address and review the simulated fee.
+A new wallet needs a non-bounceable address. Payments to accounts requiring a memo
+are unavailable. Activity links open the corresponding Tonviewer network.
+
 ## Connect a TON website
 
 On TONSWAP Testnet, choose **Connect Wallet → Fearless Wallet for Mac**. If the
@@ -44,7 +80,7 @@ choose **Open Fearless Wallet**, review the requesting domain in Fearless, then
 return to the same Mini App. If its picker does not list Fearless yet, use its
 general TON Connect QR code. The shared listing is [under review](https://github.com/ton-connect/wallets-list/pull/373).
 
-To use a QR code, open **TON Connect** in the Mac sidebar. Choose **Scan Screen…**
+To use a QR code, open **Connect Website** in the Mac sidebar. Choose **Scan Screen…**
 and select the browser window or display, choose **Open QR Image…** for a saved
 screenshot, or paste the pairing link. Fearless reads the image on your Mac.
 
@@ -89,7 +125,7 @@ link can launch Fearless on the Mac through `irohaconnect://connect` or
 `iroha://connect`. Websites should link to the wallet URI for the session
 registered with Torii. To target Fearless directly, set the Iroha Connect web
 widget’s `launch-protocol="fearless"`. This opens `fearless://connect` with
-the same session parameters. To use a QR code, open **Iroha Connect** in the Fearless
+the same session parameters. To use a QR code, open **Connect Website** in the Fearless
 sidebar and choose **Scan Screen** or **Open QR Image**. You can also paste
 the wallet URI there.
 
@@ -101,11 +137,11 @@ permissions. Use **Disconnect** in the same window to end the session.
 
 ## Connect a website with WalletConnect
 
-From the website’s **Connect Wallet** menu, choose **WalletConnect**. If the website offers **Open Fearless Wallet**, select it to open the installed Mac app. For a QR code or pairing link, open **WalletConnect** in the Fearless sidebar and choose one of these options.
+From the website’s **Connect Wallet** menu, choose **WalletConnect**. If the website offers **Open Fearless Wallet**, select it to open the installed Mac app. For a QR code or pairing link, open **Connect Website** in the Fearless sidebar and choose one of these options.
 
 - **Scan Screen…** reads a single frame of the display or window you select in the macOS picker.
 - **Open QR Image…** reads a saved QR image locally.
-- Paste the website’s pairing link and choose **Connect**.
+- Paste the website’s pairing link in the field and choose **Continue**.
 
 Unlock the wallet, review the website, networks and addresses, then choose **Allow Connection**. On Ethereum, BNB Smart Chain, Polygon and Sepolia, a website can request account access, readable messages, EVM transactions and Permit2 single-token allowances. Reconnect an older session to grant newly requested methods.
 
@@ -123,7 +159,7 @@ minimum output with their token mints, the network fee and any account rent
 deposit. Each approval requires your password or Touch ID. **Sign** returns
 the signed transaction to the site. **Sign and Submit** sends it to Solana.
 A batch lists each transaction before you approve. Routes containing instructions
-the wallet cannot explain are declined. Disconnect sites from **WalletConnect**.
+the wallet cannot explain are declined. Disconnect sites from **Connect Website**.
 
 
 ### Browser integration
@@ -145,6 +181,12 @@ addresses. Receive offers the next unused address and Send spends confirmed,
 mature outputs after fee review and wallet approval. Activity includes indexed
 payments and tracks locally submitted transactions. When an indexer loses a
 submission reply, Fearless can retry the same signed transaction after unlock.
+
+To include older P2SH-wrapped SegWit coins, open Bitcoin in Assets, choose **Find older
+Bitcoin…** and approve with the app password or Touch ID. This scans account zero on the
+BIP49 receive and change branches until you stop recovery or lock the vault. Public
+indexers may link the additional addresses. New deposits and change stay on BIP84.
+A payment can combine both kinds of coins after a fresh fee review.
 
 The Mac uses the public Blockstream and mempool.space Esplora endpoints for
 Bitcoin. Balance and history requests send individual public addresses.
@@ -171,6 +213,18 @@ Command line:
 ```bash
 macOS/scripts/verify.sh            # package tests + app build, logs under macOS/build/reports
 macOS/scripts/verify.sh --ui-tests # also runs the XCUITest launch tests
+```
+
+The Mac connection tests include a file-based Keychain round trip. Run this
+test in the logged-in macOS profile. Redirecting `HOME` or `CFFIXED_USER_HOME`
+to an empty folder can cause a Keychain prompt or an interaction error. Use
+`--scratch-path` to isolate build files. The test uses a unique service name
+and dummy bytes, deletes the item and verifies that it is gone. Run it alone
+with the following command.
+
+```bash
+swift test --package-path macOS/Packages/FearlessMacConnect --no-parallel \
+  --filter SolanaConnectTransportTests.testAdHocMacPersistsTopicSecretsInTheSelectedProfileKeychain
 ```
 
 To exercise a live TON sign-in and disconnect with a disposable wallet, run the SDK

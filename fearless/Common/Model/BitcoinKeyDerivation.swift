@@ -409,7 +409,13 @@ enum BitcoinKeyDerivation {
             privateKey: node.privateKey,
             chainCode: node.chainCode,
             publicKey: derivedPublicKey,
-            address: try address(fromPublicKey: derivedPublicKey, network: network)
+            address: try address(
+                fromPublicKey: derivedPublicKey,
+                network: network,
+                purpose: derivationPath.hasPrefix("m/49'")
+                    ? Purpose.spendingPath(derivationPath, network: network).purpose
+                    : .native
+            )
         )
     }
 
@@ -489,19 +495,72 @@ enum BitcoinKeyDerivation {
         return output
     }
 
-    static func address(fromPublicKey publicKey: Data, network: Network = .mainnet) throws -> String {
+    struct Recovery: Equatable {
+        let publicKey: Data
+        let chainCode: Data
+    }
+
+    struct ChildPath {
+        let purpose: Purpose
+        let change: UInt32
+        let index: UInt32
+    }
+
+    enum Purpose: UInt32, Hashable, Sendable {
+        case native = 84
+        case wrapped = 49
+
+        func accountPath(_ network: Network) -> String {
+            self == .native ? network.accountPath : "m/49'/\(network == .mainnet ? 0 : 1)'/0'"
+        }
+
+        /// Only account zero and canonical, non-hardened receive/change children are spendable.
+        static func spendingPath(_ path: String, network: Network) throws -> ChildPath {
+            let purpose: Purpose = path.hasPrefix("m/49'") ? .wrapped : .native
+            let components = path.split(separator: "/", omittingEmptySubsequences: false)
+            guard components.count == 6, let change = UInt32(components[4]), let index = UInt32(components[5]),
+                  try getReceivePath(network: network, index: index, change: change, purpose: purpose) == path else {
+                throw DerivationError.invalidDerivationPath
+            }
+            return ChildPath(purpose: purpose, change: change, index: index)
+        }
+    }
+
+    static func address(
+        fromPublicKey publicKey: Data,
+        network: Network = .mainnet,
+        purpose: Purpose = .native
+    ) throws -> String {
         guard publicKey.count == publicKeyLength else {
             throw DerivationError.invalidPublicKeyLength
         }
 
         let witnessProgram = hash160(publicKey)
+        if purpose == .wrapped {
+            // BIP49 wraps a v0 key hash in P2SH. Both version bytes are nonzero.
+            let script = Data([0, 20]) + witnessProgram
+            let payload = Data([network == .mainnet ? 0x05 : 0xC4]) + hash160(script)
+            var value = BigUInt(payload + sha256(sha256(payload)).prefix(4))
+            let alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
+            var digits: [Character] = []
+            while value > 0 {
+                digits.append(alphabet[Int(value % 58)])
+                value /= 58
+            }
+            return String(digits.reversed())
+        }
         return try bech32Encode(
             hrp: network.hrp,
             values: [0] + convertBits(Array(witnessProgram), fromBits: 8, toBits: 5, pad: true)
         )
     }
 
-    static func getReceivePath(network: Network = .mainnet, index: UInt32 = 0, change: UInt32 = 0) throws -> String {
+    static func getReceivePath(
+        network: Network = .mainnet,
+        index: UInt32 = 0,
+        change: UInt32 = 0,
+        purpose: Purpose = .native
+    ) throws -> String {
         guard index <= maxChildIndex else {
             throw DerivationError.invalidDerivationIndex
         }
@@ -510,8 +569,7 @@ enum BitcoinKeyDerivation {
             throw DerivationError.invalidDerivationIndex
         }
 
-        let coinType: UInt32 = network == .mainnet ? 0 : 1
-        return "m/84'/\(coinType)'/0'/\(change)/\(index)"
+        return "\(purpose.accountPath(network))/\(change)/\(index)"
     }
 
     private static func deriveChild(parent: ExtendedPrivateKey, component: PathComponent) throws -> ExtendedPrivateKey {
@@ -972,11 +1030,28 @@ extension BitcoinKeyDerivation {
     /// chain code. It derives every receive and change address of the account and nothing that can
     /// spend, so balance and fee reads use it instead of the recovery phrase.
     struct AccountDescriptor: Equatable {
+        var recovery: Recovery?
+
+        var wrappedDescriptor: AccountDescriptor? {
+            guard purpose == .native, let recovery else { return nil }
+            return try? AccountDescriptor(
+                network: network, publicKey: recovery.publicKey, chainCode: recovery.chainCode, purpose: .wrapped
+            )
+        }
+
+        func cacheAccount(_ nativeAddress: String) -> String {
+            guard let recovery else { return nativeAddress }
+            return nativeAddress + "|49|" + recovery.publicKey.toHex() + recovery.chainCode.toHex()
+        }
+
         let network: Network
         let publicKey: Data
         let chainCode: Data
 
-        init(network: Network, publicKey: Data, chainCode: Data) throws {
+        let purpose: Purpose
+
+        init(network: Network, publicKey: Data, chainCode: Data, purpose: Purpose = .native) throws {
+            self.purpose = purpose
             guard publicKey.count == BitcoinKeyDerivation.publicKeyLength else {
                 throw DerivationError.invalidPublicKeyLength
             }
@@ -990,7 +1065,7 @@ extension BitcoinKeyDerivation {
             self.chainCode = chainCode
         }
 
-        /// The key of `m/84'/coin'/0'/change/index`.
+        /// The requested non-hardened child of this account.
         func publicKey(change: UInt32, index: UInt32) throws -> Data {
             guard change == 0 || change == 1, index <= BitcoinKeyDerivation.maxChildIndex else {
                 throw DerivationError.invalidDerivationIndex
@@ -1010,7 +1085,8 @@ extension BitcoinKeyDerivation {
         func address(change: UInt32, index: UInt32) throws -> String {
             try BitcoinKeyDerivation.address(
                 fromPublicKey: publicKey(change: change, index: index),
-                network: network
+                network: network,
+                purpose: purpose
             )
         }
 
@@ -1025,15 +1101,17 @@ extension BitcoinKeyDerivation {
     static func deriveAccountDescriptor(
         mnemonic: String,
         passphrase: String = "",
-        network: Network = .mainnet
+        network: Network = .mainnet,
+        purpose: Purpose = .native
     ) throws -> AccountDescriptor {
         let normalizedMnemonic = try normalizeMnemonic(mnemonic)
         let seed = try bip39Seed(mnemonic: normalizedMnemonic, passphrase: passphrase)
-        let accountNode = try derivePrivateKey(seed: seed, derivationPath: network.accountPath)
+        let accountNode = try derivePrivateKey(seed: seed, derivationPath: purpose.accountPath(network))
         return try AccountDescriptor(
             network: network,
             publicKey: publicKey(fromPrivateKey: accountNode.privateKey),
-            chainCode: accountNode.chainCode
+            chainCode: accountNode.chainCode,
+            purpose: purpose
         )
     }
 

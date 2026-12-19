@@ -272,7 +272,7 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
     }
 }
 
-private struct ExampleEVMSigner: EVMDAppSigning {
+struct ExampleEVMSigner: EVMDAppSigning {
     func review(message: String) throws -> String {
         var bytes = [UInt8]()
         var hex = message.dropFirst(2)
@@ -323,7 +323,7 @@ private struct ExampleWebsiteSigner: SolanaDAppSigning {
 }
 
 @MainActor
-private final class WebsiteTestTransport: ConnectionTransport {
+final class WebsiteTestTransport: ConnectionTransport {
     var onEvent: ((WalletConnectClient.Event) -> Void)?
     var sessions: [Session] = []
     var pairings: [String] = []

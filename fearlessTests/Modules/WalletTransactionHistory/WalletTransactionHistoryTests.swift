@@ -10,6 +10,7 @@ import XCTest
 
 @MainActor
 final class WalletTransactionHistoryTests: XCTestCase {
+    private static var cachedRegistryChains: [ChainModel]?
     private let asset = AssetModel(id: "ETH", name: "Ether", symbol: "ETH", precision: 18, isUtility: true, isNative: true, ethereumType: .normal)
 
     func testPageFailurePreservesLoadedHistoryAndStopsAutomaticRetryLoop() throws {
@@ -210,7 +211,7 @@ final class WalletTransactionHistoryTests: XCTestCase {
         let input = HistoryInputSpy()
         let wireframe = HistoryWireframeSpy()
         let view = HistoryViewSpy()
-        let presenter = makePresenter(input: input, wireframe: wireframe)
+        let presenter = try makePresenter(input: input, wireframe: wireframe)
         presenter.setup(with: view)
         presenter.didReceive(pageData: page("cached"), reload: true)
         presenter.didReceiveHistoryFailure(hasCachedHistory: true)
@@ -234,7 +235,7 @@ final class WalletTransactionHistoryTests: XCTestCase {
         let input = HistoryInputSpy()
         input.url = nil
         let view = HistoryViewSpy()
-        let presenter = makePresenter(input: input, wireframe: HistoryWireframeSpy())
+        let presenter = try makePresenter(input: input, wireframe: HistoryWireframeSpy())
         presenter.setup(with: view)
         presenter.didReceive(pageData: page("old"), reload: true)
         presenter.didReceiveUnsupported()
@@ -250,7 +251,7 @@ final class WalletTransactionHistoryTests: XCTestCase {
     func testRecoveryNoticeFits320PointsKeepsRowsAndOffersAccessibleActions() throws {
         let input = HistoryInputSpy()
         let wireframe = HistoryWireframeSpy()
-        let presenter = makePresenter(input: input, wireframe: wireframe)
+        let presenter = try makePresenter(input: input, wireframe: wireframe)
         let controller = WalletTransactionHistoryViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
@@ -282,7 +283,7 @@ final class WalletTransactionHistoryTests: XCTestCase {
         let input = HistoryInputSpy()
         input.url = URL(string: "https://explorer.example/address/test-wallet")
         let wireframe = HistoryWireframeSpy()
-        let presenter = makePresenter(input: input, wireframe: wireframe)
+        let presenter = try makePresenter(input: input, wireframe: wireframe)
         let controller = WalletTransactionHistoryViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -313,7 +314,9 @@ final class WalletTransactionHistoryTests: XCTestCase {
         controller.rootView.retryButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(input.reloads, 1)
     }
+}
 
+extension WalletTransactionHistoryTests {
     /// Solana's indexer may be missing (404), serve another cluster or have nothing for the
     /// wallet. The screen never ends in an empty list or "not supported": it offers Solscan.
     func testSolanaHistoryWithoutRows_offersSolscanInsteadOfAnEmptyListOrNotSupported() throws {
@@ -360,6 +363,126 @@ final class WalletTransactionHistoryTests: XCTestCase {
         XCTAssertFalse(controller.rootView.retryButton.isHidden)
     }
 
+    func testSolanaSparsePagesRequireOneMoreTapPerPageAndKeepExplorerAvailable() throws {
+        let input = HistoryInputSpy()
+        input.url = URL(string: "https://solscan.io/account/test-wallet")
+        let wireframe = HistoryWireframeSpy()
+        let presenter = makeSolanaPresenter(input: input, wireframe: wireframe)
+        let controller = WalletTransactionHistoryViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        let root = controller.rootView
+        for index in 0 ..< 2 {
+            let sparsePage = AssetTransactionPageData(transactions: [], context: ["before": "older-\(index)"])
+            presenter.didReceive(pageData: sparsePage, reload: index == 0)
+            controller.view.layoutIfNeeded()
+            controller.scrollViewDidScroll(root.tableView)
+            XCTAssertEqual(input.nextPageRequests, index)
+            XCTAssertFalse(root.recoveryView.isHidden)
+            XCTAssertFalse(root.moreButton.isHidden)
+            XCTAssertTrue(root.moreButton.isEnabled)
+            XCTAssertEqual(root.moreButton.title(for: .normal), R.string.localizable.commonMore(preferredLanguages: root.locale.rLanguages))
+            XCTAssertGreaterThanOrEqual(root.moreButton.bounds.height, 44)
+            XCTAssertGreaterThan(root.moreButton.bounds.width, 0)
+            XCTAssertTrue(root.retryButton.isHidden)
+            XCTAssertFalse(root.explorerButton.isHidden)
+            root.moreButton.sendActions(for: .touchUpInside)
+            root.moreButton.sendActions(for: .touchUpInside)
+            XCTAssertFalse(root.moreButton.isEnabled)
+            XCTAssertEqual(input.nextPageRequests, index + 1)
+        }
+
+        root.explorerButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(wireframe.opened, [try XCTUnwrap(input.url)])
+        XCTAssertEqual(input.reloads, 0)
+        presenter.didReceive(pageData: page("older-transfer"), reload: false)
+        XCTAssertTrue(root.recoveryView.isHidden)
+        XCTAssertEqual(controller.tableView(root.tableView, numberOfRowsInSection: 0), 1)
+        XCTAssertEqual(presenter.viewModels.first?.items.first?.transaction.transactionId, "older-transfer")
+    }
+
+    func testBitcoinDescriptorChangeClearsRowsAndRejectsStaleHistoryForThisWalletOnly() throws {
+        let wallet = try BitcoinTestWallet.wallet()
+        let (interactor, remote, output) = try fixture(chain: BitcoinTestWallet.chain, wallet: wallet)
+        remote.complete(0, .success(page("old-scope")))
+        interactor.reload()
+        NotificationCenter.default.post(
+            name: .bitcoinAccountDescriptorsSaved, object: nil, userInfo: ["walletId": "another-wallet"]
+        )
+        XCTAssertEqual(output.resets, 0)
+        XCTAssertEqual(interactor.pages.flatMap(\.transactions).map(\.transactionId), ["old-scope"])
+        NotificationCenter.default.post(
+            name: .bitcoinAccountDescriptorsSaved, object: nil, userInfo: ["walletId": wallet.metaId]
+        )
+        XCTAssertEqual(output.resets, 1)
+        XCTAssertTrue(interactor.pages.isEmpty)
+        guard remote.calls.count == 3 else { return XCTFail("Changing ownership requires a fresh history page") }
+        remote.complete(1, .success(page("stale")))
+        XCTAssertTrue(interactor.pages.isEmpty)
+        remote.complete(2, .success(page("fresh")))
+        XCTAssertEqual(interactor.pages.flatMap(\.transactions).map(\.transactionId), ["fresh"])
+    }
+
+    func testBitcoinRowsAndSparsePagesAreVisibleWithoutAnExternalHistoryURL() {
+        let input = HistoryInputSpy()
+        let presenter = WalletTransactionHistoryPresenter(
+            interactor: input,
+            wireframe: HistoryWireframeSpy(),
+            viewModelFactory: HistoryViewModelFactory(),
+            chainAsset: ChainAsset(chain: BitcoinTestWallet.chain, asset: BitcoinTestWallet.asset),
+            logger: Logger.shared,
+            localizationManager: LocalizationManager.shared
+        )
+        let view = HistoryViewSpy()
+        presenter.setup(with: view)
+        presenter.didReceive(pageData: page("btc-first"), reload: true)
+        guard case .reloaded = view.states.last else { return XCTFail("Bitcoin does not need a registry history URL") }
+        let gap = AssetTransactionPageData(transactions: [], context: ["lastSeenTxid": "next"])
+        presenter.didReceive(pageData: gap, reload: false)
+        guard case let .loaded(model) = view.states.last, case .manual(true) = model.pagination else {
+            return XCTFail("A sparse Bitcoin page offers one next request and the explorer")
+        }
+        XCTAssertEqual(model.sections.first?.items.first?.transaction.transactionId, "btc-first")
+        presenter.didReceive(pageData: page("btc-last"), reload: false)
+        XCTAssertEqual(presenter.viewModels.flatMap(\.items).map(\.transaction.transactionId), ["btc-first", "btc-last"])
+        XCTAssertTrue(view.failures.isEmpty)
+        presenter.didReceive(pageData: AssetTransactionPageData(transactions: []), reload: true)
+        guard case .explorerOnly = view.states.last else { return XCTFail("Empty history offers the explorer") }
+        XCTAssertTrue(presenter.isBitcoinHistory)
+        let message = WalletTransactionHistoryViewLayout.explorerOnlyMessage(locale: Locale(identifier: "en"), bitcoin: true)
+        XCTAssertFalse(message.contains("Solscan"))
+        XCTAssertFalse(message.isEmpty)
+    }
+
+    func testSolanaSparsePagePreservesRowsUntilRefreshCanReplaceThem() {
+        let input = HistoryInputSpy()
+        input.url = nil
+        let presenter = makeSolanaPresenter(input: input, wireframe: HistoryWireframeSpy())
+        let view = HistoryViewSpy()
+        presenter.setup(with: view)
+        presenter.didReceive(pageData: page("cached"), reload: true)
+        let gap = AssetTransactionPageData(transactions: [], context: ["tokenBefore": "older"])
+        presenter.didReceive(pageData: gap, reload: false)
+        guard case let .loaded(model) = view.states.last, case .manual(false) = model.pagination else {
+            return XCTFail("An empty scan can continue without an explorer URL")
+        }
+        XCTAssertEqual(model.sections.first?.items.first?.transaction.transactionId, "cached")
+        presenter.didReceive(pageData: page("older"), reload: false)
+        XCTAssertEqual(presenter.viewModels.flatMap(\.items).map(\.transaction.transactionId), ["cached", "older"])
+
+        presenter.didReceive(pageData: gap, reload: true)
+        XCTAssertEqual(presenter.viewModels.flatMap(\.items).count, 2)
+        presenter.didReceive(pageData: page("cached"), reload: false)
+        guard case .reloaded = view.states.last else { return XCTFail("The refreshed page replaces old data") }
+        XCTAssertEqual(presenter.viewModels.flatMap(\.items).map(\.transaction.transactionId), ["cached"])
+        XCTAssertTrue(view.failures.isEmpty)
+    }
+
     func testSolanaHistoryWithVerifiedRows_showsThemWithoutTheExplorerNotice() throws {
         let view = HistoryViewSpy()
         let presenter = makeSolanaPresenter(input: HistoryInputSpy(), wireframe: HistoryWireframeSpy())
@@ -397,8 +520,16 @@ final class WalletTransactionHistoryTests: XCTestCase {
         presenter.setup(with: view)
         XCTAssertEqual(remote.calls.first?.address, solana.address)
 
-        // SolanaHistoryOperationFactory answers an empty page for a 404, another cluster or an outage.
-        remote.complete(0, .success(AssetTransactionPageData(transactions: [])))
+        let cursor = ["before": "wallet-cursor", "tokenBefore": "token-cursor"]
+        remote.complete(0, .success(AssetTransactionPageData(transactions: [], context: cursor)))
+        guard case let .reloaded(model) = view.states.last, case .manual(true) = model.pagination else {
+            return XCTFail("A sparse page must offer a way to continue")
+        }
+        XCTAssertEqual(remote.calls.count, 1)
+        XCTAssertTrue(presenter.loadNext())
+        XCTAssertEqual(remote.calls.last?.pagination.context, cursor)
+        guard remote.calls.count == 2 else { return XCTFail("Expected one more page") }
+        remote.complete(1, .success(AssetTransactionPageData(transactions: [])))
 
         guard case .explorerOnly = view.states.last else { return XCTFail("No rows: the explorer is offered") }
         XCTAssertEqual(view.failures, [true])
@@ -409,7 +540,7 @@ final class WalletTransactionHistoryTests: XCTestCase {
     func testFailureWithoutCachedHistoryShowsUnavailableBeforeRecoveryActions() throws {
         let input = HistoryInputSpy()
         let view = HistoryViewSpy()
-        let presenter = makePresenter(input: input, wireframe: HistoryWireframeSpy())
+        let presenter = try makePresenter(input: input, wireframe: HistoryWireframeSpy())
         presenter.setup(with: view)
         presenter.didReceiveHistoryFailure(hasCachedHistory: false)
         XCTAssertEqual(view.stops, 1)
@@ -476,8 +607,12 @@ final class WalletTransactionHistoryTests: XCTestCase {
             XCTAssertEqual(interactor.historyExplorerURL()?.absoluteString.lowercased(), explorer.lowercased(), chainId)
         }
     }
+}
 
-    private func fixture(chain: ChainModel? = nil, wallet: MetaAccountModel? = nil, dependencies: HistoryDependencies? = nil) throws -> (WalletTransactionHistoryInteractor, HistoryRecoveryRemote, HistoryOutputSpy) {
+extension WalletTransactionHistoryTests {
+    private func fixture(
+        chain: ChainModel? = nil, wallet: MetaAccountModel? = nil, dependencies: HistoryDependencies? = nil
+    ) throws -> (WalletTransactionHistoryInteractor, HistoryRecoveryRemote, HistoryOutputSpy) {
         let remote = dependencies?.remote ?? HistoryRecoveryRemote()
         let output = HistoryOutputSpy()
         let interactor = makeInteractor(
@@ -506,8 +641,6 @@ final class WalletTransactionHistoryTests: XCTestCase {
         addTeardownBlock { interactor.didReceiveDidEnterBackground(notification: Notification(name: UIApplication.didEnterBackgroundNotification)) }
         return interactor
     }
-
-    private static var cachedRegistryChains: [ChainModel]?
 
     /// The byte copy of the release registry (`Registry/chains_v13_20261009.json`, see its README).
     private static func registryChains() throws -> [ChainModel] {
@@ -600,12 +733,14 @@ final class WalletTransactionHistoryTests: XCTestCase {
         )
     }
 
-    private func makePresenter(input: HistoryInputSpy, wireframe: HistoryWireframeSpy) -> WalletTransactionHistoryPresenter {
+    private func makePresenter(
+        input: HistoryInputSpy, wireframe: HistoryWireframeSpy
+    ) throws -> WalletTransactionHistoryPresenter {
         WalletTransactionHistoryPresenter(
             interactor: input,
             wireframe: wireframe,
             viewModelFactory: HistoryViewModelFactory(),
-            chainAsset: ChainAsset(chain: try! chain(), asset: asset),
+            chainAsset: ChainAsset(chain: try chain(), asset: asset),
             logger: Logger.shared,
             localizationManager: LocalizationManager.shared
         )
@@ -617,7 +752,10 @@ private enum HistoryFixtureError: Error { case unavailable }
 private final class HistoryRecoveryRemote: HistoryServiceProtocol {
     struct Call { let address: String; let chainId: String; let pagination: Pagination; let completion: TransactionHistoryBlock }
     var calls: [Call] = []
-    func fetchTransactionHistory(for address: String, asset _: AssetModel, chain: ChainModel, filters _: [WalletTransactionHistoryFilter], pagination: Pagination, runCompletionIn _: DispatchQueue, completionBlock: @escaping TransactionHistoryBlock) -> CancellableCall {
+    func fetchTransactionHistory(
+        for address: String, asset _: AssetModel, chain: ChainModel, filters _: [WalletTransactionHistoryFilter],
+        pagination: Pagination, runCompletionIn _: DispatchQueue, completionBlock: @escaping TransactionHistoryBlock
+    ) -> CancellableCall {
         calls.append(Call(address: address, chainId: chain.chainId, pagination: pagination, completion: completionBlock))
         return HistoryCancellable()
     }
@@ -657,9 +795,13 @@ private final class HistoryOutputSpy: WalletTransactionHistoryInteractorOutputPr
 
 private final class HistoryInputSpy: WalletTransactionHistoryInteractorInputProtocol {
     var reloads = 0
+    var nextPageRequests = 0
     var url = URL(string: "https://etherscan.io/address/current-wallet")
     func setup(with _: WalletTransactionHistoryInteractorOutputProtocol?) {}
-    func loadNext() -> Bool { true }
+    func loadNext() -> Bool {
+        nextPageRequests += 1
+        return true
+    }
     func applyFilters(_: [FilterSet]) {}
     func reload() { reloads += 1 }
     func chainAssetChanged(_: ChainAsset) {}
@@ -673,8 +815,19 @@ private final class HistoryWireframeSpy: WalletTransactionHistoryWireframeProtoc
 }
 
 private struct HistoryViewModelFactory: WalletTransactionHistoryViewModelFactoryProtocol {
-    func merge(newItems: [AssetTransactionData], into existingViewModels: inout [WalletTransactionHistorySection], locale _: Locale) throws -> [SectionedListDifference<WalletTransactionHistorySection, WalletTransactionHistoryCellViewModel>] {
-        let items = newItems.map { WalletTransactionHistoryCellViewModel(transaction: $0, address: "peer", icon: nil, transactionType: "Transfer", amountString: "1 ETH", timeString: "12:00", statusIcon: nil, status: .commited, incoming: false, imageViewModel: nil) }
+    func updateChainAsset(_: ChainAsset) {}
+
+    func merge(
+        newItems: [AssetTransactionData],
+        into existingViewModels: inout [WalletTransactionHistorySection],
+        locale _: Locale
+    ) throws -> [SectionedListDifference<WalletTransactionHistorySection, WalletTransactionHistoryCellViewModel>] {
+        let items = newItems.map {
+            WalletTransactionHistoryCellViewModel(
+                transaction: $0, address: "peer", icon: nil, transactionType: "Transfer", amountString: "1 ETH",
+                timeString: "12:00", statusIcon: nil, status: .commited, incoming: false, imageViewModel: nil
+            )
+        }
         existingViewModels.append(WalletTransactionHistorySection(title: "Today", items: items))
         return []
     }
@@ -706,4 +859,63 @@ private final class HistoryViewSpy: UIViewController, WalletTransactionHistoryVi
     func set(contentInsets _: UIEdgeInsets, for _: DraggableState) {}
     func canDrag(from _: DraggableState) -> Bool { false }
     func animate(progress _: Double, from _: DraggableState, to _: DraggableState, finalFrame _: CGRect) {}
+}
+
+extension WalletTransactionHistoryTests {
+    func testSwitchingHistoryAssetFormatsTransfersWithTheNewSymbol() throws {
+        let fixture = try HistoryInteractorFixture(in: self)
+        let initial = fixture.sut.chainAsset
+        let replacement = AssetModel(
+            id: "7", name: "Second token", symbol: "NEXT", precision: 4,
+            isUtility: false, isNative: false, type: .normal
+        )
+        let presenter = WalletTransactionHistoryPresenter(
+            interactor: fixture.sut,
+            wireframe: WalletTransactionHistoryWireframe(),
+            viewModelFactory: WalletTransactionHistoryViewModelFactory(
+                balanceFormatterFactory: AssetBalanceFormatterFactory(), includesFeeInAmount: false,
+                transactionTypes: [.incoming, .outgoing], chainAsset: initial, iconGenerator: UniversalIconGenerator()
+            ),
+            chainAsset: initial, logger: Logger.shared, localizationManager: LocalizationManager.shared
+        )
+        presenter.updateTransactionHistory(for: ChainAsset(chain: initial.chain, asset: replacement))
+        let page = AssetTransactionPageData(transactions: [historyTransfer("received", assetId: replacement.id)])
+        presenter.didReceive(pageData: page, reload: true)
+        let amount = try XCTUnwrap(presenter.viewModels.first?.items.first?.amountString)
+        XCTAssertTrue(amount.contains("NEXT"), amount)
+        XCTAssertFalse(amount.contains("SYN"), amount)
+    }
+
+    func testInvalidPageDoesNotLeavePartialRowsOrDuplicateThemOnRetry() throws {
+        let chainAsset = try HistoryInteractorModels.chainAsset()
+        let factory = WalletTransactionHistoryViewModelFactory(
+            balanceFormatterFactory: AssetBalanceFormatterFactory(), includesFeeInAmount: false,
+            transactionTypes: [.incoming], chainAsset: chainAsset,
+            iconGenerator: UniversalIconGenerator()
+        )
+        let locale = Locale(identifier: "en_US")
+        var sections: [WalletTransactionHistorySection] = []
+        _ = try factory.merge(newItems: [historyTransfer("first")], into: &sections, locale: locale)
+        let original = try XCTUnwrap(sections.first)
+        let next = historyTransfer("next")
+        let bad = historyTransfer("bad", type: "Unsupported")
+        XCTAssertThrowsError(try factory.merge(newItems: [next, bad], into: &sections, locale: locale))
+        XCTAssertEqual(original.items.map(\.transaction.transactionId), ["first"])
+
+        _ = try factory.merge(newItems: [next], into: &sections, locale: locale)
+        XCTAssertTrue(sections.first === original)
+        XCTAssertEqual(original.items.map(\.transaction.transactionId), ["first", "next"])
+    }
+
+    private func historyTransfer(
+        _ identifier: String,
+        assetId: String = "0",
+        type: String = TransactionType.incoming.rawValue
+    ) -> AssetTransactionData {
+        AssetTransactionData(
+            transactionId: identifier, status: .commited, assetId: assetId, peerId: "peer",
+            peerFirstName: nil, peerLastName: nil, peerName: nil, details: "",
+            amount: .init(value: 1), fees: [], timestamp: 100, type: type, reason: nil, context: nil
+        )
+    }
 }

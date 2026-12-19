@@ -56,10 +56,7 @@ final class NetworkManagmentViewModelFactoryImpl: NetworkManagmentViewModelFacto
                 return wallet.fetch(for: chain.accountRequest()) != nil ||
                     UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil ||
                     UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil ||
-                    UniversalWalletChainAccountSupport.chainId(
-                        chain.chainId,
-                        matches: UniversalWalletRegistry.taira.chainId
-                    )
+                    UniversalWalletRegistry.irohaNetwork(for: chain.chainId) != nil
             }
             return true
         }.compactMap { item in

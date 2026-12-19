@@ -62,18 +62,25 @@ enum BitcoinTransactionBuilder {
                 throw BitcoinTransactionError.invalidDerivationPath
             }
             let publicKey = try BitcoinKeyDerivation.publicKey(fromPrivateKey: privateKey)
-            let address = try BitcoinKeyDerivation.address(fromPublicKey: publicKey, network: network)
-            let witnessScript = try p2wpkhOutputScript(fromAddress: address)
-            guard input.address == address else {
+            guard let child = try? BitcoinKeyDerivation.Purpose.spendingPath(path, network: network) else {
+                throw BitcoinTransactionError.invalidDerivationPath
+            }
+            let native = try BitcoinKeyDerivation.address(fromPublicKey: publicKey, network: network)
+            let witnessScript = try p2wpkhOutputScript(fromAddress: native)
+            let wrapped = child.purpose == .wrapped
+            let expected = wrapped ? try BitcoinKeyDerivation.address(fromPublicKey: publicKey, network: network, purpose: .wrapped) : native
+            guard input.address == expected else {
                 throw BitcoinTransactionError.utxoAddressMismatch
             }
-            if let scriptPubKey = input.scriptPubKey, scriptPubKey.lowercased() != witnessScript.hexString {
+            let lockingScript = try outputScript(for: expected, network: network)
+            if let scriptPubKey = input.scriptPubKey, scriptPubKey.lowercased() != lockingScript.hexString {
                 throw BitcoinTransactionError.utxoScriptMismatch
             }
 
             return BitcoinSigningInput(
                 privateKey: privateKey,
                 publicKey: publicKey,
+                scriptSig: wrapped ? Data([0x16]) + witnessScript : Data(),
                 scriptCode: try p2wpkhScriptCode(fromWitnessScript: witnessScript),
                 txid: input.txid,
                 valueSats: input.valueSats,
@@ -310,7 +317,7 @@ enum BitcoinTransactionBuilder {
 
     private static func serializeInput(_ input: BitcoinSigningInput) throws -> Data {
         var serialized = try serializeOutpoint(input)
-        serialized.append(varSlice(Data()))
+        serialized.append(varSlice(input.scriptSig))
         serialized.append(uint32LE(defaultSequence))
 
         return serialized
@@ -542,6 +549,7 @@ enum BitcoinTransactionError: Error, Equatable {
 private struct BitcoinSigningInput {
     let privateKey: Data
     let publicKey: Data
+    let scriptSig: Data
     let scriptCode: Data
     let txid: String
     let valueSats: Int64

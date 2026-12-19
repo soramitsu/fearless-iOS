@@ -98,6 +98,8 @@ final class CovHWalletDetailsInteractorSpy: WalletDetailsInteractorInputProtocol
     func getAvailableExportOptions(for chainAccount: ChainAccountInfo) { exportRequests.append(chainAccount) }
     func markUnused(chain: ChainModel) { unusedChains.append(chain) }
     func selectChainAccount(_ selection: ChainAccountSelection, chain _: ChainModel) { selections.append(selection) }
+    private(set) var bitcoinRecovery: Bool?
+    func setWrappedBitcoin(_ enabled: Bool, chain _: ChainModel) { bitcoinRecovery = enabled }
     func switchToPasswordAccount(_ account: UniversalWalletNoPasswordAccount) { switches.append(account) }
 }
 

@@ -3,14 +3,14 @@ import WalletCore
 
 extension BitcoinNetworkService {
     func history(
-        descriptor: BitcoinKeyDerivation.AccountDescriptor,
+        descriptor: BitcoinDiscovery,
         chain: Catalog.Network,
         wallet: WalletID,
         after: HistoryBoundary?,
         limit: Int
     ) async throws -> HistoryBatch {
         let scan = try await scan(descriptor)
-        let owned = Set((scan.receive + scan.change).map(\.address))
+        let owned = Set(scan.all.map(\.address))
         let used = scan.used
         let indexer = self.indexer
         var transactions: [String: RankedTransaction] = [:]

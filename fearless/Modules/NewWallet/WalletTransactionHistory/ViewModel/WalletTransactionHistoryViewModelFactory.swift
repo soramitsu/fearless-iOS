@@ -14,6 +14,8 @@ private typealias SearchableSection = (section: WalletTransactionHistorySection,
 let extrinsicFeeCallNames: [String] = ["transfer", "contribute"]
 
 protocol WalletTransactionHistoryViewModelFactoryProtocol {
+    func updateChainAsset(_ chainAsset: ChainAsset)
+
     func merge(
         newItems: [AssetTransactionData],
         into existingViewModels: inout [WalletTransactionHistorySection],
@@ -26,7 +28,7 @@ final class WalletTransactionHistoryViewModelFactory: WalletTransactionHistoryVi
     private let balanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
     private let includesFeeInAmount: Bool
     private let transactionTypes: [WalletTransactionType]
-    private let chainAsset: ChainAsset
+    private var chainAsset: ChainAsset
     private let iconGenerator: IconGenerating
 
     init(
@@ -45,6 +47,10 @@ final class WalletTransactionHistoryViewModelFactory: WalletTransactionHistoryVi
 
     // MARK: - Public methods
 
+    func updateChainAsset(_ chainAsset: ChainAsset) {
+        self.chainAsset = chainAsset
+    }
+
     func merge(
         newItems: [AssetTransactionData],
         into existingViewModels: inout [WalletTransactionHistorySection],
@@ -60,12 +66,10 @@ final class WalletTransactionHistoryViewModelFactory: WalletTransactionHistoryVi
             WalletTransactionHistoryCellViewModel
         >]()
 
-        try newItems.forEach { event in
-            guard let viewModel = try createItemFromData(event, locale: locale) else {
-                return
-            }
-
-            let eventDate = Date(timeIntervalSince1970: TimeInterval(event.timestamp))
+        // Sections are shared with the table. A failed page must leave every existing row intact.
+        let rows = try newItems.compactMap { try createItemFromData($0, locale: locale) }
+        for viewModel in rows {
+            let eventDate = Date(timeIntervalSince1970: TimeInterval(viewModel.transaction.timestamp))
             let sectionTitle = DateFormatter.sectionedDate.value(for: locale).string(from: eventDate)
 
             if let searchableSection = searchableSections[sectionTitle] {

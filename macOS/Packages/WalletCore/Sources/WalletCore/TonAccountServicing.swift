@@ -4,6 +4,13 @@ public enum TonNetwork: String, Codable, CaseIterable, Sendable {
     case mainnet = "-239"
     case testnet = "-3"
 
+    public var chainID: ChainID {
+        switch self {
+        case .mainnet: "ton:mainnet"
+        case .testnet: "ton:testnet"
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .mainnet: "Mainnet"

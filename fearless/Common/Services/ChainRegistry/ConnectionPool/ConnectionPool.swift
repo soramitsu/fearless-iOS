@@ -5,6 +5,56 @@ import SSFModels
 
 /// Host admission is applied after local preferences and remote catalog nodes are merged.
 enum NodeEndpointPolicy {
+    // Keep the reviewed order from the same catalog shipped to production.
+    // Only read public nodes. The live registry owns chain enablement and metadata.
+    private static let bundledNodes: [ChainModel.Id: [ChainNodeModel]] = {
+        struct Entry: Decodable {
+            let chainId: String
+            let disabled: Bool
+            let nodes: [ChainNodeModel]
+        }
+        guard let url = Bundle.main.url(forResource: "chains", withExtension: "json", subdirectory: "v13"),
+              let data = try? Data(contentsOf: url),
+              let entries = try? JSONDecoder().decode([Entry].self, from: data) else {
+            return [:]
+        }
+
+        return entries.reduce(into: [:]) { result, entry in
+            guard !entry.disabled else { return }
+            result[entry.chainId] = entry.nodes.filter { $0.url.scheme == "wss" }
+        }
+    }()
+
+    // The old Karura, Kabocha and Liberland lists have no working public route.
+    // Only supplement these obsolete lists. Never revive a node removed by a newer list.
+    private static let obsoleteNodes: [ChainModel.Id: Set<String>] = [
+        "baf5aabe40646d11f0ee8abbdc64f4a4b7674925cba08e4a05ff9ebed6e2126b": [
+            "wss://api-karura.n.dwellir.com", "wss://karura.polkawallet.io"
+        ],
+        "feb426ca713f0f46c96465b8f039890370cf6bfd687c9076ea2843f58a6ae8a7": [
+            "wss://kabocha.jelliedowl.com"
+        ],
+        Chain.liberland.genesisHash: ["wss://mainnet.liberland.org"]
+    ]
+
+    static func orderedNodes(for chain: ChainModel) -> [ChainNodeModel] {
+        let catalog = chain.nodes.sorted {
+            ($0.url.absoluteString, $0.name) < ($1.url.absoluteString, $1.name)
+        }
+        guard !catalog.isEmpty, let bundled = bundledNodes[chain.chainId] else { return catalog }
+
+        let urls = Set(catalog.map(\.url))
+        let obsolete = obsoleteNodes[chain.chainId] ?? []
+        let needsRecovery = urls.allSatisfy { obsolete.contains($0.absoluteString) }
+        let preferred = bundled.filter { needsRecovery || urls.contains($0.url) }
+        let preferredURLs = Set(preferred.map(\.url))
+        return preferred + catalog.filter { !preferredURLs.contains($0.url) }
+    }
+
+    static func isSelectable(_ node: ChainNodeModel) -> Bool {
+        node.url.scheme?.lowercased() == "wss" && isAllowed(node.url)
+    }
+
     static func isAllowed(_ url: URL) -> Bool {
         guard var host = url.host?.lowercased(), !host.isEmpty else { return false }
         while host.hasSuffix(".") { host.removeLast() }
@@ -74,12 +124,14 @@ extension ConnectionPool: ConnectionPoolProtocol {
         }
         // Keep the user's preference first, but retain catalog fallbacks when
         // that endpoint is unavailable. This never rewrites the saved selection.
-        let catalogNodes = chain.nodes.sorted {
-            ($0.url.absoluteString, $0.name) < ($1.url.absoluteString, $1.name)
-        }
+        let catalogNodes = NodeEndpointPolicy.orderedNodes(for: chain)
         let nodesForPreparing = chain.selectedNode.map { [$0] + catalogNodes } ?? catalogNodes
+        var candidates = injector.injectKey(nodes: nodesForPreparing)
+        if let backup = injector.authenticatedBackup(for: chain.chainId, catalog: catalogNodes) {
+            candidates.append(backup)
+        }
         var seen: Set<URL> = []
-        let preparedUrls = injector.injectKey(nodes: nodesForPreparing).filter { url in
+        let preparedUrls = candidates.filter { url in
             guard let scheme = url.scheme?.lowercased(), ["ws", "wss"].contains(scheme),
                   let host = url.host, !host.isEmpty, NodeEndpointPolicy.isAllowed(url)
             else {

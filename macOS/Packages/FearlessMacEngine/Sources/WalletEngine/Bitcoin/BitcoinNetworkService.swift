@@ -1,6 +1,11 @@
 import Foundation
 import WalletCore
 
+struct BitcoinDiscovery: Equatable, Sendable {
+    let native: BitcoinKeyDerivation.AccountDescriptor
+    let wrapped: BitcoinKeyDerivation.AccountDescriptor?
+}
+
 struct BitcoinScan: Sendable {
     struct Address: Sendable {
         let address: String
@@ -14,7 +19,9 @@ struct BitcoinScan: Sendable {
 
     let receive: [Address]
     let change: [Address]
-    var used: [Address] { (receive + change).filter(\.used) }
+    var recovered: [Address] = []
+    var all: [Address] { receive + change + recovered }
+    var used: [Address] { all.filter(\.used) }
     var nextReceive: Address { receive[(receive.lastIndex(where: \.used) ?? -1) + 1] }
     var nextChange: Address { change[(change.lastIndex(where: \.used) ?? -1) + 1] }
 }
@@ -43,6 +50,17 @@ actor BitcoinNetworkService {
             throw WalletError.network("The Bitcoin indexer reported an invalid amount.")
         }
         return amount
+    }
+
+    func scan(_ discovery: BitcoinDiscovery) async throws -> BitcoinScan {
+        // Start recovery before waiting on the ordinary scan. Revoking it can then
+        // cancel the outstanding task even when native address discovery is slow.
+        guard let wrapped = discovery.wrapped else { return try await scan(discovery.native) }
+        try Task.checkCancellation()
+        let recovery = try await scan(wrapped)
+        var result = try await scan(discovery.native)
+        result.recovered = recovery.all
+        return result
     }
 
     func scan(_ descriptor: BitcoinKeyDerivation.AccountDescriptor) async throws -> BitcoinScan {
@@ -93,6 +111,11 @@ actor BitcoinNetworkService {
         }
     }
 
+    func invalidate(_ discovery: BitcoinDiscovery) {
+        invalidate(discovery.native)
+        if let wrapped = discovery.wrapped { invalidate(wrapped) }
+    }
+
     func invalidate(_ descriptor: BitcoinKeyDerivation.AccountDescriptor) {
         if case let .active(_, task)? = scans[descriptor] { task.cancel() }
         scans[descriptor] = nil
@@ -108,14 +131,16 @@ actor BitcoinNetworkService {
         var addresses: [BitcoinScan.Address] = []
         // Read in small batches and consume the replies in derivation order.
         for batch in stride(from: 0, to: 1_000, by: 5) {
+            try Task.checkCancellation()
             let found = try await withThrowingTaskGroup(of: BitcoinScan.Address.self) { group in
                 for index in batch ..< batch + 5 {
                     group.addTask {
                         let child = UInt32(index)
                         let address = try descriptor.address(change: change, index: child)
                         let path = try BitcoinKeyDerivation.getReceivePath(
-                            network: descriptor.network, index: child, change: change
+                            network: descriptor.network, index: child, change: change, purpose: descriptor.purpose
                         )
+                        try Task.checkCancellation()
                         let stats = try await indexer.address(address)
                         try Self.validate(stats, expected: address)
                         return BitcoinScan.Address(address: address, path: path, index: child, stats: stats)
@@ -154,7 +179,7 @@ actor BitcoinNetworkService {
         var seen = Set<BitcoinOutpoint>()
         var height: Int64?
         var mature: [String: Bool] = [:]
-        for entry in (scan.receive + scan.change).filter(\.funded) {
+        for entry in scan.all.filter(\.funded) {
             let coins = try await indexer.unspent(entry.address)
             for coin in coins where coin.status.confirmed {
                 guard coin.value > 0, coin.value <= BitcoinUtxoSelector.maxSatoshi,
@@ -192,9 +217,9 @@ actor BitcoinNetworkService {
         return unspent
     }
 
-    func balance(_ descriptor: BitcoinKeyDerivation.AccountDescriptor, excluding reservations: Set<BitcoinOutpoint>) async throws -> AssetBalance {
+    func balance(_ descriptor: BitcoinDiscovery, excluding reservations: Set<BitcoinOutpoint>) async throws -> AssetBalance {
         let scan = try await scan(descriptor)
-        let total = try Self.sum((scan.receive + scan.change).map { $0.stats.totalSats })
+        let total = try Self.sum(scan.all.map { $0.stats.totalSats })
         let coins = try await unspent(in: scan, excluding: reservations)
         let confirmed = try Self.sum(coins.map(\.valueSats))
         // A payment may arrive at the indexer between the scan and the UTXO query.

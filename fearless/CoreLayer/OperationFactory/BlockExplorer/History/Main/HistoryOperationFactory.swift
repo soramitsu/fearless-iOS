@@ -12,7 +12,8 @@ enum SubqueryHistoryOperationFactoryError: Error {
 enum HistoryOperationFactoriesAssembly {
     static func createOperationFactory(
         chain: ChainModel,
-        txStorage: AnyDataProviderRepository<TransactionHistoryItem>
+        txStorage: AnyDataProviderRepository<TransactionHistoryItem>,
+        wallet: MetaAccountModel? = nil
     ) -> HistoryOperationFactoryProtocol? {
         let historyUrl = chain.externalApi?.history?.url.absoluteString.lowercased() ?? ""
 
@@ -21,7 +22,8 @@ enum HistoryOperationFactoriesAssembly {
         }
 
         if BitcoinHistoryOperationFactory.supports(chain: chain) {
-            return BitcoinHistoryOperationFactory()
+            let scope = wallet.map { BitcoinHistoryOperationFactory.WalletScope(wallet: $0, chain: chain) }
+            return BitcoinHistoryOperationFactory(scope: scope)
         }
 
         if SolanaHistoryOperationFactory.supports(chain: chain) {

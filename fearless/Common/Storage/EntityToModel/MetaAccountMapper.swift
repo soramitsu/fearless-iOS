@@ -240,7 +240,8 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             assetsVisibility: assetsVisibility,
             hasBackup: entity.hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: chainAccountRecords.blockedIrohaChainIds
         )
 
         return (wallet, chainAccountRecords)
@@ -361,6 +362,10 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
     ) {
         let canonicalChainId =
             UniversalWalletChainAccountSupport.canonicalChainId(for: chainAccount.chainId)
+        if UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chainAccount.chainId) != nil,
+           storedChainAccounts.records.blockedIrohaChainIds?.contains(canonicalChainId) == true {
+            return
+        }
         let inUse = storedChainAccounts.activeRow(forCanonicalChainId: canonicalChainId)
         let alternatives = storedChainAccounts.alternativeRows(forCanonicalChainId: canonicalChainId)
 
@@ -601,6 +606,7 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             guard
                 !chainId.isEmpty,
                 chainId == chainId.trimmingCharacters(in: .whitespacesAndNewlines),
+                !UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity(chainId),
                 !chainAccount.accountId.isEmpty,
                 let cryptoType
             else {

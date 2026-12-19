@@ -115,7 +115,12 @@ final class SolanaSendService {
         )
     }
 
-    func prepareTokenTransfer(_ request: SolanaTokenSendRequest) async throws -> SolanaPreparedTokenTransferTransaction {
+    func prepareTokenTransfer(
+        _ request: SolanaTokenSendRequest,
+        expectedDestinationExists: Bool? = nil,
+        sourcePlan: SolanaTokenPlan? = nil,
+        reviewedCosts: SolanaTokenCosts? = nil
+    ) async throws -> SolanaPreparedTokenTransferTransaction {
         let account: SolanaAccount
         do {
             account = try SolanaKeyDerivation.deriveAccount(
@@ -135,6 +140,9 @@ final class SolanaSendService {
         )
         let (destinationAssociatedTokenAccount, destinationAssociatedTokenAccountExists) =
             try await resolveDestinationAssociatedTokenAccount(request)
+        if let expectedDestinationExists, expectedDestinationExists != destinationAssociatedTokenAccountExists {
+            throw SolanaSendServiceError.tokenBalanceMismatch
+        }
         let unsigned = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
             ownerAddress: account.address,
             sourceTokenAccount: request.sourceTokenAccount,
@@ -151,7 +159,8 @@ final class SolanaSendService {
                 ? nil
                 : request.destinationWalletAddress,
             associatedTokenAccountInstruction: request.associatedTokenAccountInstruction,
-            computeBudget: request.computeBudget
+            computeBudget: request.computeBudget,
+            sourcePlan: sourcePlan
         )
         let feeResponse = try await rpcClient.feeForMessage(
             unsigned.messageBase64,
@@ -168,16 +177,20 @@ final class SolanaSendService {
             let rentLamports: Int64
             if unsigned.createsDestinationAssociatedTokenAccount, balanceProvider != nil {
                 rentLamports = try await rpcClient.minimumBalanceForRentExemption(
-                    dataLength: Self.solanaTokenAccountDataLength,
+                    dataLength: request.tokenProgram.associatedAccountSize,
                     commitment: request.commitment,
                     rpcURL: request.rpcURL
                 )
             } else {
                 rentLamports = 0
             }
+            if let reviewedCosts, reviewedCosts != SolanaTokenCosts(fee: fee, rent: rentLamports) {
+                throw SolanaSendServiceError.tokenBalanceMismatch
+            }
             try await requireSufficientTokenTransferBalance(
                 wallet: account.address,
                 request: request,
+                plan: unsigned.sourcePlan,
                 requiredNativeLamports: try Self.addUnsignedLamports(fee, rentLamports)
             )
         }
@@ -313,6 +326,7 @@ final class SolanaSendService {
     private func requireSufficientTokenTransferBalance(
         wallet: String,
         request: SolanaTokenSendRequest,
+        plan: SolanaTokenPlan,
         requiredNativeLamports: String
     ) async throws {
         guard let balanceProvider else {
@@ -323,16 +337,19 @@ final class SolanaSendService {
         guard Self.compareUnsignedDecimal(balances.nativeBalance.amount, requiredNativeLamports) != .orderedAscending else {
             throw SolanaSendServiceError.insufficientSolBalance
         }
-        guard let tokenBalance = balances.tokenBalances.first(where: {
-            $0.tokenAccountId == request.sourceTokenAccount && $0.contractAddress == request.mintAddress
-        }) else {
-            throw SolanaSendServiceError.insufficientTokenBalance
-        }
-        guard tokenBalance.decimals == request.decimals else {
-            throw SolanaSendServiceError.tokenBalanceMismatch
-        }
-        guard Self.compareUnsignedDecimal(tokenBalance.amount, String(request.rawAmount)) != .orderedAscending else {
-            throw SolanaSendServiceError.insufficientTokenBalance
+        for debit in plan.debits {
+            let matches = balances.tokenBalances.filter { $0.tokenAccountId == debit.address }
+            guard let balance = matches.first, !balances.frozenTokenAccounts.contains(debit.address) else {
+                throw SolanaSendServiceError.insufficientTokenBalance
+            }
+            guard matches.count == 1, balance.contractAddress == request.mintAddress,
+                  balance.decimals == request.decimals,
+                  balance.tokenProgram == request.tokenProgram.balanceProgram else {
+                throw SolanaSendServiceError.tokenBalanceMismatch
+            }
+            guard let available = UInt64(balance.amount), available >= debit.units else {
+                throw SolanaSendServiceError.insufficientTokenBalance
+            }
         }
     }
 
@@ -344,14 +361,7 @@ final class SolanaSendService {
             throw SolanaSendServiceError.tokenMetadataMismatch
         }
 
-        let expectedProgramName: String
-        switch request.tokenProgram {
-        case .splToken:
-            expectedProgramName = "spl-token"
-        case .token2022:
-            expectedProgramName = "token-2022"
-        }
-        guard metadata.program == expectedProgramName,
+        guard metadata.program == request.tokenProgram.balanceProgram,
               metadata.programId.map({ $0 == request.tokenProgram.programAddress }) != false else {
             throw SolanaSendServiceError.tokenMetadataMismatch
         }
@@ -430,8 +440,6 @@ final class SolanaSendService {
 
         return result.reversed().map(String.init).joined()
     }
-
-    private static let solanaTokenAccountDataLength = 165
 }
 
 /// What the chain says about rent for a native transfer: the rent-exempt minimum of an empty
@@ -502,6 +510,11 @@ struct SolanaPreparedTransferTransaction: Equatable {
 struct SolanaSentTransferTransaction: Equatable {
     let prepared: SolanaPreparedTransferTransaction
     let signature: String
+}
+
+struct SolanaTokenCosts: Equatable {
+    let fee: Int64
+    let rent: Int64
 }
 
 struct SolanaTokenSendRequest: Equatable {

@@ -51,7 +51,10 @@ final class BitcoinSendService {
         )
     }
 
-    func prepare(_ request: BitcoinSendRequest) async throws -> BitcoinPreparedSendTransaction {
+    func prepare(
+        _ request: BitcoinSendRequest,
+        validateAccount: () throws -> Void = {}
+    ) async throws -> BitcoinPreparedSendTransaction {
         let plan = try await planner.plan(
             amountSats: request.amountSats,
             sources: request.sources,
@@ -63,12 +66,15 @@ final class BitcoinSendService {
             maxInputs: request.maxInputs,
             requiredOutpoints: request.requiredOutpoints,
             network: request.network,
-            baseURL: request.baseURL
+            baseURL: request.baseURL,
+            validateAccount: validateAccount
         )
         if let expectedFeeSats = request.expectedFeeSats,
            plan.feeSats != expectedFeeSats {
             throw BitcoinSendServiceError.feeQuoteMismatch
         }
+        try Task.checkCancellation()
+        try validateAccount()
         let transaction = try BitcoinTransactionBuilder.buildP2wpkhTransaction(
             mnemonic: request.mnemonic,
             passphrase: request.passphrase,
@@ -97,9 +103,11 @@ final class BitcoinSendService {
     func send(
         _ request: BitcoinSendRequest,
         scope: BitcoinPendingBroadcastScope? = nil,
-        replacing: BitcoinPendingBroadcast? = nil
+        replacing: BitcoinPendingBroadcast? = nil,
+        validateAccount: () throws -> Void = {}
     ) async throws -> BitcoinSentTransaction {
-        let prepared = try await prepare(request)
+        let prepared = try await prepare(request, validateAccount: validateAccount)
+        try validateAccount()
         if let replacing {
             let spent = Set(prepared.plan.selectedUtxos.map(\.outpoint))
             guard replacing.inputs.allSatisfy({ spent.contains($0.outpoint.normalized) }) else {

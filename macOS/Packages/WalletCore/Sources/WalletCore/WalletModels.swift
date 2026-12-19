@@ -92,7 +92,12 @@ public struct Wallet: Identifiable, Hashable, Codable, Sendable {
     /// True when the wallet holds a recovery phrase that can be exported.
     public var hasRecoveryPhrase: Bool { origin == .created || origin == .mnemonic }
 
-    public var ecosystems: Set<Ecosystem> { Set(accounts.map(\.ecosystem)) }
+    public var ecosystems: Set<Ecosystem> {
+        // Phrase wallets already own the TON and Iroha Connect identities. No new persisted secret or backup field.
+        var supported = Set(accounts.map(\.ecosystem))
+        if hasRecoveryPhrase { supported.formUnion([.iroha, .ton]) }
+        return supported
+    }
 
     public func account(for ecosystem: Ecosystem) -> WalletAccount? {
         accounts.first { $0.ecosystem == ecosystem }
@@ -149,6 +154,7 @@ public enum SubstratePasswordRule: String, Codable, Sendable, CaseIterable, Hash
 /// Key derivation choices for an import. The defaults match the Fearless
 /// iOS and Android apps, so the same phrase gives the same addresses.
 public struct DerivationOptions: Hashable, Codable, Sendable {
+    public var nexusAlgorithm: NexusKeyAlgorithm
     public var substrateCryptoType: CryptoType
     /// Substrate derivation path such as `//polkadot` or `//hard/soft///password`; empty for none.
     public var substrateDerivationPath: String
@@ -163,8 +169,10 @@ public struct DerivationOptions: Hashable, Codable, Sendable {
         substrateCryptoType: CryptoType = .sr25519,
         substrateDerivationPath: String = "",
         evmDerivationPath: String = DerivationOptions.defaultEVMPath,
-        substratePasswordRule: SubstratePasswordRule = .nfkd
+        substratePasswordRule: SubstratePasswordRule = .nfkd,
+        nexusAlgorithm: NexusKeyAlgorithm = .ed25519
     ) {
+        self.nexusAlgorithm = nexusAlgorithm
         self.substrateCryptoType = substrateCryptoType
         self.substrateDerivationPath = substrateDerivationPath
         self.evmDerivationPath = evmDerivationPath
@@ -172,12 +180,13 @@ public struct DerivationOptions: Hashable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case substrateCryptoType, substrateDerivationPath, evmDerivationPath, substratePasswordRule
+        case substrateCryptoType, substrateDerivationPath, evmDerivationPath, substratePasswordRule, nexusAlgorithm
     }
 
     /// Options written before the password rule existed decode as `.nfkd`.
     public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
+        nexusAlgorithm = try fields.decodeIfPresent(NexusKeyAlgorithm.self, forKey: .nexusAlgorithm) ?? .ed25519
         substrateCryptoType = try fields.decode(CryptoType.self, forKey: .substrateCryptoType)
         substrateDerivationPath = try fields.decode(String.self, forKey: .substrateDerivationPath)
         evmDerivationPath = try fields.decode(String.self, forKey: .evmDerivationPath)

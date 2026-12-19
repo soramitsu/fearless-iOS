@@ -60,6 +60,22 @@ no LICENSE/NOTICE, SBOM, build provenance, or artifact attestation, and its Git
 tag has no cryptographic signature. Source-to-binary reproducibility is not
 proven.
 
+### Release recheck on 13 December 2026
+
+The [published SDK](https://github.com/hyperledger-iroha/iroha/releases/tag/v2.0.0-rc.2.1-fearless-mobile-sdk.3)
+now serves a different archive under the same name. Its size is 393295676 bytes
+and its SHA-256 is
+`475035c7173fa6a3ea660ceae2c3f524089826dcfc78b2f74273aff43965919e`.
+The download agrees with the distributor's current checksums and manifests.
+All three libraries differ from both the original assessment above and the
+tagged loader below. The original review stays pinned. Keep linkage disabled.
+
+Run `bash scripts/check-iroha-mobile-sdk-release-assets.sh --release-dir <dir>`
+on the complete download. The checker reads the ZIP without loading the bridge
+and reports the archive and library hashes. A mismatch with either set of
+reviewed identities fails the command. For other tags the command only checks
+distribution integrity. Use `--self-test` to exercise the checker offline.
+
 ## Package, platform, and binary-identity blockers
 
 The app and the assessed `IrohaSwift` binary now both require iOS `15.0`. This
@@ -119,11 +135,9 @@ public catalogue response. Missing or different canonical XOR scales are
 rejected. The other definition `61CtjvNd9T3THAR65GsMVHr82Bjc` remains a distinct
 asset; the old tagged send fixture is not evidence for sending canonical XOR.
 
-Torii now requires stateless MCP `2026-07-28` metadata and mirrored request
-headers. The shared client sends those fields, validates JSON-RPC version and
-request identity, and rejects redirects or credential/query/fragment-bearing
-endpoint URLs. Tool discovery uses POST `tools/list` rather than the retired
-GET capabilities route.
+The wallet uses the pinned Torii REST origin. Its no-redirect transport
+rejects partial routed responses before decoding balances or status. The
+independent public verification tools use native MCP.
 
 The read-only catalogue was rechecked on 2026-10-28 through native Torii MCP
 `iroha.assets.definitions` at `https://taira.sora.org/v1/mcp`, filtering the exact
@@ -135,32 +149,34 @@ fields retain the 2026-08-20 SDK/node assessment; they are not current deploymen
 identity or approval. Live signing-chain compatibility remains unproven,
 regardless of the now-correct configured UUID and read-only asset scale.
 
-Production Send remains disabled. Wallet balance/history consumers still need
-cursor pagination, complete routed-response validation, and current transaction
-submission handling bound to the local signed hash and state-resolved global
-`Applied` status. The unreachable send seam also has a hard-coded zero fee;
-authoritative fee resolution and SDK transaction compatibility remain unproven.
-None of these transport fixes approves the blocked signing SDK or release.
+Production Send remains disabled. An unavailable fee now raises a typed
+estimation error. The injected Taira adapter verifies the live deployment,
+definition, scale and fee parameters. Before accessing the selected key it
+checks paginated global XOR holdings against the amount plus the fee.
+A repeated cursor, another owner or duplicate global balance fails closed.
 
 ## Secret and submission-integrity blockers
 
-`IrohaTransferSigningRequest` carries mnemonic or seed material in an immutable
-Swift `String`. Copies of that value cannot be reliably zeroized. A production
+`IrohaTransferSigningRequest` carries only public payment data. Fee estimation
+and disabled signers require no wallet secret. The staged Taira adapter checks
+the fee policy, re-decodes the payload and requests a signature over its hash.
+The selected key must match that request. The existing mnemonic provider still
+returns a Swift `String` whose copies cannot be reliably zeroized. A production
 adapter needs a reviewed, minimal-lifetime secret boundary, local key/account
 binding, best-effort cleanup of every mutable copy, and explicit acceptance of
 any provider-owned residual copy.
 
-The current unreachable submission seam prefers a locally supplied hash, then
-falls back to either receipt hash, without requiring equality. It also returns
-after submission without proving accepted and finalized status. Before
-enablement, the locally computed canonical hash must exactly match Torii's
-receipt, disagreement or missing hashes must fail closed, and accepted plus
-finalized status must be independently recorded.
+For external payments the signed transaction and entrypoint share a single
+identity. Both fields and any legacy transaction hash must match the locally
+computed hash. A confirmed payment also requires global state, the matching
+hash and an Applied block height above zero. The wallet reconciles an
+ambiguous submission before unlocking a key or repeating a payment.
 
-No funded Taira broadcast, funded Nexus broadcast, local/receipt hash-equality
-record, accepted-status record, finalized-status record, or confirmed Nexus
-production endpoint is present. Archive validation and local fixtures cannot
-substitute for those live artifacts.
+The December 12 simulator funded Taira broadcast at block 21708 exercised
+the injected adapter before these additional checks. It cannot certify the
+published SDK. The production manifest tracks the SDK separately. Its
+accepted plus finalized status evidence, mainnet broadcast, provenance and
+hardware review are still required before release.
 
 ## Enforced blocker
 
@@ -178,7 +194,7 @@ The audit fails if the manifest changes without review, Nexus becomes enabled
 by default, the unavailable signer is replaced or bypassed, the enforced iOS
 15 product minimum drifts, an IrohaSwift or NoritoBridge dependency/binary is
 added, the
-configured canonical chain/asset contract, secret, zero-fee, or receipt-integrity risks are obscured,
+configured canonical chain/asset contract, secret-lifetime, fee or settlement checks regress,
 negative signer tests disappear, the exact four-field wallet-smoke metadata
 boundary weakens, or exact evidence markers drift.
 

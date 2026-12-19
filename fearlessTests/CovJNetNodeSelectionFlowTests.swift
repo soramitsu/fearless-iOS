@@ -190,6 +190,32 @@ final class CovJNetNodeSelectionInteractorTests: XCTestCase {
         XCTAssertEqual(fixture.registry.resets.count, 3)
     }
 
+    func testRetappingSelectedNodeRetriesWithoutDestroyingSocketOrSaving() {
+        let chain = CovJNetFixture.chain(name: "Retry", nodes: [alpha], selected: alpha)
+        let fixture = makeFixture(chain: chain)
+        fixture.interactor.selectNode(alpha)
+        XCTAssertEqual(fixture.registry.retries, [chain.chainId])
+        XCTAssertEqual(fixture.output.chains.first?.selectedNode, alpha)
+        XCTAssertTrue(fixture.registry.resets.isEmpty)
+        XCTAssertTrue(fixture.store.saved.isEmpty)
+    }
+
+    func testManualSelectionUsesAllowedWebSocketAndCanRecoverWithOnlyCustomNode() throws {
+        let blocked = ChainNodeModel(url: try XCTUnwrap(URL(string: "wss://mof.sora.org")), name: "Blocked", apikey: nil)
+        let invalid = ChainNodeModel(url: try XCTUnwrap(URL(string: "https://example.invalid/wss")), name: "HTTPS", apikey: nil)
+        let chain = CovJNetFixture.chain(name: "Recovery", nodes: [blocked, invalid], custom: [custom])
+        let model = NodeSelectionViewModelFactory().buildViewModel(from: chain, locale: CovJNetFixture.locale, cellsDelegate: nil)
+        XCTAssertEqual(model.sections.flatMap { $0.viewModels.map(\.node) }, [custom])
+        let fixture = makeFixture(chain: chain)
+        fixture.interactor.setAutomaticSwitchNodes(false)
+        XCTAssertTrue(CovJWait.until { fixture.store.saved.count == 1 })
+        XCTAssertEqual(fixture.store.saved.first?.selectedNode, custom)
+        let empty = makeFixture(chain: CovJNetFixture.chain(name: "None", nodes: [invalid]))
+        empty.interactor.setAutomaticSwitchNodes(false)
+        XCTAssertTrue(empty.registry.resets.isEmpty)
+        XCTAssertEqual(empty.output.chains.count, 1)
+    }
+
     func testDeletingRemovesOnlyThatCustomNode() throws {
         let fixture = makeFixture(chain: CovJNetFixture.chain(name: "Delete", nodes: [alpha], custom: [custom, spare]))
 

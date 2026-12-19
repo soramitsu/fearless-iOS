@@ -2,12 +2,12 @@
 
 Since the app took its configuration into this repository (#1305), release builds read the chain lists and chain types
 from `remote-config/` here, through `https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/`
-(`ApplicationConfig.chainsSourceUrl`, `chainTypesSourceUrl`). Values as of 2026-11-30:
+(`ApplicationConfig.chainsSourceUrl`, `chainTypesSourceUrl`). Chain lists checked on 2026-12-12.
 
 | Artifact | Path | Size (bytes) | SHA256 |
 | --- | --- | ---: | --- |
-| Prod chains list | `remote-config/production/chains/v13/chains.json` | 175,795 | `95c06c8a25586c14bf44eba3476910db771e271acf1f5134da23eedf9b74f6cb` |
-| Dev chains list | `remote-config/development/chains/v13/chains_dev.json` | 230,329 | `e3be2285df099305f81ae2a7627a849b849d4f28154b362e510b4cd64649fa11` |
+| Prod chains list | `remote-config/production/chains/v13/chains.json` | 168,451 | `d51e2aa1d4bebb6f3bf90b8b93935a293784614fee8ff34e1fcb0d3c7964f640` |
+| Dev chains list | `remote-config/development/chains/v13/chains_dev.json` | 222,398 | `8b347bb9344e546965acbb1f8d046f36f6f6e132399353320b605c53eafb9a33` |
 | Prod chain types | `remote-config/production/chains/all_chains_types.json` | 414,933 | `cbef0d2dd3816305020e9f850cccf9a325857fe2e50340fea39680fd78512e7c` |
 | Dev chain types | `remote-config/development/chains/all_chains_types.json` | 408,802 | `d270d62d4f9a0f1c0bacea7bb7909df513d083ee600ec76fbd41b04f55893d2d` |
 

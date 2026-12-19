@@ -213,7 +213,13 @@ struct FWSyncTracker: Equatable {
         case connecting, connected, unreachable
     }
 
-    private(set) var connections: [String: Connection] = [:]
+    struct Network: Equatable {
+        let name: String
+        let state: Connection
+        var canRetry: Bool = false
+    }
+
+    private(set) var connections: [String: Network] = [:]
     private(set) var catalogSyncing = false
     private(set) var catalogFailed = false
     private(set) var balanceLoading = false
@@ -236,8 +242,15 @@ struct FWSyncTracker: Equatable {
         noteActivity()
     }
 
-    mutating func connection(_ chainId: String, _ connection: Connection) {
-        connections[chainId] = connection
+    mutating func replaceConnections(_ snapshot: [String: Network]) {
+        connections = snapshot
+        noteActivity()
+    }
+
+    mutating func connection(_ chainId: String, _ connection: Connection, name: String? = nil, canRetry: Bool = false) {
+        let displayName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let fallback = connections[chainId]?.name ?? chainId
+        connections[chainId] = Network(name: displayName.isEmpty ? fallback : displayName, state: connection, canRetry: canRetry)
         noteActivity()
     }
 
@@ -247,17 +260,17 @@ struct FWSyncTracker: Equatable {
 
     /// Connected chains out of those the registry is connecting or has connected.
     var progress: Double? {
-        let tracked = connections.values.filter { $0 != .unreachable }
+        let tracked = connections.values.filter { $0.state != .unreachable }
         guard !tracked.isEmpty else { return nil }
-        return Double(tracked.filter { $0 == .connected }.count) / Double(tracked.count)
+        return Double(tracked.filter { $0.state == .connected }.count) / Double(tracked.count)
     }
 
     var unreachable: Int {
-        connections.values.filter { $0 == .unreachable }.count
+        connections.values.filter { $0.state == .unreachable }.count
     }
 
     var isSyncing: Bool {
-        catalogSyncing || balanceLoading || connections.values.contains(.connecting)
+        catalogSyncing || balanceLoading || connections.values.contains { $0.state == .connecting }
     }
 
     var state: FWSyncState {

@@ -52,7 +52,7 @@ final class ChainSyncServiceCompatibilityTests: XCTestCase {
         XCTAssertTrue(merged.contains(where: { $0.chainId == remote.chainId }))
     }
 
-    func testSyncPreservesDeclaredAssetsForNexusNamesAndIdentifiers() throws {
+    func testSyncOverridesOnlyCanonicalMinamotoAndPreservesUnrelatedNexusNames() throws {
         let declaredAsset = AssetModel(
             id: "declared-iroha-definition", name: "Declared asset", symbol: "DECL",
             precision: 6, isUtility: false, isNative: false
@@ -98,13 +98,16 @@ final class ChainSyncServiceCompatibilityTests: XCTestCase {
 
         for remote in remoteChains {
             let saved = try XCTUnwrap(repository.savedModels.first { $0.chainId == remote.chainId })
-            XCTAssertEqual(saved.assets, remote.assets)
-            XCTAssertEqual(saved.disabled, remote.disabled)
+            let expected = remote.chainId == UniversalWalletRegistry.nexus.chainId
+                ? UniversalWalletRegistry.minamotoChainModel : remote
+            XCTAssertEqual(saved.assets, expected.assets)
+            XCTAssertEqual(saved.disabled, expected.disabled)
             XCTAssertFalse(saved.assets.contains { $0.currencyId?.hasPrefix("0x0200") == true })
             XCTAssertTrue(saved.assets.allSatisfy { $0.staking == nil && $0.priceProvider == nil })
         }
         XCTAssertEqual(eventCenter.failureCount, 0)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
         XCTAssertFalse(UniversalWalletRegistry.tairaChainModel.disabled)
     }
 

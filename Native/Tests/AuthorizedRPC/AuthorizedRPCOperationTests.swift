@@ -125,6 +125,13 @@ final class AuthorizedRPCOperationTests: XCTestCase {
         assertError(operation.result, .requestNotSent)
     }
 
+    func testManualRetryDefaultsToConnectOnAnEngineWithoutBackoffControl() {
+        let h = NetworkHarness(connected: false)
+        let engine: JSONRPCEngine = PublishingEngine(h.rpc)
+        engine.retryNow()
+        guard case .connecting(attempt: 0) = h.rpc.state else { return XCTFail("legacy engine did not start") }
+    }
+
     func testCancelAfterSuccessfulResponseDoesNotReplaceTerminalReceipt() throws {
         let engine = OperationEngine()
         let operation = JSONRPCListOperation<String>(engine: engine, method: "author_submitExtrinsic",

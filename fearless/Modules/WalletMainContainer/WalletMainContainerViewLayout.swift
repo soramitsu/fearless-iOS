@@ -13,7 +13,7 @@ final class WalletMainContainerViewLayout: UIView {
         /// Space between the header and the asset list below it.
         static let listSpacing: CGFloat = 8
         static let heroPadding: CGFloat = 20
-        static let dialInset: CGFloat = 24
+        static let dialInset: CGFloat = 11
     }
 
     /// Where the wallet header and the asset list go: stacked at full width (iPhone
@@ -198,6 +198,7 @@ final class WalletMainContainerViewLayout: UIView {
             R.string.localizable.nftsStub(preferredLanguages: locale.rLanguages)
         ]
         segmentedControl.setSegmentItems(localizedItems)
+        sunlit.syncDial.locale = locale
         localizeActions()
         guard FWAppearance.walletHeaderRestyled else { return }
         switchWalletButton.accessibilityLabel = PortfolioHeaderText.string("ux.switch_wallet", locale: locale)
@@ -329,6 +330,8 @@ final class WalletMainContainerViewLayout: UIView {
         sunlit.syncDial.snp.makeConstraints { make in
             make.top.equalToSuperview().inset(Constants.dialInset)
             make.trailing.equalToSuperview().inset(Constants.dialInset)
+            make.height.equalTo(Constants.accessoryButtonSize)
+            make.width.greaterThanOrEqualTo(Constants.accessoryButtonSize)
             make.leading.greaterThanOrEqualTo(sunlit.sunBadge.snp.trailing).offset(8)
         }
         contentView.setCustomSpacing(16, after: navigationContainerView)

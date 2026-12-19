@@ -448,6 +448,8 @@ struct CovM1Wallets: WalletServicing {
     var failWallets: WalletError?
     var failAddress: WalletError?
     var addressGate: CovM1Gate?
+    var heldAddressChain: ChainID?
+    var onAddressRequest: (@MainActor @Sendable () -> Void)?
     var walletsGate: CovM1Gate?
     var paymentAddress: String?
 
@@ -469,7 +471,10 @@ struct CovM1Wallets: WalletServicing {
         try await base.exportJSON(id, ecosystem: ecosystem, approval: approval, exportPassword: exportPassword)
     }
     func address(of id: WalletID, on chainID: ChainID) async throws -> String {
-        if let addressGate { await addressGate.wait() }
+        if let addressGate, heldAddressChain == nil || heldAddressChain == chainID {
+            await onAddressRequest?()
+            await addressGate.wait()
+        }
         if let failAddress { throw failAddress }
         return try await base.address(of: id, on: chainID)
     }

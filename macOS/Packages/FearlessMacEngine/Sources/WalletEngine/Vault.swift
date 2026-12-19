@@ -39,6 +39,7 @@ actor EngineStore: VaultServicing {
     let files: EngineFiles
     let session: URLSession
     nonisolated let bitcoin: BitcoinNetworkService
+    var wrappedBitcoin: [WalletID: BitcoinKeyDerivation.AccountDescriptor] = [:]
     private let clock: @Sendable () -> Date
     private(set) var verifiedWallets: [Wallet]?
     let biometricKey: any BiometricKeyAccessing
@@ -412,6 +413,13 @@ actor EngineStore: VaultServicing {
 
     func lock() {
         generation &+= 1
+        let previous = Array(wrappedBitcoin.values)
+        wrappedBitcoin.removeAll()
+        if !previous.isEmpty {
+            Task { [bitcoin] in
+                for descriptor in previous { await bitcoin.invalidate(descriptor) }
+            }
+        }
         for context in prompts.values {
             context.invalidate()
         }

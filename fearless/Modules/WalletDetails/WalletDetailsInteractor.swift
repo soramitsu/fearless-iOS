@@ -157,6 +157,26 @@ extension WalletDetailsInteractor: WalletDetailsInteractorInputProtocol {
 }
 
 extension WalletDetailsInteractor {
+    func setWrappedBitcoin(_ enabled: Bool, chain: ChainModel) {
+        let wallet = flow.wallet
+        Task { [weak self] in
+            do {
+                try BitcoinAccountDescriptorStore.shared.setWrappedRecovery(enabled, wallet: wallet, chain: chain)
+                await BitcoinWalletBalanceCache.shared.invalidate(walletId: wallet.metaId)
+                await MainActor.run {
+                    NotificationCenter.default.post(
+                        name: .bitcoinAccountDescriptorsSaved, object: nil, userInfo: ["walletId": wallet.metaId]
+                    )
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard self?.flow.wallet.metaId == wallet.metaId else { return }
+                    self?.presenter.didReceive(error: error)
+                }
+            }
+        }
+    }
+
     func switchToPasswordAccount(_ account: UniversalWalletNoPasswordAccount) {
         let wallet = flow.wallet
         let switcher = passwordSwitcher

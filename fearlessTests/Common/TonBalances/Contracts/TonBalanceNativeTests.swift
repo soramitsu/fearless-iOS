@@ -1,9 +1,28 @@
 import Foundation
+import SSFModels
 import XCTest
 @testable import fearless
 
 @MainActor
 final class TonBalanceNativeTests: TonBalanceTestCase {
+    func testTestnetUsesItsV4R2ContractWithoutRequestingFiatRates() async throws {
+        let fixture = try fixture(chainId: TonChainSelection.testnetChainId)
+        let publicKey = Data(repeating: 0x66, count: 32)
+        let account = ChainAccountModel(
+            chainId: TonChainSelection.mainnetChainId, accountId: publicKey, publicKey: publicKey,
+            cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false
+        )
+        let wallet = fixture.wallet.replacingChainAccounts([account])
+        let hash = try TonAddressCodec.v4R2AccountHash(publicKey: publicKey)
+        let address = "0:" + hash.map { String(format: "%02x", $0) }.joined()
+        try fixture.http.set("account", json: TonBalanceModels.accountJSON(address: address))
+        let info = try await fixture.subject.fetchAccountInfo(for: fixture.asset(), wallet: wallet)
+        XCTAssertEqual(info?.data.sendAvailable, 100)
+        XCTAssertEqual(fixture.http.requests.map { $0.url?.path }, ["/v2/accounts/" + address])
+        let prices = await fixture.injector.native
+        XCTAssertTrue(prices.isEmpty)
+    }
+
     func testNativeFetchDecodesHTTPInjectsSelectedCurrencyAndPersistsTheAccountKey() async throws {
         let fixture = try fixture()
         let info = try await fixture.native()

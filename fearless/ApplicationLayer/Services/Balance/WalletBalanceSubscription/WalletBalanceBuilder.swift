@@ -116,7 +116,9 @@ final class WalletBalanceBuilder: WalletBalanceBuilderProtocol, ChainAssetListBu
     }
 
     private static func dayChangePercent(_ dayChange: Decimal, of fiat: Decimal) -> Decimal {
-        let percent = dayChange / fiat
+        let previous = fiat - dayChange
+        guard previous > .zero else { return .zero }
+        let percent = dayChange / previous
         return percent.isNaN ? .zero : percent
     }
 

@@ -404,6 +404,13 @@ private final class SolanaRpcClientSpy: SolanaRpcClientProtocol {
         throw SolanaRpcClientSpyError.unexpectedCall
     }
 
+    func tokenPaymentAccounts(
+        mint: String, sources: [String], destination: String, rpcURL: String?
+    ) async throws -> SolanaTokenPaymentAccounts {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
+
     func accountExists(address _: String, commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> Bool {
         callCount += 1
         throw SolanaRpcClientSpyError.unexpectedCall
@@ -833,9 +840,18 @@ final class SolanaLocalChainE2ETests: XCTestCase {
     }
 
     func testSplSend_opensTheRecipientsTokenAccountOnceAndRefusesTokenAccountRecipients() async throws {
+        try await checkTokenSend(.splToken)
+    }
+
+    func testPlainToken2022Send_opensImmutableOwnerAccountOnceAndReusesIt() async throws {
+        try await checkTokenSend(.token2022)
+    }
+
+    private func checkTokenSend(_ program: SolanaTokenProgram) async throws {
         let validator = try LocalSolanaValidator(rpcURL: localEndpoint("FEARLESS_E2E_SOLANA_RPC_URL"))
-        let mint = try localValue("FEARLESS_E2E_SOLANA_SPL_MINT")
-        let source = try localValue("FEARLESS_E2E_SOLANA_SPL_SOURCE")
+        let prefix = program == .splToken ? "FEARLESS_E2E_SOLANA_SPL" : "FEARLESS_E2E_SOLANA_TOKEN_2022"
+        let mint = try localValue(prefix + "_MINT")
+        let source = try localValue(prefix + "_SOURCE")
         let token = AssetModel(id: mint, name: "Local token", symbol: "LTK", precision: 6, currencyId: mint, isUtility: false, isNative: false)
         let context = try await makeContext(
             mnemonic: Self.splHolderMnemonic,
@@ -849,21 +865,26 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let recipientTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
             walletAddress: recipient,
             mintAddress: mint,
-            tokenProgram: .splToken
+            tokenProgram: program
         )
         let sourceBefore = try await validator.tokenBalance(of: source)
         let solBefore = try await validator.balance(of: context.address)
-        let rent = try await validator.rentExemptMinimum(dataLength: 165)
+        let rent = try await validator.rentExemptMinimum(dataLength: program == .splToken ? 165 : 170)
 
         // The app sees the holding through its own JSON-RPC balance reader.
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
             network: try validator.capturedNetwork()
         )
-        XCTAssertEqual(shown.tokenBalances.map(\.tokenAccountId), [source])
+        let sources = shown.tokenBalances.filter { $0.assetId == mint }.compactMap(\.tokenAccountId).sorted()
+        XCTAssertEqual(Set(sources).count, 3)
+        XCTAssertTrue(sources.contains(source))
+        let largest = try XCTUnwrap(sources.first)
 
         let first = Self.transfer(amount: 1_250_000, asset: token, recipient: recipient, chain: context.chain)
-        let firstFee = try await context.service.estimateFee(for: first)
+        let quote = try await context.service.estimateFeeQuote(for: first)
+        XCTAssertEqual(quote.accountCreationDeposit, BigUInt(UInt64(rent)))
+        let firstFee = quote.fee
         let firstSignature = try await context.service.submit(transfer: first)
         try await validator.waitUntilConfirmed(firstSignature)
 
@@ -881,10 +902,14 @@ final class SolanaLocalChainE2ETests: XCTestCase {
 
         XCTAssertEqual(secondFee, BigUInt(5000 + 40), "The account exists now: no rent, a smaller budget")
         let recipientAfterSecond = try await validator.tokenBalance(of: recipientTokenAccount)
-        let sourceAfter = try await validator.tokenBalance(of: source)
+        let sourceAfter = try await validator.tokenBalance(of: largest)
         let solAfterSecond = try await validator.balance(of: context.address)
         XCTAssertEqual(recipientAfterSecond, 1_500_000)
-        XCTAssertEqual(sourceAfter, sourceBefore - 1_500_000)
+        // Equal balances are ordered by address. Each of the first two payments
+        // can be covered by a single account, so they draw from different accounts.
+        XCTAssertEqual(sourceAfter, sourceBefore - 1_250_000)
+        let nextAfter = try await validator.tokenBalance(of: sources[1])
+        XCTAssertEqual(nextAfter, sourceBefore - 250_000)
         XCTAssertEqual(solAfterSecond, solAfterFirst - 5040)
 
         // A token account is not a wallet: tokens or SOL sent there are refused before signing.
@@ -908,6 +933,77 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let recipientUnchanged = try await validator.tokenBalance(of: recipientTokenAccount)
         XCTAssertEqual(signaturesAfter, signaturesBefore)
         XCTAssertEqual(recipientUnchanged, 1_500_000)
+
+        // The second credit names only the ATA. The first also names the wallet,
+        // so it must appear once when both feeds are queried.
+        let deadline = Date().addingTimeInterval(90)
+        while try await validator.signatureStatus(secondSignature) != "finalized" {
+            guard Date() < deadline else { throw LocalChainError.timeout(secondSignature) }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        let history = try SolanaRpcHistory(
+            client: context.client, network: validator.capturedNetwork(), wallet: recipient,
+            mint: mint, precision: token.precision
+        )
+        let credits = try await history.page(Pagination(count: 4))
+        XCTAssertEqual(credits.entries.map(\.transactionId), [secondSignature, firstSignature])
+        XCTAssertEqual(credits.entries.compactMap(\.amount), ["250000", "1250000"])
+        XCTAssertTrue(credits.entries.allSatisfy { $0.direction == .incoming && $0.status == .confirmed && $0.feeAmount == nil })
+        XCTAssertNil(credits.context)
+
+        try await checkSplitTokenSend(
+            program, token: token, context: context, validator: validator, sources: sources, sourceBefore: sourceBefore
+        )
+    }
+
+    private func checkSplitTokenSend(
+        _ program: SolanaTokenProgram, token: AssetModel, context: Context,
+        validator: LocalSolanaValidator, sources: [String], sourceBefore: Int64
+    ) async throws {
+        let mint = token.id
+        let rent = try await validator.rentExemptMinimum(dataLength: program.associatedAccountSize)
+        // Neither of these payments fits in any one account. Verify both
+        // destination states, including exact rent, network fees and finalized rows.
+        let splitRecipient = try Self.freshAddress()
+        let target = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: splitRecipient, mintAddress: mint, tokenProgram: program
+        )
+        var signatures: [String] = []
+        for index in 0 ... 1 {
+            let split = Self.transfer(
+                amount: 1_250_000_000, asset: token, recipient: splitRecipient, chain: context.chain
+            )
+            let costs = try await context.service.estimateFeeQuote(for: split)
+            let expected = index == 0 ? 5112 + rent : 5052
+            XCTAssertEqual(costs.fee, BigUInt(UInt64(expected)))
+            let before = try await validator.balance(of: context.address)
+            let signature = try await context.service.submit(transfer: split)
+            try await validator.waitUntilConfirmed(signature)
+            signatures.insert(signature, at: 0)
+            let after = try await validator.balance(of: context.address)
+            XCTAssertEqual(before - after, expected)
+            let received = try await validator.tokenBalance(of: target)
+            XCTAssertEqual(received, Int64(index + 1) * 1_250_000_000)
+        }
+        var remaining: Int64 = 0
+        for key in sources { remaining += try await validator.tokenBalance(of: key) }
+        XCTAssertEqual(remaining, 3 * sourceBefore - 2_501_500_000)
+        let splitDeadline = Date().addingTimeInterval(90)
+        while try await validator.signatureStatus(signatures[0]) != "finalized" {
+            guard Date() < splitDeadline else { throw LocalChainError.timeout(signatures[0]) }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        for viewer in [context.address, splitRecipient] {
+            let feed = try SolanaRpcHistory(
+                client: context.client, network: validator.capturedNetwork(), wallet: viewer,
+                mint: mint, precision: token.precision
+            )
+            let page = try await feed.page(Pagination(count: 4))
+            let splitRows = page.entries.filter { signatures.contains($0.transactionId) }
+            XCTAssertEqual(splitRows.map(\.transactionId), signatures)
+            XCTAssertEqual(splitRows.compactMap(\.amount), ["1250000000", "1250000000"])
+            XCTAssertTrue(splitRows.allSatisfy { $0.direction == (viewer == splitRecipient ? .incoming : .outgoing) })
+        }
     }
 
     /// A node forwards the transaction but its reply is lost, and the second node cannot say
@@ -1150,9 +1246,14 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         try await Self.waitUntil("Send reads the balance", diagnostics: diagnostics) {
             screens.balances.reads > 0
         }
-        try await Task.sleep(nanoseconds: 300_000_000)
         let addressField = send.rootView.searchView.textField
+        let readsBeforePaste = screens.balances.reads
         _ = send.textField(addressField, shouldChangeCharactersIn: NSRange(location: 0, length: 0), replacementString: recipient)
+        // Pasting starts a new balance subscription and fee request. Let it bind
+        // before typing so the first nonempty quote belongs to the amount edit.
+        try await Self.waitUntil("Send refreshes the pasted recipient", diagnostics: diagnostics) {
+            addressField.text == recipient && screens.balances.reads > readsBeforePaste
+        }
         let amountField = send.rootView.amountView.textField
         for character in "0.04" {
             let end = (amountField.text ?? "").count
@@ -1456,6 +1557,42 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testWrappedRecoverySpendsBothBranchesAndNativeCoinAndMinesWithReviewedFee() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        let descriptors = BitcoinAccountDescriptorStore(userDefaults: defaults)
+        let wrapped = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: context.mnemonic, network: .testnet, purpose: .wrapped
+        )
+        let receive = try wrapped.address(change: 0, index: 1)
+        let change = try wrapped.address(change: 1, index: 2)
+        let receiveCoin = try await esplora.fund(address: receive, sats: 120_000)
+        let changeCoin = try await esplora.fund(address: change, sats: 140_000)
+        let nativeCoin = try await esplora.fund(address: context.address, sats: 110_000)
+        let recipient = try await esplora.newAddress(type: "bech32")
+        let transfer = Self.transfer(sats: 330_000, recipient: recipient)
+        let provider = LocalChainMnemonicProvider(mnemonic: context.mnemonic)
+        try descriptors.setWrappedRecovery(true, wallet: context.wallet, chain: Self.bitcoinChain, provider: provider)
+        _ = try await context.service.estimateFee(for: transfer)
+        try descriptors.setWrappedRecovery(false, wallet: context.wallet, chain: Self.bitcoinChain, provider: provider)
+        do {
+            _ = try await context.service.submit(transfer: transfer)
+            XCTFail("An expired recovery quote was accepted")
+        } catch TransferServiceError.transferFailed { }
+        let empty = try await esplora.mempool()
+        XCTAssertTrue(empty.isEmpty)
+        try descriptors.setWrappedRecovery(true, wallet: context.wallet, chain: Self.bitcoinChain, provider: provider)
+        let fee = try await context.service.estimateFee(for: transfer)
+        let txid = try await context.service.submit(transfer: transfer)
+        _ = try await esplora.mine(blocks: 1)
+        let tx = try await esplora.transaction(txid)
+        XCTAssertTrue(tx.status.confirmed)
+        XCTAssertEqual(Set(tx.vin.compactMap(\.txid)), Set([receiveCoin, changeCoin, nativeCoin]))
+        XCTAssertEqual(tx.fee, Int64(fee))
+        XCTAssertEqual(tx.vout.filter { $0.scriptpubkeyAddress == recipient }.map(\.value), [330_000])
+        XCTAssertEqual(tx.vout.filter { $0.scriptpubkeyAddress == context.address }.map(\.value), [40_000 - Int64(fee)])
+    }
+
     /// The audit's double payment: the node takes the transaction, the reply is lost and the
     /// indexers cannot be asked. The wallet must neither call it failed nor build a second
     /// payment from the other coin, and must report the first payment once it can see it.
@@ -1701,6 +1838,7 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
             chain: Self.bitcoinChain,
             client: client,
             mnemonicProvider: LocalChainMnemonicProvider(mnemonic: mnemonic),
+            descriptorStore: BitcoinAccountDescriptorStore(userDefaults: defaults),
             sendGate: .production,
             pendingStore: store,
             statusPolling: BitcoinSendService.StatusPolling(attempts: 2, interval: 0.3)
@@ -1803,7 +1941,11 @@ private enum LocalChainError: Error {
     case timeout(String)
 }
 
-private struct LocalChainMnemonicProvider: BitcoinMnemonicProviding {
+private struct LocalChainMnemonicProvider: BitcoinMnemonicProviding, UniversalWalletSlotSecretProviding {
+    func secret(for _: MetaAccountModel, slot _: UniversalWalletSlot) throws -> UniversalWalletSecret? {
+        UniversalWalletSecret(mnemonic: mnemonic, passphrase: "")
+    }
+
     let mnemonic: String
 
     func mnemonic(for _: MetaAccountModel, chain _: ChainModel) throws -> String? {

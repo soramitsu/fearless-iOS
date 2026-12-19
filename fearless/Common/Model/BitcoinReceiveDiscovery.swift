@@ -86,27 +86,29 @@ final class BitcoinReceiveDiscovery {
         try validateLimits(gapLimit: resolvedGapLimit, maxLookahead: maxLookahead)
 
         var branches: [BitcoinReceiveDiscoveryResult] = []
-        for change: UInt32 in [0, 1] {
-            branches.append(try await discoverBranch(
-                network: network,
-                baseURL: baseURL,
-                gapLimit: resolvedGapLimit,
-                maxLookahead: maxLookahead,
-                change: change
-            ) { _, index in
-                try descriptor.address(change: change, index: index)
-            })
+        for account in [descriptor, descriptor.wrappedDescriptor].compactMap({ $0 }) {
+            for change: UInt32 in [0, 1] {
+                branches.append(try await discoverBranch(
+                    network: network,
+                    baseURL: baseURL,
+                    gapLimit: resolvedGapLimit,
+                    maxLookahead: maxLookahead,
+                    change: change,
+                    purpose: account.purpose
+                ) { _, index in
+                    try account.address(change: change, index: index)
+                })
+            }
         }
         let receive = branches[0]
-        let change = branches[1]
 
         return BitcoinReceiveDiscoveryResult(
-            addresses: receive.addresses + change.addresses,
+            addresses: branches.flatMap(\.addresses),
             gapLimit: resolvedGapLimit,
             lastUsedIndex: receive.lastUsedIndex,
             nextReceiveAddress: receive.nextReceiveAddress,
             nextReceiveIndex: receive.nextReceiveIndex,
-            usedAddresses: receive.usedAddresses + change.usedAddresses
+            usedAddresses: branches.flatMap(\.usedAddresses)
         )
     }
 
@@ -189,6 +191,7 @@ final class BitcoinReceiveDiscovery {
         gapLimit: Int,
         maxLookahead: Int,
         change: UInt32,
+        purpose: BitcoinKeyDerivation.Purpose = .native,
         addressAt: (String, UInt32) throws -> String
     ) async throws -> BitcoinReceiveDiscoveryResult {
         let indexerNetwork = network.indexerNetwork
@@ -202,10 +205,13 @@ final class BitcoinReceiveDiscovery {
             let path = try BitcoinKeyDerivation.getReceivePath(
                 network: network,
                 index: UInt32(index),
-                change: change
+                change: change,
+                purpose: purpose
             )
+            try Task.checkCancellation()
             let address = try addressAt(path, UInt32(index))
             let stats = try await client.address(address: address, network: indexerNetwork, baseURL: baseURL)
+            guard stats.address == address else { throw BitcoinBalanceSyncError.invalidAddressBalance }
             let txCount = try transactionCount(stats)
             let used = txCount > 0
             let discovered = BitcoinReceiveDiscoveredAddress(
@@ -239,7 +245,8 @@ final class BitcoinReceiveDiscovery {
         let nextReceivePath = try BitcoinKeyDerivation.getReceivePath(
             network: network,
             index: UInt32(nextReceiveIndex),
-            change: change
+            change: change,
+            purpose: purpose
         )
         let nextReceiveAddress = try addressAt(nextReceivePath, UInt32(nextReceiveIndex))
 

@@ -10,6 +10,82 @@ import protocol SSFChainConnection.ConnectionIssuesCenterListener
 @testable import fearless
 
 final class ChainRegistryTests: XCTestCase {
+    func testUnavailableSetupStaysInNetworkStatusUntilRecoveredDisabledOrDeleted() throws {
+        let (provider, observable) = makeChainProvider()
+        let events = RecordingEventCenter()
+        let registry = makeSubstrateRegistry(
+            provider: provider, connectionFactory: RecordingConnectionFactory(), eventCenter: events
+        )
+        registry.subscribeToChains()
+        defer { provider.removeObserver(registry) }
+        XCTAssertTrue(observable.waitUntilObserverAttached())
+        let blocked = ChainNodeModel(url: try XCTUnwrap(URL(string: "wss://mof.sora.org")), name: "Blocked", apikey: nil)
+        let failed = makeChain(identifier: "failed", disabled: false, node: blocked)
+        let working = makeChain(identifier: "working", disabled: false, node: try makeNode("working"))
+        let repaired = makeChain(identifier: failed.chainId, disabled: false, node: try makeNode("replacement"))
+        XCTAssertTrue(observable.send([.insert(newItem: working), .insert(newItem: failed)]))
+        try waitForCondition { events.chainsSetupCompletedCount == 1 }
+        XCTAssertEqual(registry.availableChains.map(\.chainId), [working.chainId])
+        XCTAssertNil(registry.getChain(for: failed.chainId))
+        XCTAssertEqual(Set(registry.substrateChainsForStatus.map(\.chainId)), [failed.chainId, working.chainId])
+        registry.retryConnection(for: failed.chainId)
+        try waitForCondition { events.chainsSetupCompletedCount == 2 }
+        XCTAssertEqual(registry.substrateChainsForStatus.count, 2)
+        XCTAssertTrue(observable.send([.update(newItem: repaired)]))
+        try waitForCondition { registry.getConnection(for: failed.chainId) != nil }
+        XCTAssertEqual(registry.substrateChainsForStatus.count, 2)
+        XCTAssertEqual(registry.getChain(for: failed.chainId)?.selectedNode, repaired.selectedNode)
+
+        XCTAssertTrue(observable.send([.update(newItem: failed)]))
+        try waitForCondition { registry.getChain(for: failed.chainId) == nil }
+        XCTAssertEqual(registry.substrateChainsForStatus.count, 2)
+        let disabled = makeChain(identifier: failed.chainId, disabled: true, node: blocked)
+        XCTAssertTrue(observable.send([.update(newItem: disabled)]))
+        try waitForCondition { registry.substrateChainsForStatus.count == 1 }
+        XCTAssertTrue(observable.send([.insert(newItem: failed)]))
+        try waitForCondition { registry.substrateChainsForStatus.count == 2 }
+        XCTAssertTrue(observable.send([.delete(deletedIdentifier: failed.chainId)]))
+        try waitForCondition { registry.substrateChainsForStatus.count == 1 }
+        registry.retryConnection(for: failed.chainId)
+        XCTAssertEqual(registry.substrateChainsForStatus.map(\.chainId), [working.chainId])
+    }
+
+    func testRetryRestoresFailedSetupOnlyOnceAndRestoresResetSocket() throws {
+        final class TransientFailure: ConnectionFactoryProtocol {
+            private var calls = 0
+            private let factory = RecordingConnectionFactory()
+
+            func createConnection(
+                connectionName: String?, for urls: [URL], delegate: WebSocketEngineDelegate
+            ) throws -> ChainConnection {
+                calls += 1
+                if calls == 1 { throw ConnectionPoolError.noConnection }
+                return try factory.createConnection(connectionName: connectionName, for: urls, delegate: delegate)
+            }
+        }
+        let (provider, observable) = makeChainProvider()
+        let registry = makeSubstrateRegistry(
+            provider: provider, connectionFactory: TransientFailure(), eventCenter: RecordingEventCenter()
+        )
+        registry.subscribeToChains()
+        defer { provider.removeObserver(registry) }
+        XCTAssertTrue(observable.waitUntilObserverAttached())
+        let chain = makeChain(identifier: "transient", disabled: false, node: try makeNode("valid"))
+        XCTAssertTrue(observable.send([.insert(newItem: chain)]))
+        try waitForCondition { registry.substrateChainsForStatus.count == 1 }
+        XCTAssertTrue(registry.availableChains.isEmpty)
+        registry.retryConnection(for: chain.chainId)
+        registry.retryConnection(for: chain.chainId)
+        try waitForCondition { registry.getConnection(for: chain.chainId) != nil }
+        XCTAssertEqual(registry.availableChains.count, 1)
+        XCTAssertEqual(registry.substrateChainsForStatus.count, 1)
+        registry.resetConnection(for: chain.chainId)
+        XCTAssertNil(registry.getConnection(for: chain.chainId))
+        registry.retryConnection(for: chain.chainId)
+        try waitForCondition { registry.getConnection(for: chain.chainId) != nil }
+        XCTAssertEqual(registry.substrateChainsForStatus.count, 1)
+    }
+
     func testDisabledThenReenabledChainDisconnectsAndUsesNewNode() throws {
         let (provider, observable) = makeChainProvider()
 

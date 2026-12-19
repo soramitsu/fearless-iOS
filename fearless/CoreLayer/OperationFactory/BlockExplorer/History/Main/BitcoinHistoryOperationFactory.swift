@@ -1,4 +1,5 @@
 import BigInt
+import CryptoKit
 import Foundation
 import RobinHood
 import SSFModels
@@ -14,9 +15,45 @@ final class BitcoinHistoryOperationFactory {
         UniversalWalletRegistry.bitcoinTestnet.id
     ]
 
-    private let sync: BitcoinTransactionHistorySync
+    /// Bind reads and cached rows to the wallet the user opened, including recovery opt-in.
+    struct WalletScope {
+        let wallet: MetaAccountModel
+        let chainId: String
+        let descriptor: BitcoinKeyDerivation.AccountDescriptor?
+        let provider: BitcoinAccountDescriptorProviding
+        let identifier: String
 
-    init(client: BitcoinIndexerClientProtocol = BitcoinFailoverIndexerClient()) {
+        init(
+            wallet: MetaAccountModel,
+            chain: ChainModel,
+            provider: BitcoinAccountDescriptorProviding = BitcoinAccountDescriptorStore.shared
+        ) {
+            self.wallet = wallet
+            self.provider = provider
+            chainId = chain.chainId
+            let account = provider.descriptor(for: wallet, chain: chain)
+            descriptor = account
+            let native = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) ?? ""
+            let scope = [wallet.metaId, chain.chainId, account?.cacheAccount(native) ?? "address|" + native]
+            let digest = CryptoKit.SHA256.hash(data: Data(scope.joined(separator: "|").utf8))
+            identifier = Data(digest).base64EncodedString()
+        }
+    }
+
+    private let sync: BitcoinTransactionHistorySync
+    private let balance: BitcoinBalanceSync
+    private let cache: BitcoinWalletBalanceCache
+    private let scope: WalletScope?
+    var cacheIdentifier: String? { scope?.identifier }
+
+    init(
+        client: BitcoinIndexerClientProtocol = BitcoinFailoverIndexerClient(),
+        scope: WalletScope? = nil,
+        cache: BitcoinWalletBalanceCache = .shared
+    ) {
+        self.scope = scope
+        self.cache = cache
+        balance = BitcoinBalanceSync(discovery: BitcoinReceiveDiscovery(client: client))
         sync = BitcoinTransactionHistorySync(client: client)
     }
 
@@ -54,6 +91,12 @@ final class BitcoinHistoryOperationFactory {
         pagination: Pagination
     ) -> BaseOperation<AssetTransactionPageData?> {
         AwaitOperation { [sync] in
+            if let scope = self.scope {
+                // Propagate a failed refresh instead of replacing valid cached rows with an empty page.
+                return try await self.accountHistory(
+                    scope: scope, asset: asset, chain: chain, address: address, pagination: pagination
+                )
+            }
             do {
                 let page = try await self.fetchBitcoinHistoryPage(
                     sync: sync,
@@ -68,6 +111,59 @@ final class BitcoinHistoryOperationFactory {
                 return AssetTransactionPageData(transactions: [])
             }
         }
+    }
+
+    private func accountHistory(
+        scope: WalletScope,
+        asset: AssetModel,
+        chain: ChainModel,
+        address: String,
+        pagination: Pagination
+    ) async throws -> AssetTransactionPageData {
+        let network = network(for: chain)
+        let baseURL = historyBaseURL(for: chain)
+        let primary = try BitcoinIndexerRoutes.normalizeAddress(address, network: network)
+        guard chain.chainId == scope.chainId,
+              let shown = UniversalWalletAccountAddressResolver.address(for: chain, wallet: scope.wallet),
+              shown.lowercased() == primary else { throw BitcoinTransactionHistoryError.invalidAddress }
+
+        func requireCurrent() throws {
+            try Task.checkCancellation()
+            guard scope.provider.descriptor(for: scope.wallet, chain: chain) == scope.descriptor else {
+                throw CancellationError()
+            }
+        }
+        try requireCurrent()
+        var discovery: BitcoinReceiveDiscoveryResult?
+        if let descriptor = scope.descriptor {
+            guard descriptor.purpose == .native,
+                  descriptor.network == (network == .mainnet ? .mainnet : .testnet),
+                  try descriptor.address(change: 0, index: 0) == primary,
+                  let registry = UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) else {
+                throw BitcoinTransactionHistoryError.invalidAddress
+            }
+            let key = BitcoinWalletBalanceCache.Key(
+                walletId: scope.wallet.metaId, network: network, baseURL: baseURL,
+                gapLimit: registry.defaultGapLimit, maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead,
+                account: descriptor.cacheAccount(primary)
+            )
+            let result = try await cache.value(for: key) { [balance] in
+                try await balance.balance(descriptor: descriptor, baseURL: baseURL, gapLimit: registry.defaultGapLimit)
+            }
+            discovery = result.discovery
+        }
+        let page = try await sync.accountPage(
+            .init(
+                address: primary, network: network, baseURL: baseURL,
+                discovery: discovery, scope: scope.identifier
+            ),
+            cursor: pagination.context?[Self.paginationLastSeenTxidKey],
+            limit: pagination.count, requireCurrent: requireCurrent
+        )
+        return AssetTransactionPageData(
+            transactions: page.entries.map { transactionData(from: $0, asset: asset) },
+            context: page.nextLastSeenTxid.map { [Self.paginationLastSeenTxidKey: $0] }
+        )
     }
 
     private func fetchBitcoinHistoryPage(

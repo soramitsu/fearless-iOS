@@ -17,6 +17,69 @@ struct AssetInspector: View {
     }
 }
 
+private struct BitcoinInspector: View {
+    let app: AppModel
+    let row: AssetRow
+    let wallet: Wallet
+
+    @State private var enabled: Bool?
+    @State private var approving = false
+    @State private var password = ""
+    @State private var biometrics = false
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        if !wallet.isWatchOnly, let enabled {
+            InspectorSection("Wrapped SegWit (BIP49)") {
+                Text("Find older Bitcoin on account 0. The indexer can link these addresses to your wallet. New payments and change still use native SegWit.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if enabled {
+                    Text("Included until the wallet locks.").font(.callout)
+                    Button("Stop including older addresses") { update(nil) }.disabled(working)
+                } else if approving {
+                    ApprovalField(
+                        password: $password, canUseBiometrics: biometrics, isWorking: working,
+                        error: error, actionTitle: "Include older addresses", canSubmit: !working,
+                        submitPassword: { update(.password(password)) },
+                        submitBiometrics: { update(.biometrics(reason: "Include older Bitcoin addresses until lock")) }
+                    )
+                    Button("Cancel") { approving = false; password = ""; error = nil }.disabled(working)
+                } else {
+                    Button("Find older Bitcoin…") { approving = true }
+                }
+            }
+        }
+        BitcoinHistorySection(app: app, asset: row, wallet: wallet)
+            .id(enabled)
+            .task {
+                let active = await app.services.wallets.wrappedBitcoinEnabled(for: wallet.id)
+                guard !Task.isCancelled else { return }
+                enabled = active
+                biometrics = await app.services.vault.biometricsAvailability() == .enabled
+            }
+    }
+
+    private func update(_ approval: UserApproval?) {
+        guard !working, app.selectedWalletID == wallet.id else { return }
+        working = true
+        password = ""
+        error = nil
+        Task {
+            defer { working = false }
+            do {
+                try await app.services.wallets.setWrappedBitcoin(for: wallet.id, approval: approval)
+                guard app.selectedWalletID == wallet.id else { return }
+                enabled = approval != nil
+                approving = false
+                await app.refresh()
+            } catch {
+                self.error = ErrorText.message(for: error)
+            }
+        }
+    }
+}
+
 private struct AssetInspectorContent: View {
     let app: AppModel
     let row: AssetRow
@@ -30,7 +93,7 @@ private struct AssetInspectorContent: View {
                 actions
                 balanceSection
                 if row.chain.ecosystem == .bitcoin, row.id == row.chain.nativeAssetID, let wallet = app.selectedWallet {
-                    BitcoinHistorySection(app: app, asset: row, wallet: wallet)
+                    BitcoinInspector(app: app, row: row, wallet: wallet)
                         .id(wallet.id)
                 }
                 priceSection
@@ -79,7 +142,7 @@ private struct AssetInspectorContent: View {
                 Label("Send", systemImage: "arrow.up.right").frame(maxWidth: .infinity)
             }
             .brandProminentButton()
-            .disabled(app.selectedWallet?.isWatchOnly ?? true)
+            .disabled((app.selectedWallet?.isWatchOnly ?? true) || !IrohaConnectNetwork.allowsWalletSend(on: row.chain.id))
             Button {
                 app.presentReceive(chainID: row.chain.id)
             } label: {
@@ -158,6 +221,10 @@ private struct AssetInspectorContent: View {
                 InlineMessage(message, kind: .error) {
                     Button("Retry") { Task { await loadAddress() } }.controlSize(.small)
                 }
+            case let .viewOnly(key, _):
+                Text(key.title).fontWeight(.semibold)
+                InlineMessage(key.isPostQuantum ? NexusKeyAlgorithm.localWarning :
+                    "View only. This Mac cannot spend from this account. Do not deposit funds.", kind: .warning)
             case .loaded(let value):
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 10) {
@@ -194,6 +261,9 @@ private struct AssetInspectorContent: View {
             InspectorRow("Type") {
                 Text(kindText)
             }
+            if case .spl(let mint) = row.asset.kind {
+                InspectorRow("Mint") { AddressChip(mint, head: 6, tail: 4) }
+            }
             if case .erc20(let contract) = row.asset.kind {
                 InspectorRow("Contract") { AddressChip(contract, head: 6, tail: 4) }
             }
@@ -214,6 +284,7 @@ private struct AssetInspectorContent: View {
     private var kindText: String {
         switch row.asset.kind {
         case .native: return "Native token"
+        case .spl: return "SPL token"
         case .erc20: return "ERC-20 token"
         case .substrateAsset: return row.chain.id == .soraMainnet ? "SORA token" : "Asset Hub token"
         }
@@ -225,7 +296,7 @@ private struct AssetInspectorContent: View {
         do {
             let value = try await app.services.wallets.receiveAddress(of: wallet.id, on: row.chain.id)
             guard !Task.isCancelled else { return }
-            address = .loaded(value)
+            address = .resolve(value, on: row.chain.id)
         } catch {
             guard !Task.isCancelled else { return }
             address = .failed(ErrorText.message(for: error))

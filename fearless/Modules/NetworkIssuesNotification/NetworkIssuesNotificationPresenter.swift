@@ -72,10 +72,7 @@ final class NetworkIssuesNotificationPresenter {
     static func missingAccountOptions(for chain: ChainModel, unused: Bool) -> [MissingAccountOption] {
         let usesWalletRootPhrase = UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil ||
             UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil ||
-            UniversalWalletChainAccountSupport.chainId(
-                chain.chainId,
-                matches: UniversalWalletRegistry.taira.chainId
-            )
+            UniversalWalletRegistry.irohaNetwork(for: chain.chainId) != nil
         let options: [MissingAccountOption?] = usesWalletRootPhrase
             ? [.import, unused ? nil : .skip]
             : [.create, .import, unused ? nil : .skip]

@@ -53,6 +53,8 @@ final class StoredChainAccountRecordsTests: XCTestCase {
 
     func testEveryInvalidRowKind_whenStored_thenOnlyThatRowIsSkippedWithItsIssue() throws {
         let cases: [(String, StoredChainAccountIssue, (NSManagedObject) -> Void)] = [
+            ("taira-case", .invalidChainId, { $0.setValue(UniversalWalletRegistry.taira.protocolChainId.uppercased(), forKey: "chainId") }),
+            ("minamoto-case", .invalidChainId, { $0.setValue(UniversalWalletRegistry.nexus.id.uppercased(), forKey: "chainId") }),
             ("empty-chain", .invalidChainId, { $0.setValue("", forKey: "chainId") }),
             ("padded-chain", .invalidChainId, { $0.setValue(" padded-chain ", forKey: "chainId") }),
             ("crypto", .invalidCryptoType, { $0.setValue(Int16.max, forKey: "cryptoType") }),
@@ -382,6 +384,59 @@ final class StoredChainAccountRecordsTests: XCTestCase {
         XCTAssertEqual(projection.recordState, .supported)
         XCTAssertEqual(projection.wallet?.chainAccounts, [lower])
         XCTAssertEqual(projection.chainAccountRecords?.alternatives, [higher])
+    }
+
+    func testConflictingSoraRowsRemainUnavailableThroughRestoreAndOrdinarySave() throws {
+        let mnemonic = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        let first = try IrohaKeyDerivation.deriveAccount(mnemonic: mnemonic).publicKey
+        let second = try IrohaKeyDerivation.deriveAccount(mnemonic: mnemonic, passphrase: "second").publicKey
+        let taira = UniversalWalletRegistry.taira
+        let nexus = UniversalWalletRegistry.nexus
+        let testRequest = UniversalWalletRegistry.tairaChainModel.accountRequest()
+        let mainRequest = UniversalWalletRegistry.minamotoChainModel.accountRequest()
+        for blocked in [taira, nexus] {
+            for malformed in [false, true] {
+                let facade = UserDataStorageTestFacade()
+                let original = AccountGenerator.generateMetaAccount(generatingChainAccounts: 0)
+                try ChainAccountRecordsFixture.save(original, in: facade)
+                func insert(_ id: String, _ key: Data) throws {
+                    try ChainAccountRecordsFixture.insertRow(in: original.metaId, facade: facade) { row in
+                        let account = ChainAccountModel(
+                            chainId: id, accountId: key, publicKey: key,
+                            cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false
+                        )
+                        ChainAccountRecordsFixture.write(account, to: row)
+                        row.setValue(false, forKey: "ethereumBased")
+                    }
+                }
+                try insert(taira.chainId, first)
+                if blocked == nexus, !malformed { try insert(nexus.chainId, first) }
+                try insert(malformed ? blocked.id.uppercased() : blocked.id, second)
+
+                func verify() throws -> MetaAccountModel {
+                    let projection = try XCTUnwrap(try ChainAccountRecordsFixture.projections(in: facade).first)
+                    let wallet = try XCTUnwrap(projection.wallet)
+                    let records = try XCTUnwrap(projection.chainAccountRecords)
+                    XCTAssertEqual(records.unusable.map(\.issue), [malformed ? .invalidChainId : .duplicateDerivedAccount])
+                    for restored in [wallet, wallet.replacingName("Renamed"), records.keepingAccountsInUse(in: original)] {
+                        XCTAssertNil(restored.fetch(for: mainRequest))
+                        if blocked == taira {
+                            XCTAssertNil(restored.fetch(for: testRequest))
+                            XCTAssertFalse(UniversalWalletAccountProvisioning.missingSlots(in: restored).contains(.taira))
+                            XCTAssertThrowsError(try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
+                                to: restored, mnemonic: mnemonic
+                            ))
+                        } else {
+                            XCTAssertEqual(restored.fetch(for: testRequest)?.publicKey, first)
+                        }
+                    }
+                    return wallet
+                }
+                let restored = try verify()
+                try ChainAccountRecordsFixture.save(restored.replacingName("Still blocked"), in: facade)
+                _ = try verify()
+            }
+        }
     }
 
     func testDuplicateDerivedNetworkRows_whenStored_thenOneIsUsedAndTheOtherIsReportedNotOffered() throws {

@@ -40,12 +40,21 @@ extension NetworkServices: SolanaDAppSigning {
         return try plan.review(wallet: address, accounts: accounts, writable: tx.writableKeys(all), networkFee: Self.solanaInteger(value), rent: rent, rent2022: rent2022)
     }
 
-    private func accountData(_ keys: [String], length: Int) async throws -> [String: SolanaChainAccount] {
+    func accountData(
+        _ keys: [String], length: Int, minContextSlot: UInt64? = nil
+    ) async throws -> [String: SolanaChainAccount] {
         var found = [String: SolanaChainAccount]()
-        let options: [String: Any] = ["commitment": "confirmed", "encoding": "base64", "dataSlice": ["offset": 0, "length": length]]
+        var options: [String: Any] = ["commitment": "confirmed", "encoding": "base64", "dataSlice": ["offset": 0, "length": length]]
+        if let minContextSlot { options["minContextSlot"] = minContextSlot }
         for start in stride(from: 0, to: keys.count, by: 100) {
             let batch = Array(keys[start..<min(start + 100, keys.count)])
             let result = try await rpc(.solanaMainnet, "getMultipleAccounts", [batch, options]) as? [String: Any]
+            if let minContextSlot {
+                let slot = try Self.solanaInteger((result?["context"] as? [String: Any])?["slot"])
+                guard slot >= minContextSlot else {
+                    throw WalletError.network("Solana balances are older than the account list. Refresh and try again.")
+                }
+            }
             guard let rows = result?["value"] as? [Any], rows.count == batch.count else { throw SolanaSwapError.accounts }
             for (key, row) in zip(batch, rows) where !(row is NSNull) {
                 guard let info = row as? [String: Any], let program = info["owner"] as? String, let executable = info["executable"] as? Bool,

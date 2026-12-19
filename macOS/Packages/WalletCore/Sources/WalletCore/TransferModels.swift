@@ -31,6 +31,9 @@ public struct FeeEstimate: Hashable, Sendable {
     public var assetID: AssetID
     public var amount: TokenAmount
 
+    /// If present this is the part of the total SOL cost used to fund the recipient’s associated token account.
+    public var accountDeposit: TokenAmount? = nil
+
     public init(assetID: AssetID, amount: TokenAmount) {
         self.assetID = assetID
         self.amount = amount

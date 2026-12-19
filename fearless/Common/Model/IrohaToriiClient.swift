@@ -1,4 +1,6 @@
 import Foundation
+import CryptoKit
+import SSFUtils
 
 final class IrohaNoRedirectURLSessionDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(
@@ -22,7 +24,42 @@ final class IrohaNoRedirectHTTPTransport: UniversalWalletHTTPTransport {
             delegate: IrohaNoRedirectURLSessionDelegate(),
             delegateQueue: nil
         )
-        transport = URLSessionUniversalWalletHTTPTransport(session: session)
+        transport = URLSessionUniversalWalletHTTPTransport(session: session) { response in
+            try IrohaNoRedirectHTTPTransport.requireCompleteIrohaRouting(response)
+        }
+    }
+
+    static func requireCompleteIrohaRouting(_ response: HTTPURLResponse) throws {
+        func header(_ name: String) -> String? {
+            response.value(forHTTPHeaderField: name)
+        }
+        let path = response.url?.path ?? ""
+        let accountPage = path.contains("/v1/accounts/") && (path.hasSuffix("/assets") || path.hasSuffix("/history"))
+        let routed = accountPage || path.hasSuffix("/v1/accounts") || path.hasSuffix("/v1/assets/definitions")
+        let invalid = UniversalWalletHTTPTransportError.invalidResponse
+        guard response.statusCode != 206, header("Content-Range") == nil else { throw invalid }
+        if routed {
+            guard response.statusCode == 200, response.mimeType?.lowercased() == "application/json" else { throw invalid }
+        }
+
+        // Some requests fan out to several routes. A nonempty partial result
+        // must never replace a previously verified balance or history page.
+        if response.allHeaderFields.keys.contains(where: {
+            ($0 as? String)?.lowercased().hasPrefix("x-iroha-fanout-routes-") == true
+        }) {
+            guard let attempted = header("x-iroha-fanout-routes-attempted"),
+                  let count = UInt64(attempted), count > 0, String(count) == attempted,
+                  header("x-iroha-fanout-routes-succeeded") == attempted,
+                  header("x-iroha-fanout-routes-failed") == "0",
+                  header("x-iroha-fanout-routes-denied") == "0",
+                  header("x-iroha-fanout-routes-unavailable") == "0",
+                  header("x-iroha-fanout-routes-not-found") == "0" else { throw invalid }
+        } else if routed {
+            guard header("x-iroha-route-lane-id") == "0",
+                  header("x-iroha-route-dataspace-id") == "0",
+                  let route = header("x-iroha-routed-by"),
+                  ["local", "proxy", "external"].contains(route) else { throw invalid }
+        }
     }
 
     deinit {
@@ -34,7 +71,54 @@ final class IrohaNoRedirectHTTPTransport: UniversalWalletHTTPTransport {
     }
 }
 
+/// Store only transaction hashes, indexed by a digest of the public payment
+/// details. An ambiguous write must be reconciled before another submission.
+private actor PendingXorPayments {
+    static let shared = PendingXorPayments()
+
+    func existing(_ key: String) -> String? {
+        UserDefaults.standard.string(forKey: key)
+    }
+
+    func reserve(_ key: String, hash: String) -> String? {
+        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
+        UserDefaults.standard.set(hash, forKey: key)
+        return nil
+    }
+
+    func clear(_ key: String, hash: String) {
+        guard UserDefaults.standard.string(forKey: key) == hash else { return }
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
+/// A retry uses the same key even if a new timestamp would change the signed hash.
+struct IrohaPaymentIdentity {
+    let ledger: NativeXorTransfer.Ledger
+    let key: String
+
+    init(
+        ledger: NativeXorTransfer.Ledger,
+        asset: String,
+        sender: String,
+        recipient: String,
+        amount: String,
+        metadata: IrohaTransactionMetadata = .none
+    ) {
+        self.ledger = ledger
+        var fields = [ledger.genesis, asset, sender, recipient, amount]
+        let values = metadata.values
+        for name in values.keys.sorted() {
+            fields.append(name)
+            fields.append(values[name] ?? "")
+        }
+        let details = fields.joined(separator: "\u{0}")
+        key = "iroha.pending." + Data(SHA256.hash(data: Data(details.utf8))).base64EncodedString()
+    }
+}
+
 protocol IrohaToriiClientProtocol {
+    func verifyXorTerms(ledger: NativeXorTransfer.Ledger) async throws
     func health(baseURL: String?) async throws -> Data
     func accounts(baseURL: String?, limit: Int?, cursor: String?) async throws -> IrohaAccountListResponse
     func account(accountID: String, baseURL: String?, network: UniversalWalletRegistry.IrohaNetwork) async throws -> IrohaAccountListItem
@@ -66,6 +150,64 @@ protocol IrohaToriiClientProtocol {
 }
 
 extension IrohaToriiClientProtocol {
+    func verifyXorTerms(ledger _: NativeXorTransfer.Ledger) async throws {
+        throw NativeXorTransfer.Failure.unavailableFee
+    }
+
+    /// A pending payment must be resolved before asking the wallet to sign again.
+    func reconcilePendingPayment(_ identity: IrohaPaymentIdentity) async throws -> String? {
+        guard let previous = await PendingXorPayments.shared.existing(identity.key) else { return nil }
+        return try await waitForSettlement(previous, origin: identity.ledger.origin, key: identity.key)
+    }
+
+    func submitAndConfirm(_ payment: IrohaSignedTransfer, identity: IrohaPaymentIdentity) async throws -> String {
+        guard !payment.signedTransaction.isEmpty, let hash = payment.transactionHashHex,
+              NativeXorTransfer.isTransactionHash(hash) else { throw IrohaToriiRouteError.invalidHash }
+        let ledger = identity.ledger
+        let key = identity.key
+        try Task.checkCancellation()
+        if let previous = await PendingXorPayments.shared.reserve(key, hash: hash) {
+            // A retry only checks the earlier payment, even after relaunch.
+            return try await waitForSettlement(previous, origin: ledger.origin, key: key)
+        }
+        do {
+            let receipt = try await submitTransaction(noritoBytes: payment.signedTransaction, baseURL: ledger.origin)
+            guard NativeXorTransfer.matchesReceipt(
+                hash: hash, entrypoint: receipt.payload.entrypointHash,
+                signed: receipt.payload.signedTransactionHash, legacy: receipt.payload.txHash
+            ) else {
+                throw IrohaToriiRouteError.invalidHash
+            }
+        } catch {
+            throw TransferServiceError.transferFailed(reason: "Submission unconfirmed. Check Activity before retrying. " + hash)
+        }
+        return try await waitForSettlement(hash, origin: ledger.origin, key: key)
+    }
+
+    private func waitForSettlement(_ hash: String, origin: String, key: String) async throws -> String {
+        guard NativeXorTransfer.isTransactionHash(hash) else { throw IrohaToriiRouteError.invalidHash }
+        let deadline = Date().addingTimeInterval(90)
+        while Date() < deadline {
+            try Task.checkCancellation()
+            if let response = try? await transactionStatus(hash: hash, baseURL: origin, scope: .global) {
+                guard NativeXorTransfer.matches(hash: hash, reported: response.hash), response.scope == "global" else { break }
+                if response.resolvedFrom == "state" {
+                    switch response.status.kind {
+                    case "Applied" where (response.status.blockHeight ?? 0) > 0:
+                        await PendingXorPayments.shared.clear(key, hash: hash)
+                        return hash
+                    case "Rejected", "Expired":
+                        await PendingXorPayments.shared.clear(key, hash: hash)
+                        throw TransferServiceError.transferFailed(reason: "Transfer rejected or expired.")
+                    default: break
+                    }
+                }
+            }
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        throw TransferServiceError.transferFailed(reason: "Settlement unknown. Check Activity before retrying. " + hash)
+    }
+
     func assetDefinitions(
         baseURL: String?,
         limit _: Int?,
@@ -153,6 +295,39 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         )
     }
 
+    // Verify the deployment before sending an account address to Torii.
+    func verifyXorTerms(ledger: NativeXorTransfer.Ledger) async throws {
+        let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
+        guard let origin = network.toriiBaseURL, origin.absoluteString == ledger.origin else {
+            throw IrohaToriiRouteError.invalidBaseURL
+        }
+        try await verifyDeployment(network, baseURL: ledger.origin)
+        let definition = try await assetDefinition(selector: ledger.xor, baseURL: ledger.origin)
+        guard definition.id == ledger.xor, definition.alias == "xor#universal", definition.spec?.scale == 9 else {
+            throw IrohaToriiRouteError.invalidAsset
+        }
+        let capabilities: NativeXorTransfer.Capabilities = try await get(origin.appendingPathComponent("v1/node/capabilities"))
+        let parameters: NativeXorTransfer.Parameters = try await get(origin.appendingPathComponent("v1/parameters"))
+        try NativeXorTransfer.verify(ledger: ledger, capabilities: capabilities, parameters: parameters)
+    }
+
+    private func verifyDeployment(_ network: UniversalWalletRegistry.IrohaNetwork, baseURL: String?) async throws {
+        struct Capabilities: Decodable {
+            let network_id: String
+            let network_prefix: Int
+        }
+        guard let origin = network.toriiBaseURL, baseURL == nil || baseURL == origin.absoluteString else {
+            throw IrohaToriiRouteError.invalidBaseURL
+        }
+        let expected = network == UniversalWalletRegistry.taira
+            ? IrohaConnectNetworkID.taira.literal
+            : "hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85"
+        let identity: Capabilities = try await get(origin.appendingPathComponent("v1/accounts/capabilities"))
+        guard identity.network_id == expected, identity.network_prefix == network.chainDiscriminant else {
+            throw ConvenienceError(error: "Unexpected SORA network")
+        }
+    }
+
     func accountAssets(
         accountID: String,
         baseURL: String? = nil,
@@ -160,14 +335,14 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         cursor: String? = nil,
         network: UniversalWalletRegistry.IrohaNetwork = UniversalWalletRegistry.taira
     ) async throws -> IrohaAccountAssetListResponse {
-        try await get(
-            try IrohaToriiRoutes.accountAssetsURL(
-                accountID: normalizeWalletAccountID(accountID, network: network),
-                baseURL: resolvedBaseURL(baseURL, network: network),
-                limit: limit,
-                cursor: cursor
-            )
+        let url = try IrohaToriiRoutes.accountAssetsURL(
+            accountID: normalizeWalletAccountID(accountID, network: network),
+            baseURL: resolvedBaseURL(baseURL, network: network),
+            limit: limit,
+            cursor: cursor
         )
+        try await verifyDeployment(network, baseURL: baseURL)
+        return try await get(url)
     }
 
     func accountHistory(
@@ -178,15 +353,15 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         filter: String? = nil,
         network: UniversalWalletRegistry.IrohaNetwork = UniversalWalletRegistry.taira
     ) async throws -> IrohaAccountHistoryResponse {
-        try await get(
-            try IrohaToriiRoutes.accountHistoryURL(
-                accountID: normalizeWalletAccountID(accountID, network: network),
-                baseURL: resolvedBaseURL(baseURL, network: network),
-                limit: limit,
-                cursor: cursor,
-                filter: filter
-            )
+        let url = try IrohaToriiRoutes.accountHistoryURL(
+            accountID: normalizeWalletAccountID(accountID, network: network),
+            baseURL: resolvedBaseURL(baseURL, network: network),
+            limit: limit,
+            cursor: cursor,
+            filter: filter
         )
+        try await verifyDeployment(network, baseURL: baseURL)
+        return try await get(url)
     }
 
     func assetDefinitions(baseURL: String? = nil) async throws -> IrohaAssetDefinitionListResponse {
@@ -288,7 +463,7 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
     }
 
     private func urlRequest(url: URL, method: String = "GET") -> URLRequest {
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = method
         return request
     }

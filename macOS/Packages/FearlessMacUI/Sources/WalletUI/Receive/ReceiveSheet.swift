@@ -124,6 +124,21 @@ struct ReceiveSheet: View {
                 Task { await model.load() }
             }
             .frame(minHeight: 330)
+        case let .viewOnly(algorithm, address):
+            VStack(spacing: 14) {
+                Image(systemName: "key").font(.largeTitle).foregroundStyle(.secondary)
+                Text(algorithm.title).font(.title3.weight(.semibold))
+                Text(algorithm.isPostQuantum ? NexusKeyAlgorithm.localWarning :
+                    "This Mac can view this account but cannot spend from it. Do not deposit funds.")
+                    .foregroundStyle(BrandColor.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Address for comparison").font(.callout).foregroundStyle(.secondary)
+                Text(algorithm.isPostQuantum ? String(address.prefix(14)) + "…" + String(address.suffix(14)) : address)
+                    .font(.system(.body, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 360, minHeight: 300)
         case .loaded(let address):
             QRCodeView(address)
                 .frame(width: 208, height: 208)

@@ -305,7 +305,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
                 iconUrl: isVouched ? manifest.iconUrl : nil, publicKey: pair.publicKey, privateKey: pair.secretKey, connectionType: connectionType
             )
         }
-        let context: LegacyTonConnectSessionContext
+        var context: LegacyTonConnectSessionContext
         if existing != nil {
             context = try await service.context(for: session, selectedNetwork: selectedNetwork)
         } else {
@@ -314,7 +314,6 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
                 network: selectedNetwork, lastEventId: nil
             )
         }
-        let network = context.network
         let requestsProof = request.items.contains(where: { $0.name == "ton_proof" })
         // A sign-in proof is a signature: the signing veto refuses it before any prompt.
         guard !requestsProof || isSigningEnabled() else { throw LegacyTonConnectError.signingPaused }
@@ -342,15 +341,24 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             )
             headline = "Application: \(appURL.absoluteString)\n\(warning)"
         }
-        let details = "\(headline)\nWallet: \(wallet.name)\nAccount: \(account.address)\nNetwork: \(network == "-3" ? "TON Testnet" : "TON Mainnet")" +
+        let choice = existing == nil && approval == nil ? TonConnectNetworkChoice(network: context.network) : nil
+        let pinnedNetwork = context.network == "-3" ? "TON Testnet" : "TON Mainnet"
+        let details = "\(headline)\nWallet: \(wallet.name)\nAccount: \(account.address)" +
+            (choice == nil ? "\nNetwork: \(pinnedNetwork)" : "") +
             (requestsProof ? "\nThe application also requests proof of wallet ownership." : "")
-        guard try await approve(title: "Connect TON wallet", details: details) else {
+        guard try await approve(title: "Connect TON wallet", details: details, networkChoice: choice) else {
             let declined = try JSONSerialization.data(withJSONObject: ["event": "connect_error", "id": UInt64(Date().timeIntervalSince1970), "payload": ["code": 300, "message": "Connection declined"]])
             if connectionType == "http" {
                 await deliverConnectReply(declined, session: session, bridge: context.bridgeURL, sessionIsSaved: false)
             }
             return declined
         }
+        if let choice, choice.network != context.network {
+            let selected = choice.network
+            let bridge = connectionType == "http" ? try await store.bridgeURL(network: selected) : session.appUrl
+            context = LegacyTonConnectSessionContext(bridgeURL: bridge, network: selected, lastEventId: nil)
+        }
+        let network = context.network
         let current = try await walletLoader(walletId)
         guard ready, current.legacyTonAccount == account else { throw LegacyTonConnectError.unavailableWallet }
         guard isEnabled() else { throw LegacyTonConnectError.disabled }
@@ -497,7 +505,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
     }
 
     @MainActor
-    private func approve(title: String, details: String) async throws -> Bool {
+    private func approve(title: String, details: String, networkChoice: TonConnectNetworkChoice? = nil) async throws -> Bool {
         // A wallet that stopped being ready (throttled while the request was prepared) asks nothing.
         guard ready, !approving else { throw LegacyTonConnectError.busy }
         approving = true
@@ -510,14 +518,14 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         if let approval {
             approved = try await approval(title, details)
         } else {
-            approved = try await presentApproval(title: title, details: details)
+            approved = try await presentApproval(title: title, details: details, networkChoice: networkChoice)
         }
         Self.linkDecision?.made = true
         return approved
     }
 
     @MainActor
-    private func presentApproval(title: String, details: String) async throws -> Bool {
+    private func presentApproval(title: String, details: String, networkChoice: TonConnectNetworkChoice?) async throws -> Bool {
         // Never over the PIN screen or the re-lock cover: wallet and request details wait for an unlocked app.
         guard UIApplication.shared.applicationState == .active, !ApplicationLockState.shared.isLocked,
               let presenting = UIApplication.topViewController(), Self.isSettled(presenting) else {
@@ -531,7 +539,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
                 resumed = true
                 continuation.resume(returning: value)
             }
-            let controller = LegacyTonConnectApprovalViewController(title: title, details: details)
+            let controller = LegacyTonConnectApprovalViewController(title: title, details: details, networkChoice: networkChoice)
             approvalController = controller
             controller.isInterrupted = { [weak self] in ApplicationLockState.shared.isLocked || self?.ready != true }
             controller.onApprove = { [weak self, weak controller] in

@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 AUDIT_SCRIPT="$SCRIPT_DIR/audit-transaction-builder-tests.sh"
-EXPECTED_DESTRUCTIVE_FIXTURES=147
+EXPECTED_DESTRUCTIVE_FIXTURES=150
 executed_destructive_fixtures=0
 
 fail() {
@@ -140,7 +140,7 @@ write_valid_fixture() {
 
   write_file "$root/fearless/Common/Model/TonAPIRemoteClient.swift" \
     "enum TonTransferRemoteError { case untrustedSignedOperationEndpoint }" \
-    "_ = TonAPIClientFactory.reviewedSendNetwork(for: url) == (intent.tonConnect?.network ?? .mainnet)" \
+    "_ = TonAPIClientFactory.reviewedSendNetwork(for: url) == intent.network" \
     "try requireTrustedSignedOperationEndpoint()" \
     "try requireTrustedSignedOperationEndpoint()" \
     "try requireTrustedSignedOperationEndpoint()" \
@@ -183,9 +183,11 @@ write_valid_fixture() {
     "}" \
     "#endif" \
     "#if !DEBUG" \
+    "if request.network != .testnet || request.asset != .nativeTon || legacyAccount != nil {" \
     "guard let nativeAccount = legacyAccount, nativeAccount.publicKey == request.publicKey," \
     "      try TonSwift.Address.parse(nativeAccount.address).toRaw() == TonSwift.Address.parse(request.senderAddress).toRaw()" \
     "else { throw TonSendServiceError.productionSendDisabled }" \
+    "}" \
     "#endif" \
     "guard let key = credentials.legacyNativePrivateKey else { throw TonSendServiceError.invalidAccount }" \
     "_ = try legacyAccount.validatedPrivateKey(key)"
@@ -333,7 +335,7 @@ write_valid_fixture() {
     "  feeTask?.cancel()" \
     "}" \
     "#if !DEBUG" \
-    "guard wallet.legacyTonAccount != nil else { throw TransferServiceError.tonProductionSendDisabled }" \
+    "guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil else { throw TransferServiceError.tonProductionSendDisabled }" \
     "#endif"
 
   write_file "$root/fearlessTests/ApplicationLayer/Services/FeatureToggle/TonChainSelectionTests.swift" \
@@ -663,7 +665,7 @@ expect_failure "missing TON broadcast contract test" "$missing_ton_broadcast_con
 bypassed_ton_release_integration_guard="$tmp_dir/bypassed-ton-release-integration-guard"
 write_valid_fixture "$bypassed_ton_release_integration_guard"
 perl -0pi -e 's/#if !DEBUG/#if DEBUG/' "$bypassed_ton_release_integration_guard/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
-expect_failure "bypassed TON Release integration guard" "$bypassed_ton_release_integration_guard" "TON Release integration legacy-account-only guard"
+expect_failure "bypassed TON Release integration guard" "$bypassed_ton_release_integration_guard" "TON Release integration mainnet legacy-account guard"
 
 missing_ton_release_integration_behavior_test="$tmp_dir/missing-ton-release-integration-behavior-test"
 write_valid_fixture "$missing_ton_release_integration_behavior_test"
@@ -1194,8 +1196,23 @@ expect_failure "bypassed legacy key requirement" "$bypassed_legacy_key_requireme
 
 bypassed_legacy_account_release_guard="$tmp_dir/bypassed-legacy-account-release-guard"
 write_valid_fixture "$bypassed_legacy_account_release_guard"
-perl -0pi -e 's/#if !DEBUG\nguard let nativeAccount/#if DEBUG\nguard let nativeAccount/' "$bypassed_legacy_account_release_guard/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/#if !DEBUG\nif request.network != .testnet/#if DEBUG\nif request.network != .testnet/' "$bypassed_legacy_account_release_guard/fearless/Common/Model/TonSendService.swift"
 expect_failure "bypassed second legacy Release service guard" "$bypassed_legacy_account_release_guard" "TON Release service matching legacy-account guard"
+
+wrong_service_network="$tmp_dir/wrong-service-network"
+write_valid_fixture "$wrong_service_network"
+perl -0pi -e 's/request\.network != \.testnet/request.network != .mainnet/' "$wrong_service_network/fearless/Common/Model/TonSendService.swift"
+expect_failure "mainnet send exception" "$wrong_service_network" "TON Release service matching legacy-account guard"
+
+wrong_service_asset="$tmp_dir/wrong-service-asset"
+write_valid_fixture "$wrong_service_asset"
+perl -0pi -e 's/request\.asset != \.nativeTon/false/' "$wrong_service_asset/fearless/Common/Model/TonSendService.swift"
+expect_failure "testnet token exception" "$wrong_service_asset" "TON Release service matching legacy-account guard"
+
+wrong_integration_network="$tmp_dir/wrong-integration-network"
+write_valid_fixture "$wrong_integration_network"
+perl -0pi -e 's/== \.testnet/== .mainnet/' "$wrong_integration_network/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
+expect_failure "mainnet transfer exception" "$wrong_integration_network" "TON Release integration mainnet legacy-account guard"
 
 bypassed_legacy_public_key="$tmp_dir/bypassed-legacy-public-key"
 write_valid_fixture "$bypassed_legacy_public_key"
@@ -1214,8 +1231,8 @@ expect_failure "bypassed legacy private-key validation" "$bypassed_legacy_privat
 
 bypassed_wallet_legacy_account="$tmp_dir/bypassed-wallet-legacy-account"
 write_valid_fixture "$bypassed_wallet_legacy_account"
-perl -0pi -e 's/guard wallet\.legacyTonAccount != nil/guard true/' "$bypassed_wallet_legacy_account/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
-expect_failure "bypassed wallet legacy account requirement" "$bypassed_wallet_legacy_account" "TON Release integration legacy-account-only guard"
+perl -0pi -e 's/wallet\.legacyTonAccount != nil/true/' "$bypassed_wallet_legacy_account/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
+expect_failure "bypassed wallet legacy account requirement" "$bypassed_wallet_legacy_account" "TON Release integration mainnet legacy-account guard"
 
 substituted_mainnet_origin="$tmp_dir/substituted-mainnet-origin"
 write_valid_fixture "$substituted_mainnet_origin"
@@ -1244,7 +1261,7 @@ expect_failure "merged network pending namespace" "$merged_network_pending_names
 
 bypassed_signed_network_binding="$tmp_dir/bypassed-signed-network-binding"
 write_valid_fixture "$bypassed_signed_network_binding"
-perl -0pi -e 's/TonAPIClientFactory\.reviewedSendNetwork\(for: url\) == \(intent\.tonConnect\?\.network \?\? \.mainnet\)/true/' "$bypassed_signed_network_binding/fearless/Common/Model/TonAPIRemoteClient.swift"
+perl -0pi -e 's/TonAPIClientFactory\.reviewedSendNetwork\(for: url\) == intent\.network/true/' "$bypassed_signed_network_binding/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "bypassed signed-operation network binding" "$bypassed_signed_network_binding" "TON signed remote-operation network binding"
 
 # Missing extracted files must fail, rather than silently skipping their checks.

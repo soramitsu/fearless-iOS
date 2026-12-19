@@ -132,8 +132,9 @@ struct WalletMenuItems: View {
         Button("Receive…") { app.presentReceive() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!hasWallet)
-        if app.connections != nil {
-            Button("WalletConnect…") { openWindow(id: FearlessScenes.connectionsWindowID) }
+        if !app.websiteServices.isEmpty {
+            Button("Connect Website…") { openWindow(id: FearlessScenes.connectionsWindowID) }
+                .keyboardShortcut("k", modifiers: .command)
         }
         Divider()
         Button("Refresh") { Task { await app.refresh() } }

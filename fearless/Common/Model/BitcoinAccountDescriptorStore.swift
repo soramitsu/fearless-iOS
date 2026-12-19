@@ -25,6 +25,7 @@ extension BitcoinAccountDescriptorProviding {
 /// `.../0/0` key equals the key the wallet stores for that network, so a stale or foreign
 /// descriptor is ignored and refresh falls back to the single stored address.
 final class BitcoinAccountDescriptorStore: BitcoinAccountDescriptorProviding {
+    private static let recoveryKey = "bitcoinAccountDescriptors.bip49.v1"
     static let storageKey = "bitcoinAccountDescriptors.v1"
     /// Wallets removed from this device: a backfill already under way never saves for them again.
     static let removedKey = "bitcoinAccountDescriptors.removed.v1"
@@ -56,7 +57,71 @@ final class BitcoinAccountDescriptorStore: BitcoinAccountDescriptorProviding {
         else {
             return nil
         }
-        return descriptor
+        var result = descriptor
+        Self.lock.lock()
+        let entries = recoveryEntries()[wallet.metaId] ?? []
+        Self.lock.unlock()
+        if let entry = entries.compactMap(Entry.init(encoded:)).first(where: {
+            $0.network == network && $0.accountPublicKey == account.publicKey
+        }), let wrapped = try? BitcoinKeyDerivation.AccountDescriptor(
+            network: network, publicKey: entry.publicKey, chainCode: entry.chainCode, purpose: .wrapped
+        ) {
+            result.recovery = .init(publicKey: wrapped.publicKey, chainCode: wrapped.chainCode)
+        }
+        return result
+    }
+
+    private func recoveryEntries() -> [String: [String]] {
+        (userDefaults.dictionary(forKey: Self.recoveryKey) as? [String: [String]]) ?? [:]
+    }
+
+    /// Only called from an explicit decision in Wallet Details. Match the displayed account
+    /// before associating any BIP49 public keys with it. No private material is persisted.
+    func setWrappedRecovery(
+        _ enabled: Bool,
+        wallet: MetaAccountModel,
+        chain: ChainModel,
+        provider: UniversalWalletSlotSecretProviding = KeychainUniversalWalletMnemonicProvider()
+    ) throws {
+        guard let slot = UniversalWalletSlot(chainId: chain.chainId), let network = slot.bitcoinNetwork,
+              let account = slot.storedAccount(in: wallet),
+              let shown = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet),
+              try BitcoinKeyDerivation.address(fromPublicKey: account.publicKey, network: network) == shown.lowercased() else {
+            throw BitcoinKeyDerivation.DerivationError.invalidDerivationPath
+        }
+        var addition: Entry?
+        if enabled {
+            guard let secret = try provider.secret(for: wallet, slot: slot) else {
+                throw UniversalWalletRootRecoveryError.phraseDoesNotMatchWallet
+            }
+            let native = try BitcoinKeyDerivation.deriveAccountDescriptor(
+                mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: network
+            )
+            guard try native.firstReceivePublicKey() == account.publicKey else {
+                throw UniversalWalletRootRecoveryError.phraseDoesNotMatchWallet
+            }
+            let wrapped = try BitcoinKeyDerivation.deriveAccountDescriptor(
+                mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: network, purpose: .wrapped
+            )
+            try save(native, walletId: wallet.metaId)
+            addition = Entry(
+                network: network, accountPublicKey: account.publicKey,
+                publicKey: wrapped.publicKey, chainCode: wrapped.chainCode
+            )
+        }
+        Self.lock.lock()
+        guard !(userDefaults.stringArray(forKey: Self.removedKey) ?? []).contains(wallet.metaId) else {
+            Self.lock.unlock()
+            throw CancellationError()
+        }
+        var all = recoveryEntries()
+        var entries = (all[wallet.metaId] ?? []).compactMap(Entry.init(encoded:))
+        entries.removeAll { $0.network == network && $0.accountPublicKey == account.publicKey }
+        if let addition { entries.append(addition) }
+        all[wallet.metaId] = entries.isEmpty ? nil : entries.map(\.encoded)
+        userDefaults.set(all, forKey: Self.recoveryKey)
+        Self.lock.unlock()
+        RemoteLastKnownBalanceStore.invalidate(chain: chain, walletId: wallet.metaId, userDefaults: userDefaults)
     }
 
     func isDescriptorPending(for wallet: MetaAccountModel, chain: ChainModel) -> Bool {
@@ -127,6 +192,7 @@ final class BitcoinAccountDescriptorStore: BitcoinAccountDescriptorProviding {
     /// Saves `descriptor` for `walletId`. It is keyed by the account key it derives, so a later
     /// save for the same account replaces it.
     func save(_ descriptor: BitcoinKeyDerivation.AccountDescriptor, walletId: MetaAccountId) throws {
+        guard descriptor.purpose == .native else { throw BitcoinKeyDerivation.DerivationError.invalidDerivationPath }
         let entry = Entry(
             network: descriptor.network,
             accountPublicKey: try descriptor.firstReceivePublicKey(),
@@ -159,6 +225,9 @@ final class BitcoinAccountDescriptorStore: BitcoinAccountDescriptorProviding {
         var removed = Set(userDefaults.stringArray(forKey: Self.removedKey) ?? [])
         removed.insert(walletId)
         userDefaults.set(removed.sorted(), forKey: Self.removedKey)
+        var recovery = recoveryEntries()
+        recovery[walletId] = nil
+        userDefaults.set(recovery, forKey: Self.recoveryKey)
         Self.lock.unlock()
         update { $0[walletId] = nil }
     }

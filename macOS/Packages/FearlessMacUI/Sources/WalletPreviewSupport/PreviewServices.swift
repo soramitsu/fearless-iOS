@@ -256,7 +256,7 @@ struct PreviewWalletService: WalletServicing {
                     ),
                     substrateAccount: nil, substrateAddresses: [:], evmAddress: evm, phrase: nil
                 )
-            case .bitcoin:
+            case .bitcoin, .iroha, .ton:
                 throw WalletError.invalidSeed
             }
         case let .json(data, password):

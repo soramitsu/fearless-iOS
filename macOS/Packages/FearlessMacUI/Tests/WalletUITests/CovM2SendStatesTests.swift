@@ -65,6 +65,27 @@ extension CovM2 {
             #expect(await host.waitFor { $0.hasFragment("Enter a number with at most 10 decimal places.") })
         }
 
+        @Test func fiatEntryCanReturnToTokensAfterTheQuoteDisappears() async throws {
+            let fixture = try await Fixture.make()
+            let model = fixture.sendModel()
+            model.toggleAmountUnit()
+            model.amountText = "41.2"
+            let host = await sheet(model)
+            defer { host.close() }
+
+            var row = try #require(model.selectedRow)
+            row.price = nil
+            model.updateRows([row])
+            #expect(model.amountText == "41.2")
+            #expect(model.parsedAmount == nil)
+            #expect(await host.waitFor { $0.button("Amount unit: USD. Switch unit")?.enabled == true })
+            #expect(await host.press("Amount unit: USD. Switch unit"))
+            #expect(model.amountUnit == .asset)
+            #expect(model.amountText.isEmpty)
+            #expect(model.parsedAmount == nil)
+            #expect(await host.waitFor { $0.button("Amount unit: DOT. Switch unit")?.enabled == false })
+        }
+
         @Test func maxFillsTheAmountFromTheSheet() async throws {
             let fixture = try await Fixture.make()
             let model = fixture.sendModel()

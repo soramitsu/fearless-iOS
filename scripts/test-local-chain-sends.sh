@@ -144,10 +144,14 @@ if [[ "$START_BITCOIN" == 1 ]]; then
 fi
 
 if [[ "$START_SOLANA" == 1 ]]; then
+  # Three separate accounts per mint also exercise atomic multi-source payments.
   echo "[local-chains] writing the SPL token fixture"
-  SPL_FIXTURE="$(python3 -I "$ROOT_DIR/scripts/local-chains/solana_spl_fixture.py" "$WORK_DIR/solana/spl" --owner "$SPL_HOLDER")"
+  SPL_FIXTURE="$(python3 -I "$ROOT_DIR/scripts/local-chains/solana_spl_fixture.py" "$WORK_DIR/solana/spl" --owner "$SPL_HOLDER" --owner "$SPL_HOLDER" --owner "$SPL_HOLDER")"
   SPL_MINT="$(sed -n 's/^MINT=//p' <<<"$SPL_FIXTURE")"
   SPL_SOURCE="$(sed -n 's/^TOKEN_ACCOUNT_0=//p' <<<"$SPL_FIXTURE")"
+  TOKEN_2022_FIXTURE="$(python3 -I "$ROOT_DIR/scripts/local-chains/solana_spl_fixture.py" "$WORK_DIR/solana/spl" --owner "$SPL_HOLDER" --owner "$SPL_HOLDER" --owner "$SPL_HOLDER" --token-2022)"
+  TOKEN_2022_MINT="$(sed -n 's/^MINT=//p' <<<"$TOKEN_2022_FIXTURE")"
+  TOKEN_2022_SOURCE="$(sed -n 's/^TOKEN_ACCOUNT_0=//p' <<<"$TOKEN_2022_FIXTURE")"
   SPL_ACCOUNTS=()
   for file in "$WORK_DIR"/solana/spl/*.json; do
     SPL_ACCOUNTS+=(--account "$(basename "$file" .json)" "$file")
@@ -199,6 +203,8 @@ if [[ "$START_SOLANA" == 1 ]]; then
     "TEST_RUNNER_FEARLESS_E2E_SOLANA_PROXY_URL=http://127.0.0.1:$SOL_PROXY_PORT"
     "TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT=$SPL_MINT"
     "TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_SOURCE=$SPL_SOURCE"
+    "TEST_RUNNER_FEARLESS_E2E_SOLANA_TOKEN_2022_MINT=$TOKEN_2022_MINT"
+    "TEST_RUNNER_FEARLESS_E2E_SOLANA_TOKEN_2022_SOURCE=$TOKEN_2022_SOURCE"
   )
 fi
 

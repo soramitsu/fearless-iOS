@@ -307,7 +307,10 @@ Windows are placed far outside every display; nothing appears on screen.
   cleared from the models as soon as they are used but cannot be zeroed.
 - Search and filters cover the loaded pages only; older entries need Load
   Older first. Pages do not load on scroll.
-- WalletConnect has a dedicated window for pairing, website approvals and session management. Hardware wallet, staking and NFT screens are outside this UI.
+- Connect Website (⌘K) opens one window for WalletConnect, TON Connect and Iroha Connect pairing, approvals and session management. Hardware wallet, staking and NFT screens are outside this UI.
+- When Iroha Connect is available, sakura petals drift by the pairing crest.
+  They fill the window during an Iroha connection and its reviews. Reduce Motion
+  keeps the petals still, and the animation pauses when the window is inactive.
 - VoiceOver was reviewed in code, not in a full audit with the screen
   reader running.
 

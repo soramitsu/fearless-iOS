@@ -1,4 +1,93 @@
+import CryptoKit
 import Foundation
+
+/// Single-key Nexus suites shared by Taira and Minamoto. The raw values match Torii.
+public enum NexusKeyAlgorithm: String, CaseIterable, Codable, Sendable {
+    case ed25519
+    case secp256k1
+    case mlDSA65 = "ml-dsa"
+    case mlDSA87 = "ml-dsa-87"
+
+    public var title: String {
+        switch self {
+        case .ed25519: return "Ed25519"
+        case .secp256k1: return "secp256k1"
+        case .mlDSA65: return "ML-DSA-65"
+        case .mlDSA87: return "ML-DSA-87"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .ed25519:
+            return "Default for existing wallets. Short addresses, 64-byte signatures and IrohaConnect support. No quantum resistance."
+        case .secp256k1:
+            return "Compact 64-byte ECDSA signatures for compatible tools. No quantum resistance. This app cannot send or use IrohaConnect with this key."
+        case .mlDSA65:
+            return "Post-quantum, NIST category 3. Long addresses and 3,309-byte signatures. Smaller than ML-DSA-87."
+        case .mlDSA87:
+            return "Higher post-quantum security target, NIST category 5. The longest addresses and 4,627-byte signatures."
+        }
+    }
+
+    public static let recoveryNote = "Taira and Minamoto share this key. Save your choice with your recovery phrase. Another algorithm opens different addresses and leaves existing funds in place."
+    public static let localWarning = "Local key only. Taira and Minamoto do not currently accept ML-DSA signatures. Do not deposit funds."
+    public var isPostQuantum: Bool { self == .mlDSA65 || self == .mlDSA87 }
+    public var available: Bool {
+        if #available(iOS 26, macOS 26, *) { return true }
+        return !isPostQuantum
+    }
+
+    var curve: UInt8 {
+        switch self {
+        case .ed25519: return 1
+        case .secp256k1: return 4
+        case .mlDSA65: return 2
+        case .mlDSA87: return 16
+        }
+    }
+
+    var keyLength: Int {
+        switch self {
+        case .ed25519: return 32
+        case .secp256k1: return 33
+        case .mlDSA65: return 1952
+        case .mlDSA87: return 2592
+        }
+    }
+
+    public init?(publicKey: Data) {
+        guard let suite = Self.allCases.first(where: { $0.keyLength == publicKey.count }),
+              suite != .secp256k1 || publicKey.first == 2 || publicKey.first == 3,
+              !suite.isPostQuantum || publicKey.contains(where: { $0 != 0 }) else { return nil }
+        self = suite
+    }
+
+    public static func forAddress(_ address: String) -> Self? {
+        guard let parsed = try? IrohaAddressCodec.parse(address) else { return nil }
+        return allCases.first { $0.keyLength * 2 == parsed.publicKeyHex.count }
+    }
+
+    /// Iroha SDK deterministic expansion, followed by FIPS 204 key generation.
+    /// The seed is never written to the public account model.
+    public func postQuantumKey(childSeed: Data) throws -> (seed: Data, publicKey: Data) {
+        guard #available(iOS 26, macOS 26, *), isPostQuantum,
+              childSeed.count == 32, childSeed.contains(where: { $0 != 0 }) else {
+            throw IrohaAddressError(code: .unknownCurve)
+        }
+        let secret = HKDF<SHA512>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: childSeed),
+            salt: Data("iroha:ml-dsa:keygen:v1".utf8),
+            info: Data("iroha:\(rawValue):fips204:keypair".utf8),
+            outputByteCount: 32
+        )
+        let seed = secret.withUnsafeBytes { Data($0) }
+        if self == .mlDSA65 {
+            return try (seed, MLDSA65.PrivateKey(seedRepresentation: seed, publicKey: nil).publicKey.rawRepresentation)
+        }
+        return try (seed, MLDSA87.PrivateKey(seedRepresentation: seed, publicKey: nil).publicKey.rawRepresentation)
+    }
+}
 
 enum IrohaNetworkKind: String, Equatable {
     case taira
@@ -55,8 +144,7 @@ enum IrohaAddressCodec {
     private static let bech32mConst: UInt32 = 0x2BC8_30A3
     private static let i105Hrp = "snx"
     private static let controllerSingleKeyTag: UInt8 = 0x00
-    private static let curveEd25519: UInt8 = 0x01
-    private static let ed25519PublicKeyLength = 32
+    private static let extendedSingleKeyTag: UInt8 = 0x02
     private static let base58Alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
     private static let irohaPoemKanaHalfwidth: [Character] = [
         "\u{ff72}",
@@ -133,6 +221,7 @@ enum IrohaAddressCodec {
     }
 
     static func parse(_ address: String, expectedDiscriminant: Int? = nil) throws -> IrohaAddressDetails {
+        if address.utf8.count > 9600 || address.count > 3120 { throw IrohaAddressError(code: .invalidLength) }
         if address.isEmpty || address.trimmingCharacters(in: .whitespacesAndNewlines) != address {
             throw IrohaAddressError(code: .unsupportedAddressFormat)
         }
@@ -147,7 +236,7 @@ enum IrohaAddressCodec {
             throw IrohaAddressError(code: .unexpectedNetworkPrefix)
         }
 
-        let publicKeyHex = try decodeCanonicalSingleEd25519(decoded.canonicalBytes)
+        let publicKeyHex = try decodeCanonicalSingleKey(decoded.canonicalBytes)
         let i105 = try encodeI105Literal(
             chainDiscriminant: decoded.chainDiscriminant,
             canonicalBytes: decoded.canonicalBytes
@@ -287,7 +376,7 @@ enum IrohaAddressCodec {
         return i105Alphabet[digit]
     }
 
-    private static func decodeCanonicalSingleEd25519(_ canonicalBytes: [UInt8]) throws -> String {
+    private static func decodeCanonicalSingleKey(_ canonicalBytes: [UInt8]) throws -> String {
         guard let header = canonicalBytes.first else {
             throw IrohaAddressError(code: .invalidLength)
         }
@@ -315,30 +404,33 @@ enum IrohaAddressCodec {
 
         let tag = canonicalBytes[1]
         let curve = canonicalBytes[2]
-        let length = Int(canonicalBytes[3])
-
-        if tag != controllerSingleKeyTag {
+        guard tag == controllerSingleKeyTag || tag == extendedSingleKeyTag else {
             throw IrohaAddressError(code: .unknownControllerTag)
         }
-        if curve != curveEd25519 {
+        guard let algorithm = NexusKeyAlgorithm.allCases.first(where: { $0.curve == curve }),
+              algorithm.isPostQuantum == (tag == extendedSingleKeyTag) else {
             throw IrohaAddressError(code: .unknownCurve)
         }
-        if length != ed25519PublicKeyLength {
+        let offset = algorithm.isPostQuantum ? 5 : 4
+        guard canonicalBytes.count >= offset else { throw IrohaAddressError(code: .invalidLength) }
+        let length = algorithm.isPostQuantum ? Int(canonicalBytes[3]) * 256 + Int(canonicalBytes[4]) : Int(canonicalBytes[3])
+        guard length == algorithm.keyLength, canonicalBytes.count >= offset + length else {
             throw IrohaAddressError(code: .invalidLength)
         }
-        if canonicalBytes.count < 4 + length {
-            throw IrohaAddressError(code: .invalidLength)
-        }
-        if canonicalBytes.count != 4 + length {
-            throw IrohaAddressError(code: .unexpectedTrailingBytes)
-        }
-
-        return String(Array(canonicalBytes[4 ..< (4 + length)]).hexString().dropFirst(2))
+        guard canonicalBytes.count == offset + length else { throw IrohaAddressError(code: .unexpectedTrailingBytes) }
+        let key = Array(canonicalBytes.dropFirst(offset))
+        guard NexusKeyAlgorithm(publicKey: Data(key)) == algorithm else { throw IrohaAddressError(code: .invalidLength) }
+        return String(key.hexString().dropFirst(2))
     }
 
     private static func publicKeyToCanonicalBytes(publicKeyHex: String) throws -> [UInt8] {
-        let publicKey = try normalizeHexBytes(publicKeyHex, expectedBytes: ed25519PublicKeyLength)
-        return [0x02, controllerSingleKeyTag, curveEd25519, UInt8(publicKey.count)] + publicKey
+        guard publicKeyHex.utf8.count <= 5186 else { throw IrohaAddressError(code: .invalidLength) }
+        let key = try normalizeHexBytes(publicKeyHex)
+        guard let algorithm = NexusKeyAlgorithm(publicKey: Data(key)) else { throw IrohaAddressError(code: .invalidLength) }
+        if algorithm.isPostQuantum {
+            return [0x02, extendedSingleKeyTag, algorithm.curve, UInt8(key.count >> 8), UInt8(key.count & 255)] + key
+        }
+        return [0x02, controllerSingleKeyTag, algorithm.curve, UInt8(key.count)] + key
     }
 
     private static func normalizeHexBytes(_ value: String, expectedBytes: Int? = nil) throws -> [UInt8] {

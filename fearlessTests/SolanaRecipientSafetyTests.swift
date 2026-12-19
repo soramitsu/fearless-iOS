@@ -919,6 +919,12 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
         return dataLength == 0 ? emptyAccountRent : tokenAccountRent
     }
 
+    func tokenPaymentAccounts(
+        mint: String, sources: [String], destination: String, rpcURL: String?
+    ) async throws -> SolanaTokenPaymentAccounts {
+        throw SolanaRpcClientError.invalidAccountInfoResponse
+    }
+
     func accountExists(address: String, commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> Bool {
         methods.append("getAccountInfo(exists)")
         return accounts[address] != nil

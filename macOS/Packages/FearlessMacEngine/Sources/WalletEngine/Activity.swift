@@ -82,7 +82,9 @@ extension EngineStore {
             let key = wallet.id.description + "/" + chainID.rawValue
             if let known = accounts[key] { return known }
             var address: String?
-            if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.ecosystem) {
+            if (try? Catalog.chain(chainID).ton) != nil {
+                address = try? tonAccount(for: wallet.id).rawAddress
+            } else if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.ecosystem) {
                 address = try? WalletKeys.address(held, prefix: chain.prefix)
             }
             accounts[key] = .some(address)
@@ -203,6 +205,8 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
     let id: String
     var block: Int64? = nil
     var inclusiveSignature: String? = nil
+    var solana: SolanaHistoryPosition? = nil
+    var iroha: IrohaPagePosition? = nil
     var sora: SoraHistoryPosition? = nil
     var soraBefore: SoraFeedPosition? = nil
     var soraAfter: SoraFeedPosition? = nil
@@ -212,7 +216,7 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
     /// one block, which the indexer adds at once.
     static func through(_ head: HistoryBoundary) -> HistoryBoundary {
         HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "", block: head.block,
-                        inclusiveSignature: head.inclusiveSignature, sora: head.sora, soraAfter: head.soraBefore)
+                        inclusiveSignature: head.inclusiveSignature, solana: head.solana, iroha: head.iroha?.before, sora: head.sora, soraAfter: head.soraBefore)
     }
 
     func precedes(_ other: HistoryBoundary) -> Bool {
@@ -331,7 +335,7 @@ extension NetworkServices: ActivityServicing {
 
     /// Whether the engine can read the network's configured history feed.
     static func readsHistory(of chain: Catalog.Network) -> Bool {
-        if chain.ecosystem == .bitcoin { return true }
+        if chain.ecosystem == .bitcoin || chain.iroha != nil || chain.ton != nil { return true }
         guard let source = chain.history, let url = URL(string: source.url),
               url.scheme == "https", url.host != nil, !chain.assets.isEmpty else { return false }
         if chain.ecosystem == .solana { return source.type == "solana-rpc" }
@@ -347,8 +351,18 @@ extension NetworkServices: ActivityServicing {
     private func historyBatch(
         _ chain: Catalog.Network, wallet: WalletID, address: String, assets: Set<AssetID>?, after: HistoryBoundary?, limit: Int
     ) async throws -> HistoryBatch {
+        if let network = chain.ton {
+            guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
+            return try await TonNode(network: network, session: session)
+                .history(chain, wallet: wallet, address: address, after: after, limit: limit)
+        }
+        if let deployment = chain.iroha {
+            guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
+            return try await IrohaLedger(deployment: deployment, session: session)
+                .history(wallet: wallet, address: address, after: after, limit: limit)
+        }
         if chain.ecosystem == .solana {
-            return try await solanaHistory(chain, wallet: wallet, address: address, after: after, limit: limit)
+            return try await solanaHistory(chain, wallet: wallet, address: address, assets: assets, after: after, limit: limit)
         }
         if chain.history?.type == "sora" {
             guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
@@ -371,6 +385,16 @@ extension NetworkServices: ActivityServicing {
         guard Self.readsHistory(of: chain), let source = chain.history, let url = URL(string: source.url),
               let native = chain.assets.first else {
             throw WalletError.network("The configured history indexer is unavailable.")
+        }
+        if let network = chain.ton {
+            let page = try await TonNode(network: network, session: session)
+                .history(chain, wallet: wallet, address: address, after: after, limit: limit)
+            return page.rows.filter { hash == nil || $0.item?.hash == hash }
+        }
+        if let deployment = chain.iroha {
+            let page = try await IrohaLedger(deployment: deployment, session: session)
+                .history(wallet: wallet, address: address, after: after, limit: limit)
+            return page.rows.filter { hash == nil || $0.item?.hash == hash }
         }
         if source.type == "sora" {
             guard assets?.contains(.native(chain.id)) != false else { return [] }
@@ -500,11 +524,14 @@ extension NetworkServices: ActivityServicing {
                     do {
                         let batch: HistoryBatch
                         if request.chain.ecosystem == .bitcoin {
-                            let descriptor = try await self.store.bitcoinDescriptor(of: walletID)
+                            let descriptor = try await self.store.bitcoinDiscovery(of: walletID)
                             batch = try await self.bitcoin.history(
                                 descriptor: descriptor, chain: request.chain,
                                 wallet: walletID, after: request.after, limit: pageSize
                             )
+                            guard try await self.store.bitcoinDiscovery(of: walletID) == descriptor else {
+                                throw WalletError.walletNotFound
+                            }
                         } else {
                             let address = try await self.store.address(of: walletID, on: request.chain.id)
                             batch = try await self.historyBatch(
@@ -570,6 +597,8 @@ extension NetworkServices: ActivityServicing {
                 items.append(item)
                 continue
             }
+            // A TON sender row alone does not establish delivery. Reconciliation checks the trace.
+            if (try? Catalog.chain(item.assetID.chainID).ton) != nil { continue }
             guard items[index].status == .pending,
                   let resolved = try? await store.update(items[index], status: item.status, actualFee: item.fee) else { continue }
             items[index] = resolved

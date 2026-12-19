@@ -25,6 +25,7 @@ final class WalletTransactionHistoryInteractor {
     private(set) var pages: [AssetTransactionPageData] = []
 
     private var reloadTimer: Timer?
+    private var descriptorObserver: NSObjectProtocol?
     private weak var observedProvider: SingleValueProvider<AssetTransactionPageData>?
     private var contextGeneration: UInt64 = 0
     private var requestGeneration: UInt64 = 0
@@ -61,6 +62,10 @@ final class WalletTransactionHistoryInteractor {
         chainAsset = ChainAsset(chain: chain, asset: asset)
 
         applicationHandler.delegate = self
+    }
+
+    deinit {
+        descriptorObserver.map(NotificationCenter.default.removeObserver)
     }
 
     private func loadTransactions(for pagination: Pagination) {
@@ -314,6 +319,16 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
     func setup(with presenter: WalletTransactionHistoryInteractorOutputProtocol?) {
         self.presenter = presenter
 
+        // A recovery opt-in or descriptor backfill changes ownership without switching wallets.
+        // Drop the previous rows and reject outstanding pages before rebuilding the provider.
+        descriptorObserver.map(NotificationCenter.default.removeObserver)
+        descriptorObserver = NotificationCenter.default.addObserver(
+            forName: .bitcoinAccountDescriptorsSaved, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let self, BitcoinHistoryOperationFactory.supports(chain: self.chainAsset.chain),
+                  notification.userInfo?["walletId"] as? String == self.selectedAccount.metaId else { return }
+            self.resetHistoryContext()
+        }
         setupDependencies(for: chainAsset)
         setupReloadTimer()
 
@@ -388,6 +403,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
         guard chainAsset != newChainAsset else { return }
         filters = WalletTransactionHistoryViewFactory.transactionHistoryFilters(for: newChainAsset.chain)
         chainAsset = newChainAsset
+        presenter?.didReceive(filters: filters)
         resetHistoryContext()
     }
 

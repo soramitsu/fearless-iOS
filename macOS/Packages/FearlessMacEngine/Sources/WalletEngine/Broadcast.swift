@@ -80,6 +80,27 @@ extension NetworkServices {
         accepted: () async -> Void
     ) async throws -> TokenAmount? {
         guard let hash = item.hash else { throw WalletError.storage("Missing transaction hash.") }
+        if let network = chain.ton {
+            let node = TonNode(network: network, session: session)
+            let sender = try await store.tonAccount(for: item.walletID).rawAddress
+            try await beforeWrite?()
+            _ = try await node.fetch("blockchain/message", boc: bytes.base64EncodedString())
+            await accepted()
+            updates.yield(.broadcast(hash: hash, explorerURL: item.explorerURL))
+            return try await pollFinality(until: Date().addingTimeInterval(90)) {
+                try await node.finality(item, sender: sender)
+            }
+        }
+        if let network = chain.iroha {
+            let ledger = IrohaLedger(deployment: network, session: session)
+            try await beforeWrite?()
+            try await ledger.submit(bytes, hash: hash)
+            await accepted()
+            updates.yield(.broadcast(hash: hash, explorerURL: nil))
+            return try await pollFinality(until: Date().addingTimeInterval(90)) {
+                try await ledger.finality(hash)
+            }
+        }
         if chain.ecosystem == .solana {
             try await submitSolana(bytes, hash: hash, on: chain.id)
             await accepted()

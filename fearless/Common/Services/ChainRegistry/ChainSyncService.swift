@@ -20,7 +20,12 @@ enum ChainSyncServiceError: Error {
 // Sync validation stays with the state it guards.
 // swiftlint:disable:next type_body_length
 final class ChainSyncService {
-    static let fetchLocalData = false
+    // Exercise an unreleased production catalog in the separate development app.
+    #if DEBUG && FW_BUNDLED_PRODUCTION_CHAINS
+        static let fetchLocalData = true
+    #else
+        static let fetchLocalData = false
+    #endif
     static let historyExplorerCompatibilityType = "subsquid"
     static let stakingExplorerCompatibilityType = "subquery"
     static let genericExplorerCompatibilityType = "etherscan"
@@ -764,12 +769,14 @@ final class ChainSyncService {
     }
 
     private func fetchLocalData() throws -> [ChainModel] {
-        guard let chainsUrl = Bundle.main.url(forResource: "chains", withExtension: "json") else {
+        guard let chainsUrl = Bundle.main.url(forResource: "chains", withExtension: "json", subdirectory: "v13") else {
             throw ChainSyncServiceError.missingLocalFile
         }
 
         let data = try Data(contentsOf: chainsUrl)
-        return try JSONDecoder().decode([ChainModel].self, from: data)
+        let chains = try decodeChainsTolerant(from: data)
+        nodeCatalogOrder.record(catalog: data)
+        return chains
     }
 
     private func complete(result: Result<SyncChanges, Error>) {

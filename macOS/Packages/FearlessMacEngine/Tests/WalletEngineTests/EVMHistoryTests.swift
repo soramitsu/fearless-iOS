@@ -188,7 +188,10 @@ final class EVMHistoryTests: XCTestCase {
 
         let expectedNetworks: Set<String> = ["SORA 2", "Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub",
                                              "Westend", "Ethereum", "BNB Smart Chain", "Polygon", "Sepolia"]
+        // Only the Substrate and EVM accounts were imported into this watch-only wallet.
+        XCTAssertEqual(wallet.ecosystems, [.substrate, .evm])
         let queriedNetworks = try Catalog.networks.filter { network in
+            guard wallet.ecosystems.contains(network.ecosystem) else { return false }
             let url = try XCTUnwrap(network.history.flatMap { URL(string: $0.url) }, network.name)
             return observer.sawRequest(to: url)
         }.map(\.name)

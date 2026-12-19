@@ -5,14 +5,18 @@ public enum Ecosystem: String, Codable, Sendable, CaseIterable, Hashable {
     case substrate
     case evm
     case solana
+    case ton
     case bitcoin
+    case iroha
 
     public var displayName: String {
         switch self {
         case .substrate: return "Polkadot ecosystem"
         case .solana: return "Solana"
         case .evm: return "Ethereum & EVM"
+        case .ton: return "TON"
         case .bitcoin: return "Bitcoin"
+        case .iroha: return "SORA"
         }
     }
 }
@@ -96,6 +100,7 @@ public struct Chain: Identifiable, Hashable, Codable, Sendable {
 public enum AssetKind: Hashable, Codable, Sendable {
     case native
     case erc20(contract: String)
+    case spl(mint: String)
     case substrateAsset(id: String)
 }
 

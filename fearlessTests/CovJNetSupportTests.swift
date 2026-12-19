@@ -94,17 +94,24 @@ final class CovJNetEventCenterSpy: EventCenterProtocol {
     }
 }
 
-/// A chain registry with no connections; it only records which chains were asked to reconnect.
+/// A chain registry with optional active and failed networks, with no real sockets.
 final class CovJNetChainRegistryStub: ChainRegistryProtocol {
     private(set) var resets: [ChainModel.Id] = []
+    private(set) var retries: [ChainModel.Id] = []
+    var active: [ChainModel] = []
+    var failed: [ChainModel] = []
+    private let socket = MockConnection()
 
     var availableChainIds: Set<ChainModel.Id>? { nil }
-    var availableChains: [ChainModel] { [] }
+    var availableChains: [ChainModel] { active }
+    var substrateChainsForStatus: [ChainModel] { active + failed }
     var chainsTypesMap: [String: Data] { [:] }
 
     func resetConnection(for chainId: ChainModel.Id) { resets.append(chainId) }
-    func retryConnection(for _: ChainModel.Id) {}
-    func getConnection(for _: ChainModel.Id) -> ChainConnection? { nil }
+    func retryConnection(for id: ChainModel.Id) { retries.append(id) }
+    func getConnection(for id: ChainModel.Id) -> ChainConnection? {
+        active.contains(where: { $0.chainId == id }) ? socket : nil
+    }
     func getEthereumConnection(for _: ChainModel.Id) -> Web3.Eth? { nil }
     func getTonApiClientFactory() throws -> TonAPIClientFactory { throw ChainRegistryError.connectionUnavailable }
     func getRuntimeProvider(for _: ChainModel.Id) -> RuntimeProviderProtocol? { nil }

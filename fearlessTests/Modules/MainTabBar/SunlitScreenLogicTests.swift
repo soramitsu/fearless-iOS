@@ -65,6 +65,7 @@ final class WalletHomeActionLayoutTests: XCTestCase {
         window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
         let controller = UIViewController()
         let layout = WalletMainContainerViewLayout()
+        layout.sunlit.syncDial.set(.counts(done: 32, failed: 0, total: 36), animated: false)
         controller.view = layout
         window.rootViewController = controller
         window.makeKeyAndVisible()
@@ -79,6 +80,13 @@ final class WalletHomeActionLayoutTests: XCTestCase {
                 layout.layoutIfNeeded()
                 try await Task.sleep(nanoseconds: 20_000_000)
                 window.layoutIfNeeded()
+                let dial = layout.sunlit.syncDial
+                XCTAssertGreaterThanOrEqual(dial.bounds.width, 44)
+                XCTAssertGreaterThanOrEqual(dial.bounds.height, 44)
+                XCTAssertGreaterThan(dial.countLabel.bounds.width, 0)
+                XCTAssertGreaterThanOrEqual(dial.frame.minX, layout.sunBadgeView.convert(
+                    layout.sunBadgeView.bounds, to: layout.sunlit.heroSurface
+                ).maxX)
                 for button in layout.sunlit.actionButtons {
                     let measure = UILabel()
                     measure.numberOfLines = 0

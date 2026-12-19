@@ -1,4 +1,5 @@
 import Foundation
+import SSFUtils
 
 enum IrohaToriiRouteError: Error, Equatable {
     case invalidBaseURL
@@ -147,6 +148,14 @@ enum IrohaToriiRoutes {
 
     static func normalizeAccountID(_ accountID: String) throws -> String {
         try normalizePathValue(accountID, error: .invalidAccountID)
+    }
+
+    static func normalizeAssetDefinitionId(_ value: String) throws -> String {
+        guard (20 ... 64).contains(value.utf8.count),
+              value.range(of: #"^[1-9A-HJ-NP-Za-km-z]{20,64}\z"#, options: .regularExpression) != nil else {
+            throw IrohaToriiRouteError.invalidAsset
+        }
+        return value
     }
 
     static func normalizeAssetSelector(_ asset: String) throws -> String {
@@ -446,8 +455,12 @@ struct IrohaAccountHistoryItem: Codable, Equatable {
     let amount: String?
     let transactionHash: String?
     let operationID: String?
+    var blockHeight: UInt64? = nil
+    var feeReceipt: XorFeeReceipt? = nil
 
     private enum CodingKeys: String, CodingKey {
+        case blockHeight = "block_height"
+        case feeReceipt = "nexus_fee_receipt"
         case id
         case source
         case type
@@ -563,6 +576,19 @@ struct IrohaTransactionSubmissionPayload: Codable, Equatable {
         case submittedAtMs = "submitted_at_ms"
         case submittedAtHeight = "submitted_at_height"
         case signer
+    }
+}
+
+extension IrohaTransactionSubmissionPayload {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        entrypointHash = try fields.decode(String.self, forKey: .entrypointHash)
+        signedTransactionHash = try fields.decodeIfPresent(String.self, forKey: .signedTransactionHash)
+        // Current Torii receipts omit the legacy tx_hash alias.
+        txHash = try fields.decodeIfPresent(String.self, forKey: .txHash) ?? signedTransactionHash ?? entrypointHash
+        submittedAtMs = try fields.decode(Int64.self, forKey: .submittedAtMs)
+        submittedAtHeight = try fields.decode(Int64.self, forKey: .submittedAtHeight)
+        signer = try fields.decodeIfPresent(IrohaJSONValue.self, forKey: .signer)
     }
 }
 

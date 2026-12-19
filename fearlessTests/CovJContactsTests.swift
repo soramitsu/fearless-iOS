@@ -98,9 +98,8 @@ final class CovJContactsTests: XCTestCase {
         XCTAssertEqual(sections.first?.name, R.string.localizable.contactsRecent(preferredLanguages: locale.rLanguages))
         XCTAssertEqual(sections.first?.cellViewModels.map(\.contactType.address), ["addr-alice", "addr-stranger"])
         let saved = sections.dropFirst()
-        XCTAssertEqual(Set(saved.map(\.name)), ["A", "B", "a"])
-        let aSections = saved.filter { $0.name.lowercased() == "a" }
-        XCTAssertTrue(aSections.allSatisfy { Set($0.cellViewModels.map(\.contactType.address)) == ["addr-alice", "addr-anna"] })
+        XCTAssertEqual(saved.map(\.name), ["A", "B"])
+        XCTAssertEqual(saved.first?.cellViewModels.map(\.contactType.address), ["addr-alice", "addr-anna"])
         XCTAssertEqual(saved.first { $0.name == "B" }?.cellViewModels.map(\.contactType.address), ["addr-bob"])
 
         let cell = try? XCTUnwrap(sections.first?.cellViewModels.last)

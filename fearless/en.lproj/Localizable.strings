@@ -547,6 +547,11 @@ This is your transaction hash:";
 "network.managment.favourite" = "Favourite";
 "network.status.connected" = "Connected";
 "network.status.connecting" = "Connecting…";
+"network.status.title" = "Network status";
+"network.status.summary" = "%1$d of %2$d connected";
+"network.status.pending" = "Pending";
+"network.status.unreachable" = "Unreachable";
+"network.status.stale" = "Balances may be out of date on networks that aren’t connected.";
 "network.url.address" = "URL address";
 "nft.choose.recipient.title" = "Choose recipient";
 "nft.collection.available.nfts" = "Available NFTs in the %s collection";
@@ -1387,7 +1392,7 @@ belongs to the right network";
 
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Balance held in several token accounts";
-"solana.transfer.token_balance_split.message" = "Your balance of this token is split across several token accounts, and none of them holds this amount alone. Send a smaller amount first, then send the rest. Nothing was sent.";
+"solana.transfer.token_balance_split.message" = "This payment needs more than 16 token accounts. Try a smaller amount. Nothing was sent.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Access your saved data";
@@ -1548,7 +1553,7 @@ belongs to the right network";
 "solana.transfer.insufficient_token.title" = "Not enough tokens";
 "solana.transfer.insufficient_token.message" = "This wallet doesn't hold that many of this token in one account. Lower the amount and try again. Nothing was sent.";
 "solana.transfer.token_program_unsupported.title" = "This token can't be sent yet";
-"solana.transfer.token_program_unsupported.message" = "This version can send SOL and standard SPL tokens. This token uses Token-2022, which isn't supported yet. It stays in your wallet, and you can still receive it.";
+"solana.transfer.token_program_unsupported.message" = "We couldn't verify a standard SPL or plain Token-2022 transfer. Nothing was sent.";
 "solana.transfer.copy_signature" = "Copy transaction ID";
 "solana.transfer.unknown.title" = "Transfer status is unknown";
 "solana.transfer.unknown.message" = "The Solana network may have accepted this transfer. Don't send it again from another wallet or app. Fearless kept the signed transaction: retrying sends that same transaction, so it can't pay twice. A Solana transfer completes or expires within about two minutes.\n%@";

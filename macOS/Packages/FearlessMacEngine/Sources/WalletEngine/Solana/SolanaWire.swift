@@ -42,8 +42,44 @@ enum SolanaWire {
         return message
     }
 
+    /// For a refreshed legacy payment, only the recent blockhash may change.
+    static func samePayment(_ quoted: Data, _ current: Data) -> Bool {
+        guard quoted.count >= 4, current.count == quoted.count else { return false }
+        let offset = 4 + Int(quoted[3]) * 32
+        return offset + 32 < quoted.count && quoted.prefix(offset) == current.prefix(offset) &&
+            quoted.dropFirst(offset + 32) == current.dropFirst(offset + 32)
+    }
+
+    private static func isCheckedTokenPayment(_ message: Data) -> Bool {
+        guard message.starts(with: [1, 0]), message[2] == 2 || message[2] == 5 else { return false }
+        let create = message[2] == 5
+        let count = Int(message[3]) - (create ? 7 : 4)
+        let envelope = Data([1]) + Data(repeating: 0, count: 64) + message
+        guard (1 ... SolanaTokenPlan.limit).contains(count),
+              let parsed = try? SolanaCompiledTransaction(base64: envelope.base64EncodedString()),
+              parsed.instructions.count == count + (create ? 1 : 0) else { return false }
+        let target = count + 1
+        let mint = target + 1
+        let program = target + 2
+        guard parsed.keys[program] == SolanaPrograms.token else { return false }
+        if create {
+            let first = parsed.instructions[0]
+            guard parsed.keys[program + 2] == SolanaPrograms.system,
+                  parsed.keys[program + 3] == SolanaPrograms.associated,
+                  first.program == program + 3, first.data == Data([1]),
+                  first.accounts == [0, target, program + 1, mint, program + 2, program] else { return false }
+        }
+        return parsed.instructions.suffix(count).enumerated().allSatisfy { index, instruction in
+            instruction.program == program && instruction.accounts == [index + 1, mint, target, 0] &&
+                instruction.data.count == 10 && instruction.data.first == 12 &&
+                instruction.data[1 ... 8].contains(where: { $0 != 0 }) &&
+                instruction.data.last == parsed.instructions.last?.data.last
+        }
+    }
+
     static func transaction(message: Data, signature: Data) throws -> Data {
-        guard signature.count == 64, message.count >= 36, message.starts(with: [1, 0, 1]),
+        guard signature.count == 64, message.count >= 36, message.count + 65 <= 1232,
+              message.starts(with: [1, 0, 1]) || isCheckedTokenPayment(message),
               let payer = try? Curve25519.Signing.PublicKey(rawRepresentation: message.dropFirst(4).prefix(32)),
               payer.isValidSignature(signature, for: message) else {
             throw WalletError.transferRejected("The signature does not match the reviewed Solana transfer.")

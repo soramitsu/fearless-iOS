@@ -429,12 +429,16 @@ extension ChainAssetListBuilder {
         }
         let fiat = getPortfolioFiatBalance(for: chainAsset, accountInfo: accountInfo, priceData: priceData)
 
+        // The feed reports the percentage relative to yesterday's price.
+        let multiplier = 1 + (priceData?.fiatDayChange ?? .zero) / 100
+        let previous = multiplier > .zero ? fiat / multiplier : fiat
+
         return PortfolioHoldingValue(
             role: role,
             amount: amount,
             transferable: transferable,
             fiat: fiat,
-            dayChange: fiat * (priceData?.fiatDayChange ?? .zero) / 100
+            dayChange: fiat - previous
         )
     }
 

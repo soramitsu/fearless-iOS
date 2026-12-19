@@ -372,10 +372,7 @@ private extension MetaAccountOperationFactory {
 
     func isUniversalRootManagedChain(_ chainId: ChainModel.Id) -> Bool {
         UniversalWalletRegistry.bitcoinNetwork(for: chainId) != nil ||
-            UniversalWalletChainAccountSupport.chainId(
-                chainId,
-                matches: UniversalWalletRegistry.taira.chainId
-            ) ||
+            UniversalWalletRegistry.irohaNetwork(for: chainId) != nil ||
             UniversalWalletChainAccountSupport.chainId(
                 chainId,
                 matches: UniversalWalletRegistry.solanaMainnet.chainId
@@ -725,10 +722,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             }
         }
 
-        if UniversalWalletChainAccountSupport.chainId(
-            request.chainId,
-            matches: UniversalWalletRegistry.taira.chainId
-        ) || UniversalWalletChainAccountSupport.chainId(
+        if UniversalWalletRegistry.irohaNetwork(for: request.chainId) != nil || UniversalWalletChainAccountSupport.chainId(
             request.chainId,
             matches: UniversalWalletRegistry.solanaMainnet.chainId
         ) {

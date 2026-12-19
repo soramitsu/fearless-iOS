@@ -54,13 +54,21 @@ enum RemoteLastKnownBalanceStore {
     private static let prefix = "portfolio.remote.last_known_balance"
     private static let lock = NSLock()
 
+    @discardableResult
     static func save(
         _ accountInfos: [ChainAssetId: AccountInfo?],
         chain: ChainModel,
         walletId: MetaAccountId,
-        userDefaults: UserDefaults = .standard
-    ) {
+        userDefaults: UserDefaults = .standard,
+        isCurrent: () -> Bool = { true }
+    ) -> Bool {
         lock.lock()
+        // Check while holding the same lock as invalidation. A late result must never
+        // write an excluded account back to the offline portfolio.
+        guard isCurrent() else {
+            lock.unlock()
+            return false
+        }
 
         chain.chainAssets.forEach { chainAsset in
             guard let wrapped = accountInfos[chainAsset.chainAssetId],
@@ -84,6 +92,16 @@ enum RemoteLastKnownBalanceStore {
                 chainId: chain.chainId
             )
         )
+        return true
+    }
+
+    static func invalidate(chain: ChainModel, walletId: MetaAccountId, userDefaults: UserDefaults) {
+        lock.lock()
+        for asset in chain.chainAssets {
+            userDefaults.removeObject(forKey: key(walletId: walletId, assetKey: asset.assetKey))
+        }
+        lock.unlock()
+        EventCenter.shared.notify(with: RemoteAccountInfoUpdatedEvent(walletId: walletId, chainId: chain.chainId))
     }
 
     static func load(
@@ -441,7 +459,8 @@ final class KeychainUniversalWalletMnemonicProvider:
         chainId: ChainModel.Id,
         publicKey: Data?
     ) -> UniversalWalletSecret? {
-        guard let publicKey, let slot = UniversalWalletSlot(chainId: chainId) else {
+        let signingChain = chainId == TonChainSelection.testnetChainId ? TonChainSelection.mainnetChainId : chainId
+        guard let publicKey, let slot = UniversalWalletSlot(chainId: signingChain) else {
             return nil
         }
         return slot.matchingSecret(secret, publicKey: publicKey)
@@ -589,7 +608,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             return .solana(network)
         }
 
-        if let network = irohaNetwork(for: chain) {
+        if let network = UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chain.chainId) {
             return .iroha(network)
         }
 
@@ -617,17 +636,6 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             return UniversalWalletRegistry.solanaMainnet
         case UniversalWalletRegistry.solanaDevnet.chainId, UniversalWalletRegistry.solanaDevnet.id:
             return UniversalWalletRegistry.solanaDevnet
-        default:
-            return nil
-        }
-    }
-
-    private func irohaNetwork(for chain: ChainModel) -> UniversalWalletRegistry.IrohaNetwork? {
-        switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
-            return UniversalWalletRegistry.taira
-        case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
-            return UniversalWalletRegistry.nexus
         default:
             return nil
         }
@@ -865,11 +873,10 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                     )
                 )
             }
-            RemoteLastKnownBalanceStore.save(
-                accountInfos,
-                chain: chain,
-                walletId: wallet.metaId
-            )
+            guard RemoteLastKnownBalanceStore.save(
+                accountInfos, chain: chain, walletId: wallet.metaId,
+                isCurrent: { self.bitcoinDescriptorProvider.descriptor(for: wallet, chain: chain) == nil }
+            ) else { throw CancellationError() }
             BitcoinLastKnownAccountStore.record(address, walletId: wallet.metaId, chain: chain)
             return accountInfos
         }
@@ -886,7 +893,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 baseURL: baseURL,
                 gapLimit: network.defaultGapLimit,
                 maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead,
-                account: try descriptor.address(change: 0, index: 0)
+                account: try descriptor.cacheAccount(descriptor.address(change: 0, index: 0))
             )
             let result = try await BitcoinWalletBalanceCache.shared.value(
                 for: cacheKey
@@ -897,6 +904,9 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                     gapLimit: network.defaultGapLimit,
                     maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead
                 )
+            }
+            guard bitcoinDescriptorProvider.descriptor(for: wallet, chain: chain) == descriptor else {
+                throw CancellationError()
             }
             NetworkScanStateStore.markSuccess(
                 for: chain,
@@ -911,11 +921,10 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                     balanceResult: result
                 )
             }
-            RemoteLastKnownBalanceStore.save(
-                accountInfos,
-                chain: chain,
-                walletId: wallet.metaId
-            )
+            guard RemoteLastKnownBalanceStore.save(
+                accountInfos, chain: chain, walletId: wallet.metaId,
+                isCurrent: { self.bitcoinDescriptorProvider.descriptor(for: wallet, chain: chain) == descriptor }
+            ) else { throw CancellationError() }
             if let address = try? descriptor.address(change: 0, index: 0) {
                 BitcoinLastKnownAccountStore.record(address, walletId: wallet.metaId, chain: chain)
             }
@@ -1161,15 +1170,30 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             return nil
         }
 
-        var total = BigUInt.zero
+        // Preserve the portfolio total. Send and Max use only what one payment
+        // can debit from distinct, unfrozen accounts within the builder's amount range.
+        var total: UInt64 = 0
+        var accounts = Set<String>()
+        var available: [UInt64] = []
         for balance in balances {
-            guard let amount = BigUInt(balance.amount) else {
+            guard let amount = UInt64(balance.amount), amount <= UInt64.max - total,
+                  let account = balance.tokenAccountId, !account.isEmpty, accounts.insert(account).inserted else {
                 return nil
             }
             total += amount
+            if !balanceResult.frozenTokenAccounts.contains(account) {
+                available.append(amount)
+            }
         }
 
-        return AccountInfo(ethBalance: total)
+        let largest = available.sorted(by: >).prefix(SolanaTokenPlan.limit)
+        let spendable = min(largest.reduce(0, +), UInt64(Int64.max))
+        return AccountInfo(
+            nonce: 0,
+            consumers: 0,
+            providers: 0,
+            data: AccountData(free: BigUInt(total), reserved: .zero, frozen: BigUInt(total - spendable))
+        )
     }
 
     private func isSupportedNativeSolanaAsset(
@@ -1221,23 +1245,13 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         do {
-            let baseURL = IrohaAccountInfoMapping.irohaBalanceBaseURL(for: chain, network: network)
-            let validatesCanonicalTairaXor = IrohaAccountInfoMapping.shouldValidateCanonicalTairaXor(network: network)
-            let tairaXorAliasResolution: IrohaAssetAliasResolution?
-            let tairaXorDefinition: IrohaAssetDefinitionListItem?
-            if validatesCanonicalTairaXor {
-                tairaXorAliasResolution = try await irohaToriiClient.resolveAssetAlias(
-                    UniversalWalletRegistry.tairaNativeXorAlias,
-                    baseURL: baseURL
-                )
-                tairaXorDefinition = try await irohaToriiClient.assetDefinition(
-                    selector: UniversalWalletRegistry.tairaNativeXorAlias,
-                    baseURL: baseURL
-                )
-            } else {
-                tairaXorAliasResolution = nil
-                tairaXorDefinition = nil
-            }
+            let baseURL = network.toriiBaseURL?.absoluteString
+            let alias = UniversalWalletRegistry.tairaNativeXorAlias
+            let resolution = try await irohaToriiClient.resolveAssetAlias(alias, baseURL: baseURL)
+            let nativeDefinition = try await irohaToriiClient.assetDefinition(selector: alias, baseURL: baseURL)
+            try IrohaAccountInfoMapping.validateCanonicalXor(
+                network: network, chain: chain, aliasResolution: resolution, definition: nativeDefinition
+            )
             var items: [IrohaAccountAssetListItem] = []
             var cursor: String?
             var pageCount = 0
@@ -1268,10 +1282,10 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 pageCount += 1
             } while cursor != nil
 
-            items = items.filter { IrohaAccountInfoMapping.irohaAccountAsset($0, matchesAddress: address) }
+            try IrohaAccountInfoMapping.validateHoldings(items, address: address)
             let registryIds = Set(chain.assets.map(\.id))
             let requiredDefinitionIds = Set(items.compactMap { item -> String? in
-                let assetId = IrohaAccountInfoMapping.sanitizedAssetText(item.assetID) ?? item.asset
+                let assetId = item.asset
                 guard !registryIds.contains(assetId) else {
                     return nil
                 }
@@ -1282,16 +1296,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 baseURL: baseURL,
                 client: irohaToriiClient
             )
-            let definitions = [tairaXorDefinition].compactMap { $0 } + definitionsResult.items.filter {
-                $0.id != tairaXorDefinition?.id
-            }
-            if let tairaXorAliasResolution, let tairaXorDefinition {
-                try IrohaAccountInfoMapping.validateCanonicalTairaXor(
-                    chain: chain,
-                    aliasResolution: tairaXorAliasResolution,
-                    definition: tairaXorDefinition
-                )
-            }
+            let definitions = [nativeDefinition] + definitionsResult.items.filter { $0.id != nativeDefinition.id }
             let discoveries = try IrohaAccountInfoMapping.discoveredIrohaAssets(
                 from: items,
                 definitions: definitions,

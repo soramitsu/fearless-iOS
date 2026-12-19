@@ -8,8 +8,9 @@ final class WalletHomeSunlitParts {
     /// Kit v3: two soft drifting glows over the page, and the sunset sky under the balance.
     let aurora = FWAuroraView()
     let skyCard = FWSkyCardView()
-    /// Kit v4: the sync dial under the balance, with the count while syncing.
+    /// Kit v4: the sync dial on the balance card, with the count while syncing.
     let syncDial = FWSyncDialRow()
+    var onConnectionsChange: ((FWSyncTracker) -> Void)?
     var arrivalObservation: NSObjectProtocol?
     var debugSyncObservation: NSObjectProtocol?
 
@@ -202,8 +203,12 @@ extension WalletMainContainerViewLayout {
             sunlit.syncTracker.catalogSync(running: running)
         case .catalogFailed:
             sunlit.syncTracker.catalogFailure()
-        case let .connection(chainId, connection):
-            sunlit.syncTracker.connection(chainId, connection)
+        case let .connections(snapshot):
+            sunlit.syncTracker.replaceConnections(snapshot)
+            sunlit.onConnectionsChange?(sunlit.syncTracker)
+        case let .connection(chainId, name, connection, canRetry):
+            sunlit.syncTracker.connection(chainId, connection, name: name, canRetry: canRetry)
+            sunlit.onConnectionsChange?(sunlit.syncTracker)
         }
         showSyncState()
     }
@@ -237,13 +242,15 @@ extension WalletMainContainerViewLayout {
             sunlit.syncTracker = FWSyncTracker()
             let total = 14
             for index in 0 ..< total {
-                apply(syncUpdate: .connection(chainId: "debug-\(index)", .connecting))
+                apply(syncUpdate: .connection(chainId: "debug-\(index)", name: "Network \(index + 1)", .connecting))
             }
             for index in 0 ..< total {
                 let delay = 3.2 * pow(Double(index + 1) / Double(total), 1.25)
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     let failed = index >= total - failures
-                    self?.apply(syncUpdate: .connection(chainId: "debug-\(index)", failed ? .unreachable : .connected))
+                    self?.apply(syncUpdate: .connection(
+                        chainId: "debug-\(index)", name: "Network \(index + 1)", failed ? .unreachable : .connected
+                    ))
                 }
             }
         }

@@ -544,6 +544,11 @@ Kaynak: %@";
 "network.managment.favourite" = "Favori";
 "network.status.connected" = "Bağlandı";
 "network.status.connecting" = "Bağlanıyor…";
+"network.status.title" = "Ağ durumu";
+"network.status.summary" = "%2$d ağdan %1$d tanesine bağlanıldı";
+"network.status.pending" = "Bekliyor";
+"network.status.unreachable" = "Ulaşılamıyor";
+"network.status.stale" = "Bağlantı kurulamayan ağlardaki bakiyeler güncel olmayabilir.";
 "network.url.address" = "URL bağlantısı";
 "nft.choose.recipient.title" = "Alıcıyı seçin";
 "nft.collection.available.nfts" = "Mevcut NFT'ler%sToplamak";
@@ -1339,7 +1344,7 @@ ait olduğundan emin olun.";
 
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Bakiye birden fazla token hesabında";
-"solana.transfer.token_balance_split.message" = "Bu tokenin bakiyesi birden fazla token hesabına bölünmüş ve hiçbiri bu tutarı tek başına tutmuyor. Önce daha küçük bir tutar gönderin, ardından kalanını gönderin. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_balance_split.message" = "Bu ödeme için 16’dan fazla token hesabı gerekiyor. Daha küçük bir tutar deneyin. Hiçbir şey gönderilmedi.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Kayıtlı verilere erişin";
@@ -1514,7 +1519,7 @@ ait olduğundan emin olun.";
 "solana.transfer.insufficient_token.title" = "Yeterli token yok";
 "solana.transfer.insufficient_token.message" = "Bu cüzdanın tek bir hesabında bu tokenden o kadar yok. Tutarı düşürüp tekrar deneyin. Hiçbir şey gönderilmedi.";
 "solana.transfer.token_program_unsupported.title" = "Bu token henüz gönderilemiyor";
-"solana.transfer.token_program_unsupported.message" = "Bu sürüm SOL ve standart SPL tokenlerini gönderebilir. Bu token henüz desteklenmeyen Token-2022'yi kullanıyor. Token cüzdanınızda kalır ve almaya devam edebilirsiniz.";
+"solana.transfer.token_program_unsupported.message" = "Standart SPL veya uzantısız Token-2022 transferi doğrulanamadı. Hiçbir token gönderilmedi.";
 "solana.transfer.copy_signature" = "İşlem kimliğini kopyala";
 "solana.transfer.unknown.title" = "Transfer durumu bilinmiyor";
 "solana.transfer.unknown.message" = "Solana ağı bu transferi kabul etmiş olabilir. Başka bir cüzdandan veya uygulamadan tekrar göndermeyin. Fearless imzalı işlemi sakladı: yeniden denemek aynı işlemi gönderir, bu yüzden iki kez ödeme yapılamaz. Bir Solana transferi yaklaşık iki dakika içinde tamamlanır veya süresi dolar.\n%@";

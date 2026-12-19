@@ -35,6 +35,8 @@ public final class AppModel {
     private(set) var selectedWalletID: WalletID? {
         didSet {
             guard oldValue != selectedWalletID else { return }
+            copyRequest = nil
+            explorerRequest = nil
             tonWebsites?.selectionChanged()
             polkaswap?.invalidate()
             polkaswap = selectedWallet.map { wallet in
@@ -83,6 +85,11 @@ public final class AppModel {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
 
+    @ObservationIgnored private var walletLoad: UUID?
+
+    // Copy and Explorer may run concurrently. A newer command of the same kind supersedes the old one.
+    @ObservationIgnored private var copyRequest: UUID?
+    @ObservationIgnored private var explorerRequest: UUID?
     @ObservationIgnored private let clipboard: Clipboard
 
     /// - Parameter clipboard: where "Copy Address" writes; the general
@@ -210,6 +217,7 @@ public final class AppModel {
         activity.reset()
         walletsSettings.reset()
         securitySettings.clearSecrets()
+        walletLoad = nil
         wallets = []
         walletsLoaded = false
         walletsError = nil
@@ -227,8 +235,13 @@ public final class AppModel {
     }
 
     func loadWallets() async {
+        guard isUnlocked else { return }
+        // A lock or a newer retry retires this read, even if the app unlocks again.
+        let request = UUID()
+        walletLoad = request
         do {
             let loaded = try await services.wallets.wallets()
+            guard isUnlocked, walletLoad == request else { return }
             iroha?.walletsChanged(Set(loaded.map(\.id)))
             wallets = loaded
             walletsLoaded = true
@@ -239,13 +252,12 @@ public final class AppModel {
             }
             // Setup unlocks the vault before it creates the first wallet. Keep a cold-launch
             // link queued until an account can be chosen in the main interface.
-            if isUnlocked {
-                let websiteState: VaultState = loaded.isEmpty || onboarding != nil ? .locked : .unlocked
-                tonWebsites?.walletsChanged(Set(loaded.filter(\.hasRecoveryPhrase).map(\.id)))
-                tonWebsites?.vaultChanged(websiteState)
-                await iroha?.vaultChanged(websiteState)
-            }
+            let websiteState: VaultState = loaded.isEmpty || onboarding != nil ? .locked : .unlocked
+            tonWebsites?.walletsChanged(Set(loaded.filter(\.hasRecoveryPhrase).map(\.id)))
+            tonWebsites?.vaultChanged(websiteState)
+            await iroha?.vaultChanged(websiteState)
         } catch {
+            guard isUnlocked, walletLoad == request else { return }
             walletsError = ErrorText.message(for: error)
         }
     }
@@ -348,7 +360,7 @@ public final class AppModel {
     private func sendableRows(for wallet: Wallet) -> [AssetRow] {
         var filter = assetFilter
         filter.hideZeroBalances = false
-        return filter.apply(to: portfolio.rows(for: wallet))
+        return filter.apply(to: portfolio.rows(for: wallet)).filter { IrohaConnectNetwork.allowsWalletSend(on: $0.chain.id) }
     }
 
     // MARK: Actions
@@ -383,6 +395,10 @@ public final class AppModel {
             return
         }
         let preferred = assetID ?? (section == .assets ? selectedAssetID : nil)
+        if let preferred, !IrohaConnectNetwork.allowsWalletSend(on: preferred.chainID) {
+            showToast("Direct sends are unavailable on this network.", symbol: "info.circle")
+            return
+        }
         sheet = .send(SendModel(
             wallet: wallet, rows: rows, initialAssetID: preferred, fiat: settings.fiat, services: services,
             onSent: { [weak self] in
@@ -454,24 +470,38 @@ public final class AppModel {
 
     func copyAddress(on chain: Chain) async {
         guard isUnlocked, let wallet = selectedWallet else { return }
+        let request = UUID()
+        copyRequest = request
         do {
             let address = try await services.wallets.receiveAddress(of: wallet.id, on: chain.id)
-            guard isUnlocked, selectedWalletID == wallet.id else { return }
+            guard isUnlocked, copyRequest == request, !Task.isCancelled else { return }
+            guard case .loaded = ReceiveModel.AddressState.resolve(address, on: chain.id) else {
+                showToast("Nexus account is view only. Do not deposit funds.", symbol: "exclamationmark.triangle")
+                return
+            }
             clipboard.copy(address)
             showToast("\(chain.name) address copied", symbol: "doc.on.doc")
         } catch {
-            guard isUnlocked, selectedWalletID == wallet.id else { return }
+            guard isUnlocked, copyRequest == request, !Task.isCancelled else { return }
             showToast(ErrorText.message(for: error), symbol: "exclamationmark.triangle")
         }
     }
 
     /// Opens the wallet's account page on a network's block explorer.
     func showAccountInExplorer(on chain: Chain) async {
-        guard let wallet = selectedWallet else { return }
+        guard isUnlocked, let wallet = selectedWallet else { return }
+        let request = UUID()
+        explorerRequest = request
         do {
             let address = try await services.wallets.address(of: wallet.id, on: chain.id)
+            guard isUnlocked, explorerRequest == request, !Task.isCancelled else { return }
+            guard case .loaded = ReceiveModel.AddressState.resolve(address, on: chain.id) else {
+                showToast("Nexus account is view only. Do not deposit funds.", symbol: "exclamationmark.triangle")
+                return
+            }
             openExplorer(chain.explorer?.accountURL(address: address))
         } catch {
+            guard isUnlocked, explorerRequest == request, !Task.isCancelled else { return }
             showToast(ErrorText.message(for: error), symbol: "exclamationmark.triangle")
         }
     }

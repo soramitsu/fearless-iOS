@@ -6,7 +6,7 @@ struct BitcoinQuote {
     let selection: BitcoinUtxoSelectionResult
     let recipient: String
     let amount: Int64
-    let descriptor: BitcoinKeyDerivation.AccountDescriptor
+    let descriptor: BitcoinDiscovery
 
     var inputs: [BitcoinOutpoint] { selection.selectedUtxos.map(\.outpoint) }
 }
@@ -33,9 +33,13 @@ extension NetworkServices {
                   let amount = Int64(request.amount.units), amount >= 0, amount <= BitcoinUtxoSelector.maxSatoshi else {
                 throw WalletError.unsupportedAsset
             }
-            let descriptor = try await store.bitcoinDescriptor(of: request.walletID)
+            let descriptor = try await store.bitcoinDiscovery(of: request.walletID)
             let scan = try await bitcoin.scan(descriptor)
-            let own = scan.receive + scan.change
+            guard try await store.bitcoinDiscovery(of: request.walletID) == descriptor else { throw WalletError.walletNotFound }
+            if let review, case let .bitcoin(previous) = review.quote, previous.descriptor != descriptor {
+                throw WalletError.transferRejected("Bitcoin recovery settings changed. Review the payment again.")
+            }
+            let own = scan.all
             let recipient: BitcoinAddressSupport.Recipient
             if let valid = BitcoinAddressSupport.recipient(request.recipient, network: .mainnet) {
                 recipient = valid
@@ -151,7 +155,7 @@ extension NetworkServices {
         guard let bytes = try await store.bitcoinBroadcastBytes(record.item),
               await bitcoin.beginBroadcast(hash) else { return }
         try await bitcoin.indexer.broadcast(bytes.toHex(includePrefix: false), txid: hash)
-        if let descriptor = try? await store.bitcoinDescriptor(of: record.item.walletID) {
+        if let descriptor = try? await store.bitcoinDiscovery(of: record.item.walletID) {
             await bitcoin.invalidate(descriptor)
         }
         if let transaction = try await bitcoin.indexer.transaction(hash), transaction.status.confirmed {
@@ -165,7 +169,7 @@ extension EngineStore {
     func signBitcoin(_ quote: BitcoinQuote, walletID: WalletID, approval: UserApproval) async throws -> BitcoinBuiltTransaction {
         let paths = Set(quote.selection.selectedUtxos.compactMap(\.derivationPath)).sorted()
         let keys = try await bitcoinSigningKeys(of: walletID, paths: paths, approval: approval)
-        guard try bitcoinDescriptor(of: walletID) == quote.descriptor else { throw WalletError.walletNotFound }
+        guard try bitcoinDiscovery(of: walletID) == quote.descriptor else { throw WalletError.walletNotFound }
         do {
             return try BitcoinTransactionBuilder.buildP2wpkhTransaction(
                 privateKeys: keys,

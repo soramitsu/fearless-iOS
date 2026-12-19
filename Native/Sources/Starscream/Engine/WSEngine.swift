@@ -33,6 +33,10 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
     private var eventGeneration = ConnectionGeneration()
     private var connectionActive = false
     private var connectionCallbacks: ConnectionCallbacks?
+    private let fallbackEventLock = NSRecursiveLock()
+    private var handshakeDeadline: DispatchWorkItem? {
+        didSet { oldValue?.cancel() }
+    }
     
     weak var delegate: EngineDelegate?
     public var respondToPingWithPong: Bool = true
@@ -85,9 +89,25 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
         httpHandler.register(delegate: callbacks)
         frameHandler.delegate = self
         guard let url = request.url else {
+            handleError(URLError(.badURL))
             return
         }
+        // A TCP connection can succeed without the server ever completing the HTTP upgrade.
+        // The deadline belongs to this attempt alone, including DNS, TLS and the upgrade.
+        let deadline = DispatchWorkItem { [weak self, generation = eventGeneration] in
+            self?.failHandshake(URLError(.timedOut), generation: generation)
+        }
+        handshakeDeadline = deadline
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + request.timeoutInterval, execute: deadline)
         transport.connect(url: url, timeout: request.timeoutInterval, certificatePinning: certPinner)
+    }
+
+    private func failHandshake(_ error: Error, generation: ConnectionGeneration) {
+        withConnectionEvents {
+            guard connectionActive, eventGeneration === generation, !didUpgrade else { return }
+            // An ordinary connection failure lets the RPC engine retry its pending reads.
+            handleError(error)
+        }
     }
     
     public func stop(closeCode: UInt16 = CloseCode.normal.rawValue) {
@@ -95,6 +115,7 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
     }
 
     private func stopSerialized(closeCode: UInt16) {
+        handshakeDeadline = nil
         invalidateAuthorizedWrites()
         // A delayed handshake/frame must not reopen mutation admission while
         // the close frame is queued or waiting for transport completion.
@@ -139,6 +160,7 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
     }
 
     private func forceStopSerialized() {
+        handshakeDeadline = nil
         invalidateAuthorizedWrites()
         // Revoke parser admission immediately. The delivery token remains
         // current until replacement so an admitted terminal error/disconnect
@@ -154,6 +176,8 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
         if let serializing = transport as? ConnectionEventSerializing {
             serializing.withConnectionEvents(action)
         } else {
+            fallbackEventLock.lock()
+            defer { fallbackEventLock.unlock() }
             action()
         }
     }
@@ -278,14 +302,17 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
     }
 
     private func connectionChangedSerialized(state: ConnectionState) {
+        guard connectionActive else { return }
         switch state {
         case .connected:
             secKeyValue = HTTPWSHeader.generateWebSocketKey()
             let wsReq = HTTPWSHeader.createUpgrade(request: request, supportsCompression: framer.supportsCompression(), secKeyValue: secKeyValue)
             let data = httpHandler.convert(request: wsReq)
-            transport.write(data: data, completion: {_ in })
+            transport.write(data: data) { [weak self, generation = eventGeneration] error in
+                if let error = error { self?.failHandshake(error, generation: generation) }
+            }
         case let .waiting(error):
-            invalidateAuthorizedWrites()
+            if didUpgrade { invalidateAuthorizedWrites() } else { forceStopSerialized() }
             broadcast(event: .waiting(error: error))
         case .failed(let error):
             handleError(error)
@@ -304,10 +331,10 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
                 }
             }
         case .cancelled:
-            invalidateAuthorizedWrites()
+            if didUpgrade { invalidateAuthorizedWrites() } else { forceStopSerialized() }
             broadcast(event: .cancelled)
         case .timeout:
-            invalidateAuthorizedWrites()
+            if didUpgrade { invalidateAuthorizedWrites() } else { forceStopSerialized() }
             broadcast(event: .timeout)
         }
     }
@@ -326,6 +353,7 @@ FrameCollectorDelegate, HTTPHandlerDelegate {
                 handleError(error)
                 return
             }
+            handshakeDeadline = nil
             invalidateAuthorizedWrites()
             mutex.wait()
             authorizedConnectionEpoch = UUID()

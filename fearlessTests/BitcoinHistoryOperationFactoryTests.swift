@@ -233,7 +233,111 @@ final class BitcoinHistoryOperationFactoryTests: XCTestCase {
         XCTAssertEqual(client.lastNetwork, .testnet)
         XCTAssertEqual(result?.transactions.first?.transactionId, Self.txid1)
     }
+}
 
+extension BitcoinHistoryOperationFactoryTests {
+    func testWalletScopeIncludesOptedInWrappedActivityAndRejectsStaleScans() throws {
+        let wallet = try BitcoinTestWallet.wallet()
+        let chain = BitcoinTestWallet.chain
+        let provider = HistoryDescriptorProvider()
+        let native = try BitcoinKeyDerivation.deriveAccountDescriptor(mnemonic: BitcoinTestWallet.mnemonic)
+        let recovery = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: BitcoinTestWallet.mnemonic, purpose: .wrapped
+        )
+        let wrapped = try recovery.address(change: 0, index: 0)
+        let change = try native.address(change: 1, index: 0)
+        provider.account = native
+        let client = FakeBitcoinIndexerClient()
+        let cache = BitcoinWalletBalanceCache()
+        let spend = Self.transaction(
+            txid: Self.txid1, fee: 100,
+            status: BitcoinEsploraTxStatus(confirmed: true, blockHash: nil, blockHeight: 5, blockTime: 50),
+            vin: [Self.input(Self.mainnetAddress, 40_000)],
+            vout: [Self.output(change, 10_000), Self.output(Self.counterparty, 29_900)]
+        )
+        let deposit = Self.transaction(
+            txid: Self.txid2, fee: 100,
+            status: BitcoinEsploraTxStatus(confirmed: true, blockHash: nil, blockHeight: 7, blockTime: 70),
+            vin: [Self.input(Self.counterparty, 20_100)], vout: [Self.output(wrapped, 20_000)]
+        )
+        client.records = [Self.mainnetAddress: [spend], change: [spend], wrapped: [deposit]]
+
+        func factory() -> BitcoinHistoryOperationFactory {
+            BitcoinHistoryOperationFactory(
+                client: client, scope: .init(wallet: wallet, chain: chain, provider: provider), cache: cache
+            )
+        }
+        func load(_ source: BitcoinHistoryOperationFactory, address: String) throws -> AssetTransactionPageData {
+            let result = try execute(source.fetchTransactionHistoryOperation(
+                asset: Self.btcAsset, chain: chain, address: address, filters: [], pagination: Pagination(count: 10)
+            ))
+            return try XCTUnwrap(result)
+        }
+
+        let nativeHistory = factory()
+        XCTAssertThrowsError(try load(nativeHistory, address: Self.counterparty)) { error in
+            guard case BitcoinTransactionHistoryError.invalidAddress = error else {
+                return XCTFail("Expected an address mismatch, got \(error)")
+            }
+        }
+        XCTAssertTrue(client.probed.isEmpty)
+        XCTAssertEqual(client.calls, 0)
+        let first = try load(nativeHistory, address: Self.mainnetAddress)
+        XCTAssertEqual(first.transactions.map(\.transactionId), [Self.txid1])
+        XCTAssertEqual(first.transactions.first?.amount.decimalValue, Decimal(string: "0.000299"))
+        XCTAssertEqual(first.transactions.first?.peerId, Self.counterparty)
+        XCTAssertEqual(first.transactions.first?.fees.first?.amount.decimalValue, Decimal(string: "0.000001"))
+        XCTAssertEqual(client.queried, [Self.mainnetAddress, change])
+        XCTAssertFalse(client.probed.contains(wrapped))
+
+        provider.account?.recovery = .init(publicKey: recovery.publicKey, chainCode: recovery.chainCode)
+        let combined = factory()
+        XCTAssertNotEqual(combined.cacheIdentifier, nativeHistory.cacheIdentifier)
+        XCTAssertThrowsError(try load(nativeHistory, address: Self.mainnetAddress)) { error in
+            XCTAssertTrue(error is CancellationError)
+        }
+        let second = try load(combined, address: Self.mainnetAddress)
+        XCTAssertEqual(second.transactions.map(\.transactionId), [Self.txid2, Self.txid1])
+        XCTAssertEqual(second.transactions.first?.amount.decimalValue, Decimal(string: "0.0002"))
+        XCTAssertEqual(client.queried.last, wrapped)
+        XCTAssertTrue(client.probed.contains(wrapped))
+        let reads = client.probed.count
+        _ = try load(combined, address: Self.mainnetAddress)
+        XCTAssertEqual(client.probed.count, reads, "Reuse only the matching public account balance scan")
+        provider.account = native
+        let requests = client.calls
+        XCTAssertThrowsError(try load(combined, address: Self.mainnetAddress)) { error in
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(client.calls, requests)
+    }
+
+    func testWalletWithoutDescriptorUsesOnlyItsStoredAddressAndSurfacesRefreshFailures() throws {
+        let wallet = try BitcoinTestWallet.wallet()
+        let chain = BitcoinTestWallet.chain
+        let scope = BitcoinHistoryOperationFactory.WalletScope(
+            wallet: wallet, chain: chain, provider: HistoryDescriptorProvider()
+        )
+        let client = FakeBitcoinIndexerClient(error: TestError.indexerUnavailable)
+        let factory = BitcoinHistoryOperationFactory(client: client, scope: scope)
+        XCTAssertThrowsError(try execute(factory.fetchTransactionHistoryOperation(
+            asset: Self.btcAsset, chain: chain, address: Self.mainnetAddress,
+            filters: [], pagination: Pagination(count: 20)
+        )))
+        XCTAssertTrue(client.probed.isEmpty)
+        XCTAssertEqual(client.queried, [Self.mainnetAddress])
+    }
+
+    private final class HistoryDescriptorProvider: BitcoinAccountDescriptorProviding {
+        var account: BitcoinKeyDerivation.AccountDescriptor?
+
+        func descriptor(for _: MetaAccountModel, chain _: ChainModel) -> BitcoinKeyDerivation.AccountDescriptor? {
+            account
+        }
+    }
+}
+
+extension BitcoinHistoryOperationFactoryTests {
     private func execute(
         _ wrapper: CompoundOperationWrapper<AssetTransactionPageData?>
     ) throws -> AssetTransactionPageData? {
@@ -246,6 +350,9 @@ final class BitcoinHistoryOperationFactoryTests: XCTestCase {
         private let transactionProvider: ((String?) -> [BitcoinEsploraTransaction])?
         private let error: Error?
 
+        var records: [String: [BitcoinEsploraTransaction]] = [:]
+        private(set) var probed: [String] = []
+        private(set) var queried: [String] = []
         private(set) var calls = 0
         private(set) var lastAddress: String?
         private(set) var lastNetwork: BitcoinIndexerNetwork?
@@ -263,11 +370,19 @@ final class BitcoinHistoryOperationFactoryTests: XCTestCase {
         }
 
         func address(
-            address _: String,
+            address: String,
             network _: BitcoinIndexerNetwork,
             baseURL _: String?
         ) async throws -> BitcoinEsploraAddress {
-            fatalError("Not used")
+            probed.append(address)
+            let empty = BitcoinEsploraStats(
+                fundedTxoCount: 0, fundedTxoSum: 0, spentTxoCount: 0, spentTxoSum: 0, txCount: 0
+            )
+            let stats = BitcoinEsploraStats(
+                fundedTxoCount: 0, fundedTxoSum: 0, spentTxoCount: 0,
+                spentTxoSum: 0, txCount: records[address]?.count ?? 0
+            )
+            return BitcoinEsploraAddress(address: address, chainStats: stats, mempoolStats: empty)
         }
 
         func utxos(
@@ -286,6 +401,7 @@ final class BitcoinHistoryOperationFactoryTests: XCTestCase {
             mempool _: Bool
         ) async throws -> [BitcoinEsploraTransaction] {
             calls += 1
+            queried.append(address)
             lastAddress = address
             lastNetwork = network
             lastBaseURL = baseURL
@@ -295,7 +411,7 @@ final class BitcoinHistoryOperationFactoryTests: XCTestCase {
                 throw error
             }
 
-            return transactionProvider?(lastSeenTxid) ?? transactionsResponse
+            return records[address] ?? transactionProvider?(lastSeenTxid) ?? transactionsResponse
         }
 
         func feeEstimates(
@@ -387,7 +503,7 @@ final class BitcoinHistoryOperationFactoryTests: XCTestCase {
                 blockTime: blockTime
             ),
             vin: [input(mainnetAddress, 100_000)],
-            vout: [output(counterparty, 60_000), output(mainnetAddress, 39_859)]
+            vout: [output(counterparty, 60_000), output(mainnetAddress, 40_000 - fee)]
         )
     }
 

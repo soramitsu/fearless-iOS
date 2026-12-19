@@ -5,6 +5,34 @@ public enum IrohaConnectNetwork: String, CaseIterable, Sendable {
     case minamoto = "https://minamoto.sora.org"
     case taira = "https://taira.sora.org"
 
+    /// Minamoto requires independent mainnet release evidence.
+    public var walletSendEnabled: Bool { self == .taira }
+
+    public static func allowsWalletSend(on chain: ChainID) -> Bool {
+        allCases.first { $0.chainID == chain }?.walletSendEnabled ?? true
+    }
+
+    public var chainID: ChainID {
+        switch self {
+        case .minamoto: "sora:nexus:global"
+        case .taira: "fc56984b-2be7-431d-840e-21514d1883f0"
+        }
+    }
+
+    public func accepts(address: String) -> Bool {
+        IrohaAddressCodec.isValid(address, expectedDiscriminant: addressPrefix)
+    }
+
+    public func accountKey(address: String) throws -> Data {
+        let key = try IrohaAddressCodec.parse(address, expectedDiscriminant: addressPrefix).publicKeyHex
+        guard key.count == 64 else { throw IrohaTransactionReviewError.accountMismatch }
+        let bytes = Data(stride(from: 0, to: key.count, by: 2).compactMap { UInt8(key.dropFirst($0).prefix(2), radix: 16) })
+        guard bytes.count == 32, try accountAddress(publicKey: bytes) == address else {
+            throw IrohaTransactionReviewError.accountMismatch
+        }
+        return bytes
+    }
+
     public var displayName: String {
         switch self {
         case .minamoto: "Minamoto Mainnet"
