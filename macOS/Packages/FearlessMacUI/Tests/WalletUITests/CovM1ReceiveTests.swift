@@ -86,16 +86,19 @@ extension CovM1Tests {
             let services = PreviewWalletServices.make(scenario: PreviewScenario.standard.instant())
             let solana = Chain(id: .solanaMainnet, name: "Solana", ecosystem: .solana, isTestnet: false,
                                nativeAssetID: .native(.solanaMainnet))
-            let ledger = IrohaConnectNetwork.taira.chainID
-            let taira = Chain(id: ledger, name: "Taira", ecosystem: .iroha, isTestnet: true, nativeAssetID: .native(ledger))
+            // Minamoto has no qualified wallet payments, so it offers no deposit route.
+            let ledger = IrohaConnectNetwork.minamoto.chainID
+            let minamoto = Chain(id: ledger, name: "Minamoto", ecosystem: .iroha, isTestnet: false, nativeAssetID: .native(ledger))
+            let testnet = IrohaConnectNetwork.taira.chainID
+            let taira = Chain(id: testnet, name: "Taira", ecosystem: .iroha, isTestnet: true, nativeAssetID: .native(testnet))
             let sol = Asset(id: solana.nativeAssetID, symbol: "SOL", name: "Solana", decimals: 9, kind: .native)
             let mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
             let usdc = Asset(id: .init(chainID: solana.id, key: "spl:" + mint), symbol: "USDC", name: "USD Coin",
                              decimals: 6, kind: .spl(mint: mint))
-            let model = ReceiveModel(wallet: try await wallet(services), chains: [taira, solana],
+            let model = ReceiveModel(wallet: try await wallet(services), chains: [minamoto, solana, taira],
                                      assets: [usdc, sol], initialChainID: nil, services: services)
-            #expect(model.chains == [solana])
-            #expect(model.assetSymbols == ["SOL"])
+            #expect(model.chains == [solana, taira])
+            #expect(model.assetSymbols == ["USDC", "SOL"])
             await model.select(ledger)
             #expect(model.chainID == solana.id)
         }

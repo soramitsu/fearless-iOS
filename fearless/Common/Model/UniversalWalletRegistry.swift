@@ -611,7 +611,8 @@ enum UniversalWalletRegistry {
             ecosystem: .iroha,
             chainId: network.protocolChainId,
             displayName: displayName,
-            enabledByDefault: network.features.contains("receive") && !endpoints.isEmpty,
+            // Minamoto stays disabled until its deployment is enabled, including receive.
+            enabledByDefault: network.enabledByDefault,
             nativeAsset: nativeAsset,
             derivationPath: UniversalWalletDerivationPaths.irohaDefault,
             slip44CoinType: 617,

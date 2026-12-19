@@ -164,8 +164,13 @@ final class ServicesTests: XCTestCase {
         let app = services()
         let assets = await app.catalog.assets()
         let listed = assets.filter { $0.id.isPortfolioOnly }
-        XCTAssertEqual(listed.count, 4)
-        XCTAssertEqual(Set(listed.map(\.symbol)), ["USDT", "USDC", "XOR"])
+        // Only Minamoto XOR lacks qualified wallet payments. Catalog SPL tokens and
+        // Taira XOR use their reviewed payment paths.
+        XCTAssertEqual(listed.map(\.id), [.native(IrohaConnectNetwork.minamoto.chainID)])
+        XCTAssertEqual(Set(listed.map(\.symbol)), ["XOR"])
+        XCTAssertFalse(AssetID.native(IrohaConnectNetwork.taira.chainID).isPortfolioOnly)
+        XCTAssertEqual(Set(assets.filter { $0.id.chainID == .solanaMainnet && !$0.id.isNative }.map(\.symbol)), ["USDT", "USDC"])
+        XCTAssertFalse(assets.contains { $0.id.chainID == .solanaMainnet && $0.id.isPortfolioOnly })
         XCTAssertFalse(AssetID.native(.solanaMainnet).isPortfolioOnly)
         for network in TonNetwork.allCases {
             XCTAssertFalse(AssetID.native(network.chainID).isPortfolioOnly)

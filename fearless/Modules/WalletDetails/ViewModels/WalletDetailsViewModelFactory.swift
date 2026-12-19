@@ -71,7 +71,49 @@ class WalletDetailsViewModelFactory {
     }
 
     private func account(for chain: ChainModel, flow: WalletDetailsFlow) -> ChainAccountResponse? {
-        flow.wallet.fetch(for: chain.accountRequest())
+        guard case .normal = flow,
+              UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: UniversalWalletRegistry.nexus.chainId)
+        else {
+            return flow.wallet.fetch(for: chain.accountRequest())
+        }
+
+        let dedicatedAccounts = flow.wallet.chainAccounts.filter {
+            UniversalWalletChainAccountSupport.chainId($0.chainId, matches: UniversalWalletRegistry.nexus.chainId)
+        }
+        // A dedicated Nexus identity takes priority. Never replace an invalid
+        // existing identity with a different account's address.
+        let candidate: ChainAccountModel?
+        if dedicatedAccounts.isEmpty {
+            let tairaAccounts = flow.wallet.chainAccounts.filter {
+                UniversalWalletChainAccountSupport.isValidTairaAccount($0)
+            }
+            candidate = tairaAccounts.count == 1 ? tairaAccounts.first : nil
+        } else {
+            candidate = dedicatedAccounts.count == 1 ? dedicatedAccounts.first : nil
+        }
+        guard let candidate,
+              candidate.cryptoType == CryptoType.ed25519.rawValue,
+              !candidate.ethereumBased,
+              candidate.accountId == candidate.publicKey,
+              candidate.publicKey.count == 32,
+              UniversalWalletChainAccountSupport.address(
+                  for: chain.chainId, publicKey: candidate.publicKey
+              ) != nil else {
+            return nil
+        }
+        // Iroha derivation is network-independent; I105 applies the Nexus
+        // discriminant locally to the same wallet public key used on Taira.
+        return ChainAccountResponse(
+            chainId: chain.chainId,
+            accountId: candidate.accountId,
+            publicKey: candidate.publicKey,
+            name: flow.wallet.name,
+            cryptoType: .ed25519,
+            addressPrefix: 0,
+            isEthereumBased: false,
+            isChainAccount: true,
+            walletId: flow.wallet.metaId
+        )
     }
 
     private func buildSection(
