@@ -184,6 +184,15 @@ final class WalletTransactionHistoryTests: XCTestCase {
         XCTAssertTrue(providerCustom.historyExplorerURL()?.path.hasPrefix("/custom-route/address/") == true)
     }
 
+    func testHistorySkipsUnavailableLegacyExplorerRoutes() throws {
+        for name in ["acala", "karura", "spiritnet", "calamari", "picasso", "robonomics", "composable"] {
+            let (history, _, _) = try fixture(chain: chain(id: "synthetic", explorer: "https://\(name).subscan.io/{type}/{value}"))
+            XCTAssertNil(history.historyExplorerURL(), name)
+        }
+        let (supported, _, _) = try fixture(chain: chain(id: "synthetic", explorer: "https://shiden.subscan.io/{type}/{value}"))
+        XCTAssertEqual(supported.historyExplorerURL()?.host, "shiden.subscan.io")
+    }
+
     func testNoExplorerButtonForMissingAccountOrUnsafeExplorerURL() throws {
         for explorer in ["http://unsafe.example/{type}/{value}", "javascript:alert('{value}')", "https://user:password@example.org/{value}"] {
             let (interactor, _, _) = try fixture(chain: chain(explorer: explorer))
