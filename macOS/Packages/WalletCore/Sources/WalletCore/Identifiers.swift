@@ -60,6 +60,13 @@ public struct AssetID: Hashable, Codable, Sendable, CustomStringConvertible {
         AssetID(chainID: chainID, key: "native")
     }
 
+    /// The Mac portfolio shows balances and activity only on a Torii ledger
+    /// whose wallet payments have not been qualified (Minamoto). Catalog SPL
+    /// tokens and Taira XOR support reviewed direct payments.
+    public var isPortfolioOnly: Bool {
+        IrohaConnectNetwork.allCases.contains { $0.chainID == chainID && !$0.walletSendEnabled }
+    }
+
     public var isNative: Bool { key == "native" }
 
     public var description: String { "\(chainID.rawValue)/\(key)" }

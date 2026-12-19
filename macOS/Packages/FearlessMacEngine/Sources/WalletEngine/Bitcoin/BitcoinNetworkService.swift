@@ -245,6 +245,7 @@ actor BitcoinNetworkService {
 
 extension EngineStore {
     func receiveAddress(of id: WalletID, on chainID: ChainID) async throws -> String {
+        guard !AssetID.native(chainID).isPortfolioOnly else { throw WalletError.unsupportedChain }
         guard chainID == Catalog.bitcoinID else { return try address(of: id, on: chainID) }
         let descriptor = try bitcoinDescriptor(of: id)
         let scan = try await bitcoin.scan(descriptor)

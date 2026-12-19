@@ -347,10 +347,11 @@ struct ActivityContextMenu: View {
         Divider()
         if row.item.direction != .swap || row.asset != nil {
             Button("Send \(row.symbol)…") { app.presentSend(assetID: row.item.assetID) }
-                .disabled((app.selectedWallet?.isWatchOnly ?? true) || !IrohaConnectNetwork.allowsWalletSend(on: row.item.assetID.chainID))
+                .disabled((app.selectedWallet?.isWatchOnly ?? true) || row.item.assetID.isPortfolioOnly)
         }
         if let chain = row.chain {
             Button("Receive on \(chain.name)…") { app.presentReceive(chainID: chain.id) }
+                .disabled(row.item.assetID.isPortfolioOnly)
         }
         Divider()
         Button("Show in \(row.chain?.explorer?.name ?? "Explorer")") { app.openExplorer(row.item.explorerURL) }

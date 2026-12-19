@@ -24,7 +24,10 @@ on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
 To send test XOR on SORA Taira, enable **Settings → Show test networks**.
 Use a phrase wallet and a Taira address. Check the amount and fee before
 approving. If confirmation is delayed, check Activity before trying again.
-Minamoto supports receiving, balances and activity. Direct sends remain disabled.
+Recovery-phrase wallets can also view XOR balances and activity on SORA
+Minamoto Mainnet. The wallet checks the Torii network and XOR definition
+before requesting account data. Minamoto receiving and direct sends remain
+disabled.
 
 Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for tokens registered on SORA 2 and swap pairs with available liquidity. The wallet compares exact-input quotes across registered DEXes. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
 

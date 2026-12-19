@@ -144,7 +144,10 @@ struct NetworkInspector: View {
                     if chain.ecosystem == .ton {
                         InlineMessage("Use a recovery phrase wallet to send and receive Toncoin with your TON Connect address.", kind: .info)
                     } else if chain.ecosystem == .iroha {
-                        InlineMessage("Use a recovery phrase wallet to receive XOR and view activity. Direct sends are unavailable.", kind: .info)
+                        InlineMessage(IrohaConnectNetwork.allowsWalletSend(on: chain.id)
+                            ? "Use a recovery phrase wallet to send and receive XOR and view activity."
+                            : "Use a recovery phrase wallet to view XOR balances and activity. Direct transfers are unavailable.",
+                            kind: .info)
                     } else if chain.ecosystem != .bitcoin {
                         InspectorSection("Node") {
                             NodesEditorView(model: app.networkNodes)

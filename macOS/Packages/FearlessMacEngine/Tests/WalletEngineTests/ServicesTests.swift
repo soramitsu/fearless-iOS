@@ -160,6 +160,36 @@ final class ServicesTests: XCTestCase {
         XCTAssertNil(cleared)
     }
 
+    func testPortfolioOnlyAssetsCannotBeQuotedAsNativePayments() async throws {
+        let app = services()
+        let assets = await app.catalog.assets()
+        let listed = assets.filter { $0.id.isPortfolioOnly }
+        XCTAssertEqual(listed.count, 4)
+        XCTAssertEqual(Set(listed.map(\.symbol)), ["USDT", "USDC", "XOR"])
+        XCTAssertFalse(AssetID.native(.solanaMainnet).isPortfolioOnly)
+        for network in TonNetwork.allCases {
+            XCTAssertFalse(AssetID.native(network.chainID).isPortfolioOnly)
+        }
+        EngineStubURLProtocol.install { _ in
+            XCTFail("Portfolio-only assets should not request a payment quote")
+            throw URLError(.unsupportedURL)
+        }
+        for token in listed {
+            let amount = try XCTUnwrap(TokenAmount(units: "100", decimals: token.decimals))
+            let request = TransferRequest(
+                walletID: WalletID(), assetID: token.id,
+                recipient: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", amount: amount
+            )
+            let quote = await app.transfers.prepare(request)
+            XCTAssertNil(quote.fee)
+            XCTAssertEqual(quote.issues, [.unsupportedAsset])
+            do {
+                _ = try await app.transfers.submit(request, approval: .password("fixture"))
+                XCTFail("Unexpected signing path for a portfolio-only asset")
+            } catch WalletError.unsupportedAsset {}
+        }
+    }
+
     func testStubbedEVMSendAndLocalActivity() async throws {
         let svc = services(), pass = "Published-Test-Password2026"
         let bsc = ChainID("eip155:56"), id = AssetID.native(bsc)

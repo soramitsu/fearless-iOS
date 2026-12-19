@@ -90,14 +90,18 @@ private struct AssetInspectorContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
-                actions
+                if row.id.isPortfolioOnly {
+                    InlineMessage("View balances and activity here. Direct transfers are unavailable.", kind: .info)
+                } else {
+                    actions
+                }
                 balanceSection
                 if row.chain.ecosystem == .bitcoin, row.id == row.chain.nativeAssetID, let wallet = app.selectedWallet {
                     BitcoinInspector(app: app, row: row, wallet: wallet)
                         .id(wallet.id)
                 }
                 priceSection
-                addressSection
+                if !row.id.isPortfolioOnly { addressSection }
                 detailsSection
                 Button("Hide This Asset") { app.hideAsset(row.id) }
                     .buttonStyle(.plain)
@@ -108,7 +112,7 @@ private struct AssetInspectorContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: "\(row.chain.id.rawValue)|\(app.selectedWalletID?.description ?? "")") {
-            await loadAddress()
+            if !row.id.isPortfolioOnly { await loadAddress() }
         }
     }
 
@@ -267,6 +271,9 @@ private struct AssetInspectorContent: View {
             if case .erc20(let contract) = row.asset.kind {
                 InspectorRow("Contract") { AddressChip(contract, head: 6, tail: 4) }
             }
+            if case .spl(let mint) = row.asset.kind {
+                InspectorRow("Mint") { AddressChip(mint, head: 6, tail: 4) }
+            }
             if case .substrateAsset(let id) = row.asset.kind {
                 InspectorRow("Asset ID") { Text(id).monospacedDigit() }
             }
@@ -286,6 +293,7 @@ private struct AssetInspectorContent: View {
         case .native: return "Native token"
         case .spl: return "SPL token"
         case .erc20: return "ERC-20 token"
+        case .spl: return "SPL token"
         case .substrateAsset: return row.chain.id == .soraMainnet ? "SORA token" : "Asset Hub token"
         }
     }

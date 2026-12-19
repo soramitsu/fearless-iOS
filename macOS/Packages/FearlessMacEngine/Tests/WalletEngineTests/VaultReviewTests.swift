@@ -54,6 +54,14 @@ final class VaultReviewTests: XCTestCase {
 
         let restored = try await services.wallets.addWallet(name: file.name, source: file.material.source)
         XCTAssertEqual(restored.ecosystems, [.substrate, .evm, .solana, .bitcoin, .iroha, .ton])
+        // TON and Iroha identities come from the restored phrase. Neither adds a stored key.
+        XCTAssertEqual(Set(restored.accounts.map(\.ecosystem)), [.substrate, .evm, .solana, .bitcoin])
+        let ton = try await XCTUnwrap(services.tonAccounts).tonAccount(for: restored.id)
+        XCTAssertEqual(ton.rawAddress, "0:f101415a7505c377711719add32c5fc417aea031cf61dff699d23d335cda0861")
+        let taira = try await services.wallets.address(of: restored.id, on: IrohaConnectNetwork.taira.chainID)
+        let minamoto = try await services.wallets.address(of: restored.id, on: IrohaConnectNetwork.minamoto.chainID)
+        XCTAssertEqual(taira, "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
+        XCTAssertEqual(minamoto, "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
         for account in restored.accounts {
             let address = try WalletKeys.address(account, prefix: account.ecosystem == .substrate ? 0 : nil)
             XCTAssertTrue([file.addresses.substrate, file.addresses.evm, file.addresses.solana, derived.bitcoin].contains(address))

@@ -234,6 +234,27 @@ final class IrohaLedgerTests: XCTestCase {
                                                 reported: NativeXorTransfer.Ledger.taira.genesis))
     }
 
+    func testReadOnlyPublicXorAccounts() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["FEARLESS_LIVE_XOR_READS"] == "1")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        for deployment in IrohaConnectNetwork.allCases {
+            let ledger = IrohaLedger(deployment: deployment, session: session)
+            let address = deployment == .taira ? testnet : mainnet
+            let funds = try await ledger.funds(address: address)
+            XCTAssertLessThanOrEqual(funds.free, funds.total)
+            let page = try await ledger.history(wallet: WalletID(), address: address, after: nil, limit: 10)
+            for item in page.rows.compactMap(\.item) {
+                XCTAssertEqual(item.assetID, .native(deployment.chainID))
+            }
+            print("Verified public XOR balance and activity on \(deployment.displayName)")
+        }
+    }
+
     func testAmountsAreExactAndNeverRounded() throws {
         XCTAssertEqual(try IrohaLedger.units("0.000000001"), 1)
         XCTAssertEqual(try IrohaLedger.units("9007199254740993.01").description, "9007199254740993010000000")
@@ -273,7 +294,16 @@ final class IrohaLedgerTests: XCTestCase {
             let chain = try XCTUnwrap(chains.first { $0.id == id })
             XCTAssertEqual(chain.isTestnet, deployment == .taira)
             XCTAssertEqual(chain.ecosystem, .iroha)
-            let address = try await app.wallets.receiveAddress(of: wallet.id, on: id)
+            if deployment.walletSendEnabled {
+                let receive = try await app.wallets.receiveAddress(of: wallet.id, on: id)
+                XCTAssertEqual(receive, testnet)
+            } else {
+                do {
+                    _ = try await app.wallets.receiveAddress(of: wallet.id, on: id)
+                    XCTFail("Unexpected deposit route for a portfolio-only account")
+                } catch WalletError.unsupportedChain {}
+            }
+            let address = try await app.wallets.address(of: wallet.id, on: id)
             XCTAssertEqual(address, deployment == .minamoto ? mainnet : testnet)
             XCTAssertTrue(deployment.accepts(address: address))
             XCTAssertFalse(deployment.accepts(address: deployment == .minamoto ? testnet : mainnet))
