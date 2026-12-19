@@ -2341,23 +2341,33 @@ final class IrohaTransferService: TransferServiceProtocol {
             }
         }
 
-        let identity = context.paymentIdentity
-        guard context.toriiBaseURL == identity.ledger.origin else { throw IrohaToriiRouteError.invalidBaseURL }
+        let request = context.signingRequest
+        let ledger: NativeXorTransfer.Ledger = request.network == "taira" ? .taira : .minamoto
+        let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
+        guard chain.chainId == network.chainId, transfer.chainAsset.chain.chainId == network.chainId,
+              request.network == Self.networkKey(for: network), request.chainId == network.protocolChainId,
+              context.toriiBaseURL == ledger.origin else { throw IrohaToriiRouteError.invalidBaseURL }
+        let identity = IrohaPaymentIdentity(
+            ledger: ledger, asset: request.assetDefinitionId, sender: request.sourceAccountId,
+            recipient: request.destinationAccountId, amount: request.amount, metadata: metadata
+        )
+        // Do not contact the network for a production route that cannot sign.
         if !(signer is UnavailableIrohaTransferSigner) {
+            try await toriiClient.verifyPaymentNetwork(ledger)
             if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }
             guard !(signer is ReviewedIrohaTransferSigner) else { throw NativeXorTransfer.Failure.invalidPayment }
-            _ = try signingKey(for: context.signingRequest)
+            _ = try signingKey(for: request)
         }
         // The operator metadata seam has no access to a payment signature.
-        let signedTransfer = try await signer.buildAndSignTransfer(context.signingRequest) { _ in
+        let payment = try await signer.buildAndSignTransfer(request) { _ in
             throw NativeXorTransfer.Failure.invalidPayment
         }
 
-        guard !signedTransfer.signedTransaction.isEmpty else {
+        guard !payment.signedTransaction.isEmpty else {
             throw TransferServiceError.transferFailed(reason: "Iroha transfer signer returned an empty transaction")
         }
 
-        return try await toriiClient.submitAndConfirm(signedTransfer, identity: identity)
+        return try await toriiClient.submitAndConfirm(payment, identity: identity)
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {

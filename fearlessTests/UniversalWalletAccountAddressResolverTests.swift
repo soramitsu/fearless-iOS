@@ -1475,6 +1475,21 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         }
     }
 
+    func testMainnetLookupRequiresDedicatedAccountAndLeavesTheChainDisabled() throws {
+        let chain = UniversalWalletRegistry.minamotoChainModel
+        XCTAssertTrue(chain.disabled)
+        XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertFalse(UniversalWalletRegistry.appOwnedProductionChains.contains { $0.chainId == chain.chainId })
+        let account = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let wallet = walletWithChainAccount(
+            chainId: UniversalWalletRegistry.taira.chainId,
+            publicKey: account.publicKey, cryptoType: CryptoType.ed25519.rawValue
+        )
+        XCTAssertNotNil(wallet.fetch(for: UniversalWalletRegistry.tairaChainModel.accountRequest()))
+        XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
+        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+    }
+
     func testSoraIdentitiesRejectCaseAndPaddingWithoutFallingThroughToAnotherAccount() throws {
         let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
         for network in [UniversalWalletRegistry.taira, UniversalWalletRegistry.nexus] {

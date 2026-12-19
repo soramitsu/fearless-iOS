@@ -40,6 +40,8 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(balances.count, assets.count)
         XCTAssertEqual(Set(balances.keys), Set(assets.map(\.id)))
         XCTAssertTrue(Set(chains.map(\.nativeAssetID)).isSubset(of: Set(balances.keys)))
+        XCTAssertEqual(Set(chains.filter { $0.ecosystem == .ton }.map(\.id)),
+                       [TonNetwork.mainnet.chainID, TonNetwork.testnet.chainID])
         XCTAssertEqual(wallet.ecosystems, [.substrate, .evm])
         for asset in assets {
             let chain = try XCTUnwrap(chains.first { $0.id == asset.id.chainID })

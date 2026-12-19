@@ -8,6 +8,9 @@ UNIVERSAL_DOC="$ROOT_DIR/docs/universal-wallet-v2.md"
 RELEASE_CHECKLIST="$ROOT_DIR/docs/release-checklist.md"
 TRANSFER_SERVICE="$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
 SEND_CONTAINER="$ROOT_DIR/fearless/Modules/Send/SendDependencyContainer.swift"
+TORII_CLIENT="$ROOT_DIR/fearless/Common/Model/IrohaToriiClient.swift"
+XOR_CODEC="$ROOT_DIR/Native/Sources/SSFUtils/SSFUtils/Classes/Common/NativeXorTransfer.swift"
+TORII_TEST="$ROOT_DIR/fearlessTests/IrohaToriiClientTests.swift"
 TRANSFER_TEST="$ROOT_DIR/fearlessTests/ApplicationLayer/Services/FeatureToggle/TonChainSelectionTests.swift"
 REGISTRY="$ROOT_DIR/fearless/Common/Model/UniversalWalletRegistry.swift"
 PROJECT="$ROOT_DIR/fearless.xcodeproj/project.pbxproj"
@@ -42,7 +45,7 @@ require_fixed() {
 for path in \
   "$MANIFEST" "$DOC" "$UNIVERSAL_DOC" "$RELEASE_CHECKLIST" \
   "$TRANSFER_SERVICE" "$SEND_CONTAINER" "$TRANSFER_TEST" "$REGISTRY" \
-  "$PROJECT" "$PODFILE"; do
+  "$PROJECT" "$PODFILE" "$TORII_CLIENT" "$XOR_CODEC" "$TORII_TEST"; do
   require_file "$path"
 done
 
@@ -262,11 +265,85 @@ for marker in \
   require_fixed "$TORII_CLIENT" "$marker" "settlement guard '$marker'"
 done
 for marker in \
+  'func testConfirmRequiresGlobalSettlementAndReconcilesAfterRetry()' \
+  'func testReceiptRequiresBothCanonicalExternalHashesAndAnyLegacyAliasToAgree()' \
+  'func testSettlementRejectsWrongScopeOrHashAndNeverRepostsAnAmbiguousPayment()' \
+  'func testOnlyStoredMatchingReceiptCanRecoverAfterInterruptedPolling()' \
+  'func testLostSubmissionResponseNeverResendsOrReportsAppliedWithoutReceipt()' \
+  'func testInterruptedReservationAndCorruptStorageBlockNewPost()' \
+  'func testInvalidLocalTransactionHashDoesNotReachTorii()' \
+  'func testDeploymentBindsBothNetworkIDAndPrefix()'; do
+  require_fixed "$TORII_TEST" "$marker" "settlement test '$marker'"
+done
+for marker in \
   '"13579bdf".utf8.contains(last)' \
+  'hash.utf8.count == 64' \
+  '(48...57).contains($0) || (97...102).contains($0)' \
   'isTransactionHash(hash) && matches(hash: hash, reported: entrypoint) &&' \
   'matches(hash: hash, reported: signed) && (legacy == nil || matches(hash: hash, reported: legacy))'; do
   require_fixed "$XOR_CODEC" "$marker" "external receipt hash equality '$marker'"
 done
+node - "$TORII_CLIENT" <<'NODE'
+const client = require('node:fs').readFileSync(process.argv[2], 'utf8');
+function requireSteps(start, steps) {
+  const begin = client.indexOf(start);
+  const end = client.indexOf('\n    }', begin);
+  const body = client.slice(begin, end);
+  let index = 0;
+  for (const step of steps) {
+    const position = body.indexOf(step, index);
+    if (begin < 0 || end < 0 || position < 0) {
+      console.error('[iroha-send-readiness][ios][error] settlement guard missing or out of order:', step);
+      process.exit(1);
+    }
+    index = position + step.length;
+  }
+}
+requireSteps('private struct IrohaPaymentCapabilities: Decodable {', [
+  'case networkID = "network_id"', 'case networkPrefix = "network_prefix"',
+]);
+requireSteps('func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {', [
+  'origin.absoluteString == ledger.origin', 'network.chainDiscriminant == ledger.prefix',
+  'origin.appendingPathComponent("v1/accounts/capabilities")',
+  'guard identity.networkID == ledger.genesis, identity.networkPrefix == ledger.prefix else',
+]);
+requireSteps('func reserve(_ key:', [
+  'if let previous = try existing(key) { return previous }',
+  'try data.write(', 'to: Self.fileURL(for: key),', 'options: [.withoutOverwriting,',
+  'submitting.insert(key)', 'return nil',
+]);
+requireSteps('func clear(_ key:', [
+  'var entry = try read(key), entry.hash == hash else', 'guard entry.appliedWithoutReceipt != true else', 'if applied {',
+  'guard NativeXorTransfer.matchesReceipt(',
+  'hash: hash, entrypoint: entry.entrypoint, signed: entry.signed, legacy: entry.legacy',
+  'entry.appliedWithoutReceipt = true', 'try replace(entry)', 'throw missingReceipt', 'try FileManager.default.removeItem(',
+]);
+requireSteps('func reconcilePendingPayment(', [
+  'guard let previous = try await PendingXorPayments.shared.existing(identity.key) else { return nil }',
+  'return try await waitForSettlement(previous, origin: identity.ledger.origin, key: identity.key)',
+]);
+requireSteps('func submitAndConfirm(', [
+  'guard !payment.signedTransaction.isEmpty, let hash = payment.transactionHashHex,',
+  'NativeXorTransfer.isTransactionHash(hash) else', 'PendingXorPayments.shared.reserve(key, hash: hash)',
+  'return try await waitForSettlement(previous, origin: ledger.origin, key: key)',
+  'let receipt = try await submitTransaction(noritoBytes: payment.signedTransaction, baseURL: ledger.origin)',
+  'guard NativeXorTransfer.matchesReceipt(', 'hash: hash, entrypoint: receipt.payload.entrypointHash,',
+  'signed: receipt.payload.signedTransactionHash, legacy: receipt.payload.txHash',
+  'throw IrohaToriiRouteError.invalidHash', 'try await PendingXorPayments.shared.saveReceipt(receipt.payload, key: key, hash: hash)',
+  'await PendingXorPayments.shared.submissionInterrupted(key)', 'throw TransferServiceError.transferFailed(',
+  'return try await waitForSettlement(hash, origin: ledger.origin, key: key)',
+]);
+requireSteps('private func waitForSettlement(', [
+  'guard NativeXorTransfer.isTransactionHash(hash) else',
+  'transactionStatus(hash: hash, baseURL: origin, scope: .global)',
+  'guard NativeXorTransfer.matches(hash: hash, reported: response.hash), response.scope == "global" else { break }',
+  'if response.resolvedFrom == "state" {', 'switch response.status.kind {',
+  'case "Applied" where (response.status.blockHeight ?? 0) > 0:',
+  'try await PendingXorPayments.shared.clear(key, hash: hash, applied: true)', 'return hash', 'case "Rejected", "Expired":',
+  'try await PendingXorPayments.shared.clear(key, hash: hash, applied: false)',
+  'throw TransferServiceError.transferFailed(', 'throw TransferServiceError.transferFailed(',
+]);
+NODE
 require_fixed "$SEND_CONTAINER" \
   'return IrohaTransferService(wallet: wallet, chain: chainAsset.chain)' \
   "send container fail-closed construction"
@@ -388,9 +465,8 @@ if (!evidenceSubmit.includes('IrohaWalletSmokeTransactionMetadata.validatedSnaps
   fail('operator evidence must cross the validated wallet-smoke metadata boundary');
 }
 const ordinaryConfirm = 'return try await toriiClient.submitAndConfirm(payment, identity: identity)';
-const operatorConfirm = 'return try await toriiClient.submitAndConfirm(signedTransfer, identity: identity)';
 const reconcile = 'if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }';
-if (!ordinarySubmit.includes(ordinaryConfirm) || !submit.includes(operatorConfirm) ||
+if (!ordinarySubmit.includes(ordinaryConfirm) || !submit.includes(ordinaryConfirm) ||
     [ordinarySubmit, submit].some(path => path.includes('submitTransaction(') || path.includes('return signedTransfer.') ||
       !path.includes(reconcile) || path.indexOf(reconcile) > path.indexOf('signingKey(for:'))) {
   fail('all submission paths must reconcile before signing and use verified settlement');
@@ -404,6 +480,19 @@ const fee = service.slice(service.indexOf('func estimateFee('), service.indexOf(
 if (!fee.includes('guard signer is ReviewedIrohaTransferSigner else {') ||
     !fee.includes('throw TransferServiceError.cannotEstimateFee(') || fee.includes('return .zero')) {
   fail('unverified fees must fail closed');
+}
+const steps = [
+  'guard chain.chainId == network.chainId, transfer.chainAsset.chain.chainId == network.chainId,',
+  'request.network == Self.networkKey(for: network), request.chainId == network.protocolChainId,',
+  'context.toriiBaseURL == ledger.origin else', 'if !(signer is UnavailableIrohaTransferSigner) {',
+  'try await toriiClient.verifyPaymentNetwork(ledger)', reconcile, 'signingKey(for: request)',
+  'let payment = try await signer.buildAndSignTransfer(request)', ordinaryConfirm,
+].map(step => submit.indexOf(step));
+if (steps.some((position, i) => position < 0 || (i && position <= steps[i - 1])) ||
+    (submit.match(/\breturn\b/g) ?? []).length !== 2 ||
+    [ordinarySubmit, evidenceSubmit, submit].some(body =>
+      /\b(?:submitTransaction|transactionStatus)\(|[.]transactionHashHex|receipt[.]payload/.test(body))) {
+  fail('all submission paths must verify the network, reconcile before signing and use verified settlement');
 }
 NODE
 

@@ -1249,10 +1249,11 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://taira.sora.org")
     }
 
-    func testProductionMinamotoCatalogMapsCanonicalXORAtLivePrecision() async throws {
+    func testDisabledMinamotoProfileChecksCanonicalXORForAnExplicitlyImportedAccount() async throws {
         let chain = UniversalWalletRegistry.minamotoChainModel
         let asset = try XCTUnwrap(chain.assets.first)
-        let wallet = try walletWithIrohaAccount(chainId: UniversalWalletRegistry.taira.chainId)
+        XCTAssertTrue(chain.disabled)
+        let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
         let address = try XCTUnwrap(
             UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
         )
@@ -3073,6 +3074,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(hash, Self.signedTransactionHash)
         XCTAssertEqual(toriiClient.lastSubmittedNorito, Self.signedTransaction)
         XCTAssertEqual(toriiClient.lastSubmitBaseURL, "https://taira.sora.org")
+        XCTAssertEqual(toriiClient.verifiedLedger, .taira)
+        XCTAssertTrue(toriiClient.checkedStatus)
         XCTAssertEqual(signer.lastRequest?.amount, "1.25")
         XCTAssertEqual(signer.lastRequest?.assetDefinitionId, Self.irohaAsset.id)
         XCTAssertEqual(signer.lastRequest?.authority, sourceAddress)
@@ -3134,6 +3137,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(hash, Self.signedTransactionHash)
         XCTAssertEqual(toriiClient.lastSubmittedNorito, Self.signedTransaction)
         XCTAssertEqual(toriiClient.lastSubmitBaseURL, "https://minamoto.sora.org")
+        XCTAssertEqual(toriiClient.verifiedLedger, .minamoto)
+        XCTAssertTrue(toriiClient.checkedStatus)
         XCTAssertEqual(signer.lastRequest?.amount, "1.25")
         XCTAssertEqual(signer.lastRequest?.assetDefinitionId, Self.irohaAsset.id)
         XCTAssertEqual(signer.lastRequest?.authority, sourceAddress)
@@ -3480,6 +3485,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         XCTAssertEqual(signer.lastRequest?.metadata.values.count, 4)
         XCTAssertEqual(toriiClient.lastSubmittedNorito, Self.signedTransaction)
         XCTAssertEqual(toriiClient.lastSubmitBaseURL, "https://minamoto.sora.org")
+        XCTAssertEqual(toriiClient.verifiedLedger, .minamoto)
+        XCTAssertTrue(toriiClient.checkedStatus)
     }
 
     func testIrohaWalletSmokeMetadataSnapshotDoesNotAliasInputOrReturnedValues() throws {
@@ -3961,7 +3968,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     private static let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
     private static let otherMnemonic = "legal winner thank year wave sausage worth useful legal winner thank yellow"
     private static let signedTransaction = Data([1, 2, 3, 4])
-    private static let signedTransactionHash = String(repeating: "ab", count: 32)
+    private static let signedTransactionHash = String(repeating: "d", count: 64)
     private static let irohaRouteActionHash = "sha256:" + String(repeating: "1", count: 64)
     private static let irohaWalletCommit = String(repeating: "a", count: 40)
     private static var validIrohaWalletSmokeMetadata: [String: String] {
@@ -4074,10 +4081,17 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         var reviewedHash: String?
         var termChecks = 0
         var settlementChecks = 0
+        private(set) var verifiedLedger: NativeXorTransfer.Ledger?
+        private(set) var checkedStatus = false
 
         func verifyXorTerms(ledger: NativeXorTransfer.Ledger) async throws {
             guard ledger == .taira, reviewedHash != nil else { throw NativeXorTransfer.Failure.unavailableFee }
             termChecks += 1
+        }
+
+        func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {
+            XCTAssertNil(lastSubmittedNorito)
+            verifiedLedger = ledger
         }
 
         private(set) var lastSubmittedNorito: Data?
@@ -4157,11 +4171,13 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
             baseURL: String?,
             scope: IrohaTransactionStatusScope
         ) async throws -> IrohaPipelineTransactionStatusResponse {
+            if let verifiedLedger { XCTAssertEqual(baseURL, verifiedLedger.origin) }
             guard hash == (reviewedHash ?? SendDependencyContainerUniversalWalletRoutingTests.signedTransactionHash),
                   baseURL == lastSubmitBaseURL, scope == .global else {
                 throw AccountInfoRemoteServiceStubError.notImplemented
             }
             settlementChecks += 1
+            checkedStatus = true
             return .init(hash: hash, status: .init(kind: "Applied", blockHeight: 101, rejectionReason: nil),
                          scope: "global", resolvedFrom: "state")
         }

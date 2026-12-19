@@ -349,7 +349,7 @@ enum UniversalWalletRegistry {
 
         return ChainModel(
             rank: network == taira ? 2 : 4,
-            disabled: false,
+            disabled: !network.enabledByDefault,
             chainId: network.chainId,
             parentId: nil,
             paraId: nil,

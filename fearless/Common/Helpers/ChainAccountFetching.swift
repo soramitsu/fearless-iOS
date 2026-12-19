@@ -126,8 +126,8 @@ extension MetaAccountModel {
             let rows = chainAccounts.filter {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: request.chainId)
             }
-            let candidate = rows.isEmpty ? UniversalWalletSlot.taira.storedAccount(in: self) : rows.first
-            guard !request.isEthereumBased, rows.count <= 1, let candidate,
+            let candidate = rows.first
+            guard !request.isEthereumBased, rows.count == 1, let candidate,
                   candidate.cryptoType == CryptoType.ed25519.rawValue, !candidate.ethereumBased,
                   candidate.accountId == candidate.publicKey, candidate.publicKey.count == 32,
                   UniversalWalletChainAccountSupport.address(for: request.chainId, publicKey: candidate.publicKey) != nil

@@ -20,20 +20,20 @@ Xcode's signed-in session is not reusable by Fastlane.
 Set `FASTLANE_ITC_TEAM_ID` as well when the Apple account belongs to multiple
 App Store Connect teams, so unattended runs cannot stop at a team prompt.
 
-The wrapper requires the reviewed Homebrew Fastlane version and bypasses the
-repository-root CocoaPods Gemfile, which intentionally supports Ruby 2.6:
+Use the [maintained Ruby toolchain](../docs/ruby-toolchain.md) and install
+Fastlane from the separate frozen `fastlane/Gemfile.lock`. The wrapper verifies
+the reviewed Fastlane version before loading any lane.
 
 ```sh
-brew install fastlane
+scripts/ruby-bundle.sh --fastlane install
 scripts/fastlane.sh --version
 ```
 
-`fastlane/Gemfile` and its lockfile are provided for environments that install
-a separate Ruby 3.2+ bundle. Do not add Fastlane to the root Gemfile.
+Keep Fastlane separate from the root CocoaPods bundle.
 
 ## Finish the already uploaded build
 
-Use this after an accepted upload of `4.2.5 (2026.11.25)` if finalization needs
+Use this after an accepted upload of `4.2.5 (2026.12.14)` if finalization needs
 retry. It waits for that exact build, rejects invalid
 processing state or any existing external assignment, resolves an exact
 internal group that already contains the configured tester, assigns the build,
@@ -42,7 +42,7 @@ re-reads App Store Connect, and writes a mode-0600 publication receipt.
 ```sh
 scripts/fastlane.sh ios finalize_existing \
   version:4.2.5 \
-  build:2026.11.25
+  build:2026.12.14
 ```
 
 If the tester belongs to more than one internal group, set
@@ -61,7 +61,7 @@ TESTFLIGHT_ARCHIVE=/absolute/path/fearless.xcarchive \
 TESTFLIGHT_SIGNED_AUDIT=/absolute/path/signed-archive-audit.json \
 scripts/fastlane.sh ios publish_archive \
   version:4.2.5 \
-  build:2026.11.25
+  build:2026.12.14
 ```
 
 Receipts live under `build/upload/<version>-<build>-<commit>/`. The original

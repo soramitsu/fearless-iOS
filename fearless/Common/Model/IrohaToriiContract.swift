@@ -562,7 +562,7 @@ struct IrohaTransactionSubmissionReceipt: Codable, Equatable {
 }
 
 struct IrohaTransactionSubmissionPayload: Codable, Equatable {
-    let txHash: String
+    let txHash: String?
     let entrypointHash: String
     let signedTransactionHash: String?
     let submittedAtMs: Int64

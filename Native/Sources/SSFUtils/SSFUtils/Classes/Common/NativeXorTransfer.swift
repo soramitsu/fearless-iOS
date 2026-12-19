@@ -185,8 +185,7 @@ public struct NativeXorTransfer: Sendable {
     }
 }
 
-/// Only a settlement receipt can supply an actual fee. A signed fee_payment
-/// contains limits and cannot establish what was debited or who paid it.
+/// A signed fee payment sets limits. Only a matching settlement receipt identifies the payer and actual debit.
 public struct XorFeeReceipt: Codable, Equatable, Sendable {
     private struct Fields: Codable, Equatable, Sendable {
         struct Debit: Codable, Equatable, Sendable {

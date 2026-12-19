@@ -154,6 +154,10 @@ estimation error. The injected Taira adapter verifies the live deployment,
 definition, scale and fee parameters. Before accessing the selected key it
 checks paginated global XOR holdings against the amount plus the fee.
 A repeated cursor, another owner or duplicate global balance fails closed.
+The Torii transport rejects partial routed pages. Wallet balance and history
+still require independent checks of cursor pagination and account binding.
+Authoritative fee resolution and SDK transaction compatibility remain unproven.
+None of these transport fixes approves the blocked signing SDK or release.
 
 ## Secret and submission-integrity blockers
 
@@ -166,11 +170,24 @@ adapter needs a reviewed, minimal-lifetime secret boundary, local key/account
 binding, best-effort cleanup of every mutable copy, and explicit acceptance of
 any provider-owned residual copy.
 
-For external payments the signed transaction and entrypoint share a single
-identity. Both fields and any legacy transaction hash must match the locally
-computed hash. A confirmed payment also requires global state, the matching
-hash and an Applied block height above zero. The wallet reconciles an
-ambiguous submission before unlocking a key or repeating a payment.
+The disabled submission path checks the canonical ledger origin, genesis and
+prefix before an injected signer may sign. The locally supplied hash must match
+both receipt hashes and any legacy alias. Only a matching global, state-resolved
+`Applied` result above height zero returns success. Ambiguous writes stay pending
+across retries, and the wallet reconciles them before unlocking a key or
+repeating a payment. Before posting, the client writes a protected reservation keyed
+by the payment digest. A matching response adds the receipt hashes to that
+reservation. Settlement rechecks those hashes on both initial and resumed
+requests. A lost or conflicting receipt, including older records containing
+only a local hash, cannot turn into a successful payment on a later status
+check. A globally applied payment with no verified receipt stays reserved for
+manual review, even if a later response contradicts that status. For payments
+outside that hold, only a verified application or a definitive state rejection
+or expiry clears the reservation. The client never resubmits to recover a receipt.
+
+These checks cannot prove that a signer computed the canonical
+hash of the signed bytes. Production still requires independent parity, receipt
+agreement, and separately recorded accepted plus finalized status.
 
 The December 12 simulator funded Taira broadcast at block 21708 exercised
 the injected adapter before these additional checks. It cannot certify the

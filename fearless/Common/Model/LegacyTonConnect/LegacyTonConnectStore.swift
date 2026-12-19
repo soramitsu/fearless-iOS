@@ -208,7 +208,18 @@ final class LegacyTonConnectStore: LegacyTonConnectSessionStoring, RetainedTonCo
                   LegacyTonConnectBridgeTransport.validBridgeURL(url) else {
                 throw LegacyTonConnectError.unavailableBridge
             }
-            return url
+            // Catalog refresh preserves existing chain rows. Resolve only the two retired
+            // built-in bridges at read time, without rewriting session or custom route data.
+            switch url.absoluteString {
+            case "https://fearless-ton-bridge.odachi.soramitsu.co.jp/bridge",
+                 "https://fearless-ton-bridge.tachi.soramitsu.co.jp/bridge":
+                guard let current = URL(string: "https://connect.ton.org/bridge") else {
+                    throw LegacyTonConnectError.unavailableBridge
+                }
+                return current
+            default:
+                return url
+            }
         }
     }
 
