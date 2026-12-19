@@ -104,7 +104,9 @@ readonly EXPECTED_PROFILE_UUID="0d51265e-4b53-4a1f-814a-436dc9ca087b"
 # 4.2.5 adds the secret-field keyboard settings, re-lock and TON Connect key hardening and the
 # user-presence keychain code with its flag compiled off.
 # 2026.11.25 was uploaded to TestFlight. The successor includes native TON Testnet.
-readonly EXPECTED_BUILD="2026.12.14"
+# 2026.12.14 was qualified locally but never uploaded. 2026.12.19 adds the December
+# Solana, Iroha fee-receipt and contacts work to the TON release line.
+readonly EXPECTED_BUILD="2026.12.19"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 
@@ -125,7 +127,7 @@ Preconditions:
     distributed 4.2.0 (2026.7.28) source commit, directly or through its
     squash into master (#1305); a fresh clone gets that pull request's head
     with `git fetch origin refs/pull/1305/head`;
-  - App Store Connect read-only uniqueness check for 4.2.5 (2026.12.14);
+  - App Store Connect read-only uniqueness check for 4.2.5 (2026.12.19);
   - App Store distribution profile for the production App ID, with
     group.jp.co.soramitsu.fearlesswallet and Apple default keychain groups.
 

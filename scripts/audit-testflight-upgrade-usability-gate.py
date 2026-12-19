@@ -18,7 +18,7 @@ from typing import Any
 
 EXPECTED_BUNDLE_ID = "jp.co.soramitsu.fearlesswallet"
 EXPECTED_VERSION = "4.2.5"
-EXPECTED_BUILD = "2026.12.14"
+EXPECTED_BUILD = "2026.12.19"
 EXPECTED_PREVIOUS_BUILDS = (
     "2026.8.15",
     "2026.8.17",
