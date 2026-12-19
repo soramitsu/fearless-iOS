@@ -15,10 +15,20 @@ contacts work.
   retired bridge use the current bridge.
 - Amounts, network choices and history stay with the asset you opened.
 - Network status on the wallet screen, plus contacts and network selection fixes.
+- View XOR balance, activity and a receive address on SORA Minamoto Mainnet. Sending
+  on Minamoto is not available yet.
 
 ## Unchanged release gates
 
-- SORA (Iroha) production sends stay disabled (`releaseEnabled: false`). SORA Minamoto
-  stays hidden unless an account was explicitly imported.
+- SORA (Iroha) production sends stay disabled (`releaseEnabled: false`, unavailable
+  production signer, Nexus send gate closed). Minamoto is read-only.
 - Universal-wallet TON mainnet sends stay behind `TonProductionSendReleasePolicy`.
 - Passkey backup stays off.
+
+## Local validation (source f8372232b)
+
+- iOS: Debug build-for-testing and the full `fearlessTests` suite on an iOS 27.0 simulator
+  with ad hoc signing: 13,864 tests, 13,791 passed, 73 skipped, 0 failures.
+- Mac 1.0.3: Swift package tests and a Debug app build passed.
+
+Evidence is under `build/reports/integration-20261219/apple/` in the Fearless workspace.
