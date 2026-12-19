@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test the wallet registries and their configuration validator."""
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -36,6 +37,21 @@ class ConfigTests(unittest.TestCase):
         self.document({"url": "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/a.json"})
         with self.assertRaisesRegex(ValueError, "retired config URL"):
             check.validate(self.root)
+
+    def test_retired_wallet_hosts_fail_even_in_disabled_chains(self):
+        for url in (
+            "https://squid-astar-api.squid.tachi.soramitsu.co.jp/graphql",
+            "https://fearless-ton-bridge.TACHI.soramitsu.co.jp.:443/bridge",
+            "https://fearless-ton-bridge.odachi.soramitsu.co.jp/bridge",
+        ):
+            with self.subTest(url=url):
+                self.chain_list([{"disabled": True, "externalApi": {"history": {"url": url}}}])
+                with self.assertRaisesRegex(ValueError, "retired wallet endpoint"):
+                    check.validate(self.root)
+
+    def test_active_odachi_services_are_not_blocked(self):
+        self.document({"url": "https://backend.soratopia.odachi.soramitsu.co.jp/"})
+        self.assertEqual(check.validate(self.root)["documents"], 1)
 
     def test_bundled_fallback_rejects_retired_host(self):
         self.document({})
@@ -111,6 +127,38 @@ class ConfigTests(unittest.TestCase):
         (self.config / "data.json").write_text('{"invalid":')
         with self.assertRaises(ValueError):
             check.validate(self.root)
+
+
+class WalletEndpointTests(unittest.TestCase):
+    def test_history_routes_and_bridge_match_the_owned_catalogs(self):
+        root = Path(__file__).resolve().parents[1]
+        sources = json.loads((root / "config/remote-config-imports.json").read_text())["sources"]
+        pins = {item["path"]: item["ownedSha256"] for item in sources}
+        # Match by genesis because the display names differ between v9 and v13.
+        history = {
+            "48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a": "kusama-ah",
+            "9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6": "astar",
+            "afdc188f45c71dacbaa0b62e16a91f726c7b8699a9748cdf715459de6b7f366d": "hydra",
+            "262e1b2ad728475fd6fe88e62d34c200abe6fd693931ddad144059b1eb884e5b": "bifrost-polkadot",
+        }
+        for catalog in (
+            "production/chains/v13/chains.json",
+            "development/chains/v13/chains_dev.json",
+            "production/chains/v9/chains.json",
+            "development/chains/v9/chains_dev.json",
+        ):
+            with self.subTest(catalog=catalog):
+                data = (root / "remote-config" / catalog).read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), pins[catalog])
+                chains = {chain["chainId"]: chain for chain in json.loads(data)}
+                for chain_id, slug in history.items():
+                    self.assertEqual(chains[chain_id]["externalApi"]["history"], {
+                        "type": "subquery",
+                        "url": f"https://subquery-history-{slug}-prod.novasama-tech.org",
+                    })
+                if "/v13/" in catalog:
+                    for network in ("-239", "-3"):
+                        self.assertEqual(chains[network]["tonBridgeUrl"], "https://connect.ton.org/bridge")
 
 
 class EthereumXorCatalogTests(unittest.TestCase):

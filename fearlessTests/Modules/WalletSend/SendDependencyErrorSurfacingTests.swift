@@ -109,6 +109,18 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         XCTAssertEqual(spy.receivedOnMainThread, [true])
     }
 
+    func testParachainWithoutIndexerStillOffersSavedContacts() {
+        let asset = AssetModel(id: "bsx", name: "Basilisk", symbol: "BSX", precision: 12, isUtility: true, isNative: true)
+        let chain = ChainModel(rank: nil, disabled: false, chainId: "basilisk", parentId: "kusama",
+                               paraId: "2090", name: "Basilisk", assets: [asset], xcm: nil, nodes: [],
+                               addressPrefix: 10, icon: nil, iosMinAppVersion: nil, identityChain: nil)
+        let context = makePresenter(chainAsset: ChainAsset(chain: chain, asset: asset))
+        let flushed = expectation(description: "input model rendered")
+        DispatchQueue.main.async { flushed.fulfill() }
+        wait(for: [flushed], timeout: 2)
+        XCTAssertEqual(context.view.historyButtonVisible, true)
+    }
+
     func testAssetPickerPreservesExactIdentityWhenSymbolsCollideAndClearsAmount() {
         let original = ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset)
         let selected = ChainAsset(chain: Self.bitcoinChain, asset: AssetModel(id: "different-btc", name: "Other asset", symbol: "BTC", precision: 2, isUtility: false, isNative: false))
@@ -1379,7 +1391,8 @@ private final class SendViewStub: UIViewController, SendViewInput {
     func didReceive(accountScoreViewModel _: AccountScoreViewModel?) {}
     func didBlockUserInteractive(isUserInteractiveAmount _: Bool) {}
     func setInputAccessoryView(visible _: Bool) {}
-    func setHistoryButton(isVisible _: Bool) {}
+    private(set) var historyButtonVisible: Bool?
+    func setHistoryButton(isVisible: Bool) { historyButtonVisible = isVisible }
     func switchEnableSendAllState(enabled: Bool) { sendAllStates.append(enabled) }
     func switchEnableSendAllVisibility(isVisible _: Bool) {}
 }

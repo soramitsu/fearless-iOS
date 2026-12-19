@@ -377,13 +377,20 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
         resetHistoryContext()
     }
 
+    // These retired account routes return 404. Continue looking for another explorer.
+    private static let unavailableAccountExplorers: Set<String> = [
+        "acala.subscan.io", "karura.subscan.io", "spiritnet.subscan.io",
+        "calamari.subscan.io", "picasso.subscan.io", "robonomics.subscan.io", "composable.subscan.io"
+    ]
+
     func historyExplorerURL() -> URL? {
         guard let address = UniversalWalletAccountAddressResolver.address(for: chainAsset.chain, wallet: selectedAccount) else { return nil }
         for explorer in chainAsset.chain.externalApi?.explorers ?? [] {
             let type: ChainModel.SubscanType = explorer.types.contains(.address) ? .address : .account
             guard explorer.types.contains(type), let url = explorer.explorerUrl(for: address, type: type),
                   url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
-                  url.user == nil, url.password == nil else { continue }
+                  url.user == nil, url.password == nil,
+                  !Self.unavailableAccountExplorers.contains(host.lowercased()) else { continue }
             if chainAsset.chain.chainId == "196",
                ["www.okx.com", "web3.okx.com", "www.oklink.com", "oklink.com"].contains(host.lowercased()),
                ["/explorer/xlayer-test/", "/xlayer-test/", "/x-layer/"].contains(where: url.path.hasPrefix) {

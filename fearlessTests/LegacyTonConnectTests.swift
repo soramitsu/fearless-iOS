@@ -125,6 +125,30 @@ final class LegacyTonConnectProtocolTests: XCTestCase {
         XCTAssertThrowsError(try Array(repeating: UInt8(65), count: 100_001).forEach { _ = try oversized.append($0) })
     }
 
+    func testRetiredBridgeIsReplacedOnlyForNewHTTPConnections() throws {
+        for environment in ["tachi", "odachi"] {
+            let host = "fearless-ton-bridge.\(environment).soramitsu.co.jp"
+            let retired = try XCTUnwrap(URL(string: "https://\(host)/bridge"))
+            let bridge = try LegacyTonConnectBridgeTransport.bridgeForNewConnection(retired)
+            XCTAssertEqual(bridge.absoluteString, "https://connect.ton.org/bridge")
+            let bare = try XCTUnwrap(URL(string: "https://\(host)"))
+            XCTAssertEqual(try LegacyTonConnectBridgeTransport.bridgeForNewConnection(bare), bridge)
+            XCTAssertThrowsError(try LegacyTonConnectBridgeTransport.endpoint(bridge: bare, method: "events", query: []))
+            for method in ["events", "message"] {
+                let endpoint = try LegacyTonConnectBridgeTransport.endpoint(bridge: bridge, method: method, query: [])
+                XCTAssertEqual(endpoint.host, "connect.ton.org")
+                XCTAssertEqual(endpoint.path, "/bridge/\(method)")
+                XCTAssertThrowsError(try LegacyTonConnectBridgeTransport.endpoint(bridge: retired, method: method, query: []))
+            }
+            for path in ["/another", "/bridge?query=x", ":8080/bridge"] {
+                let invalid = try XCTUnwrap(URL(string: "https://\(host)\(path)"))
+                XCTAssertThrowsError(try LegacyTonConnectBridgeTransport.bridgeForNewConnection(invalid))
+            }
+            let other = try XCTUnwrap(URL(string: "https://\(host).example.org/bridge"))
+            XCTAssertEqual(try LegacyTonConnectBridgeTransport.bridgeForNewConnection(other), other)
+        }
+    }
+
     func testBridgeEndpointPreservesOriginalBridgeAndEscapesCursor() throws {
         let base = URL(string: "https://bridge.example.org/bridge")!
         let url = try LegacyTonConnectBridgeTransport.endpoint(bridge: base, method: "events", query: [.init(name: "last_event_id", value: "42&x=1")])
@@ -253,6 +277,25 @@ final class LegacyTonConnectStoreTests: XCTestCase {
         try await store.remove(original)
     }
 
+    func testNewHTTPBridgeRequiresRegisteredEnabledTonChainAndDoesNotMigrateSessions() async throws {
+        let fixture = try TonConnectFixtureCoreDataService()
+        let store = LegacyTonConnectStore(service: fixture)
+        do {
+            _ = try await store.bridgeURL(network: "-239", forNewConnection: true)
+            XCTFail("Missing network")
+        } catch LegacyTonConnectError.unavailableBridge {}
+        try fixture.insertBridge(network: "-239", url: nil)
+        try fixture.insertBridge(network: "-3", url: nil, disabled: true)
+        let fresh = try await store.bridgeURL(network: "-239", forNewConnection: true)
+        XCTAssertEqual(fresh.absoluteString, "https://connect.ton.org/bridge")
+        for (network, isNew) in [("-239", false), ("-3", true), ("1", true)] {
+            do {
+                _ = try await store.bridgeURL(network: network, forNewConnection: isNew)
+                XCTFail("A default must not override a missing session bridge or a disabled or unknown chain")
+            } catch LegacyTonConnectError.unavailableBridge {}
+        }
+    }
+
     func testInvalidSessionDoesNotHideOtherSessionsAndBridgeUsesRetainedChain() async throws {
         let fixture = try TonConnectFixtureCoreDataService()
         let original = try tonConnectTestSession()
@@ -266,9 +309,9 @@ final class LegacyTonConnectStoreTests: XCTestCase {
         XCTAssertEqual(try fixture.snapshot().count, 2)
         let bridge = URL(string: "https://bridge.example.org/bridge")!
         try fixture.insertBridge(network: "-3", url: bridge)
-        let resolved = try await store.bridgeURL(network: "-3")
+        let resolved = try await store.bridgeURL(network: "-3", forNewConnection: false)
         XCTAssertEqual(resolved, bridge)
-        do { _ = try await store.bridgeURL(network: "-239"); XCTFail("Do not replace a missing bridge") } catch {}
+        do { _ = try await store.bridgeURL(network: "-239", forNewConnection: false); XCTFail("Do not replace a missing bridge") } catch {}
     }
 }
 
@@ -367,11 +410,12 @@ final class LegacyTonConnectServiceTests: XCTestCase {
 
 private final class TonConnectFakeSessionStore: LegacyTonConnectSessionStoring {
     var values: [LegacyTonConnectSession]
+    var configuredBridge = URL(string: "https://bridge.example.org/bridge")
     init(values: [LegacyTonConnectSession]) { self.values = values }
     func sessions() async throws -> [LegacyTonConnectSession] { values }
     func save(_ session: LegacyTonConnectSession) async throws { if !values.contains(session) { values.append(session) } }
     func remove(_ session: LegacyTonConnectSession) async throws { values.removeAll { $0 == session } }
-    func bridgeURL(network _: String) async throws -> URL { URL(string: "https://bridge.example.org/bridge")! }
+    func bridgeURL(network _: String, forNewConnection _: Bool) async throws -> URL { try XCTUnwrap(configuredBridge) }
 }
 
 private final class TonConnectFakeTransport: LegacyTonConnectBridgeTransporting {
@@ -443,7 +487,7 @@ private final class TonConnectFixtureCoreDataService: CoreDataServiceProtocol {
         }
     }
 
-    func insertBridge(network: String, url: URL) throws {
+    func insertBridge(network: String, url: URL?, disabled: Bool = false) throws {
         try context.performAndWait {
             let row = NSEntityDescription.insertNewObject(forEntityName: "CDChain", into: context)
             for (name, attribute) in row.entity.attributesByName where !attribute.isOptional && row.value(forKey: name) == nil {
@@ -451,6 +495,7 @@ private final class TonConnectFixtureCoreDataService: CoreDataServiceProtocol {
                 if attribute.attributeType == .booleanAttributeType { row.setValue(false, forKey: name) }
             }
             row.setValue(network, forKey: "chainId")
+            row.setValue(disabled, forKey: "disabled")
             row.setValue(url, forKey: "tonBridgeUrl")
             try context.save()
         }
@@ -670,6 +715,23 @@ final class LegacyTonConnectCoordinatorTests: XCTestCase {
         XCTAssertEqual(storage.values, [session])
         XCTAssertEqual(keys.values, original)
         coordinator.throttle()
+    }
+
+    @MainActor
+    func testNewHTTPConnectionUsesCurrentBridgeForAnUpgradedWallet() async throws {
+        let keys = TonConnectFixtureKeychain()
+        let wallet = try wallet(keys)
+        let storage = TonConnectFakeSessionStore(values: [])
+        storage.configuredBridge = URL(string: "https://fearless-ton-bridge.odachi.soramitsu.co.jp/bridge")
+        let transport = TonConnectFakeTransport()
+        let coordinator = LegacyTonConnectCoordinator(store: storage, transport: transport, replies: .init(keystore: keys),
+            keystore: keys, selectedWallet: { wallet }, approval: { _, _ in false }, walletLoader: { _ in wallet })
+        await coordinator.activate()
+        defer { coordinator.throttle() }
+        _ = try await coordinator.connect(walletId: wallet.metaId, clientId: tonConnectTestSession().clientId,
+            request: request, manifest: manifest, connectionType: "http")
+        XCTAssertEqual(transport.sent.first?.2.absoluteString, "https://connect.ton.org/bridge")
+        XCTAssertTrue(storage.values.isEmpty)
     }
 
     @MainActor

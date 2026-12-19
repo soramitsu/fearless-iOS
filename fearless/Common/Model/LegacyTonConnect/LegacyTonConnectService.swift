@@ -53,7 +53,7 @@ actor LegacyTonConnectService {
         // Earlier releases selected a bridge using the retained TON environment toggle.
         // Bind that context once before starting a restored session; never regenerate keys.
         let context = LegacyTonConnectSessionContext(
-            bridgeURL: session.connectionType == "http" ? try await store.bridgeURL(network: selectedNetwork) : session.appUrl,
+            bridgeURL: session.connectionType == "http" ? try await store.bridgeURL(network: selectedNetwork, forNewConnection: false) : session.appUrl,
             network: selectedNetwork, lastEventId: session.connectionType == "http" ? legacyEventId() : nil
         )
         try replies.save(context: context, sessionId: session.identifier)

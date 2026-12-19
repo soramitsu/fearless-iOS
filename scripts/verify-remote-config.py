@@ -62,6 +62,10 @@ def validate(root):
         elif isinstance(value, str):
             if any(fragment in value for fragment in RETIRED):
                 failures.append(str(source) + ": retired config URL")
+            if value.lower().startswith(("https://", "http://", "wss://", "ws://")):
+                host = (urlsplit(value).hostname or "").rstrip(".")
+                if host in ("tachi.soramitsu.co.jp", "fearless-ton-bridge.odachi.soramitsu.co.jp") or host.endswith(".tachi.soramitsu.co.jp"):
+                    failures.append(str(source) + ": retired wallet endpoint " + host)
             if value.startswith(BASE):
                 counts["ownedReferences"] += 1
                 relative = unquote(urlsplit(value[len(BASE):]).path)

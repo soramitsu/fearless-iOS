@@ -31,14 +31,10 @@ enum ContactsAssembly {
         let txStorage: CoreDataRepository<TransactionHistoryItem, CDTransactionHistoryItem> =
             SubstrateDataStorageFacade.shared.createRepository()
 
-        guard
-            let historyOperationFactory = HistoryOperationFactoriesAssembly.createOperationFactory(
-                chain: source.chain,
-                txStorage: AnyDataProviderRepository(txStorage)
-            )
-        else {
-            return nil
-        }
+        let historyOperationFactory = HistoryOperationFactoriesAssembly.createOperationFactory(
+            chain: source.chain,
+            txStorage: AnyDataProviderRepository(txStorage)
+        )
 
         let localizationManager = LocalizationManager.shared
 

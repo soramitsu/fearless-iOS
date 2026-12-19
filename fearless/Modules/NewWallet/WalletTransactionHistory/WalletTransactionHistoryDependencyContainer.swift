@@ -33,7 +33,7 @@ final class WalletTransactionHistoryDependencyContainer: WalletTransactionHistor
             let operationFactory = HistoryOperationFactoriesAssembly.createOperationFactory(
                 chain: chainAsset.chain,
                 txStorage: AnyDataProviderRepository(txStorage)
-            )
+            ) ?? NativeTransferHistoryOperationFactory(chainAsset: chainAsset)
         else {
             throw WalletTransactionHistoryDependencyContainerError.unsupported
         }

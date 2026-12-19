@@ -18,22 +18,61 @@ class SubqueryHistoryOperationFactory {
         self.chainRegistry = chainRegistry
     }
 
-    private func createOperation(
+    private static let recentHistoryHosts: Set<String> = [
+        "subquery-history-kusama-ah-prod.novasama-tech.org",
+        "subquery-history-astar-prod.novasama-tech.org",
+        "subquery-history-hydra-prod.novasama-tech.org",
+        "subquery-history-bifrost-polkadot-prod.novasama-tech.org"
+    ]
+
+    static func historyOperations(
         address: String,
-        count: Int,
-        cursor: String?,
+        pagination: Pagination,
         url: URL,
-        filters: [WalletTransactionHistoryFilter]
+        filters: [WalletTransactionHistoryFilter],
+        now: Date = Date()
+    ) -> CompoundOperationWrapper<SubqueryHistoryData> {
+        let full = createOperation(address: address, pagination: pagination, url: url, filters: filters)
+        guard pagination.context == nil, pagination.count >= 1, url.scheme == "https",
+              let host = url.host, recentHistoryHosts.contains(host) else {
+            return CompoundOperationWrapper(targetOperation: full)
+        }
+
+        // A recent window avoids expensive unbounded lookups for very active accounts.
+        // A short page might omit older activity, so reuse only a full, pageable result.
+        let recent = createOperation(
+            address: address, pagination: pagination, url: url, filters: filters,
+            since: Int64(now.timeIntervalSince1970) - 86400
+        )
+        full.addDependency(recent)
+        full.configurationBlock = { [weak full] in
+            guard case let .success(page)? = recent.result,
+                  page.historyElements.nodes.count == pagination.count,
+                  page.historyElements.pageInfo.endCursor?.isEmpty == false else { return }
+            // RobinHood checks for an existing result before starting a network request.
+            full?.result = .success(page)
+        }
+        return CompoundOperationWrapper(targetOperation: full, dependencies: [recent])
+    }
+
+    private static func createOperation(
+        address: String,
+        pagination: Pagination,
+        url: URL,
+        filters: [WalletTransactionHistoryFilter],
+        since: Int64? = nil
     ) -> BaseOperation<SubqueryHistoryData> {
         let queryString = prepareQueryForAddress(
             address,
-            count: count,
-            cursor: cursor,
-            filters: filters
+            count: pagination.count,
+            cursor: pagination.context?["endCursor"],
+            filters: filters,
+            since: since
         )
 
         let requestFactory = BlockNetworkRequestFactory {
             var request = URLRequest(url: url)
+            if since != nil { request.timeoutInterval = 6 }
 
             let info = JSON.dictionaryValue(["query": JSON.stringValue(queryString)])
             request.httpBody = try JSONEncoder().encode(info)
@@ -94,7 +133,7 @@ class SubqueryHistoryOperationFactory {
         """
     }
 
-    private func prepareFilter(
+    private static func prepareFilter(
         filters: [WalletTransactionHistoryFilter]
     ) -> String {
         var filterStrings: [String] = []
@@ -114,13 +153,15 @@ class SubqueryHistoryOperationFactory {
         return filterStrings.joined(separator: ",")
     }
 
-    private func prepareQueryForAddress(
+    private static func prepareQueryForAddress(
         _ address: String,
         count: Int,
         cursor: String?,
-        filters: [WalletTransactionHistoryFilter]
+        filters: [WalletTransactionHistoryFilter],
+        since: Int64?
     ) -> String {
         let after = cursor.map { "\"\($0)\"" } ?? "null"
+        let window = since.map { "timestamp: {greaterThan: \"\($0)\"}," } ?? ""
         let filterString = prepareFilter(filters: filters)
         return """
         {
@@ -130,6 +171,7 @@ class SubqueryHistoryOperationFactory {
                  orderBy: TIMESTAMP_DESC,
                  filter: {
                      address: { equalTo: \"\(address)\"},
+                     \(window)
                      and: [
                         \(filterString)
                      ]
@@ -200,7 +242,8 @@ class SubqueryHistoryOperationFactory {
     ) -> BaseOperation<TransactionHistoryMergeResult> {
         let chainAsset = ChainAsset(chain: chain, asset: asset)
         return ClosureOperation {
-            let remoteTransactions = try remoteOperation?.extractNoCancellableResultData().historyElements.nodes ?? []
+            let history = try remoteOperation?.extractNoCancellableResultData().historyElements
+            let remoteTransactions = history?.transactionNodes ?? []
             let filteredTransactions = try remoteTransactions.filter { transaction in
                 var assetId: String?
 
@@ -259,7 +302,7 @@ class SubqueryHistoryOperationFactory {
                     asset: asset
                 )
                 return manager.merge(
-                    subscanItems: remoteTransactions,
+                    subscanItems: filteredTransactions,
                     localItems: localTransactions
                 )
             } else {
@@ -339,22 +382,22 @@ extension SubqueryHistoryOperationFactory: HistoryOperationFactoryProtocol {
             return CompoundOperationWrapper(targetOperation: operation)
         }
 
-        let remoteHistoryOperation: BaseOperation<SubqueryHistoryData>
+        let remote: CompoundOperationWrapper<SubqueryHistoryData>
 
         if let baseUrl = chain.externalApi?.history?.url {
-            remoteHistoryOperation = createOperation(
+            remote = Self.historyOperations(
                 address: address,
-                count: pagination.count,
-                cursor: pagination.context?["endCursor"],
+                pagination: pagination,
                 url: baseUrl,
                 filters: filters
             )
         } else {
             let result = SubqueryHistoryData(historyElements: SubqueryHistoryData.HistoryElements(pageInfo: SubqueryPageInfo(startCursor: nil, endCursor: nil, hasNextPage: nil), nodes: []))
-            remoteHistoryOperation = BaseOperation.createWithResult(result)
+            remote = CompoundOperationWrapper(targetOperation: BaseOperation.createWithResult(result))
         }
 
-        var dependencies: [Operation] = [remoteHistoryOperation, runtimeOperation]
+        let remoteHistoryOperation = remote.targetOperation
+        var dependencies = remote.allOperations + [runtimeOperation]
 
         let localFetchOperation: BaseOperation<[TransactionHistoryItem]>?
 

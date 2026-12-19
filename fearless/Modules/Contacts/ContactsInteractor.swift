@@ -13,7 +13,7 @@ final class ContactsInteractor {
     private weak var output: ContactsInteractorOutput?
     private let repository: AnyDataProviderRepository<Contact>
     private let operationQueue: OperationQueue
-    private let historyOperationFactory: HistoryOperationFactoryProtocol
+    private let historyOperationFactory: HistoryOperationFactoryProtocol?
     private let wallet: MetaAccountModel
     private let source: ContactSource
     private(set) var dataLoadingState: WalletTransactionHistoryDataState = .waitingCached
@@ -21,7 +21,7 @@ final class ContactsInteractor {
     init(
         repository: AnyDataProviderRepository<Contact>,
         operationQueue: OperationQueue,
-        historyOperationFactory: HistoryOperationFactoryProtocol,
+        historyOperationFactory: HistoryOperationFactoryProtocol?,
         wallet: MetaAccountModel,
         source: ContactSource
     ) {
@@ -58,8 +58,8 @@ private extension ContactsInteractor {
     func fetchContacts() {
         let savedContactsOperation = repository.fetchAllOperation(with: RepositoryFetchOptions())
 
-        switch source {
-        case let .token(chainAsset):
+        switch (source, historyOperationFactory) {
+        case let (.token(chainAsset), historyOperationFactory?):
             guard let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() else {
                 return
             }
@@ -128,7 +128,9 @@ private extension ContactsInteractor {
                 operationWrapper.allOperations + [savedContactsOperation, mergeOperation],
                 waitUntilFinished: false
             )
-        case let .nft(chain):
+        case (.token, nil), (.nft, _):
+            // Saved contacts are local even when recent transfers have no indexer.
+            let chain = source.chain
             savedContactsOperation.completionBlock = { [weak self] in
                 let savedContacts = try? savedContactsOperation.extractNoCancellableResultData().filter {
                     $0.chainId == chain.chainId
