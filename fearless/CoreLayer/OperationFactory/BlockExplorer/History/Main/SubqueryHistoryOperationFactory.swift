@@ -33,7 +33,7 @@ class SubqueryHistoryOperationFactory {
         now: Date = Date()
     ) -> CompoundOperationWrapper<SubqueryHistoryData> {
         let full = createOperation(address: address, pagination: pagination, url: url, filters: filters)
-        guard pagination.context == nil, pagination.count > 0, url.scheme == "https",
+        guard pagination.context == nil, pagination.count >= 1, url.scheme == "https",
               let host = url.host, recentHistoryHosts.contains(host) else {
             return CompoundOperationWrapper(targetOperation: full)
         }
@@ -42,7 +42,7 @@ class SubqueryHistoryOperationFactory {
         // A short page might omit older activity, so reuse only a full, pageable result.
         let recent = createOperation(
             address: address, pagination: pagination, url: url, filters: filters,
-            since: Int64(now.timeIntervalSince1970) - 86_400
+            since: Int64(now.timeIntervalSince1970) - 86400
         )
         full.addDependency(recent)
         full.configurationBlock = { [weak full] in
