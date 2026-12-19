@@ -25,10 +25,13 @@ contacts work.
 - Universal-wallet TON mainnet sends stay behind `TonProductionSendReleasePolicy`.
 - Passkey backup stays off.
 
-## Local validation (source f8372232b)
+## Local validation
 
-- iOS: Debug build-for-testing and the full `fearlessTests` suite on an iOS 27.0 simulator
-  with ad hoc signing: 13,864 tests, 13,791 passed, 73 skipped, 0 failures.
+- iOS: the full `fearlessTests` suite on an iOS 27.0 simulator with ad hoc signing passed
+  at f8372232b: 13,864 tests, 13,791 passed, 73 skipped, 0 failures. Ten
+  `IrohaToriiClientTests` cases missing from that run were restored afterwards and run
+  separately on the final source.
 - Mac 1.0.3: Swift package tests and a Debug app build passed.
 
-Evidence is under `build/reports/integration-20261219/apple/` in the Fearless workspace.
+Evidence, commits and hashes are under `build/reports/integration-20261219/apple/` in the
+Fearless workspace.
