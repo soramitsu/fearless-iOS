@@ -1249,10 +1249,11 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://taira.sora.org")
     }
 
-    func testDisabledMinamotoProfileChecksCanonicalXORForAnExplicitlyImportedAccount() async throws {
+    func testReadOnlyMinamotoProfileChecksCanonicalXORForAnExplicitlyImportedAccount() async throws {
         let chain = UniversalWalletRegistry.minamotoChainModel
         let asset = try XCTUnwrap(chain.assets.first)
-        XCTAssertTrue(chain.disabled)
+        XCTAssertFalse(chain.disabled)
+        XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
         let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
         let address = try XCTUnwrap(
             UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)

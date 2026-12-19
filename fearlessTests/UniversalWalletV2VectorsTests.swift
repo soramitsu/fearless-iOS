@@ -133,7 +133,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertTrue(nexusRow.chain.disabled)
         XCTAssertTrue(nexusRow.chain.nodes.isEmpty)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
-        XCTAssertFalse(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
         XCTAssertTrue(UniversalWalletRegistry.taira.enabledByDefault)
 
         XCTAssertEqual(Set(wallet.chainAccounts.map(\.chainId)), [
@@ -322,7 +322,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(UniversalWalletRegistry.nexus.toriiBaseURL?.absoluteString, "https://minamoto.sora.org")
         XCTAssertEqual(UniversalWalletRegistry.nexusRegistryEntry.endpoints.map(\.url), ["https://minamoto.sora.org"])
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
-        XCTAssertFalse(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
     }
 
     func testDerivationConstantsMatchFixtureDefaults() throws {

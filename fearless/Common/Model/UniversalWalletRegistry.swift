@@ -349,7 +349,9 @@ enum UniversalWalletRegistry {
 
         return ChainModel(
             rank: network == taira ? 2 : 4,
-            disabled: !network.enabledByDefault,
+            // Minamoto is a read-only network: balance, history and receive. Its
+            // send gate is `IrohaNetwork.enabledByDefault` and stays closed.
+            disabled: !(network.enabledByDefault || network.features.contains("receive")),
             chainId: network.chainId,
             parentId: nil,
             paraId: nil,
@@ -611,8 +613,7 @@ enum UniversalWalletRegistry {
             ecosystem: .iroha,
             chainId: network.protocolChainId,
             displayName: displayName,
-            // Minamoto stays disabled until its deployment is enabled, including receive.
-            enabledByDefault: network.enabledByDefault,
+            enabledByDefault: network.features.contains("receive") && !endpoints.isEmpty,
             nativeAsset: nativeAsset,
             derivationPath: UniversalWalletDerivationPaths.irohaDefault,
             slip44CoinType: 617,

@@ -107,7 +107,7 @@ final class ChainSyncServiceCompatibilityTests: XCTestCase {
         }
         XCTAssertEqual(eventCenter.failureCount, 0)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
-        XCTAssertFalse(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
         XCTAssertFalse(UniversalWalletRegistry.tairaChainModel.disabled)
     }
 

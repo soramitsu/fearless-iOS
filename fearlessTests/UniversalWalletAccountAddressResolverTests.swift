@@ -567,8 +567,14 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             UniversalWalletRegistry.nexus.chainId
         ])
         for row in rows {
-            XCTAssertNotNil(row.address)
-            XCTAssertFalse(row.accountMissing)
+            if row.chain.chainId == UniversalWalletRegistry.nexus.chainId {
+                // Minamoto needs a dedicated account. Never show the Taira or Substrate address.
+                XCTAssertNil(row.address)
+                XCTAssertTrue(row.accountMissing)
+            } else {
+                XCTAssertNotNil(row.address)
+                XCTAssertFalse(row.accountMissing)
+            }
             XCTAssertTrue(row.chain.disabled)
             XCTAssertTrue(row.chain.nodes.isEmpty)
             XCTAssertTrue(row.chain.assets.isEmpty)
@@ -587,10 +593,23 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
     }
 
     func testWalletDetailsExposeOfflineNexusAddressWithoutRuntimeRegistry() throws {
-        let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
+        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
+        let tairaOnly = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
             to: AccountGenerator.generateMetaAccount(), mnemonic: Self.mnemonic
         )
+        let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
+            to: walletWithChainAccount(
+                chainId: UniversalWalletRegistry.nexus.chainId, publicKey: key, cryptoType: CryptoType.ed25519.rawValue
+            ),
+            mnemonic: Self.mnemonic
+        )
         let factory = WalletDetailsViewModelFactory()
+        // The Taira row alone never supplies a Minamoto address.
+        let tairaOnlyRow = try XCTUnwrap(factory.buildNormalViewModel(
+            flow: .normal(wallet: tairaOnly), chains: [], locale: Locale(identifier: "en"), searchText: "Nexus"
+        ).sections.flatMap(\.viewModels).first)
+        XCTAssertNil(tairaOnlyRow.address)
+        XCTAssertTrue(tairaOnlyRow.accountMissing)
         let viewModel = factory.buildNormalViewModel(
             flow: .normal(wallet: wallet), chains: [], locale: Locale(identifier: "en"), searchText: "Nexus"
         )
@@ -618,7 +637,7 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertTrue(row.chain.nodes.isEmpty)
         XCTAssertNil(row.chain.externalApi)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
-        XCTAssertFalse(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
         XCTAssertTrue(UniversalWalletRegistry.appOwnedProductionChains.contains { $0.chainId == row.chain.chainId })
         let actions = WalletDetailsPresenter.baseActions(for: row.chain)
         XCTAssertEqual(actions.count, 1)
@@ -688,26 +707,33 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         }
     }
 
-    func testDisabledMinamotoKeepsOnlyTheOfflineCopyAddressAndOffersNoSendOrReceive() throws {
+    func testMinamotoUsesSharedIdentityInPortfolioAndReceiveWithoutOfferingSend() throws {
+        // A phrase wallet uses the same Iroha key on both ledgers through a dedicated Minamoto row.
+        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
         let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
-            to: AccountGenerator.generateMetaAccount(), mnemonic: Self.mnemonic
+            to: walletWithChainAccount(
+                chainId: UniversalWalletRegistry.nexus.chainId, publicKey: key, cryptoType: CryptoType.ed25519.rawValue
+            ),
+            mnemonic: Self.mnemonic
         )
         let chain = UniversalWalletRegistry.minamotoChainModel
-        XCTAssertFalse(chain.isTestnet)
-        XCTAssertTrue(chain.disabled)
+        let tairaOnly = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
+            to: AccountGenerator.generateMetaAccount(), mnemonic: Self.mnemonic
+        )
+        XCTAssertNil(tairaOnly.fetch(for: chain.accountRequest()))
+        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: tairaOnly))
         let rows = WalletDetailsViewModelFactory().buildNormalViewModel(
             flow: .normal(wallet: wallet), chains: UniversalWalletRegistry.appOwnedProductionChains,
             locale: Locale(identifier: "en"), searchText: "Minamoto"
         ).sections.flatMap(\.viewModels)
-        // The disabled chain is never listed. The offline row keeps the copyable address.
-        XCTAssertEqual(rows.map(\.chain), [WalletDetailsViewModelFactory.offlineNexusChain])
-        XCTAssertNotNil(rows.first?.address)
-        let actions = WalletDetailsPresenter.baseActions(for: try XCTUnwrap(rows.first?.chain))
-        XCTAssertEqual(actions.count, 1)
-        if case .copyAddress? = actions.first {} else { XCTFail("Offline Minamoto must offer copy address only") }
-        // Balances and receive need a dedicated Minamoto account.
-        XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
-        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+        XCTAssertEqual(rows.map(\.chain), [chain])
+        XCTAssertFalse(chain.isTestnet)
+        XCTAssertFalse(chain.disabled)
+        let model = ChainAccountViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+            .buildChainAccountViewModel(chainAsset: ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first)),
+                                        wallet: wallet, mode: .extended)
+        XCTAssertEqual(model.address, try XCTUnwrap(rows.first?.address))
+        XCTAssertFalse(model.sendButtonVisible)
         XCTAssertNil(UniversalWalletRegistry.irohaNetwork(for: "sora-nexus-future"))
     }
 
@@ -1478,14 +1504,12 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         }
     }
 
-    func testMainnetLookupRequiresDedicatedAccountAndLeavesTheChainDisabled() throws {
+    func testMainnetLookupRequiresDedicatedAccountWhileTheReadOnlyChainKeepsSendsClosed() throws {
         let chain = UniversalWalletRegistry.minamotoChainModel
-        XCTAssertTrue(chain.disabled)
+        // Minamoto is visible read-only. The deployment's send gate stays closed.
+        XCTAssertFalse(chain.disabled)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
-        // The app-owned entry overrides any remote Nexus row and keeps it disabled.
-        let appOwned = UniversalWalletRegistry.appOwnedProductionChains.filter { $0.chainId == chain.chainId }
-        XCTAssertEqual(appOwned, [chain])
-        XCTAssertTrue(appOwned.allSatisfy(\.disabled))
+        XCTAssertEqual(UniversalWalletRegistry.appOwnedProductionChains.filter { $0.chainId == chain.chainId }, [chain])
         let account = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
         let wallet = walletWithChainAccount(
             chainId: UniversalWalletRegistry.taira.chainId,
