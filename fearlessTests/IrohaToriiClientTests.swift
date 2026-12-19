@@ -416,22 +416,29 @@ extension IrohaToriiClientTests {
         XCTAssertEqual(transport.lastRequest?.httpMethod, "POST")
 
         // The earlier mismatched receipt remains pending. Retrying via a fresh
-        // client must only query that transaction, even with fresh signed bytes.
+        // client only queries that transaction, even with fresh signed bytes, and
+        // without a verified receipt never reports it settled or resends it.
         let retry = FakeIrohaToriiTransport()
         let earlierHash = String(repeating: "b", count: 64)
-        retry.enqueue(Data("""
-        {"hash":"\(earlierHash)","scope":"global","resolved_from":"queue","status":{"kind":"Rejected"}}
-        """.utf8))
-        retry.enqueue(Data("""
-        {"hash":"\(earlierHash)","scope":"global","resolved_from":"cache","status":{"kind":"Expired"}}
-        """.utf8))
-        retry.enqueue(Data("""
-        {"hash":"\(earlierHash)","scope":"global","resolved_from":"state","status":{"kind":"Applied","block_height":123}}
-        """.utf8))
-        let reconciled = try await IrohaToriiClient(transport: retry).submitAndConfirm(payment, identity: identity)
-        XCTAssertEqual(reconciled, earlierHash)
+        let file = try PendingXorPayments.fileURL(for: identity.key)
+        defer { try? FileManager.default.removeItem(at: file) }
+        for terminal in ["Rejected", "Expired", "Applied"] {
+            retry.enqueue(Data("""
+            {"hash":"\(earlierHash)","scope":"global","resolved_from":"state",
+             "status":{"kind":"\(terminal)","block_height":123}}
+            """.utf8))
+            do {
+                _ = try await IrohaToriiClient(transport: retry).submitAndConfirm(payment, identity: identity)
+                XCTFail("Reported a pending payment without a verified receipt")
+            } catch let TransferServiceError.transferFailed(reason) {
+                XCTAssertTrue(reason.contains("Do not resend"))
+                XCTAssertTrue(reason.contains(earlierHash))
+            }
+        }
         XCTAssertEqual(retry.requestedURLs.count, 3)
         XCTAssertTrue(retry.requestedURLs.allSatisfy { $0.lastPathComponent == "status" })
+        let held = try await PendingXorPayments().existing(identity.key)
+        XCTAssertEqual(held, earlierHash)
     }
 
     func testRedirectDelegateRefusesAnotherEndpoint() throws {

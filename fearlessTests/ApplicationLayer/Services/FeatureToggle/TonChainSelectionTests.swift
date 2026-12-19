@@ -3213,6 +3213,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     #endif
 
     func testReviewedXorServiceRechecksTermsAndWaitsForMatchingSettlement() async throws {
+        try removePendingXorPayments()
+        defer { try? removePendingXorPayments() }
         let ledger = NativeXorTransfer.Ledger.taira
         let chain = makeIrohaChain(chainId: UniversalWalletRegistry.taira.chainId, historyBaseURL: ledger.origin)
         let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
@@ -3248,6 +3250,8 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
     }
 
     func testReviewedXorChecksGlobalBalanceBeforeKeysAndRetriesWithoutSigning() async throws {
+        try removePendingXorPayments()
+        defer { try? removePendingXorPayments() }
         let ledger = NativeXorTransfer.Ledger.taira
         let chain = makeIrohaChain(chainId: UniversalWalletRegistry.taira.chainId, historyBaseURL: ledger.origin)
         let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
@@ -3284,11 +3288,17 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         } catch TransferServiceError.transferFailed {}
         XCTAssertEqual(provider.callCount, 1)
         client.quantity = "0"
-        let settled = try await service.submit(transfer: transfer)
-        XCTAssertEqual(settled, client.reviewedHash)
+        // The applied payment has no verified receipt, so it stays reserved. A retry
+        // only checks its status: it never signs, resends or reports it settled.
+        do {
+            _ = try await service.submit(transfer: transfer)
+            XCTFail("Reported a payment without a verified receipt")
+        } catch let TransferServiceError.transferFailed(reason) {
+            XCTAssertTrue(reason.contains("Do not resend"))
+            XCTAssertTrue(reason.contains(try XCTUnwrap(client.reviewedHash)))
+        }
         XCTAssertEqual(provider.callCount, 1)
         XCTAssertEqual(client.submitCount, 1)
-        XCTAssertEqual(client.settlementChecks, 1)
     }
 
     func testReviewedXorServiceRefusesMainnetBeforeAccessingKeysOrTorii() async throws {
@@ -5523,5 +5533,14 @@ private final class RecordingIrohaCatalogInjector: DynamicAssetCatalogInjecting 
 
     func inject(assetModels _: [AssetModel], into _: ChainModel) async {
         injectionCount += 1
+    }
+}
+
+/// Payment reservations persist in Application Support across test runs. Service tests
+/// that derive a fixed payment identity start and finish with an empty store.
+private func removePendingXorPayments() throws {
+    let directory = try PendingXorPayments.fileURL(for: "cleanup").deletingLastPathComponent()
+    for name in try FileManager.default.contentsOfDirectory(atPath: directory.path) {
+        try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
     }
 }

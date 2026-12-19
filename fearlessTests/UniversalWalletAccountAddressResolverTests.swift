@@ -567,14 +567,8 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             UniversalWalletRegistry.nexus.chainId
         ])
         for row in rows {
-            if row.chain.chainId == UniversalWalletRegistry.nexus.chainId {
-                // Minamoto needs a dedicated account. Never show the Taira or Substrate address.
-                XCTAssertNil(row.address)
-                XCTAssertTrue(row.accountMissing)
-            } else {
-                XCTAssertNotNil(row.address)
-                XCTAssertFalse(row.accountMissing)
-            }
+            XCTAssertNotNil(row.address)
+            XCTAssertFalse(row.accountMissing)
             XCTAssertTrue(row.chain.disabled)
             XCTAssertTrue(row.chain.nodes.isEmpty)
             XCTAssertTrue(row.chain.assets.isEmpty)
@@ -593,23 +587,10 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
     }
 
     func testWalletDetailsExposeOfflineNexusAddressWithoutRuntimeRegistry() throws {
-        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
-        let tairaOnly = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
+        let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
             to: AccountGenerator.generateMetaAccount(), mnemonic: Self.mnemonic
         )
-        let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
-            to: walletWithChainAccount(
-                chainId: UniversalWalletRegistry.nexus.chainId, publicKey: key, cryptoType: CryptoType.ed25519.rawValue
-            ),
-            mnemonic: Self.mnemonic
-        )
         let factory = WalletDetailsViewModelFactory()
-        // The Taira row alone never supplies a Minamoto address.
-        let tairaOnlyRow = try XCTUnwrap(factory.buildNormalViewModel(
-            flow: .normal(wallet: tairaOnly), chains: [], locale: Locale(identifier: "en"), searchText: "Nexus"
-        ).sections.flatMap(\.viewModels).first)
-        XCTAssertNil(tairaOnlyRow.address)
-        XCTAssertTrue(tairaOnlyRow.accountMissing)
         let viewModel = factory.buildNormalViewModel(
             flow: .normal(wallet: wallet), chains: [], locale: Locale(identifier: "en"), searchText: "Nexus"
         )
@@ -708,20 +689,10 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
     }
 
     func testMinamotoUsesSharedIdentityInPortfolioAndReceiveWithoutOfferingSend() throws {
-        // A phrase wallet uses the same Iroha key on both ledgers through a dedicated Minamoto row.
-        let key = try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey
         let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
-            to: walletWithChainAccount(
-                chainId: UniversalWalletRegistry.nexus.chainId, publicKey: key, cryptoType: CryptoType.ed25519.rawValue
-            ),
-            mnemonic: Self.mnemonic
-        )
-        let chain = UniversalWalletRegistry.minamotoChainModel
-        let tairaOnly = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
             to: AccountGenerator.generateMetaAccount(), mnemonic: Self.mnemonic
         )
-        XCTAssertNil(tairaOnly.fetch(for: chain.accountRequest()))
-        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: tairaOnly))
+        let chain = UniversalWalletRegistry.minamotoChainModel
         let rows = WalletDetailsViewModelFactory().buildNormalViewModel(
             flow: .normal(wallet: wallet), chains: UniversalWalletRegistry.appOwnedProductionChains,
             locale: Locale(identifier: "en"), searchText: "Minamoto"
@@ -1504,7 +1475,7 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         }
     }
 
-    func testMainnetLookupRequiresDedicatedAccountWhileTheReadOnlyChainKeepsSendsClosed() throws {
+    func testMainnetLookupUsesADedicatedRowOrTheSingleSharedIrohaKeyWhileSendsStayClosed() throws {
         let chain = UniversalWalletRegistry.minamotoChainModel
         // Minamoto is visible read-only. The deployment's send gate stays closed.
         XCTAssertFalse(chain.disabled)
@@ -1516,8 +1487,29 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             publicKey: account.publicKey, cryptoType: CryptoType.ed25519.rawValue
         )
         XCTAssertNotNil(wallet.fetch(for: UniversalWalletRegistry.tairaChainModel.accountRequest()))
-        XCTAssertNil(wallet.fetch(for: chain.accountRequest()))
-        XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+        // The phrase wallet's single Iroha key, always encoded for Minamoto.
+        let address = try XCTUnwrap(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+        XCTAssertEqual(address, UniversalWalletChainAccountSupport.address(
+            for: UniversalWalletRegistry.nexus.chainId, publicKey: account.publicKey
+        ))
+        XCTAssertNotEqual(address, UniversalWalletAccountAddressResolver.address(
+            for: UniversalWalletRegistry.tairaChainModel, wallet: wallet
+        ))
+        XCTAssertNotEqual(address, wallet.backupAddress)
+
+        // An invalid or blocked Minamoto row is never replaced by the Taira key.
+        let tairaRow = ChainAccountModel(
+            chainId: UniversalWalletRegistry.taira.chainId, accountId: account.publicKey, publicKey: account.publicKey,
+            cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false
+        )
+        for nexusId in [UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.chainId.uppercased()] {
+            let invalid = AccountGenerator.generateMetaAccount(with: [tairaRow, ChainAccountModel(
+                chainId: nexusId, accountId: account.publicKey, publicKey: account.publicKey,
+                cryptoType: CryptoType.sr25519.rawValue, ethereumBased: false
+            )])
+            XCTAssertNil(invalid.fetch(for: chain.accountRequest()))
+            XCTAssertNil(UniversalWalletAccountAddressResolver.address(for: chain, wallet: invalid))
+        }
     }
 
     func testSoraIdentitiesRejectCaseAndPaddingWithoutFallingThroughToAnotherAccount() throws {

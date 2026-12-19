@@ -122,12 +122,15 @@ extension MetaAccountModel {
         }
         if UniversalWalletChainAccountSupport.chainId(request.chainId, matches: UniversalWalletRegistry.nexus.chainId) {
             // Preserve an explicitly imported Minamoto identity. Never substitute another
-            // key when an existing row is invalid or ambiguous.
+            // key when an existing or blocked row is invalid or ambiguous. Without a
+            // Minamoto row, a phrase wallet uses its single Iroha key, as on Taira; the
+            // address is always encoded for Minamoto (shared golden vectors).
             let rows = chainAccounts.filter {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: request.chainId)
             }
-            let candidate = rows.first
-            guard !request.isEthereumBased, rows.count == 1, let candidate,
+            guard !blocksIrohaAccount(UniversalWalletRegistry.nexus) else { return nil }
+            let candidate = rows.isEmpty ? UniversalWalletSlot.taira.storedAccount(in: self) : rows.first
+            guard !request.isEthereumBased, rows.count <= 1, let candidate,
                   candidate.cryptoType == CryptoType.ed25519.rawValue, !candidate.ethereumBased,
                   candidate.accountId == candidate.publicKey, candidate.publicKey.count == 32,
                   UniversalWalletChainAccountSupport.address(for: request.chainId, publicKey: candidate.publicKey) != nil
