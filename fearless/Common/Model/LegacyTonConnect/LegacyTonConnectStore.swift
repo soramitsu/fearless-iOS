@@ -8,7 +8,7 @@ protocol LegacyTonConnectSessionStoring {
     func sessions() async throws -> [LegacyTonConnectSession]
     func save(_ session: LegacyTonConnectSession) async throws
     func remove(_ session: LegacyTonConnectSession) async throws
-    func bridgeURL(network: String) async throws -> URL
+    func bridgeURL(network: String, forNewConnection: Bool) async throws -> URL
 }
 
 final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
@@ -66,14 +66,21 @@ final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
         }
     }
 
-    func bridgeURL(network: String) async throws -> URL {
+    func bridgeURL(network: String, forNewConnection: Bool) async throws -> URL {
         guard ["-239", "-3"].contains(network) else { throw LegacyTonConnectError.unavailableBridge }
         return try await perform { context in
             let fetch = NSFetchRequest<NSManagedObject>(entityName: "CDChain")
             fetch.predicate = NSPredicate(format: "chainId == %@", network)
-            guard let row = try context.fetch(fetch).first,
-                  let url = row.value(forKey: "tonBridgeUrl") as? URL,
-                  LegacyTonConnectBridgeTransport.validBridgeURL(url) else {
+            guard let row = try context.fetch(fetch).first else { throw LegacyTonConnectError.unavailableBridge }
+            let stored = row.value(forKey: "tonBridgeUrl")
+            // Fresh registries have a TON row but no legacy bridge field. Never select
+            // a new service on behalf of an existing or disabled connection.
+            if forNewConnection, stored == nil,
+               (row.value(forKey: "disabled") as? NSNumber)?.boolValue == false,
+               let bridge = LegacyTonConnectBridgeTransport.defaultBridge {
+                return bridge
+            }
+            guard let url = stored as? URL, LegacyTonConnectBridgeTransport.validBridgeURL(url) else {
                 throw LegacyTonConnectError.unavailableBridge
             }
             return url

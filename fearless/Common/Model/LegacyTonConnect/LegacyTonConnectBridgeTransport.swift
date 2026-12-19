@@ -86,6 +86,7 @@ final class LegacyTonConnectBridgeTransport: NSObject, LegacyTonConnectBridgeTra
         return true
     }
 
+    static let defaultBridge = URL(string: "https://connect.ton.org/bridge")
     private static let retiredBridgeHosts: Set<String> = [
         "fearless-ton-bridge.tachi.soramitsu.co.jp",
         "fearless-ton-bridge.odachi.soramitsu.co.jp"
@@ -97,7 +98,7 @@ final class LegacyTonConnectBridgeTransport: NSObject, LegacyTonConnectBridgeTra
         guard validBridgeURL(configured) else { throw LegacyTonConnectError.unavailableBridge }
         guard isRetiredBridge(configured) else { return configured }
         guard ["", "/", "/bridge"].contains(configured.path), configured.port == nil || configured.port == 443,
-              let bridge = URL(string: "https://connect.ton.org/bridge") else {
+              let bridge = defaultBridge else {
             throw LegacyTonConnectError.unavailableBridge
         }
         return bridge
