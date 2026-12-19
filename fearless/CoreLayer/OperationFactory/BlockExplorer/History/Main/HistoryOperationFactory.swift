@@ -1,4 +1,4 @@
-
+import Foundation
 import IrohaCrypto
 import RobinHood
 import SSFModels
@@ -14,7 +14,13 @@ enum HistoryOperationFactoriesAssembly {
         chain: ChainModel,
         txStorage: AnyDataProviderRepository<TransactionHistoryItem>
     ) -> HistoryOperationFactoryProtocol? {
-        let historyUrl = chain.externalApi?.history?.url.absoluteString.lowercased() ?? ""
+        let historyEndpoint = chain.externalApi?.history?.url
+        // An upgraded wallet may still have the retired catalog cached before sync.
+        if let host = historyEndpoint?.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")),
+           host == "tachi.soramitsu.co.jp" || host.hasSuffix(".tachi.soramitsu.co.jp") {
+            return nil
+        }
+        let historyUrl = historyEndpoint?.absoluteString.lowercased() ?? ""
 
         if chain.isTonCompatibilityChain {
             return TonHistoryOperationFactory()
@@ -41,7 +47,6 @@ enum HistoryOperationFactoriesAssembly {
             return KaiaHistoryOperationFactory()
         }
 
-        let historyEndpoint = chain.externalApi?.history?.url
         if ["www.oklink.com", "oklink.com"].contains(historyEndpoint?.host?.lowercased() ?? ""),
            historyEndpoint?.path.hasPrefix("/api/") == true {
             if chain.isEthereumBased, AlchemyHistoryNetwork.identifier(chainId: chain.chainId) != nil {

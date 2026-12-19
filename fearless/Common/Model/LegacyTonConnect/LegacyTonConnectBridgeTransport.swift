@@ -86,8 +86,30 @@ final class LegacyTonConnectBridgeTransport: NSObject, LegacyTonConnectBridgeTra
         return true
     }
 
+    private static let retiredBridgeHosts: Set<String> = [
+        "fearless-ton-bridge.tachi.soramitsu.co.jp",
+        "fearless-ton-bridge.odachi.soramitsu.co.jp"
+    ]
+
+    /// Upgraded wallets retain the old catalog value in CDChain. Only a new HTTP
+    /// connection can choose a different bridge. Bound sessions must reconnect.
+    static func bridgeForNewConnection(_ configured: URL) throws -> URL {
+        guard validBridgeURL(configured) else { throw LegacyTonConnectError.unavailableBridge }
+        guard isRetiredBridge(configured) else { return configured }
+        guard ["", "/", "/bridge"].contains(configured.path), configured.port == nil || configured.port == 443,
+              let bridge = URL(string: "https://connect.ton.org/bridge") else {
+            throw LegacyTonConnectError.unavailableBridge
+        }
+        return bridge
+    }
+
+    private static func isRetiredBridge(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return retiredBridgeHosts.contains(host.hasSuffix(".") ? String(host.dropLast()) : host)
+    }
+
     static func endpoint(bridge: URL, method: String, query: [URLQueryItem]) throws -> URL {
-        guard validBridgeURL(bridge), ["events", "message"].contains(method),
+        guard validBridgeURL(bridge), !isRetiredBridge(bridge), ["events", "message"].contains(method),
               var parts = URLComponents(url: bridge, resolvingAgainstBaseURL: false) else {
             throw LegacyTonConnectError.unavailableBridge
         }

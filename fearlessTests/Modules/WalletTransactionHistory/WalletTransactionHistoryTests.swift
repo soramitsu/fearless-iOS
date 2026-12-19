@@ -301,6 +301,13 @@ final class WalletTransactionHistoryTests: XCTestCase {
         XCTAssertEqual(wireframe.opened, [try XCTUnwrap(input.url)])
         XCTAssertEqual(input.reloads, 0)
 
+        presenter.didResetHistory()
+        input.url = nil
+        presenter.didReceiveUnsupported()
+        XCTAssertFalse(controller.rootView.recoveryView.isHidden)
+        XCTAssertTrue(controller.rootView.explorerButton.isHidden)
+        XCTAssertTrue(controller.rootView.retryButton.isHidden)
+
         // The same sheet is reused after switching networks. A provider failure must
         // restore Retry even when the previous network could only open its explorer.
         presenter.didResetHistory()
@@ -419,6 +426,93 @@ final class WalletTransactionHistoryTests: XCTestCase {
         XCTAssertFalse(presenter.loadNext())
         presenter.retryHistory()
         XCTAssertEqual(input.reloads, 1)
+    }
+
+    func testCachedRegistryDoesNotSendWalletAddressesToRetiredHistoryHosts() throws {
+        let storage: CoreDataRepository<TransactionHistoryItem, CDTransactionHistoryItem> =
+            SubstrateDataStorageFacade.shared.createRepository()
+        let retired = try Self.registryChains().filter {
+            $0.externalApi?.history?.url.host?.hasSuffix(".tachi.soramitsu.co.jp") == true
+        }
+        XCTAssertFalse(retired.isEmpty)
+        for chain in retired {
+            XCTAssertNil(HistoryOperationFactoriesAssembly.createOperationFactory(
+                chain: chain, txStorage: AnyDataProviderRepository(storage)
+            ), chain.name)
+        }
+    }
+
+    func testNovaHistoryReusesOnlyCompleteRecentPagesAndKeepsOlderCursors() throws {
+        typealias Request = NetworkOperation<SubqueryHistoryData>
+        func query(_ operation: Operation) throws -> String {
+            let request = try XCTUnwrap(operation as? Request).requestFactory.createRequest()
+            let body = try XCTUnwrap(request.httpBody)
+            return try XCTUnwrap(JSONDecoder().decode([String: String].self, from: body)["query"])
+        }
+        let row = SubqueryHistoryElement(
+            identifier: "event", timestamp: "1797600999", address: "account", reward: nil,
+            extrinsic: nil, transfer: nil
+        )
+        let pageInfo = SubqueryPageInfo(startCursor: "first", endCursor: "last", hasNextPage: nil)
+        let now = Date(timeIntervalSince1970: 1_797_601_000)
+        for name in ["kusama-ah", "astar", "hydra", "bifrost-polkadot"] {
+            let url = try XCTUnwrap(URL(string: "https://subquery-history-\(name)-prod.novasama-tech.org"))
+            for count in 0 ... 2 {
+                let page = SubqueryHistoryOperationFactory.historyOperations(
+                    address: "account", pagination: Pagination(count: 2), url: url, filters: [], now: now
+                )
+                let recent = try XCTUnwrap(page.dependencies.first as? Request)
+                XCTAssertTrue(try query(recent).contains("timestamp: {greaterThan: \"1797514600\"}"))
+                XCTAssertFalse(try query(page.targetOperation).contains("greaterThan"))
+                XCTAssertEqual(page.targetOperation.dependencies, [recent])
+                let nodes = Array(repeating: row, count: count)
+                recent.result = .success(.init(historyElements: .init(pageInfo: pageInfo, nodes: nodes)))
+                page.targetOperation.configurationBlock?()
+                if count == 2 {
+                    let result = try XCTUnwrap(page.targetOperation.result).get()
+                    XCTAssertEqual(result.historyElements.pageInfo.endCursor, "last")
+                } else {
+                    XCTAssertNil(page.targetOperation.result, "Short and empty pages require the full lookup")
+                }
+            }
+            let next = SubqueryHistoryOperationFactory.historyOperations(
+                address: "account", pagination: Pagination(count: 2, context: ["endCursor": "last"]),
+                url: url, filters: []
+            )
+            XCTAssertTrue(next.dependencies.isEmpty)
+            XCTAssertTrue(try query(next.targetOperation).contains("after: \"last\""))
+            XCTAssertFalse(try query(next.targetOperation).contains("greaterThan"))
+        }
+        let ordinary = SubqueryHistoryOperationFactory.historyOperations(
+            address: "account", pagination: Pagination(count: 2),
+            url: try XCTUnwrap(URL(string: "https://subquery.example.org")), filters: []
+        )
+        XCTAssertTrue(ordinary.dependencies.isEmpty)
+        XCTAssertFalse(try query(ordinary.targetOperation).contains("greaterThan"))
+    }
+
+    func testSubqueryHistoryKeepsTransfersRewardsAndExtrinsicsWithoutFabricatingNullEvents() throws {
+        let response = """
+        {"data":{"historyElements":{"pageInfo":{"startCursor":"start","endCursor":"end"},"nodes":[
+          {"id":"1","timestamp":"1797601000","address":"account","transfer":null,"reward":null,"extrinsic":null},
+          {"id":"2","timestamp":"1797600999","address":"account","reward":null,"extrinsic":null,
+           "transfer":{"from":"sender","to":"account","amount":"123","fee":"2","success":true,"eventIdx":7}},
+          {"id":"3","timestamp":"1797600998","address":"account","transfer":null,"extrinsic":null,
+           "reward":{"stash":"account","amount":"13","era":112,"validator":"validator","eventIdx":8,"isReward":true}},
+          {"id":"4","timestamp":"1797600997","address":"account","transfer":null,"reward":null,
+           "extrinsic":{"module":"staking","call":"bond","fee":"1","hash":"0x1234","success":true}}
+        ]}}}
+        """
+        let decoded = try JSONDecoder().decode(GraphQLResponse<SubqueryHistoryData>.self, from: Data(response.utf8))
+        guard case let .data(data) = decoded else { return XCTFail("History page did not decode") }
+        let rows = data.historyElements.transactionNodes
+        XCTAssertEqual(rows.map(\.identifier), ["2", "3", "4"])
+        XCTAssertEqual(rows.first?.transfer?.receiver, "account")
+        XCTAssertNil(rows.first?.transfer?.block)
+        XCTAssertEqual(rows.first?.timestamp, "1797600999")
+        XCTAssertEqual(rows.compactMap { $0.reward?.eventIdx }, ["8"])
+        XCTAssertEqual(rows.last?.extrinsic?.call, "bond")
+        XCTAssertEqual(data.historyElements.pageInfo.toContext()?["endCursor"], "end")
     }
 
     func testHistoryRouting_everyFormerOklinkCatalogChain() throws {

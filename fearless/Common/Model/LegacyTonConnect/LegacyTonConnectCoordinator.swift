@@ -141,8 +141,15 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         if existing != nil {
             context = try await service.context(for: session, selectedNetwork: selectedNetwork)
         } else {
+            let bridge: URL
+            if connectionType == "http" {
+                let configured = try await store.bridgeURL(network: selectedNetwork)
+                bridge = try LegacyTonConnectBridgeTransport.bridgeForNewConnection(configured)
+            } else {
+                bridge = session.appUrl
+            }
             context = LegacyTonConnectSessionContext(
-                bridgeURL: connectionType == "http" ? try await store.bridgeURL(network: selectedNetwork) : session.appUrl,
+                bridgeURL: bridge,
                 network: selectedNetwork, lastEventId: nil
             )
         }

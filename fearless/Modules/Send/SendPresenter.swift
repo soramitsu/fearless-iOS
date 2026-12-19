@@ -360,7 +360,8 @@ final class SendPresenter {
         DispatchQueue.main.async {
             guard self.amountInputRevision == revision else { return }
             self.view?.didReceive(amountInputViewModel: inputViewModel)
-            let isVisible = chainAsset.chain.externalApi?.history != nil
+            // Parachains without a history service still have a local address book.
+            let isVisible = chainAsset.chain.externalApi?.history != nil || chainAsset.chain.paraId != nil
             self.view?.setHistoryButton(isVisible: isVisible)
         }
     }
