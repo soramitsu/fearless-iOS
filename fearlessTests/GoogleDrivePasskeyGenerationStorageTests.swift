@@ -789,6 +789,32 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         }
     }
 
+    func testAuthenticatedHeadAcceptsAFirstHeadOnlyAtKeyEpochOne() throws {
+        // The authority commits the first generation only at key epoch 1.
+        let binding = String(repeating: "c", count: 64)
+        let owner = "owner:" + String(repeating: "A", count: 43)
+        let namespace = "backup:" + String(repeating: "I", count: 43)
+        func first(epoch: Int64) throws -> PasskeyBackupAuthenticatedHead {
+            let head = try PasskeyBackupHeadDescriptor(
+                headRevision: 1, parentHeadRevision: 0, parentHeadSha256: nil,
+                generationId: String(repeating: "Q", count: 43), bundleSha256: String(repeating: "d", count: 64),
+                keyEpoch: epoch, driveFileID: "drive-Q", storageAccountBinding: binding
+            )
+            return try PasskeyBackupAuthenticatedHead(
+                ownerSubject: owner, backupNamespace: namespace, head: head, previous: nil,
+                expectedOwnerSubject: owner, expectedBackupNamespace: namespace,
+                expectedStorageAccountBinding: binding
+            )
+        }
+
+        XCTAssertNoThrow(try first(epoch: 1))
+        for epoch in [2, 7, Int64.max - 1, Int64.max] as [Int64] {
+            XCTAssertThrowsError(try first(epoch: epoch)) { error in
+                XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
+            }
+        }
+    }
+
     func testEmptyAuthenticatedHeadCannotChooseUncommittedDriveCandidate() async throws {
         let fixture = try fixture()
         let candidate = try fixture.store.prepareCandidate(fileID: fileID, generation: generation())

@@ -105,7 +105,10 @@ struct PasskeyBackupAuthenticatedHead: Equatable, CustomStringConvertible, Custo
         case (nil, nil):
             break
         case let (head?, nil):
-            guard head.headRevision == 1 else { throw PasskeyBackupAuthenticatedHeadError.brokenHistory }
+            // The authority commits the first generation only at key epoch 1.
+            guard head.headRevision == 1, head.keyEpoch == 1 else {
+                throw PasskeyBackupAuthenticatedHeadError.brokenHistory
+            }
         case let (head?, previous?):
             // The authority commits a child only at the same key epoch or one above it,
             // and never with a bundle digest it has already recorded. A pair it could not
