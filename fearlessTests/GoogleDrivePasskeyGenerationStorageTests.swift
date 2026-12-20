@@ -755,16 +755,18 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
                 keyEpoch: epoch, driveFileID: "drive-" + label, storageAccountBinding: binding
             )
         }
-        func pair(previousEpoch: Int64, headEpoch: Int64, revision: Int64 = 9, sameDigest: Bool = false) throws
-            -> PasskeyBackupAuthenticatedHead {
+        func pair(
+            previousEpoch: Int64, headEpoch: Int64, revision: Int64 = 9, sameDigest: Bool = false,
+            headBundle: String? = nil, previousParent: String = String(repeating: "b", count: 64)
+        ) throws -> PasskeyBackupAuthenticatedHead {
             let previousDigest = String(repeating: "a", count: 64)
             let previous = try descriptor(
-                revision: revision - 1, parent: String(repeating: "b", count: 64), bundle: previousDigest,
+                revision: revision - 1, parent: previousParent, bundle: previousDigest,
                 epoch: previousEpoch, label: "E"
             )
             let head = try descriptor(
                 revision: revision, parent: previousDigest,
-                bundle: sameDigest ? previousDigest : String(repeating: "d", count: 64),
+                bundle: headBundle ?? (sameDigest ? previousDigest : String(repeating: "d", count: 64)),
                 epoch: headEpoch, label: "Q"
             )
             let owner = "owner:" + String(repeating: "A", count: 43)
@@ -787,6 +789,14 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         }
         XCTAssertThrowsError(try pair(previousEpoch: 7, headEpoch: 7, sameDigest: true)) { error in
             XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
+        }
+        // The authority never records a digest twice: a head cannot carry its grandparent's digest, and the
+        // previous head cannot be its own parent.
+        XCTAssertThrowsError(try pair(previousEpoch: 7, headEpoch: 7, headBundle: String(repeating: "b", count: 64))) {
+            XCTAssertEqual($0 as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
+        }
+        XCTAssertThrowsError(try pair(previousEpoch: 7, headEpoch: 7, previousParent: String(repeating: "a", count: 64))) {
+            XCTAssertEqual($0 as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
         }
     }
 
