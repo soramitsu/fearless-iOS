@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "A Fearless não tem nenhum pagamento por resolver desta conta para cancelar. Já pode enviar novamente.";
 "transfer.pending.cancel.unavailable.message" = "A Fearless não conseguiu calcular a taxa do cancelamento, por isso nada foi enviado. Verifique a ligação e tente novamente.";
 "transfer.pending.cancel.fee_rose.message" = "A taxa de rede subiu acima do valor que confirmou, por isso nada foi enviado. Tente novamente para ver a nova taxa.";
+"transfer.pending.mortal_era.title" = "Transferência não enviada";
+"transfer.pending.mortal_era.message" = "Não está disponível uma era de transação mortal, por isso nada foi assinado nem enviado. Tente novamente daqui a pouco.";
 "NSPhotoLibraryUsageDescription" = "Fazer upload de fotos da biblioteca";
 "about.announcement" = "Receber Alertas";
 "about.ask.for.support" = "Pedir Apoio";

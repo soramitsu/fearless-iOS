@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "该账户没有可取消的未确定付款。您现在可以再次发送。";
 "transfer.pending.cancel.unavailable.message" = "Fearless 无法计算取消的费用，因此未发送任何内容。请检查网络连接后重试。";
 "transfer.pending.cancel.fee_rose.message" = "网络费用已超过您确认的金额，因此未发送任何内容。请重试以查看新的费用。";
+"transfer.pending.mortal_era.title" = "转账未发送";
+"transfer.pending.mortal_era.message" = "无法获取有时效的交易周期（mortal era），因此未签名也未发送任何内容。请稍后重试。";
 "NSPhotoLibraryUsageDescription" = "从图库加载照片";
 "about.announcement" = "接收通知";
 "about.ask.for.support" = "寻求支持";

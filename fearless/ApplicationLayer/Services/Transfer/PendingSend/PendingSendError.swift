@@ -25,6 +25,9 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     case cancelUnavailable
     /// The cancel's fee rose above the one the person confirmed; nothing was signed.
     case cancelFeeRose
+    /// A Substrate transfer would have had no mortal era, so it could never expire and would hold the account until
+    /// it was included; nothing was recorded, signed or sent.
+    case mortalEraUnavailable
 
     /// The case alone: error logs never carry the hash.
     var description: String {
@@ -47,6 +50,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             return "PendingSendError.cancelUnavailable"
         case .cancelFeeRose:
             return "PendingSendError.cancelFeeRose"
+        case .mortalEraUnavailable:
+            return "PendingSendError.mortalEraUnavailable"
         }
     }
 
@@ -56,7 +61,7 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
         case let .outcomeUnknown(hash), let .priorSendSucceeded(hash), let .priorSendCancelled(hash):
             return hash
         case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
-             .cancelFeeRose:
+             .cancelFeeRose, .mortalEraUnavailable:
             return nil
         }
     }
@@ -80,7 +85,7 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 message: "An earlier transaction from this account was cancelled"
             )
         case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
-             .cancelFeeRose:
+             .cancelFeeRose, .mortalEraUnavailable:
             return FearlessWalletConnect.JSONRPCError(
                 code: -32003,
                 message: "An earlier transaction from this account is unresolved"
@@ -108,6 +113,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             )
         case .nothingToCancel, .cancelUnavailable, .cancelFeeRose:
             return Self.localized("transfer.pending.cancel.failed.title", "Cancellation not sent", locale)
+        case .mortalEraUnavailable:
+            return Self.localized("transfer.pending.mortal_era.title", "Transfer not sent", locale)
         }
     }
 
@@ -183,6 +190,12 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 "transfer.pending.cancel.fee_rose.message",
                 "The network fee rose above the amount you confirmed, so nothing was sent. " +
                     "Try again to see the new fee.",
+                locale
+            )
+        case .mortalEraUnavailable:
+            return Self.localized(
+                "transfer.pending.mortal_era.message",
+                "A mortal transaction era is unavailable, so nothing was signed or sent. Try again in a moment.",
                 locale
             )
         }

@@ -27,6 +27,9 @@ public enum ExtrinsicSubmissionTrackingError: Error, Equatable {
     case unsupported
     /// The node returned a block header without a readable number.
     case unreadableHeader
+    /// A tracked extrinsic would have had an immortal era, so it could never expire and its sender could never send
+    /// again until it was included; nothing was signed or sent.
+    case mortalEraUnavailable
 }
 
 /// A service that does not track submissions refuses tracked ones: nothing is sent and nothing is read.

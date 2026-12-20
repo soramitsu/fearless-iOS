@@ -217,6 +217,26 @@ final class SubstrateTransferRetryTests: XCTestCase {
         XCTAssertEqual(fixture.extrinsic.submitCalls, 1)
     }
 
+    /// An immortal extrinsic never expires: in doubt, it would hold the sender until the nonce moved.
+    func testATransferWithoutAMortalityEndIsRefusedWithNothingRecordedOrSubmitted() async {
+        let fixture = SubstrateTransferFixture()
+        fixture.extrinsic.draft = SSFExtrinsicKit.ExtrinsicSubmissionDraft(
+            extrinsicHash: "0x" + String(repeating: "5b", count: 32),
+            nonce: 12,
+            mortalityEndBlock: nil
+        )
+
+        let result = await submit(fixture)
+
+        assertError(result, .mortalEraUnavailable)
+        XCTAssertEqual(fixture.extrinsic.events, ["draft"], "Nothing left the app")
+        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty, "Nothing was recorded")
+        XCTAssertEqual(
+            PendingSendError.mortalEraUnavailable.message(locale: Locale(identifier: "en")),
+            "A mortal transaction era is unavailable, so nothing was signed or sent. Try again in a moment."
+        )
+    }
+
     func testASuccessfulTransferLeavesNoRecord() async throws {
         let fixture = SubstrateTransferFixture()
 

@@ -56,6 +56,12 @@ enum SubstratePriorSendDecision: Equatable {
 }
 
 enum SubstratePendingSendGate {
+    /// Whether a signed extrinsic may be recorded and submitted: only one with a known mortality end. An immortal one
+    /// never expires, so a submission whose outcome is unknown would hold its account until the nonce moved.
+    static func admitsTracking(mortalityEndBlock: UInt64?) -> Bool {
+        mortalityEndBlock != nil
+    }
+
     /// Decides what a new send from the record's account may do.
     ///
     /// The head must be read before the nonce: a nonce that has not moved by the time a head past the mortality was

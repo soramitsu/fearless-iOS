@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "Fearless has no unresolved payment from this account to cancel. You can send again now.";
 "transfer.pending.cancel.unavailable.message" = "Fearless couldn't price the cancellation, so nothing was sent. Check your connection and try again.";
 "transfer.pending.cancel.fee_rose.message" = "The network fee rose above the amount you confirmed, so nothing was sent. Try again to see the new fee.";
+"transfer.pending.mortal_era.title" = "Transfer not sent";
+"transfer.pending.mortal_era.message" = "A mortal transaction era is unavailable, so nothing was signed or sent. Try again in a moment.";
 "NSPhotoLibraryUsageDescription" = "Load photos from library";
 "about.announcement" = "Receive Announcements";
 "about.ask.for.support" = "Ask for Support";

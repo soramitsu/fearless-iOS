@@ -479,7 +479,7 @@ extension WalletSendConfirmPresenter {
         case .outcomeUnknown, .priorSendSucceeded, .priorSendCancelled:
             (view as? FWTransferSealShowing)?.didBreakTransfer()
         case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
-             .cancelFeeRose:
+             .cancelFeeRose, .mortalEraUnavailable:
             feedback.play(.failure)
             (view as? FWTransferSealShowing)?.didBreakTransfer()
         }

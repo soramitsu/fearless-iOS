@@ -1,6 +1,7 @@
 import Foundation
 import IrohaCrypto
 import RobinHood
+import SSFEraKit
 import SSFExtrinsicKit
 import SSFModels
 import SSFSigner
@@ -62,6 +63,28 @@ final class SubstrateExtrinsicTrackingTests: XCTestCase {
         XCTAssertTrue(node.submitted.isEmpty)
     }
 
+    /// An immortal extrinsic never expires, so one whose outcome is unknown would hold its sender until the nonce
+    /// moved. A tracked submission refuses it before anything is signed.
+    func testAnImmortalEraIsRefusedBeforeSigningAndNothingIsHandedOverOrSubmitted() throws {
+        let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 7, finalizedNumber: 100)
+        let signer = TrackingSigner()
+        let service = try makeService(node: node, era: SSFEraKit.ImmortalEraOperationFactory())
+        var drafts: [SSFExtrinsicKit.ExtrinsicSubmissionDraft] = []
+
+        let result = submit(service, signer: signer) { drafts.append($0) }
+
+        XCTAssertThrowsError(try result.get()) { error in
+            XCTAssertEqual(
+                error as? ExtrinsicSubmissionTrackingError,
+                .mortalEraUnavailable,
+                "\(error); the node was asked \(node.engine.methods)"
+            )
+        }
+        XCTAssertEqual(signer.signCount, 0, "Nothing was signed")
+        XCTAssertTrue(drafts.isEmpty, "No draft was handed over")
+        XCTAssertTrue(node.submitted.isEmpty, "Nothing was submitted")
+    }
+
     func testTheFinalizedHeadAndTheNextNonceAreReadFromTheNode() throws {
         let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 41, finalizedNumber: 0x1234)
         let service = try makeService(node: node)
@@ -82,7 +105,10 @@ final class SubstrateExtrinsicTrackingTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeService(node: TrackingNode) throws -> SSFExtrinsicKit.ExtrinsicServiceProtocol {
+    private func makeService(
+        node: TrackingNode,
+        era: SSFEraKit.ExtrinsicEraOperationFactoryProtocol = SSFEraKit.MortalEraOperationFactory()
+    ) throws -> SSFExtrinsicKit.ExtrinsicServiceProtocol {
         try SSFExtrinsicKit.ExtrinsicService(
             accountId: TrackingNode.sender,
             chainFormat: .sfSubstrate(42),
@@ -90,7 +116,8 @@ final class SubstrateExtrinsicTrackingTests: XCTestCase {
             runtimeRegistry: Self.makeRegistry(),
             engine: node.engine,
             expectedGenesisHash: genesis,
-            operationManager: OperationManager()
+            operationManager: OperationManager(),
+            eraOperationFactory: era
         )
     }
 
@@ -102,6 +129,7 @@ final class SubstrateExtrinsicTrackingTests: XCTestCase {
 
     private func submit(
         _ service: SSFExtrinsicKit.ExtrinsicServiceProtocol,
+        signer: TrackingSigner = TrackingSigner(),
         beforeSubmission: @escaping (SSFExtrinsicKit.ExtrinsicSubmissionDraft) throws -> Void
     ) -> Result<String, Error> {
         var argument = "remark"
@@ -118,7 +146,7 @@ final class SubstrateExtrinsicTrackingTests: XCTestCase {
         return wait { completion in
             service.submit(
                 { try $0.adding(call: call) },
-                signer: TrackingSigner(),
+                signer: signer,
                 runningIn: .global(),
                 beforeSubmission: beforeSubmission,
                 completion: completion
@@ -203,9 +231,21 @@ private final class TrackingNode {
     }
 }
 
-/// Signs with a fixed signature, like the fee estimate's signer.
+/// Signs with a fixed signature, like the fee estimate's signer, and counts what it signed.
 private final class TrackingSigner: TransactionSignerProtocol {
+    private let lock = NSLock()
+    private var signed = 0
+
+    var signCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return signed
+    }
+
     func sign(_ originalData: Data) throws -> IRSignatureProtocol {
-        try SSFSigner.DummySigner(cryptoType: .sr25519).sign(originalData)
+        lock.lock()
+        signed += 1
+        lock.unlock()
+        return try SSFSigner.DummySigner(cryptoType: .sr25519).sign(originalData)
     }
 }

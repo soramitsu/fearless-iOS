@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "У Fearless нет неподтверждённого платежа с этого аккаунта, который можно отменить. Теперь можно отправить снова.";
 "transfer.pending.cancel.unavailable.message" = "Fearless не удалось рассчитать комиссию за отмену, поэтому ничего не отправлено. Проверьте подключение и попробуйте снова.";
 "transfer.pending.cancel.fee_rose.message" = "Комиссия сети превысила подтверждённую вами сумму, поэтому ничего не отправлено. Попробуйте снова, чтобы увидеть новую комиссию.";
+"transfer.pending.mortal_era.title" = "Перевод не отправлен";
+"transfer.pending.mortal_era.message" = "Ограниченный срок действия транзакции (mortal era) недоступен, поэтому ничего не подписано и не отправлено. Попробуйте ещё раз чуть позже.";
 "NSPhotoLibraryUsageDescription" = "Для выбора существующих изображений QR-кодов необходим доступ к библиотеке";
 "about.announcement" = "Следить за новостями в Telegram";
 "about.ask.for.support" = "Обратитесь за поддержкой";

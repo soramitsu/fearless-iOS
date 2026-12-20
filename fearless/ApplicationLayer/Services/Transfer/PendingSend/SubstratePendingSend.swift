@@ -57,6 +57,7 @@ enum SubstrateSubmissionFailure {
 /// Before the extrinsic leaves the app it records its hash, nonce and mortality. A node refusal removes the record,
 /// a returned hash removes it, and any other failure keeps it and is reported as `outcomeUnknown` with the hash. The
 /// next send from the same sender on the same chain first resolves the record with `SubstratePendingSendGate`.
+/// Only a mortal extrinsic is tracked: without a mortality end nothing is recorded or submitted.
 struct SubstratePendingSendGuard {
     let journal: PendingSendJournal<SubstratePendingSendRecord>
     let lookup: SubstratePendingSendLookup
@@ -80,6 +81,9 @@ struct SubstratePendingSendGuard {
         let now = now
         do {
             let hash = try await submit { draft in
+                guard SubstratePendingSendGate.admitsTracking(mortalityEndBlock: draft.mortalityEndBlock) else {
+                    throw PendingSendError.mortalEraUnavailable
+                }
                 let record = SubstratePendingSendRecord(
                     hash: draft.extrinsicHash,
                     nonce: draft.nonce,
@@ -100,6 +104,9 @@ struct SubstratePendingSendGuard {
         } catch {
             guard let record = recorded.record else {
                 // The extrinsic never left the app.
+                if case .mortalEraUnavailable? = error as? ExtrinsicSubmissionTrackingError {
+                    throw PendingSendError.mortalEraUnavailable
+                }
                 throw error
             }
             guard SubstrateSubmissionFailure.isDefiniteRefusal(error) else {

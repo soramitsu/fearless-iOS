@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "このアカウントにはキャンセルできる未確定の支払いがありません。今すぐ送金できます。";
 "transfer.pending.cancel.unavailable.message" = "キャンセルの手数料を算出できなかったため、何も送信されませんでした。接続を確認して、もう一度お試しください。";
 "transfer.pending.cancel.fee_rose.message" = "ネットワーク手数料が確認した金額を超えたため、何も送信されませんでした。もう一度お試しいただくと、新しい手数料が表示されます。";
+"transfer.pending.mortal_era.title" = "送金は送信されませんでした";
+"transfer.pending.mortal_era.message" = "有効期限付きのトランザクション期間（mortal era）を取得できなかったため、署名も送信もされていません。しばらくしてからもう一度お試しください。";
 "NSPhotoLibraryUsageDescription" = "ライブラリーから写真をアップロードする";
 "about.announcement" = "お知らせを受け取る";
 "about.ask.for.support" = "サポートを求める";

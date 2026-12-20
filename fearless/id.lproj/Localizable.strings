@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "Fearless tidak menemukan pembayaran yang belum selesai dari akun ini untuk dibatalkan. Anda dapat mengirim lagi sekarang.";
 "transfer.pending.cancel.unavailable.message" = "Fearless tidak dapat menghitung biaya pembatalan, jadi tidak ada yang dikirim. Periksa koneksi Anda dan coba lagi.";
 "transfer.pending.cancel.fee_rose.message" = "Biaya jaringan naik melebihi jumlah yang Anda konfirmasi, jadi tidak ada yang dikirim. Coba lagi untuk melihat biaya baru.";
+"transfer.pending.mortal_era.title" = "Transfer tidak dikirim";
+"transfer.pending.mortal_era.message" = "Era transaksi mortal tidak tersedia, jadi tidak ada yang ditandatangani atau dikirim. Coba lagi sebentar lagi.";
 "NSPhotoLibraryUsageDescription" = "Memuat foto dari library";
 "about.announcement" = "Terima pengumuman";
 "about.ask.for.support" = "Tanya untuk bantuan";

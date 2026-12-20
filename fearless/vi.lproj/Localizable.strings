@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "Fearless không có khoản thanh toán chưa xác định nào từ tài khoản này để hủy. Bạn có thể gửi lại ngay.";
 "transfer.pending.cancel.unavailable.message" = "Fearless không thể tính phí cho lệnh hủy, vì vậy không có gì được gửi. Hãy kiểm tra kết nối và thử lại.";
 "transfer.pending.cancel.fee_rose.message" = "Phí mạng đã tăng vượt quá số tiền bạn xác nhận, vì vậy không có gì được gửi. Hãy thử lại để xem phí mới.";
+"transfer.pending.mortal_era.title" = "Chưa gửi giao dịch chuyển tiền";
+"transfer.pending.mortal_era.message" = "Không có kỳ giao dịch có thời hạn (mortal era), vì vậy không có gì được ký hoặc gửi. Hãy thử lại sau ít phút.";
 "NSPhotoLibraryUsageDescription" = "Tải ảnh từ thư viện";
 "about.announcement" = "Nhận thông báo";
 "about.ask.for.support" = "Yêu cầu hỗ trợ";

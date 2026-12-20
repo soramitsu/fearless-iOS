@@ -2,6 +2,7 @@ import Foundation
 import IrohaCrypto
 import RobinHood
 import SSFCrypto
+import SSFEraKit
 import SSFModels
 import SSFRuntimeCodingService
 import SSFSigner
@@ -91,6 +92,7 @@ public final class ExtrinsicService {
     ///   i.e. the catalog chain id of the chain `engine` is connected to. Every extrinsic is
     ///   signed against this hash; fee estimates and submissions fail when the node reports
     ///   another one.
+    /// - Parameter eraOperationFactory: The era of every extrinsic. A tracked submission refuses an immortal one.
     public init(
         accountId: AccountId,
         chainFormat: SFChainFormat,
@@ -98,7 +100,8 @@ public final class ExtrinsicService {
         runtimeRegistry: RuntimeCodingServiceProtocol,
         engine: JSONRPCEngine,
         expectedGenesisHash: String,
-        operationManager: OperationManagerProtocol
+        operationManager: OperationManagerProtocol,
+        eraOperationFactory: ExtrinsicEraOperationFactoryProtocol = MortalEraOperationFactory()
     ) {
         operationFactory = ExtrinsicOperationFactory(
             accountId: accountId,
@@ -106,7 +109,8 @@ public final class ExtrinsicService {
             cryptoType: cryptoType,
             runtimeRegistry: runtimeRegistry,
             engine: engine,
-            expectedGenesisHash: expectedGenesisHash
+            expectedGenesisHash: expectedGenesisHash,
+            eraOperationFactory: eraOperationFactory
         )
 
         self.operationManager = operationManager

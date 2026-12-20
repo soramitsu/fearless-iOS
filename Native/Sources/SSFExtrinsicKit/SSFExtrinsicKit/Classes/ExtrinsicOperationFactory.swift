@@ -180,14 +180,18 @@ final class ExtrinsicOperationFactory {
         createExtrinsicOperations(
             customClosure: customClosure,
             numberOfExtrinsics: numberOfExtrinsics,
+            requireMortalEra: false,
             signingClosure: signingClosure
         ).wrapper
     }
 
+    /// - Parameter requireMortalEra: refuse with `ExtrinsicSubmissionTrackingError.mortalEraUnavailable`, before
+    ///   anything is signed, when the era would be immortal.
     // swiftlint:disable:next function_body_length
     private func createExtrinsicOperations(
         customClosure: @escaping ExtrinsicBuilderIndexedClosure,
         numberOfExtrinsics: Int,
+        requireMortalEra: Bool,
         signingClosure: @escaping (Data) throws -> Data
     ) -> BuiltExtrinsicOperations {
         let currentCryptoType = cryptoType
@@ -218,6 +222,9 @@ final class ExtrinsicOperationFactory {
             let nonce = try nonceOperation.extractNoCancellableResultData()
             let codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
             let era = try eraWrapper.targetOperation.extractNoCancellableResultData().extrinsicEra
+            if requireMortalEra, case .immortal = era {
+                throw ExtrinsicSubmissionTrackingError.mortalEraUnavailable
+            }
             let eraBlockHash = try eraBlockOperation.extractNoCancellableResultData()
 
             let account: MultiAddress = codingFactory.metadata.multiAddressParameter(
@@ -465,9 +472,11 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
         signer: TransactionSignerProtocol,
         beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure
     ) -> CompoundOperationWrapper<String> {
+        // A tracked extrinsic must expire: only then can a submission whose outcome is unknown be settled.
         let built = createExtrinsicOperations(
             customClosure: { builder, _ in try closure(builder) },
             numberOfExtrinsics: 1,
+            requireMortalEra: true,
             signingClosure: { data in try signer.sign(data).rawData() }
         )
 
@@ -478,10 +487,10 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             }
             let nonce = try built.nonce.extractNoCancellableResultData()
             let era = try built.era.extractNoCancellableResultData()
-            let mortalityEnd: UInt64?
+            let mortalityEnd: UInt64
             switch era.extrinsicEra {
             case .immortal:
-                mortalityEnd = nil
+                throw ExtrinsicSubmissionTrackingError.mortalEraUnavailable
             case let .mortal(period, _):
                 mortalityEnd = UInt64(era.blockNumber) + period
             }

@@ -31,6 +31,8 @@
 "transfer.pending.cancel.nothing.message" = "Fearless bu hesapta iptal edilecek sonuçlanmamış bir ödeme bulamadı. Şimdi yeniden gönderebilirsiniz.";
 "transfer.pending.cancel.unavailable.message" = "Fearless iptalin ücretini hesaplayamadı, bu nedenle hiçbir şey gönderilmedi. Bağlantınızı kontrol edip yeniden deneyin.";
 "transfer.pending.cancel.fee_rose.message" = "Ağ ücreti onayladığınız tutarın üzerine çıktı, bu nedenle hiçbir şey gönderilmedi. Yeni ücreti görmek için yeniden deneyin.";
+"transfer.pending.mortal_era.title" = "Transfer gönderilmedi";
+"transfer.pending.mortal_era.message" = "Süreli (mortal) bir işlem dönemi alınamadı, bu nedenle hiçbir şey imzalanmadı veya gönderilmedi. Biraz sonra yeniden deneyin.";
 "NSPhotoLibraryUsageDescription" = "Kitaplıktan fotoğraf yükle";
 "about.announcement" = "Duyuruları Alın";
 "about.ask.for.support" = "Destek İsteyin";
