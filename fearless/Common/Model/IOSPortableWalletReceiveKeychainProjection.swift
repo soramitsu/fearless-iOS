@@ -232,20 +232,22 @@ enum IOSReceiveKeychainProjection {
         sourceRole: UInt8, binding: UInt8, source: Codec.Slot,
         wallet: Codec.Wallet, value: Data
     ) throws {
-        let primary: Codec.Slot?
+        let primaries: [Codec.Slot]
         switch (binding, sourceRole) {
         case (1, 1), (2, 1):
-            primary = wallet.slots.first {
+            // The current and the legacy Substrate root share one Keychain item. Each root
+            // that exists must hold this key, or the other root's key would be dropped.
+            primaries = wallet.slots.filter {
                 $0.role == Codec.Role.substrateRoot || $0.role == Codec.Role.legacySubstrate
             }
         case (1, 2), (3, 2):
-            primary = wallet.slots.first { $0.role == Codec.Role.evmRoot }
+            primaries = wallet.slots.filter { $0.role == Codec.Role.evmRoot }
         case (1, 3), (4, 3):
-            primary = wallet.slots.first { $0.role == Codec.Role.tonRoot }
+            primaries = wallet.slots.filter { $0.role == Codec.Role.tonRoot }
         case (5, 1), (5, 2):
             let chainID = try Codec.strictText(source.value(FieldID.bindingChainID), allowEmpty: false)
             let accountID = try source.value(FieldID.bindingAccountID)
-            primary = try wallet.slots.first { candidate in
+            primaries = try wallet.slots.filter { candidate in
                 guard candidate.role == Codec.Role.chainAccount, candidate.key == chainID else {
                     return false
                 }
@@ -263,14 +265,16 @@ enum IOSReceiveKeychainProjection {
         default:
             return
         }
-        if binding == 1, primary == nil {
+        if binding == 1, primaries.isEmpty {
             // A wallet-wide historical item without an active primary root is
             // retained, but it must not conflict with a root that does exist.
             return
         }
-        guard let primary,
-              try Data(primary.value(FieldID.privateKey)) == value else {
-            throw ProjectionError.invalidSource
+        guard !primaries.isEmpty else { throw ProjectionError.invalidSource }
+        for primary in primaries {
+            guard try Data(primary.value(FieldID.privateKey)) == value else {
+                throw ProjectionError.invalidSource
+            }
         }
     }
 }

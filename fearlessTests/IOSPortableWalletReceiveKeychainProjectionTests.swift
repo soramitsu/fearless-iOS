@@ -262,6 +262,34 @@ final class IOSReceiveKeychainProjectionTests: XCTestCase {
         }
     }
 
+    func testCurrentAndLegacySubstrateRootsMustHoldTheSameKey() throws {
+        // Both roots share one Keychain item, so different keys cannot both be installed.
+        let tag = KeystoreTagV2.substrateSecretKeyTagForMetaId(destinationID)
+        for binding: UInt8 in [1, 2] {
+            var differing = wallet(slots: [
+                substrateRoot(secret: [0xA1]), legacySubstrate(secret: [0xB2]),
+                source("0000", role: 1, binding: binding, bytes: [0xA1])
+            ])
+            defer { differing.clearSecrets() }
+            let differingBytes = try Codec.encode(differing)
+            let differingRecord = journal(differingBytes, wallet: differing.wallets[0], keys: [(tag, Data([0xA1]))])
+            XCTAssertThrowsError(try Projection.project(semantic: differingBytes, journal: differingRecord)) { error in
+                XCTAssertEqual(error as? Projection.ProjectionError, .invalidSource)
+            }
+
+            var matching = wallet(slots: [
+                substrateRoot(secret: [0xA1]), legacySubstrate(secret: [0xA1]),
+                source("0000", role: 1, binding: binding, bytes: [0xA1])
+            ])
+            defer { matching.clearSecrets() }
+            let matchingBytes = try Codec.encode(matching)
+            let matchingRecord = journal(matchingBytes, wallet: matching.wallets[0], keys: [(tag, Data([0xA1]))])
+            var projected = try Projection.project(semantic: matchingBytes, journal: matchingRecord)
+            XCTAssertEqual(projected.map(\.tag), [tag])
+            for index in projected.indices { projected[index].clearSecret() }
+        }
+    }
+
     func testChainExportFieldsRequireMatchingScopedOriginalSources() throws {
         let accountID = Data(repeating: 0xAB, count: 20)
         let cases: [ExportSourceCase] = [
@@ -305,6 +333,22 @@ private extension IOSReceiveKeychainProjectionTests {
         Codec.Slot(role: Codec.Role.evmRoot, key: "", fields: [
             field(FieldID.publicKey, [1]), field(FieldID.privateKey, secret),
             field(FieldID.accountIDOrAddress, [2]), field(FieldID.sourceRecipe, [0])
+        ])
+    }
+
+    private func substrateRoot(secret: [UInt8]) -> Codec.Slot {
+        Codec.Slot(role: Codec.Role.substrateRoot, key: "", fields: [
+            field(FieldID.publicKey, [1]), field(FieldID.privateKey, secret),
+            field(FieldID.accountIDOrAddress, [2]), field(FieldID.cryptoType, [1]),
+            field(FieldID.sourceRecipe, [0])
+        ])
+    }
+
+    private func legacySubstrate(secret: [UInt8]) -> Codec.Slot {
+        Codec.Slot(role: Codec.Role.legacySubstrate, key: "", fields: [
+            field(FieldID.publicKey, [1]), field(FieldID.privateKey, secret),
+            field(FieldID.accountIDOrAddress, Array("5Legacy".utf8)), field(FieldID.cryptoType, [1]),
+            field(FieldID.sourceRecipe, [2])
         ])
     }
 
