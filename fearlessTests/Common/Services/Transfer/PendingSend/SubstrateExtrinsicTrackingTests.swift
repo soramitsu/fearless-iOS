@@ -1,0 +1,211 @@
+import Foundation
+import IrohaCrypto
+import RobinHood
+import SSFExtrinsicKit
+import SSFModels
+import SSFSigner
+import SSFUtils
+import XCTest
+@testable import fearless
+
+/// The extrinsic service hands the signed extrinsic's hash, nonce and mortality to the sender before the extrinsic
+/// leaves the app, and sends nothing when the sender cannot record them.
+final class SubstrateExtrinsicTrackingTests: XCTestCase {
+    private let genesis = String(repeating: "ab", count: 32)
+    private let eraBlockHash = "0x" + String(repeating: "cd", count: 32)
+
+    func testTheDraftIsHandedOverBeforeTheExtrinsicIsSubmittedAndNamesIt() throws {
+        let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 7, finalizedNumber: 100)
+        let service = try makeService(node: node)
+        var drafts: [SSFExtrinsicKit.ExtrinsicSubmissionDraft] = []
+        var submissionsSeenByTheDraft: [Int] = []
+
+        let result = submit(service) { draft in
+            drafts.append(draft)
+            submissionsSeenByTheDraft.append(node.submitted.count)
+        }
+
+        if case let .failure(error) = result, drafts.isEmpty {
+            XCTFail("Failed before the draft: \(error); the node was asked \(node.engine.methods)")
+        }
+        let draft = try XCTUnwrap(drafts.first)
+        XCTAssertEqual(drafts.count, 1)
+        XCTAssertEqual(submissionsSeenByTheDraft, [0], "The draft comes before the submission")
+        let extrinsic = try XCTUnwrap(node.submitted.first)
+        XCTAssertEqual(node.submitted.count, 1)
+        XCTAssertEqual(draft.extrinsicHash, try Data(hexStringSSF: extrinsic).blake2b32().toHex(includePrefix: true))
+        XCTAssertEqual(try result.get(), draft.extrinsicHash)
+        XCTAssertEqual(draft.nonce, 7)
+
+        // The era is born at the finalized block it was asked for; it ends one period later.
+        XCTAssertTrue(node.blockHashRequests.contains(100))
+        let end = try XCTUnwrap(draft.mortalityEndBlock)
+        let period = end - 100
+        XCTAssertGreaterThanOrEqual(period, 4)
+        XCTAssertLessThanOrEqual(period, 1 << 16)
+        XCTAssertEqual(period & (period - 1), 0, "The period is a power of two")
+    }
+
+    func testNothingIsSubmittedWhenTheDraftCannotBeRecorded() throws {
+        let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 7, finalizedNumber: 100)
+        let service = try makeService(node: node)
+
+        let result = submit(service) { _ in throw PendingSendError.recordUnavailable }
+
+        XCTAssertThrowsError(try result.get()) { error in
+            XCTAssertEqual(
+                error as? PendingSendError,
+                .recordUnavailable,
+                "\(error); the node was asked \(node.engine.methods)"
+            )
+        }
+        XCTAssertTrue(node.submitted.isEmpty)
+    }
+
+    func testTheFinalizedHeadAndTheNextNonceAreReadFromTheNode() throws {
+        let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 41, finalizedNumber: 0x1234)
+        let service = try makeService(node: node)
+
+        let head = wait { service.fetchFinalizedHeadNumber(runningIn: .global(), completion: $0) }
+        XCTAssertEqual(try head.get(), 0x1234)
+        XCTAssertEqual(try wait { service.fetchSenderNextNonce(runningIn: .global(), completion: $0) }.get(), 41)
+        XCTAssertEqual(service.senderAccountId, TrackingNode.sender)
+    }
+
+    func testAnUnreadableHeadIsAnError() throws {
+        let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 1, finalizedNumber: 1)
+        node.headerNumber = "0x"
+        let service = try makeService(node: node)
+
+        XCTAssertThrowsError(try wait { service.fetchFinalizedHeadNumber(runningIn: .global(), completion: $0) }.get())
+    }
+
+    // MARK: - Helpers
+
+    private func makeService(node: TrackingNode) throws -> SSFExtrinsicKit.ExtrinsicServiceProtocol {
+        try SSFExtrinsicKit.ExtrinsicService(
+            accountId: TrackingNode.sender,
+            chainFormat: .sfSubstrate(42),
+            cryptoType: .sr25519,
+            runtimeRegistry: Self.makeRegistry(),
+            engine: node.engine,
+            expectedGenesisHash: genesis,
+            operationManager: OperationManager()
+        )
+    }
+
+    /// Westend metadata v14 names the signer's Address type in the extrinsic parameters;
+    /// the older fixture cannot, and signing fails before any draft exists.
+    private static func makeRegistry() throws -> RuntimeCodingServiceStub {
+        try RuntimeCodingServiceStub(factory: RuntimeCodingServiceStub.createWestendCodingFactory(metadataVersion: 14))
+    }
+
+    private func submit(
+        _ service: SSFExtrinsicKit.ExtrinsicServiceProtocol,
+        beforeSubmission: @escaping (SSFExtrinsicKit.ExtrinsicSubmissionDraft) throws -> Void
+    ) -> Result<String, Error> {
+        var argument = "remark"
+        if let factory = try? Self.makeRegistry().factory,
+           let function = try? factory.metadata.getFunction(from: "System", with: "remark"),
+           let name = function.arguments.first?.name {
+            argument = name
+        }
+        let call = RuntimeCall(
+            moduleName: "System",
+            callName: "remark",
+            args: JSON.dictionaryValue([argument: .arrayValue([])])
+        )
+        return wait { completion in
+            service.submit(
+                { try $0.adding(call: call) },
+                signer: TrackingSigner(),
+                runningIn: .global(),
+                beforeSubmission: beforeSubmission,
+                completion: completion
+            )
+        }
+    }
+
+    private func wait<T>(_ start: (@escaping (Result<T, Error>) -> Void) -> Void) -> Result<T, Error> {
+        let finished = expectation(description: "finished")
+        var outcome: Result<T, Error> = .failure(TrackingNode.Unanswered())
+        start { result in
+            outcome = result
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 30)
+        return outcome
+    }
+}
+
+/// A node of a chain whose genesis, era block, nonce and finalized head are fixed. It answers a submission with the
+/// extrinsic's hash and remembers what was submitted.
+private final class TrackingNode {
+    struct Unanswered: Error {}
+
+    static let sender = Data(repeating: 0x2A, count: 32)
+
+    let engine: CovFRtMethodEngine
+    var headerNumber: String
+    private let lock = NSLock()
+    private var submittedStore: [String] = []
+    private var blockHashStore: [UInt64] = []
+
+    var submitted: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return submittedStore
+    }
+
+    var blockHashRequests: [UInt64] {
+        lock.lock()
+        defer { lock.unlock() }
+        return blockHashStore
+    }
+
+    init(genesis: String, eraBlockHash: String, nonce: UInt32, finalizedNumber: UInt64) {
+        headerNumber = "0x" + String(finalizedNumber, radix: 16)
+        var node: TrackingNode?
+        engine = CovFRtMethodEngine { method, params in
+            guard let node else { throw Unanswered() }
+            switch method {
+            case RPCMethod.getBlockHash:
+                let number = params.first.flatMap { UInt64($0.dropFirst(2), radix: 16) } ?? 0
+                node.record(blockHash: number)
+                return number == 0 ? "0x" + genesis : eraBlockHash
+            case RPCMethod.getExtrinsicNonce:
+                return nonce
+            case RPCMethod.getFinalizedBlockHash:
+                return "0xfinal"
+            case RPCMethod.getBlockHeader:
+                return covFRtHeader(number: node.headerNumber, parent: "")
+            case RPCMethod.submitExtrinsic:
+                let extrinsic = try params.first ?? { throw Unanswered() }()
+                node.record(submitted: extrinsic)
+                return try Data(hexStringSSF: extrinsic).blake2b32().toHex(includePrefix: true)
+            default:
+                throw Unanswered()
+            }
+        }
+        node = self
+    }
+
+    private func record(submitted extrinsic: String) {
+        lock.lock()
+        submittedStore.append(extrinsic)
+        lock.unlock()
+    }
+
+    private func record(blockHash number: UInt64) {
+        lock.lock()
+        blockHashStore.append(number)
+        lock.unlock()
+    }
+}
+
+/// Signs with a fixed signature, like the fee estimate's signer.
+private final class TrackingSigner: TransactionSignerProtocol {
+    func sign(_ originalData: Data) throws -> IRSignatureProtocol {
+        try SSFSigner.DummySigner(cryptoType: .sr25519).sign(originalData)
+    }
+}

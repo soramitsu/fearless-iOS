@@ -369,7 +369,13 @@ final class SendDepencyContainer: SendDependencyPreparing {
             )
 
             let callFactory = SubstrateCallFactoryDefault(runtimeService: nativeRuntimeService)
-            return SubstrateTransferService(extrinsicService: extrinsicService, callFactory: callFactory, signer: signer)
+            return SubstrateTransferService(
+                extrinsicService: extrinsicService,
+                callFactory: callFactory,
+                signer: signer,
+                walletId: accountResponse.walletId,
+                chainId: chainAsset.chain.chainId
+            )
         }
 
         if chainAsset.chain.chainBaseType == .ethereum {

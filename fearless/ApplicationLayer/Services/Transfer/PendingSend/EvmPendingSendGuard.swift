@@ -99,9 +99,9 @@ enum EvmBroadcastFailure {
     ]
 }
 
-/// Lets only one send per EVM sender and chain run in this process at a time.
-final class EvmSendScopeRegistry {
-    static let shared = EvmSendScopeRegistry()
+/// Lets only one send per sender and chain (and, for Substrate, wallet) run in this process at a time.
+final class PendingSendScopeRegistry {
+    static let shared = PendingSendScopeRegistry()
 
     private let lock = NSLock()
     private var active: Set<String> = []
@@ -137,10 +137,10 @@ struct EvmPendingSendGuard {
         broadcast: (EthereumSignedTransaction) async throws -> EthereumData
     ) async throws -> EthereumData {
         let scope = PendingSendJournals.evmScope(chainId: chainId, sender: sender.hex(eip55: false))
-        guard EvmSendScopeRegistry.shared.begin(scope) else {
+        guard PendingSendScopeRegistry.shared.begin(scope) else {
             throw PendingSendError.priorSendUnresolved(canReplace: false)
         }
-        defer { EvmSendScopeRegistry.shared.end(scope) }
+        defer { PendingSendScopeRegistry.shared.end(scope) }
 
         let replaced = try await resolve(scope: scope, sender: sender, intent: intent)
         let requiredNonce = replaced?.nonce
@@ -191,10 +191,10 @@ struct EvmPendingSendGuard {
     /// `send` checks again when it is signed.
     func requiredNonce(chainId: String, sender: EthereumAddress, intent: EvmSendIntent) async throws -> UInt64? {
         let scope = PendingSendJournals.evmScope(chainId: chainId, sender: sender.hex(eip55: false))
-        guard EvmSendScopeRegistry.shared.begin(scope) else {
+        guard PendingSendScopeRegistry.shared.begin(scope) else {
             throw PendingSendError.priorSendUnresolved(canReplace: false)
         }
-        defer { EvmSendScopeRegistry.shared.end(scope) }
+        defer { PendingSendScopeRegistry.shared.end(scope) }
 
         return try await resolve(scope: scope, sender: sender, intent: intent)?.nonce
     }

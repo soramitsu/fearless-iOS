@@ -1,0 +1,185 @@
+import Foundation
+import SSFExtrinsicKit
+import SSFModels
+import SSFUtils
+
+/// What the gate reads from the chain before a new send.
+protocol SubstratePendingSendLookup {
+    func finalizedHeadNumber() async throws -> UInt64
+    func nextNonce() async throws -> UInt32
+}
+
+/// Reads through the extrinsic service that signs for the sender.
+struct SubstrateExtrinsicPendingSendLookup: SubstratePendingSendLookup {
+    let service: SSFExtrinsicKit.ExtrinsicServiceProtocol
+
+    func finalizedHeadNumber() async throws -> UInt64 {
+        try await withCheckedThrowingContinuation { continuation in
+            service.fetchFinalizedHeadNumber(runningIn: .global()) { continuation.resume(with: $0) }
+        }
+    }
+
+    func nextNonce() async throws -> UInt32 {
+        try await withCheckedThrowingContinuation { continuation in
+            service.fetchSenderNextNonce(runningIn: .global()) { continuation.resume(with: $0) }
+        }
+    }
+}
+
+enum SubstrateSubmissionFailure {
+    /// Whether the node refused the extrinsic, so that it cannot be included. Any other failure, a timeout or a lost
+    /// connection above all, leaves the extrinsic possibly accepted.
+    static func isDefiniteRefusal(_ error: Error) -> Bool {
+        if let engineError = error as? JSONRPCEngineError {
+            return engineError == .requestNotSent
+        }
+        guard let rpcError = error as? SSFUtils.JSONRPCError else {
+            return false
+        }
+        let text = (rpcError.message + " " + (rpcError.data ?? "")).lowercased()
+        switch rpcError.code {
+        case 1010:
+            // "Invalid Transaction", except a stale nonce: that nonce may be the earlier extrinsic's own.
+            return !["stale", "outdated"].contains { text.contains($0) }
+        case 1011, 1014:
+            // The node could not validate it, or a transaction with the same nonce and a higher priority is in the
+            // pool: this one was not imported.
+            return true
+        default:
+            // 1012 temporarily banned and 1013 already imported mean the node has seen this very extrinsic.
+            return false
+        }
+    }
+}
+
+/// The gate every Substrate transfer of the wallet passes, per (wallet, chain, sender).
+///
+/// Before the extrinsic leaves the app it records its hash, nonce and mortality. A node refusal removes the record,
+/// a returned hash removes it, and any other failure keeps it and is reported as `outcomeUnknown` with the hash. The
+/// next send from the same sender on the same chain first resolves the record with `SubstratePendingSendGate`.
+struct SubstratePendingSendGuard {
+    let journal: PendingSendJournal<SubstratePendingSendRecord>
+    let lookup: SubstratePendingSendLookup
+    var now: () -> Date = Date.init
+
+    /// - Parameter submit: builds, signs and submits the extrinsic. It must call the closure it is given with the
+    ///   signed extrinsic's draft before the extrinsic leaves the app, and send nothing when that closure throws.
+    func send(
+        scope: String,
+        submit: (@escaping ExtrinsicBeforeSubmissionClosure) async throws -> String
+    ) async throws -> String {
+        guard PendingSendScopeRegistry.shared.begin(scope) else {
+            throw PendingSendError.priorSendUnresolved(canReplace: false)
+        }
+        defer { PendingSendScopeRegistry.shared.end(scope) }
+
+        try await resolve(scope: scope)
+
+        let recorded = RecordedDraft()
+        let journal = journal
+        let now = now
+        do {
+            let hash = try await submit { draft in
+                let record = SubstratePendingSendRecord(
+                    hash: draft.extrinsicHash,
+                    nonce: draft.nonce,
+                    mortalityEndBlock: draft.mortalityEndBlock,
+                    recordedAt: now()
+                )
+                do {
+                    try journal.save(record, for: scope, now: now())
+                } catch {
+                    throw PendingSendError.recordUnavailable
+                }
+                recorded.set(record)
+            }
+            if let record = recorded.record {
+                journal.remove(scope: scope, now: now()) { $0.hash == record.hash }
+            }
+            return hash
+        } catch {
+            guard let record = recorded.record else {
+                // The extrinsic never left the app.
+                throw error
+            }
+            guard SubstrateSubmissionFailure.isDefiniteRefusal(error) else {
+                throw PendingSendError.outcomeUnknown(hash: record.hash)
+            }
+            journal.remove(scope: scope, now: now()) { $0.hash == record.hash }
+            throw error
+        }
+    }
+
+    /// Settles the scope's record before a send; throws when the send must stop.
+    private func resolve(scope: String) async throws {
+        let previous: SubstratePendingSendRecord?
+        do {
+            previous = try journal.record(for: scope, now: now())
+        } catch {
+            throw PendingSendError.priorSendCheckFailed
+        }
+        guard let previous else {
+            return
+        }
+
+        let decision = await decide(previous: previous)
+        if decision.clearsRecord {
+            journal.remove(scope: scope, now: now()) { $0.hash == previous.hash }
+        }
+
+        switch decision {
+        case let .priorSendIncluded(hash):
+            throw PendingSendError.priorSendSucceeded(hash: hash)
+        case .refuseUnresolved:
+            throw PendingSendError.priorSendUnresolved(canReplace: false)
+        case .refuseLookupFailed:
+            throw PendingSendError.priorSendCheckFailed
+        case .noPriorSend, .priorSendExpired:
+            return
+        }
+    }
+
+    /// Reads the finalized head, then the nonce, and decides. A head that cannot be read stops the lookup.
+    private func decide(previous: SubstratePendingSendRecord) async -> SubstratePriorSendDecision {
+        let head: SubstrateHeadLookup
+        do {
+            head = try .value(await lookup.finalizedHeadNumber())
+        } catch {
+            return SubstratePendingSendGate.decide(record: previous, finalizedHead: .failed, accountNonce: .failed)
+        }
+
+        let nonce: SubstrateNonceLookup
+        do {
+            nonce = try .value(await lookup.nextNonce())
+        } catch {
+            nonce = .failed
+        }
+        return SubstratePendingSendGate.decide(record: previous, finalizedHead: head, accountNonce: nonce)
+    }
+}
+
+/// The record written for the submission under way, if any.
+private final class RecordedDraft {
+    private let lock = NSLock()
+    private var stored: SubstratePendingSendRecord?
+
+    var record: SubstratePendingSendRecord? {
+        lock.withLock { stored }
+    }
+
+    func set(_ record: SubstratePendingSendRecord) {
+        lock.withLock { stored = record }
+    }
+}
+
+extension PendingSendJournals {
+    static let substrateKey = "substrate.pending_send_journal.v1"
+
+    /// Per (wallet, chain, sender) Substrate transfers.
+    static let substrate = PendingSendJournal<SubstratePendingSendRecord>(key: substrateKey)
+
+    static func substrateScope(walletId: String?, chainId: String, sender: AccountId) -> String {
+        let wallet = walletId.map { $0.isEmpty ? "-" : $0 } ?? "-"
+        return "substrate:\(wallet):\(chainId.lowercased()):\(sender.toHex(includePrefix: true))"
+    }
+}

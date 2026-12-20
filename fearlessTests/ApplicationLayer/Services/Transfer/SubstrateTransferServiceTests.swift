@@ -4,6 +4,16 @@ import XCTest
 @testable import fearless
 
 final class SubstrateTransferServiceTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        SubstratePendingSendTestJournal.reset()
+    }
+
+    override func tearDown() {
+        SubstratePendingSendTestJournal.reset()
+        super.tearDown()
+    }
+
     func testAsyncFeePreservesRecipientFullPrecisionAmountAndTip() async throws {
         let f = SubstrateTransferFixture()
         let fee = try await f.service.estimateFee(for: f.transfer(tip: 101))
@@ -103,11 +113,11 @@ final class SubstrateTransferServiceTests: XCTestCase {
         XCTAssertEqual(f.signer.calls, 0)
     }
 
-    func testSubmitPropagatesRemoteFailure() async throws {
+    func testSubmissionFailureAfterTheExtrinsicLeftIsReportedInDoubtWithItsHash() async throws {
         let f = SubstrateTransferFixture()
         f.extrinsic.submitted = .failure(SubstrateTransferFailure.submit)
         do { _ = try await f.service.submit(transfer: f.transfer()); XCTFail("Submission failure must propagate") }
-        catch { XCTAssertEqual(error as? SubstrateTransferFailure, .submit) }
+        catch { XCTAssertEqual(error as? PendingSendError, .outcomeUnknown(hash: f.extrinsic.draft.extrinsicHash)) }
     }
 
     func testSubmitPropagatesBuilderFailure() async throws {
@@ -141,11 +151,11 @@ final class SubstrateTransferServiceTests: XCTestCase {
         XCTAssertTrue(try (XCTUnwrap(f.extrinsic.signers.first) as AnyObject) === f.signer)
     }
 
-    func testXorlessSubmitPropagatesRemoteFailure() async throws {
+    func testXorlessSubmissionFailureAfterTheExtrinsicLeftIsReportedInDoubtWithItsHash() async throws {
         let f = SubstrateTransferFixture()
         f.extrinsic.submitted = .failure(SubstrateTransferFailure.submit)
         do { _ = try await f.service.submit(transfer: f.xorlessTransfer()); XCTFail("Submission failure must propagate") }
-        catch { XCTAssertEqual(error as? SubstrateTransferFailure, .submit) }
+        catch { XCTAssertEqual(error as? PendingSendError, .outcomeUnknown(hash: f.extrinsic.draft.extrinsicHash)) }
     }
 
     func testXorlessFeeAndSubmissionPropagateBuilderFailure() async throws {

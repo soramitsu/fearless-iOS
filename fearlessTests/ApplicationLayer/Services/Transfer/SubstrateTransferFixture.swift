@@ -105,6 +105,47 @@ final class SubstrateTransferExtrinsicProbe: SSFExtrinsicKit.ExtrinsicServicePro
         do { _ = try closure(builder); completion(submitted) } catch { completion(.failure(error)) }
     }
 
+    // MARK: Tracked submission
+
+    var sender: AccountId? = Data(repeating: 0x51, count: 32)
+    /// What the signed extrinsic would be: hash, nonce and the first block that can no longer include it.
+    var draft = SSFExtrinsicKit.ExtrinsicSubmissionDraft(
+        extrinsicHash: "0x" + String(repeating: "5a", count: 32),
+        nonce: 12,
+        mortalityEndBlock: 164
+    )
+    var finalizedHead: Result<UInt64, Error> = .success(100)
+    var nextNonce: Result<UInt32, Error> = .success(12)
+    /// "head", "nonce", "draft" (handed over) and "submit" (left the app), in order.
+    var events: [String] = []
+
+    var senderAccountId: AccountId? { sender }
+
+    func fetchFinalizedHeadNumber(runningIn _: DispatchQueue, completion: @escaping (Result<UInt64, Error>) -> Void) {
+        events.append("head")
+        completion(finalizedHead)
+    }
+
+    func fetchSenderNextNonce(runningIn _: DispatchQueue, completion: @escaping (Result<UInt32, Error>) -> Void) {
+        events.append("nonce")
+        completion(nextNonce)
+    }
+
+    func submit(_ closure: @escaping SSFExtrinsicKit.ExtrinsicBuilderClosure, signer: TransactionSignerProtocol, runningIn queue: DispatchQueue, beforeSubmission: @escaping SSFExtrinsicKit.ExtrinsicBeforeSubmissionClosure, completion: @escaping SSFExtrinsicKit.ExtrinsicSubmitClosure) {
+        submitCalls += 1
+        signers.append(signer)
+        callbackQueues.append(queue.label)
+        do {
+            _ = try closure(builder)
+            events.append("draft")
+            try beforeSubmission(draft)
+            events.append("submit")
+            completion(submitted)
+        } catch {
+            completion(.failure(error))
+        }
+    }
+
     func estimateFee(_: @escaping SSFExtrinsicKit.ExtrinsicBuilderIndexedClosure, runningIn _: DispatchQueue, numberOfExtrinsics _: Int, completion: @escaping SSFExtrinsicKit.EstimateFeeIndexedClosure) {
         XCTFail("A token transfer must use one extrinsic"); completion([])
     }

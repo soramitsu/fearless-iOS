@@ -8,6 +8,16 @@ import XCTest
 @testable import fearless
 
 final class CovFSubstrateTransferTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        SubstratePendingSendTestJournal.reset()
+    }
+
+    override func tearDown() {
+        SubstratePendingSendTestJournal.reset()
+        super.tearDown()
+    }
+
     func testEstimateAndSubmitForwardCallAmountReceiverAndOptionalTip() async throws {
         let fixture = try CovFSubstrateFixture()
         for tip: BigUInt? in [nil, 7] {
@@ -164,6 +174,23 @@ private final class CovFExtrinsic: SSFExtrinsicKit.ExtrinsicServiceProtocol {
             builder = CovFTransferBuilder()
             _ = try closure(builder)
             if let failure { throw failure }
+            completion(.success("0xsubmitted"))
+        } catch { completion(.failure(error)) }
+    }
+
+    var senderAccountId: AccountId? { Data(repeating: 0x0c, count: 32) }
+
+    func submit(
+        _ closure: @escaping SSFExtrinsicKit.ExtrinsicBuilderClosure, signer: TransactionSignerProtocol,
+        runningIn _: DispatchQueue, beforeSubmission: @escaping SSFExtrinsicKit.ExtrinsicBeforeSubmissionClosure,
+        completion: @escaping SSFExtrinsicKit.ExtrinsicSubmitClosure
+    ) {
+        do {
+            self.signer = signer
+            builder = CovFTransferBuilder()
+            _ = try closure(builder)
+            if let failure { throw failure }
+            try beforeSubmission(.init(extrinsicHash: "0xsubmitted", nonce: 1, mortalityEndBlock: 64))
             completion(.success("0xsubmitted"))
         } catch { completion(.failure(error)) }
     }

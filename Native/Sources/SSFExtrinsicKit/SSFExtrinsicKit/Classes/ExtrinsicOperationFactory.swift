@@ -32,6 +32,17 @@ public protocol ExtrinsicOperationFactoryProtocol {
     ) -> CompoundOperationWrapper<SubmitAndWatchExtrinsicResult>
 
     func createGenesisBlockHashOperation() -> BaseOperation<String>
+
+    /// Builds and signs one extrinsic, hands its draft to `beforeSubmission` and submits it only if that returns.
+    func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure
+    ) -> CompoundOperationWrapper<String>
+
+    func finalizedHeadNumberOperation() -> CompoundOperationWrapper<UInt64>
+
+    func senderNextNonceOperation() -> CompoundOperationWrapper<UInt32>
 }
 
 extension ExtrinsicOperationFactoryProtocol {
@@ -161,12 +172,24 @@ final class ExtrinsicOperationFactory {
         return requestOperation
     }
 
-    // swiftlint:disable:next function_body_length
     private func createExtrinsicOperation(
         customClosure: @escaping ExtrinsicBuilderIndexedClosure,
         numberOfExtrinsics: Int,
         signingClosure: @escaping (Data) throws -> Data
     ) -> CompoundOperationWrapper<[Data]> {
+        createExtrinsicOperations(
+            customClosure: customClosure,
+            numberOfExtrinsics: numberOfExtrinsics,
+            signingClosure: signingClosure
+        ).wrapper
+    }
+
+    // swiftlint:disable:next function_body_length
+    private func createExtrinsicOperations(
+        customClosure: @escaping ExtrinsicBuilderIndexedClosure,
+        numberOfExtrinsics: Int,
+        signingClosure: @escaping (Data) throws -> Data
+    ) -> BuiltExtrinsicOperations {
         let currentCryptoType = cryptoType
         let currentAccountId = accountId
         let currentChainFormat = chainFormat
@@ -235,11 +258,19 @@ final class ExtrinsicOperationFactory {
 
         dependencies.forEach { extrinsicsOperation.addDependency($0) }
 
-        return CompoundOperationWrapper(
+        let wrapper = CompoundOperationWrapper(
             targetOperation: extrinsicsOperation,
             dependencies: dependencies
         )
+        return BuiltExtrinsicOperations(wrapper: wrapper, nonce: nonceOperation, era: eraWrapper.targetOperation)
     }
+}
+
+/// The extrinsics, and the nonce and era operations they were built from.
+private struct BuiltExtrinsicOperations {
+    let wrapper: CompoundOperationWrapper<[Data]>
+    let nonce: BaseOperation<UInt32>
+    let era: BaseOperation<ExtrinsicEraParameters>
 }
 
 extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
@@ -427,5 +458,90 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             engine: engine,
             expectedGenesisHash: expectedGenesisHash
         )
+    }
+
+    func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure
+    ) -> CompoundOperationWrapper<String> {
+        let built = createExtrinsicOperations(
+            customClosure: { builder, _ in try closure(builder) },
+            numberOfExtrinsics: 1,
+            signingClosure: { data in try signer.sign(data).rawData() }
+        )
+
+        // The draft is handed over before the extrinsic can leave the app; a failure here sends nothing.
+        let draftOperation = ClosureOperation<Data> {
+            guard let extrinsic = try built.wrapper.targetOperation.extractNoCancellableResultData().first else {
+                throw BaseOperationError.unexpectedDependentResult
+            }
+            let nonce = try built.nonce.extractNoCancellableResultData()
+            let era = try built.era.extractNoCancellableResultData()
+            let mortalityEnd: UInt64?
+            switch era.extrinsicEra {
+            case .immortal:
+                mortalityEnd = nil
+            case let .mortal(period, _):
+                mortalityEnd = UInt64(era.blockNumber) + period
+            }
+            let hash = try extrinsic.blake2b32().toHex(includePrefix: true)
+            try beforeSubmission(ExtrinsicSubmissionDraft(
+                extrinsicHash: hash,
+                nonce: nonce,
+                mortalityEndBlock: mortalityEnd
+            ))
+            return extrinsic
+        }
+        draftOperation.addDependency(built.wrapper.targetOperation)
+
+        let submitOperation = JSONRPCListOperation<String>(engine: engine, method: RPCMethod.submitExtrinsic)
+        submitOperation.configurationBlock = {
+            do {
+                let extrinsic = try draftOperation.extractNoCancellableResultData()
+                submitOperation.parameters = [extrinsic.toHex(includePrefix: true)]
+            } catch {
+                submitOperation.result = .failure(error)
+            }
+        }
+        submitOperation.addDependency(draftOperation)
+
+        return CompoundOperationWrapper(
+            targetOperation: submitOperation,
+            dependencies: built.wrapper.allOperations + [draftOperation]
+        )
+    }
+
+    func finalizedHeadNumberOperation() -> CompoundOperationWrapper<UInt64> {
+        let hashOperation = JSONRPCListOperation<String>(engine: engine, method: RPCMethod.getFinalizedBlockHash)
+        let headerOperation = JSONRPCListOperation<Block.Header>(engine: engine, method: RPCMethod.getBlockHeader)
+        headerOperation.configurationBlock = {
+            do {
+                let hash = try hashOperation.extractNoCancellableResultData()
+                headerOperation.parameters = [hash]
+            } catch {
+                headerOperation.result = .failure(error)
+            }
+        }
+        headerOperation.addDependency(hashOperation)
+
+        let numberOperation = ClosureOperation<UInt64> {
+            let number = try headerOperation.extractNoCancellableResultData().number
+            let digits = number.hasPrefix("0x") ? String(number.dropFirst(2)) : number
+            guard !digits.isEmpty, let value = UInt64(digits, radix: 16) else {
+                throw ExtrinsicSubmissionTrackingError.unreadableHeader
+            }
+            return value
+        }
+        numberOperation.addDependency(headerOperation)
+
+        return CompoundOperationWrapper(
+            targetOperation: numberOperation,
+            dependencies: [hashOperation, headerOperation]
+        )
+    }
+
+    func senderNextNonceOperation() -> CompoundOperationWrapper<UInt32> {
+        CompoundOperationWrapper(targetOperation: createNonceOperation())
     }
 }

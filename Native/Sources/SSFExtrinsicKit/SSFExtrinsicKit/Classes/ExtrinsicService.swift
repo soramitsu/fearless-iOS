@@ -56,11 +56,36 @@ public protocol ExtrinsicServiceProtocol {
         runningIn queue: DispatchQueue,
         completion completionClosure: @escaping ExtrinsicSubmitAndWatchClosure
     )
+
+    /// The account that signs the service's extrinsics; nil when the service cannot tell.
+    var senderAccountId: AccountId? { get }
+
+    /// The number of the chain's finalized head.
+    func fetchFinalizedHeadNumber(
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<UInt64, Error>) -> Void
+    )
+
+    /// The sender's next nonce, as `system_accountNextIndex` reports it.
+    func fetchSenderNextNonce(
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<UInt32, Error>) -> Void
+    )
+
+    /// Submits one extrinsic once `beforeSubmission` has accepted its draft. When it throws, nothing is submitted.
+    func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        runningIn queue: DispatchQueue,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure,
+        completion completionClosure: @escaping ExtrinsicSubmitClosure
+    )
 }
 
 public final class ExtrinsicService {
     private let operationFactory: ExtrinsicOperationFactoryProtocol
     private let operationManager: OperationManagerProtocol
+    private let accountId: AccountId
 
     /// - Parameter expectedGenesisHash: Genesis hash of the chain the extrinsics are meant for,
     ///   i.e. the catalog chain id of the chain `engine` is connected to. Every extrinsic is
@@ -85,6 +110,7 @@ public final class ExtrinsicService {
         )
 
         self.operationManager = operationManager
+        self.accountId = accountId
     }
 }
 
@@ -222,5 +248,65 @@ extension ExtrinsicService: ExtrinsicServiceProtocol {
         }
 
         operationManager.enqueue(operations: wrapper.allOperations, in: .blockAfter)
+    }
+
+    public var senderAccountId: AccountId? {
+        accountId
+    }
+
+    public func fetchFinalizedHeadNumber(
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<UInt64, Error>) -> Void
+    ) {
+        enqueue(
+            operationFactory.finalizedHeadNumberOperation(),
+            in: .transient,
+            runningIn: queue,
+            completion: completionClosure
+        )
+    }
+
+    public func fetchSenderNextNonce(
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<UInt32, Error>) -> Void
+    ) {
+        enqueue(
+            operationFactory.senderNextNonceOperation(),
+            in: .transient,
+            runningIn: queue,
+            completion: completionClosure
+        )
+    }
+
+    public func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        runningIn queue: DispatchQueue,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure,
+        completion completionClosure: @escaping ExtrinsicSubmitClosure
+    ) {
+        enqueue(
+            operationFactory.submit(closure, signer: signer, beforeSubmission: beforeSubmission),
+            in: .blockAfter,
+            runningIn: queue,
+            completion: completionClosure
+        )
+    }
+
+    private func enqueue<T>(
+        _ wrapper: CompoundOperationWrapper<T>,
+        in mode: OperationMode,
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<T, Error>) -> Void
+    ) {
+        wrapper.targetOperation.completionBlock = {
+            queue.async {
+                completionClosure(
+                    wrapper.targetOperation.result ?? .failure(BaseOperationError.parentOperationCancelled)
+                )
+            }
+        }
+
+        operationManager.enqueue(operations: wrapper.allOperations, in: mode)
     }
 }
