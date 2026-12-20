@@ -18,7 +18,10 @@ final class PolkamarktTradeQuoteCoverageTests: XCTestCase {
             XCTAssertEqual(minimum, "1222222211222222221")
             XCTAssertEqual(transport.methods, ["polkamarkt_quoteBuy"])
             XCTAssertEqual(transport.parameters.first?[1] as? String, outcome.rawValue)
-            XCTAssertEqual(quote.summary, "Receive about 1.234567890123456789 shares\nMarket fee: 0.01 KUSD")
+            XCTAssertEqual(
+                quote.summary,
+                "Pay 0.0000000000000001 KUSD\nReceive about 1.234567890123456789 shares\nMarket fee: 0.01 KUSD"
+            )
         }
     }
 
@@ -36,7 +39,31 @@ final class PolkamarktTradeQuoteCoverageTests: XCTestCase {
             XCTAssertEqual(shares, "100")
             XCTAssertEqual(minimum, "1980000000000000000")
             XCTAssertEqual(transport.methods, ["polkamarkt_quoteSell"])
-            XCTAssertEqual(quote.summary, "Receive about 2 KUSD\nMarket fee: 0.01 KUSD")
+            XCTAssertEqual(
+                quote.summary,
+                "Sell 0.0000000000000001 shares\nReceive about 2 KUSD\nMarket fee: 0.01 KUSD"
+            )
+        }
+    }
+
+    func testQuoteForAnotherInputAmountIsRefusedBeforeSigning() async throws {
+        // A node that echoes a different input must not set what the person spends or sells.
+        for isBuy in [true, false] {
+            for echoed in ["1000000", "99", "0100", ""] {
+                var result = isBuy ? buy() : sell()
+                result[isBuy ? "collateralIn" : "sharesIn"] = echoed
+                let transport = TradeQuoteTransport(result: result)
+                do {
+                    _ = try await PolkamarktMarketDetailViewController.tradeQuote(
+                        isBuy: isBuy, marketId: "7", outcome: .yes, planks: 100, rpc: client(transport)
+                    )
+                    XCTFail("A quote for another amount must not become a signable mutation")
+                } catch {
+                    XCTAssertEqual(error as? PolkamarktSubmissionError, .quoteMismatch)
+                }
+                // The node is asked about the entered amount (100 planks), not the echo.
+                XCTAssertEqual(String(describing: try XCTUnwrap(transport.parameters.first)[2]), "100")
+            }
         }
     }
 

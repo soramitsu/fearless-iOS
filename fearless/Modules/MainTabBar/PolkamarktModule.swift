@@ -2461,37 +2461,48 @@ final class PolkamarktMarketDetailViewController: UIViewController {
     ) async throws -> (mutation: PolkamarktMutation, summary: String) {
         let mutation: PolkamarktMutation
         let quoteSummary: String
+        // The signed input is the amount the person entered, never the node's echo of it.
+        // A reply that quotes a different input is refused, and the review shows the signed input.
+        let enteredAmount = planks.description
         if isBuy {
             let quote = try await rpc.quoteBuy(
                 marketId: marketId,
                 outcome: outcome,
-                collateralIn: planks.description
+                collateralIn: enteredAmount
             )
+            guard quote.collateralIn == enteredAmount else {
+                throw PolkamarktSubmissionError.quoteMismatch
+            }
             let minimum = ((BigUInt(quote.sharesOut, radix: 10) ?? .zero) * 99 / 100).description
             mutation = .buy(
                 marketId: marketId,
                 outcome: outcome,
-                collateralIn: quote.collateralIn,
+                collateralIn: enteredAmount,
                 minSharesOut: minimum
             )
             quoteSummary =
-                "Receive about \(Self.natural(quote.sharesOut)) shares" +
+                "Pay \(Self.natural(enteredAmount)) KUSD" +
+                "\nReceive about \(Self.natural(quote.sharesOut)) shares" +
                 "\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
         } else {
             let quote = try await rpc.quoteSell(
                 marketId: marketId,
                 outcome: outcome,
-                sharesIn: planks.description
+                sharesIn: enteredAmount
             )
+            guard quote.sharesIn == enteredAmount else {
+                throw PolkamarktSubmissionError.quoteMismatch
+            }
             let minimum = ((BigUInt(quote.collateralOut, radix: 10) ?? .zero) * 99 / 100).description
             mutation = .sell(
                 marketId: marketId,
                 outcome: outcome,
-                sharesIn: quote.sharesIn,
+                sharesIn: enteredAmount,
                 minCollateralOut: minimum
             )
             quoteSummary =
-                "Receive about \(Self.natural(quote.collateralOut)) KUSD" +
+                "Sell \(Self.natural(enteredAmount)) shares" +
+                "\nReceive about \(Self.natural(quote.collateralOut)) KUSD" +
                 "\nMarket fee: \(Self.natural(quote.feeAmount)) KUSD"
         }
         return (mutation, quoteSummary)
