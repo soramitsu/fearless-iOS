@@ -7,6 +7,17 @@ signature output is cleared on failure. `SNSigner` turns a failure into an
 `NSError` through its existing nullable `sign:error:` API. The original
 `sr25519_sign` symbol and ABI remain available for existing callers.
 
+No export panics on invalid input, so none can abort the app or put key bytes
+in a crash log. On a null pointer, an out-of-range length, or a key that
+schnorrkel rejects, the void functions zero their output and return, and the
+VRF functions return an error result. `sr25519_public_key_is_valid`,
+`sr25519_secret_key_is_valid` and `sr25519_keypair_is_valid` check key bytes
+without side effects. `SNKeyFactory` checks the parent before a derivation and
+`SNPrivateKey` checks the secret, so both return an `NSError` instead of
+calling a void function with a bad key. `SNPublicKey` stays unchecked because it
+also wraps arbitrary 32-byte account IDs. These three exports reach the app
+only after the XCFramework is rebuilt from this source.
+
 The Rust source in `native/sr25519crust` is based on the Apache-2.0-licensed
 [Warchant/sr25519-crust commit `2ec5e5309db353b31319cd487c24b63631cf5d9d`](https://github.com/Warchant/sr25519-crust/commit/2ec5e5309db353b31319cd487c24b63631cf5d9d).
 The old iOS archive itself names `schnorrkel-0.9.1` in its embedded paths. The

@@ -167,8 +167,14 @@ final class Sr25519KnownAnswerTests: XCTestCase {
             let (signer, keychain, tag) = try makeSigner(for: keys, isChainAccount: false)
             XCTAssertThrowsError(try signer.sign(Data("transfer".utf8)), entry.id) { error in
                 let nsError = error as NSError
-                XCTAssertEqual(nsError.domain, "SNSigner", entry.id)
-                XCTAssertEqual(nsError.code, entry.signerError, entry.id)
+                if entry.id == "non-canonical-secret" {
+                    // SNPrivateKey refuses a non-canonical secret before the signer is built.
+                    XCTAssertEqual(nsError.domain, "SNPrivateKey", entry.id)
+                    XCTAssertEqual(nsError.code, Int(IRCryptoKeyError.invalidRawData.rawValue), entry.id)
+                } else {
+                    XCTAssertEqual(nsError.domain, "SNSigner", entry.id)
+                    XCTAssertEqual(nsError.code, entry.signerError, entry.id)
+                }
             }
             XCTAssertEqual(try keychain.fetchKey(for: tag), keys.secret, "\(entry.id): refused key was changed")
         }
