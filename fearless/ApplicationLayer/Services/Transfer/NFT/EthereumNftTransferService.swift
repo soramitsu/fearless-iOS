@@ -13,16 +13,21 @@ final class EthereumNftTransferService: BaseEthereumService, NftTransferService 
     private let senderAddress: String
     private var feeSubscriptionId: String?
     private let logger: LoggerProtocol?
+    private let pendingSends: PendingSendJournal<EvmPendingSendRecord>
 
+    /// - Parameter pendingSends: the sends from this account whose outcome is not known yet, shared with token
+    ///   transfers and WalletConnect; see `EvmPendingSendGuard`.
     init(
         ws: Web3.Eth,
         privateKey: EthereumPrivateKey,
         senderAddress: String,
-        logger: LoggerProtocol?
+        logger: LoggerProtocol?,
+        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm
     ) {
         self.privateKey = privateKey
         self.senderAddress = senderAddress
         self.logger = logger
+        self.pendingSends = pendingSends
 
         super.init(ws: ws)
     }
@@ -134,43 +139,63 @@ final class EthereumNftTransferService: BaseEthereumService, NftTransferService 
             let contract = ws.Contract(type: GenericERC1155Contract.self, address: contractAddress)
             transferCall = contract.safeTransferFrom(from: senderAddress, to: address, tokenId: tokenId, value: 1, data: [])
         }
-        let nonce = try await queryNonce(ethereumAddress: senderAddress)
-        let gasPrice = try await queryGasPrice()
-        let transferGasLimit = try await queryGasLimit(from: senderAddress, amount: EthereumQuantity(quantity: .zero), transfer: transferCall)
-
         guard let transferData = transferCall.encodeABI() else {
             throw TransferServiceError.transferFailed(reason: "Cannot create ERC20 transfer transaction")
         }
+        let intent = EvmSendIntent(to: contractAddress.hex(eip55: false), value: "0", data: transferData.hex())
 
-        let tx = EthereumTransaction(
-            nonce: nonce,
-            gasPrice: gasPrice,
-            maxFeePerGas: gasPrice,
-            maxPriorityFeePerGas: gasPrice,
-            gasLimit: transferGasLimit,
-            from: senderAddress,
-            to: contractAddress,
-            value: EthereumQuantity(quantity: BigUInt.zero),
-            data: transferData,
-            accessList: [:],
-            transactionType: .eip1559
-        )
-
-        let rawTransaction = try tx.sign(with: privateKey, chainId: chainIdValue)
-
-        let result = try await withCheckedThrowingContinuation { continuation in
-            do {
-                try ws.sendRawTransaction(transaction: rawTransaction) { resp in
-                    if let hash = resp.result {
-                        continuation.resume(with: .success(hash))
-                    } else if let error = resp.error {
-                        continuation.resume(with: .failure(error))
+        // The same gate as token transfers: a retry after an unknown outcome is signed again at the recorded nonce,
+        // so an ERC-1155 holder of several copies cannot send one more.
+        let guardian = EvmPendingSendGuard(journal: pendingSends, lookup: self)
+        let result = try await guardian.send(
+            chainId: transfer.nft.chain.chainId,
+            sender: senderAddress,
+            intent: intent,
+            sign: { requiredNonce in
+                let nonce: EthereumQuantity
+                if let requiredNonce {
+                    nonce = EthereumQuantity(quantity: BigUInt(requiredNonce))
+                } else {
+                    nonce = try await self.queryNonce(ethereumAddress: senderAddress)
+                }
+                let gasPrice = try await self.queryGasPrice()
+                let transferGasLimit = try await self.queryGasLimit(
+                    from: senderAddress,
+                    amount: EthereumQuantity(quantity: .zero),
+                    transfer: transferCall
+                )
+                let transaction = EthereumTransaction(
+                    nonce: nonce,
+                    gasPrice: gasPrice,
+                    maxFeePerGas: gasPrice,
+                    maxPriorityFeePerGas: gasPrice,
+                    gasLimit: transferGasLimit,
+                    from: senderAddress,
+                    to: contractAddress,
+                    value: EthereumQuantity(quantity: BigUInt.zero),
+                    data: transferData,
+                    accessList: [:],
+                    transactionType: .eip1559
+                )
+                return try transaction.sign(with: self.privateKey, chainId: chainIdValue)
+            },
+            broadcast: { signed in
+                try await withCheckedThrowingContinuation { continuation in
+                    do {
+                        try self.ws.sendRawTransaction(transaction: signed) { resp in
+                            if let hash = resp.result {
+                                continuation.resume(returning: hash)
+                            } else {
+                                // No hash and no error is still an answer without a hash: the outcome is unknown.
+                                continuation.resume(throwing: resp.error ?? TransferServiceError.unexpected)
+                            }
+                        }
+                    } catch {
+                        continuation.resume(throwing: error)
                     }
                 }
-            } catch {
-                continuation.resume(with: .failure(error))
             }
-        }
+        )
 
         return result.hex()
     }

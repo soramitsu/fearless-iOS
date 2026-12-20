@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import SoraFoundation
 import SSFModels
 import BigInt
@@ -21,6 +22,7 @@ final class NftSendConfirmPresenter {
     private let submissionAuthorizer: SubmissionAuthorizing
     private var balance: Decimal?
     private var priceData: PriceData?
+    private let pasteboard: PasteboardStringAccessing
 
     // MARK: - Constructors
 
@@ -36,9 +38,11 @@ final class NftSendConfirmPresenter {
         logger: LoggerProtocol?,
         nftViewModelFactory: NftSendConfirmViewModelFactoryProtocol,
         dataValidatingFactory: SendDataValidatingFactory,
-        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer(),
+        pasteboard: PasteboardStringAccessing = UIPasteboard.general
     ) {
         self.submissionAuthorizer = submissionAuthorizer
+        self.pasteboard = pasteboard
         self.interactor = interactor
         self.router = router
         self.scamInfo = scamInfo
@@ -175,6 +179,14 @@ extension NftSendConfirmPresenter: NftSendConfirmInteractorOutput {
                 router.complete(on: view, title: hash, chainAsset: chainAsset)
             }
         case let .failure(error):
+            if let pendingSendError = error as? PendingSendError {
+                // The hash of a transfer that may still land, or why nothing was sent: never "failed".
+                router.present(
+                    viewModel: pendingSendError.sheetViewModel(locale: selectedLocale, pasteboard: pasteboard),
+                    from: view
+                )
+                return
+            }
             if !router.present(error: error, from: view, locale: selectedLocale) {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }

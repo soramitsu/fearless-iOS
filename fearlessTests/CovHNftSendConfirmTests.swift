@@ -50,6 +50,12 @@ final class CovHNftConfirmRouterSpy: NftSendConfirmRouterInput {
     func presentFeeNotReceived(from _: ControllerBackedProtocol, locale _: Locale?) { calls.append("noFee") }
     func presentAmountTooHigh(from _: ControllerBackedProtocol, locale _: Locale?) { calls.append("tooHigh") }
     func presentSuccessNotification(_: String, from _: ControllerBackedProtocol?, completion _: (() -> Void)?) {}
+
+    private(set) var sheets: [SheetAlertPresentableViewModel] = []
+
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        sheets.append(viewModel)
+    }
 }
 
 final class CovHNftAuthorizerStub: SubmissionAuthorizing {
@@ -161,6 +167,34 @@ final class CovHNftSendConfirmPresenterTests: XCTestCase {
         context.presenter.didTransfer(result: .failure(CovHNftError.failed))
         XCTAssertEqual(context.router.calls, ["error", "failed", "error"])
         XCTAssertEqual(context.view.loading, [false, false, false])
+    }
+
+    func testTransferWhoseOutcomeIsUnknownShowsItsHashNotAFailure() throws {
+        let context = Context()
+        let hash = "0x" + String(repeating: "ab", count: 32)
+
+        context.presenter.didTransfer(result: .failure(PendingSendError.outcomeUnknown(hash: hash)))
+
+        XCTAssertTrue(context.router.calls.isEmpty, "Never the generic error or \"failed\" message")
+        let sheet = try XCTUnwrap(context.router.sheets.first)
+        XCTAssertEqual(context.router.sheets.count, 1)
+        XCTAssertTrue(sheet.message?.contains(hash) == true)
+        XCTAssertEqual(sheet.actions.count, 1, "The hash can be copied")
+        XCTAssertTrue(context.router.completions.isEmpty)
+    }
+
+    func testTransferStoppedByAnEarlierOneExplainsWhy() throws {
+        let context = Context()
+
+        context.presenter.didTransfer(result: .failure(PendingSendError.priorSendUnresolved(canReplace: true)))
+
+        XCTAssertTrue(context.router.calls.isEmpty)
+        let sheet = try XCTUnwrap(context.router.sheets.first)
+        XCTAssertEqual(sheet.message, PendingSendError.priorSendUnresolved(canReplace: true).message(locale: sheetLocale))
+    }
+
+    private var sheetLocale: Locale {
+        LocalizationManager.shared.selectedLocale
     }
 
     func testTransferWithoutUtilityAssetAndErrors() {

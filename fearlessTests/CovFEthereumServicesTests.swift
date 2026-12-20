@@ -138,6 +138,16 @@ final class CovFEthereumServicesTests: XCTestCase {
 }
 
 final class CovFEthereumNftTransferTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        EvmPendingSendTestJournal.reset()
+    }
+
+    override func tearDown() {
+        EvmPendingSendTestJournal.reset()
+        super.tearDown()
+    }
+
     func testErc721And1155FeesAndSubmissions() async throws {
         let fixture = try CovFEthereumFixture()
         let service = EthereumNftTransferService(ws: fixture.web3.eth, privateKey: fixture.key, senderAddress: fixture.sender, logger: nil)
@@ -165,8 +175,9 @@ final class CovFEthereumNftTransferTests: XCTestCase {
         do { _ = try await service.estimateFee(for: fixture.nft()); XCTFail("Expected failed gas estimate") }
         catch { XCTAssertEqual((error as NSError).domain, "CovFRPC") }
         fixture.provider.failedMethods = ["eth_sendRawTransaction"]
+        // A transport failure may hide an accepted transaction: it is reported in doubt with the signed hash.
         do { _ = try await service.submit(transfer: fixture.nft()); XCTFail("Expected rejected transaction") }
-        catch { XCTAssertEqual((error as NSError).domain, "CovFRPC") }
+        catch { XCTAssertNotNil((error as? PendingSendError)?.hash) }
     }
 
     func testNftHeaderUsesLegacyFeeWhenBaseFeeMissingAndUnsubscribesOnRelease() async throws {
