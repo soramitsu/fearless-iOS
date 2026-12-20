@@ -11,8 +11,17 @@ The current executable archive hashes are:
 
 | Slice | SHA-256 |
 | --- | --- |
-| Device arm64 | `4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4` |
-| Simulator arm64/x86_64 | `7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba` |
+| Device arm64 | `12b28297b7292eabd8aa86c0f6ca55a710807018cfe9ef291005df3e83be8640` |
+| Simulator arm64/x86_64 | `b85f480e7d991e74c0ebc5aeb1d607f8ada649e83cd295941c160baf34d7cbf4` |
+
+They come from the rebuild that made every export refuse invalid input without
+panicking or printing key material, and added `sr25519_public_key_is_valid`,
+`sr25519_secret_key_is_valid` and `sr25519_keypair_is_valid`. That build and the
+reviewed upgrade below (device `4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4`,
+simulator `7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba`) verify
+each other's signatures and produce the same legacy derivation and signing vectors
+(`Native/scripts/test-sr25519-native.py --compare-baseline`). The four-slice
+comparison below was run on the reviewed upgrade.
 
 The simulator sidecar archive has the same hash as its framework executable.
 The source review checked all 13 public C/framework-version exports, unchanged

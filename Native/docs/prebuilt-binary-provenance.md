@@ -30,9 +30,11 @@ Apache-2.0 sr25519 crate, Cargo.lock and Rust 1.97.1 toolchain as iOS. The
 crate uses the wallet's existing C ABI. Each architecture includes the
 framework version symbols from `native/sr25519lib_vers.c`. The universal
 archive has SHA-256
-`201f93acf248ba4638d94f3e555a6f5163228d8e9d4072806c8d64a320fe7d06`.
+`d510f867ca94eea982332a28956a340720bdf06393ffc03092e47b312d3edf87`, from the
+complete platform rebuild that stopped the exports panicking or printing keys
+(previously `201f93acf248ba4638d94f3e555a6f5163228d8e9d4072806c8d64a320fe7d06`).
 The versioned framework uses relative bundle symlinks and an ad hoc code
-signature. The two iOS directories retain the same SHA-256 for all 19 files.
+signature. `config/native-sources.json` pins every file of all three slices.
 
 From `Native/`, run these commands on a Mac with Xcode and the pinned Rust
 toolchain installed. The first command adds or replaces only the macOS slice

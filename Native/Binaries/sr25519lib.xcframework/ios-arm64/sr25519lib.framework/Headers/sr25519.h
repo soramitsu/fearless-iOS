@@ -7,6 +7,7 @@
 
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -89,8 +90,43 @@ typedef struct VrfResult {
 } VrfResult;
 
 /**
+ * Check a public key without panicking.
+ *
+ * * public_ptr: public key - input buffer of public_length bytes
+ * * public_length: must be SR25519_PUBLIC_SIZE
+ *
+ * * returns true only if the bytes encode a valid Ristretto point
+ */
+bool sr25519_public_key_is_valid(const uint8_t *public_ptr,
+                                 size_t public_length);
+
+/**
+ * Check a secret key without panicking.
+ *
+ * * secret_ptr: secret key [32b key | 32b nonce] - input buffer of secret_length bytes
+ * * secret_length: must be SR25519_SECRET_SIZE
+ *
+ * * returns true only if the key half is a canonical scalar
+ */
+bool sr25519_secret_key_is_valid(const uint8_t *secret_ptr,
+                                 size_t secret_length);
+
+/**
+ * Check a keypair without panicking.
+ *
+ * * keypair_ptr: keypair [32b key | 32b nonce | 32b public] - input buffer of keypair_length bytes
+ * * keypair_length: must be SR25519_KEYPAIR_SIZE
+ *
+ * * returns true only if both the secret and the public half are valid.
+ *   It does not check that the public half belongs to the secret.
+ */
+bool sr25519_keypair_is_valid(const uint8_t *keypair_ptr,
+                              size_t keypair_length);
+
+/**
  * Convert an expanded Ed25519 secret into the SR25519 secret representation.
  * This legacy export is present in the original wallet binary.
+ * If the input is null or not a valid secret, a non-null secret_out is zeroed.
  */
 void sr25519_from_ed25519_bytes(uint8_t *secret_out,
                                 const uint8_t *secret_ptr);
@@ -98,6 +134,7 @@ void sr25519_from_ed25519_bytes(uint8_t *secret_out,
 /**
  * Convert an SR25519 secret into the expanded Ed25519 representation.
  * This legacy export is present in the original wallet binary.
+ * If the input is null or not a valid secret, a non-null secret_out is zeroed.
  */
 void sr25519_to_ed25519_bytes(uint8_t *secret_out,
                               const uint8_t *secret_ptr);
@@ -109,6 +146,7 @@ void sr25519_to_ed25519_bytes(uint8_t *secret_out,
  * * pair_ptr: existing keypair - input buffer of SR25519_KEYPAIR_SIZE bytes
  * * cc_ptr: chaincode - input buffer of SR25519_CHAINCODE_SIZE bytes
  *
+ * If an input is null or the keypair is invalid, a non-null keypair_out is zeroed.
  */
 void sr25519_derive_keypair_hard(uint8_t *keypair_out,
                                  const uint8_t *pair_ptr,
@@ -121,6 +159,7 @@ void sr25519_derive_keypair_hard(uint8_t *keypair_out,
  * * pair_ptr: existing keypair - input buffer of SR25519_KEYPAIR_SIZE bytes
  * * cc_ptr: chaincode - input buffer of SR25519_CHAINCODE_SIZE bytes
  *
+ * If an input is null or the keypair is invalid, a non-null keypair_out is zeroed.
  */
 void sr25519_derive_keypair_soft(uint8_t *keypair_out,
                                  const uint8_t *pair_ptr,
@@ -133,6 +172,7 @@ void sr25519_derive_keypair_soft(uint8_t *keypair_out,
  * * public_ptr: public key - input buffer of SR25519_PUBLIC_SIZE bytes
  * * cc_ptr: chaincode - input buffer of SR25519_CHAINCODE_SIZE bytes
  *
+ * If an input is null or the public key is invalid, a non-null pubkey_out is zeroed.
  */
 void sr25519_derive_public_soft(uint8_t *pubkey_out,
                                 const uint8_t *public_ptr,
@@ -144,6 +184,7 @@ void sr25519_derive_public_soft(uint8_t *pubkey_out,
  * * keypair_out: keypair [32b key | 32b nonce | 32b public], pre-allocated output buffer of SR25519_KEYPAIR_SIZE bytes
  * * seed: generation seed - input buffer of SR25519_SEED_SIZE bytes
  *
+ * If the seed is null, a non-null keypair_out is zeroed.
  */
 void sr25519_keypair_from_seed(uint8_t *keypair_out,
                                const uint8_t *seed_ptr);
@@ -160,6 +201,8 @@ void sr25519_keypair_from_seed(uint8_t *keypair_out,
  * * message_ptr: Arbitrary message; input buffer of size message_length
  * * message_length: Length of a message
  *
+ * If a key is null or invalid, or the message is null with a nonzero length,
+ * a non-null signature_out is zeroed. Prefer sr25519_sign_checked.
  */
 void sr25519_sign(uint8_t *signature_out,
                   const uint8_t *public_ptr,
@@ -173,13 +216,13 @@ void sr25519_sign(uint8_t *signature_out,
  * the first SR25519_SIGNATURE_SIZE bytes of a valid output buffer are zeroed.
  */
 enum Sr25519SignResult sr25519_sign_checked(uint8_t *signature_out,
-                                            uintptr_t signature_out_length,
+                                            size_t signature_out_length,
                                             const uint8_t *public_ptr,
-                                            uintptr_t public_length,
+                                            size_t public_length,
                                             const uint8_t *secret_ptr,
-                                            uintptr_t secret_length,
+                                            size_t secret_length,
                                             const uint8_t *message_ptr,
-                                            uintptr_t message_length);
+                                            size_t message_length);
 
 /**
  * Verify a message and its corresponding against a public key;
@@ -204,6 +247,8 @@ bool sr25519_verify(const uint8_t *signature_ptr,
  * @param message_ptr byte array to be signed
  * @param limit_ptr byte array, must be 16 bytes long
  *
+ * On a null input or an invalid keypair, a non-null out_and_proof_ptr is
+ * zeroed and the result carries the error.
  */
 struct VrfResult sr25519_vrf_sign_if_less(uint8_t *out_and_proof_ptr,
                                           const uint8_t *keypair_ptr,
@@ -220,6 +265,7 @@ struct VrfResult sr25519_vrf_sign_if_less(uint8_t *out_and_proof_ptr,
  * @param output_ptr the signature
  * @param proof_ptr the proof of the signature
  * @param threshold_ptr the threshold to be compared against
+ * A null input or an invalid public key returns an error result.
  */
 struct VrfResult sr25519_vrf_verify(const uint8_t *public_key_ptr,
                                     const uint8_t *message_ptr,

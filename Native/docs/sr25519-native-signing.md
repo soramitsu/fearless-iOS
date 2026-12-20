@@ -60,11 +60,19 @@ The checked-in executable archives have these SHA-256 hashes:
 
 | Slice | SHA-256 |
 | --- | --- |
-| iOS arm64 `sr25519lib` | `4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4` |
-| iOS simulator arm64/x86_64 `sr25519lib` | `7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba` |
+| iOS arm64 `sr25519lib` | `12b28297b7292eabd8aa86c0f6ca55a710807018cfe9ef291005df3e83be8640` |
+| iOS simulator arm64/x86_64 `sr25519lib` | `b85f480e7d991e74c0ebc5aeb1d607f8ada649e83cd295941c160baf34d7cbf4` |
+| macOS arm64/x86_64 `sr25519lib` | `d510f867ca94eea982332a28956a340720bdf06393ffc03092e47b312d3edf87` |
+
+These hashes are from the build that stopped the exports panicking or printing
+keys and added the three `*_is_valid` checks. The previous executables were
+`4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4` (device) and
+`7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba` (simulator);
+they and the new library verify each other's signatures
+(`test-sr25519-native.py --compare-baseline`).
 
 The simulator `libsr25519crust.a` sidecar is byte-identical to the simulator
-framework executable archive. Before this dependency update, the source-built
+framework executable archive. Before an earlier dependency update, the source-built
 `b11e20a` executable hashes were
 `84479e09b314a608ff8e29156dc3f8cad76a1c4919aaf323e83508cbca1342dc`
 (device) and
