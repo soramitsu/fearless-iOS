@@ -336,6 +336,36 @@ final class IOSReceiveKeychainProjectionTests: XCTestCase {
         for index in projected.indices { projected[index].clearSecret() }
     }
 
+    func testChainScopedTonKeyMustMatchItsChainAccount() throws {
+        let accountID = Data(repeating: 0xAB, count: 20)
+        let rootTag = KeystoreTagV2.ethereumSecretKeyTagForMetaId(destinationID)
+        let tonTag = KeystoreTagV2.tonSecretKeyTagForMetaId(destinationID, accountId: accountID)
+        var snapshot = wallet(slots: [
+            evmRoot(), chain("chain-a", accountID: accountID),
+            source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2]),
+            source("0001", role: 3, binding: 5, bytes: [0xEE], chainID: "chain-a", accountID: accountID)
+        ])
+        defer { snapshot.clearSecrets() }
+        var encoded = try Codec.encode(snapshot)
+        var record = journal(encoded, wallet: snapshot.wallets[0], keys: [
+            (rootTag, Data([0xA1, 0xB2])), (tonTag, Data([0xEE]))
+        ])
+        XCTAssertThrowsError(try Projection.project(semantic: encoded, journal: record)) { error in
+            XCTAssertEqual(error as? Projection.ProjectionError, .invalidSource)
+        }
+
+        snapshot.wallets[0].slots[3] = source(
+            "0001", role: 3, binding: 5, bytes: [0xF1], chainID: "chain-a", accountID: accountID
+        )
+        encoded = try Codec.encode(snapshot)
+        record = journal(encoded, wallet: snapshot.wallets[0], keys: [
+            (rootTag, Data([0xA1, 0xB2])), (tonTag, Data([0xF1]))
+        ])
+        var projected = try Projection.project(semantic: encoded, journal: record)
+        XCTAssertEqual(projected.first(where: { $0.tag == tonTag })?.value, Data([0xF1]))
+        for index in projected.indices { projected[index].clearSecret() }
+    }
+
     func testChainExportFieldsRequireMatchingScopedOriginalSources() throws {
         let accountID = Data(repeating: 0xAB, count: 20)
         let cases: [ExportSourceCase] = [

@@ -266,7 +266,9 @@ enum IOSReceiveKeychainProjection {
             primaries = wallet.slots.filter { $0.role == Codec.Role.evmRoot }
         case (1, 3), (4, 3):
             primaries = wallet.slots.filter { $0.role == Codec.Role.tonRoot }
-        case (5, 1), (5, 2):
+        case (5, 1), (5, 2), (5, 3):
+            // A chain-scoped TON key is checked like the Substrate and EVM ones, so it
+            // cannot carry a key that differs from the chain account it is bound to.
             let chainID = try Codec.strictText(source.value(FieldID.bindingChainID), allowEmpty: false)
             let accountID = try source.value(FieldID.bindingAccountID)
             primaries = try wallet.slots.filter { candidate in
