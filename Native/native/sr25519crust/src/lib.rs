@@ -358,15 +358,33 @@ pub unsafe extern "C" fn sr25519_verify(
     message_length: c_ulong,
     public_ptr: *const u8,
 ) -> bool {
+    // The Merlin transcript uses a 32-bit length. The two fixed buffers
+    // must point to live, readable storage for the duration of this call.
+    if signature_ptr.is_null() || public_ptr.is_null()
+        || (message_length != 0 && message_ptr.is_null())
+        || message_length > u32::MAX as c_ulong
+        || message_length > isize::MAX as c_ulong
+    {
+        return false;
+    }
+
     let public = slice::from_raw_parts(public_ptr, SR25519_PUBLIC_SIZE as usize);
     let signature = slice::from_raw_parts(signature_ptr, SR25519_SIGNATURE_SIZE as usize);
-    let message = slice::from_raw_parts(message_ptr, message_length as usize);
+    let message = if message_length == 0 {
+        &[][..]
+    } else {
+        slice::from_raw_parts(message_ptr, message_length as usize)
+    };
     let signature = match Signature::from_bytes(signature) {
         Ok(signature) => signature,
         Err(_) => return false,
     };
+    let public = match PublicKey::from_bytes(public) {
+        Ok(public) => public,
+        Err(_) => return false,
+    };
 
-    create_public(public).verify_simple(SIGNING_CTX, message, &signature).is_ok()
+    public.verify_simple(SIGNING_CTX, message, &signature).is_ok()
 }
 
 #[repr(C)]
@@ -618,6 +636,56 @@ pub mod tests {
                    Sr25519SignResult::Sr25519SignOk);
         assert!(unsafe { sr25519_verify(signature.as_ptr(), message.as_ptr(),
                                        message.len() as c_ulong, public.as_ptr()) });
+    }
+
+    fn signed_empty_message() -> ([u8; SR25519_PUBLIC_SIZE as usize], [u8; SR25519_SIGNATURE_SIZE as usize]) {
+        let seed = [7u8; SR25519_SEED_SIZE as usize];
+        let mut keypair = [0u8; SR25519_KEYPAIR_SIZE as usize];
+        unsafe { sr25519_keypair_from_seed(keypair.as_mut_ptr(), seed.as_ptr()) };
+        let (secret, public) = keypair.split_at(SR25519_SECRET_SIZE as usize);
+        let message: &[u8] = b"";
+        let mut signature = [0u8; SR25519_SIGNATURE_SIZE as usize];
+        unsafe {
+            sr25519_sign(signature.as_mut_ptr(), public.as_ptr(), secret.as_ptr(),
+                         message.as_ptr(), 0)
+        };
+        let mut public_bytes = [0u8; SR25519_PUBLIC_SIZE as usize];
+        public_bytes.copy_from_slice(public);
+        (public_bytes, signature)
+    }
+
+    #[test]
+    fn verify_accepts_empty_message_from_a_null_pointer() {
+        // An empty NSData may hand over a null bytes pointer, so length zero must not read it.
+        let (public, signature) = signed_empty_message();
+        assert!(unsafe { sr25519_verify(signature.as_ptr(), ptr::null(), 0, public.as_ptr()) });
+
+        let mut altered = signature;
+        altered[0] ^= 1;
+        assert!(!unsafe { sr25519_verify(altered.as_ptr(), ptr::null(), 0, public.as_ptr()) });
+    }
+
+    #[test]
+    fn verify_rejects_malformed_public_key_without_aborting() {
+        // A panic cannot cross extern "C", so a bad key from a peer must be a plain false.
+        let (_, signature) = signed_empty_message();
+        let malformed_public = [0xffu8; SR25519_PUBLIC_SIZE as usize];
+        let message = b"checked verification";
+        assert!(!unsafe { sr25519_verify(signature.as_ptr(), message.as_ptr(),
+                                        message.len() as c_ulong, malformed_public.as_ptr()) });
+        assert!(!unsafe { sr25519_verify(signature.as_ptr(), ptr::null(), 0,
+                                        malformed_public.as_ptr()) });
+    }
+
+    #[test]
+    fn verify_rejects_missing_inputs() {
+        let (public, signature) = signed_empty_message();
+        assert!(!unsafe { sr25519_verify(ptr::null(), ptr::null(), 0, public.as_ptr()) });
+        assert!(!unsafe { sr25519_verify(signature.as_ptr(), ptr::null(), 0, ptr::null()) });
+        assert!(!unsafe { sr25519_verify(signature.as_ptr(), ptr::null(), 1, public.as_ptr()) });
+        let message = [0u8; 1];
+        assert!(!unsafe { sr25519_verify(signature.as_ptr(), message.as_ptr(),
+                                        u32::MAX as c_ulong + 1, public.as_ptr()) });
     }
 
     #[test]
