@@ -9,6 +9,16 @@
 "ton.transfer.prior_confirmed.title" = "Transfer sebelumnya telah dikonfirmasi";
 "ton.transfer.prior_confirmed.message" = "Transfer sebelumnya telah dikonfirmasi. Transfer baru ini belum dikirim. Tinjau dan akui hash sebelumnya sebelum mengonfirmasi lagi:\n%@";
 "ton.transfer.prior_confirmed.acknowledge" = "Akui dan hitung ulang biaya";
+"transfer.pending.unknown.title" = "Status transfer tidak diketahui";
+"transfer.pending.unknown.message" = "Jaringan mungkin sudah menerima transfer ini. Jangan kirim lagi dari aplikasi atau dompet lain: Fearless memeriksanya sebelum transfer berikutnya dari akun ini.\n%@";
+"transfer.pending.prior_sent.title" = "Transfer Anda sebelumnya berhasil";
+"transfer.pending.prior_sent.message" = "Transfer Anda sebelumnya sudah sampai ke jaringan, jadi transfer ini tidak dikirim. Periksa saldo sebelum mengirim lagi.\n%@";
+"transfer.pending.prior_unresolved.title" = "Transfer sebelumnya belum selesai";
+"transfer.pending.prior_unresolved.message" = "Transfer sebelumnya dari akun ini mungkin masih berhasil, jadi transfer ini tidak dikirim. Tunggu beberapa menit, lalu coba lagi.";
+"transfer.pending.prior_unresolved.replace_message" = "Transfer sebelumnya dari akun ini mungkin masih berhasil, jadi transfer ini tidak dikirim. Tunggu hingga selesai, atau kirim lagi transfer yang sama persis untuk menggantikannya.";
+"transfer.pending.check_failed.message" = "Fearless tidak dapat memeriksa transfer sebelumnya dari akun ini, jadi transfer ini tidak dikirim. Periksa koneksi Anda dan coba lagi.";
+"transfer.pending.record_failed.message" = "Fearless tidak dapat menyimpan transfer ini sebelum mengirimnya, jadi transfer ini tidak dikirim.";
+"transfer.pending.copy_hash" = "Salin hash transaksi";
 "NSPhotoLibraryUsageDescription" = "Memuat foto dari library";
 "about.announcement" = "Terima pengumuman";
 "about.ask.for.support" = "Tanya untuk bantuan";

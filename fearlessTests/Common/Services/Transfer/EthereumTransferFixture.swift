@@ -103,6 +103,13 @@ final class EthereumTransferFixture {
         return try EthereumTransferEnvelope(hex: XCTUnwrap(request.params.first as? String))
     }
 
+    /// The hash of the last broadcast transaction: keccak-256 of its signed encoding.
+    func broadcastHash() throws -> String {
+        let request = try XCTUnwrap(provider.requests.last { $0.method == "eth_sendRawTransaction" })
+        let raw = try EthereumData(ethereumValue: .string(XCTUnwrap(request.params.first as? String))).bytes
+        return try Data(raw).keccak256().toHex(includePrefix: true)
+    }
+
     static func abi(amount: BigUInt, receiver: String = receiver) -> String {
         let value = String(amount, radix: 16)
         return "0xa9059cbb" + String(repeating: "0", count: 24) + receiver.dropFirst(2) +
@@ -159,9 +166,15 @@ class EthereumTransferTestCase: XCTestCase {
         return result
     }
 
+    override func setUp() {
+        super.setUp()
+        EvmPendingSendTestJournal.reset()
+    }
+
     override func tearDown() {
         fixtures.forEach { $0.close() }
         fixtures.removeAll()
+        EvmPendingSendTestJournal.reset()
         super.tearDown()
     }
 

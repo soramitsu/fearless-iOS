@@ -9,6 +9,16 @@
 "ton.transfer.prior_confirmed.title" = "Transferência anterior confirmada";
 "ton.transfer.prior_confirmed.message" = "Uma transferência anterior foi confirmada. Esta nova transferência não foi enviada. Reveja e confirme o hash anterior antes de voltar a confirmar:\n%@";
 "ton.transfer.prior_confirmed.acknowledge" = "Confirmar e recalcular a taxa";
+"transfer.pending.unknown.title" = "O estado da transferência é desconhecido";
+"transfer.pending.unknown.message" = "A rede pode ter aceitado esta transferência. Não a envie novamente a partir de outra app ou carteira: a Fearless verifica-a antes da sua próxima transferência desta conta.\n%@";
+"transfer.pending.prior_sent.title" = "A sua transferência anterior foi concluída";
+"transfer.pending.prior_sent.message" = "A sua transferência anterior chegou à rede, por isso esta não foi enviada. Verifique o saldo antes de enviar novamente.\n%@";
+"transfer.pending.prior_unresolved.title" = "Uma transferência anterior está por resolver";
+"transfer.pending.prior_unresolved.message" = "Uma transferência anterior desta conta ainda pode ser concluída, por isso esta não foi enviada. Aguarde alguns minutos e tente novamente.";
+"transfer.pending.prior_unresolved.replace_message" = "Uma transferência anterior desta conta ainda pode ser concluída, por isso esta não foi enviada. Aguarde até que fique resolvida ou envie novamente exatamente a mesma transferência para a substituir.";
+"transfer.pending.check_failed.message" = "A Fearless não conseguiu verificar uma transferência anterior desta conta, por isso esta não foi enviada. Verifique a ligação e tente novamente.";
+"transfer.pending.record_failed.message" = "A Fearless não conseguiu guardar esta transferência antes de a enviar, por isso não foi enviada.";
+"transfer.pending.copy_hash" = "Copiar hash da transação";
 "NSPhotoLibraryUsageDescription" = "Fazer upload de fotos da biblioteca";
 "about.announcement" = "Receber Alertas";
 "about.ask.for.support" = "Pedir Apoio";

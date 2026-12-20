@@ -7,6 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		3C214C7845F744C1F853B7BA /* EvmBroadcastFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D176793C53E49BA635EA106 /* EvmBroadcastFailureTests.swift */; };
+		6492C7B8C12FAFCD2DB9102B /* PendingSendJournalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B11797F8B8B5EE908367F4C /* PendingSendJournalTests.swift */; };
+		AF74E27660EC8FE9647111F3 /* EvmPendingSendGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6047038D67DC739F012E6D90 /* EvmPendingSendGateTests.swift */; };
+		E23D4F1EF515E4B4939453B0 /* EthereumTransferRetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACC403253A9493C85EA30CB /* EthereumTransferRetryTests.swift */; };
+		F27B3D9F9322F5FD8DB50885 /* EvmRetryNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB71F969C7825E71D2E14EB7 /* EvmRetryNode.swift */; };
+		0D7C548A20236383D708899F /* EvmPendingSendGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7BD2C06B1122515F302AF82 /* EvmPendingSendGuard.swift */; };
+		49BEBD8D266D521F75484A1C /* PendingSendError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E7A86A6A35D5179F28F4AFB /* PendingSendError.swift */; };
+		90CAF390623930388440A889 /* PendingSendJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0FD3498C8CDE71ED2B38EB5 /* PendingSendJournal.swift */; };
+		714475D17E32A53145866CC7 /* PendingSendGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7E928CE36D93019E1469EA /* PendingSendGate.swift */; };
 		002561414AF1F8F3B4B65538 /* WalletTransactionDetailsWireframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7416F3AFA5F4D1130B1C410 /* WalletTransactionDetailsWireframe.swift */; };
 		004DB2866ECA2A934E271982 /* BackupRestoreOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98F569FB76DF35B6573B489F /* BackupRestoreOwnershipTests.swift */; };
 		0077B6854FDCA7ECCD557B09 /* StakingPoolCreateViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D651E438F86F37CC07D6D3F /* StakingPoolCreateViewController.swift */; };
@@ -4716,6 +4725,15 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		9D176793C53E49BA635EA106 /* EvmBroadcastFailureTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvmBroadcastFailureTests.swift; sourceTree = "<group>"; };
+		6B11797F8B8B5EE908367F4C /* PendingSendJournalTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingSendJournalTests.swift; sourceTree = "<group>"; };
+		6047038D67DC739F012E6D90 /* EvmPendingSendGateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvmPendingSendGateTests.swift; sourceTree = "<group>"; };
+		FACC403253A9493C85EA30CB /* EthereumTransferRetryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EthereumTransferRetryTests.swift; sourceTree = "<group>"; };
+		FB71F969C7825E71D2E14EB7 /* EvmRetryNode.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvmRetryNode.swift; sourceTree = "<group>"; };
+		E7BD2C06B1122515F302AF82 /* EvmPendingSendGuard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvmPendingSendGuard.swift; sourceTree = "<group>"; };
+		1E7A86A6A35D5179F28F4AFB /* PendingSendError.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingSendError.swift; sourceTree = "<group>"; };
+		A0FD3498C8CDE71ED2B38EB5 /* PendingSendJournal.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingSendJournal.swift; sourceTree = "<group>"; };
+		CF7E928CE36D93019E1469EA /* PendingSendGate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingSendGate.swift; sourceTree = "<group>"; };
 		0017EBBB2C5641CAB28B6749 /* WalletConnectRepairNoticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletConnectRepairNoticeTests.swift; sourceTree = "<group>"; };
 		002A29AE58EB53E915330490 /* ControllerAccountViewFactory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ControllerAccountViewFactory.swift; sourceTree = "<group>"; };
 		0033D320A9033F5200279087 /* SelectedValidatorListFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SelectedValidatorListFlow.swift; sourceTree = "<group>"; };
@@ -9480,6 +9498,31 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5352953F63128EE217345ACA /* PendingSend */ = {
+			isa = PBXGroup;
+			children = (
+				FB71F969C7825E71D2E14EB7 /* EvmRetryNode.swift */,
+				FACC403253A9493C85EA30CB /* EthereumTransferRetryTests.swift */,
+				6047038D67DC739F012E6D90 /* EvmPendingSendGateTests.swift */,
+				6B11797F8B8B5EE908367F4C /* PendingSendJournalTests.swift */,
+				9D176793C53E49BA635EA106 /* EvmBroadcastFailureTests.swift */,
+			);
+			name = PendingSend;
+			path = PendingSend;
+			sourceTree = "<group>";
+		};
+		423925B8CC7C05C47428FD7A /* PendingSend */ = {
+			isa = PBXGroup;
+			children = (
+				CF7E928CE36D93019E1469EA /* PendingSendGate.swift */,
+				A0FD3498C8CDE71ED2B38EB5 /* PendingSendJournal.swift */,
+				1E7A86A6A35D5179F28F4AFB /* PendingSendError.swift */,
+				E7BD2C06B1122515F302AF82 /* EvmPendingSendGuard.swift */,
+			);
+			name = PendingSend;
+			path = PendingSend;
+			sourceTree = "<group>";
+		};
 		01D711F640932FAD689EDB83 /* AllDone */ = {
 			isa = PBXGroup;
 			children = (
@@ -11232,6 +11275,7 @@
 				79DCD8FA4D5D8181E468B715 /* EthereumTransferSubmitTests.swift */,
 				786180B572649A8EFF7FADD2 /* EthereumTransferSubscriptionTests.swift */,
 				B5D06656CDD6B0648C21639E /* EthereumTransferWalletConnectTests.swift */,
+				5352953F63128EE217345ACA /* PendingSend */,
 			);
 			name = Transfer;
 			path = Transfer;
@@ -20448,6 +20492,7 @@
 			children = (
 				FAE39B012AA064900011A9D6 /* NFT */,
 				FAE39B002AA064840011A9D6 /* Tokens */,
+				423925B8CC7C05C47428FD7A /* PendingSend */,
 			);
 			path = Transfer;
 			sourceTree = "<group>";
@@ -25200,6 +25245,10 @@
 				6C77E78A038C1C12FBDF8BE1 /* AlchemyNftMapper.swift in Sources */,
 				1704625B68A762E5FC4368D3 /* StakingPoolCreateCallPlan.swift in Sources */,
 				65B0731761675E1E9405BDC4 /* ExtrinsicGenesisHashError+Presentable.swift in Sources */,
+				714475D17E32A53145866CC7 /* PendingSendGate.swift in Sources */,
+				90CAF390623930388440A889 /* PendingSendJournal.swift in Sources */,
+				49BEBD8D266D521F75484A1C /* PendingSendError.swift in Sources */,
+				0D7C548A20236383D708899F /* EvmPendingSendGuard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -26899,6 +26948,11 @@
 				2C73285415EC3A266807449C /* ScriptedNodeEngine.swift in Sources */,
 				07C3A960C6718A3998F46207 /* ExtrinsicGenesisBindingTests.swift in Sources */,
 				4AA312EF7C3994744B3907BA /* XcmGenesisBindingTests.swift in Sources */,
+				F27B3D9F9322F5FD8DB50885 /* EvmRetryNode.swift in Sources */,
+				E23D4F1EF515E4B4939453B0 /* EthereumTransferRetryTests.swift in Sources */,
+				AF74E27660EC8FE9647111F3 /* EvmPendingSendGateTests.swift in Sources */,
+				6492C7B8C12FAFCD2DB9102B /* PendingSendJournalTests.swift in Sources */,
+				3C214C7845F744C1F853B7BA /* EvmBroadcastFailureTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -114,13 +114,16 @@ final class EthereumTransferSubmitTests: EthereumTransferTestCase {
         XCTAssertEqual(context.provider.requests.map(\.method), ["eth_getTransactionCount"])
     }
 
-    func testBroadcastFailureIsReturnedWithoutInventingHash() async throws {
+    func testBroadcastFailureIsReportedInDoubtWithTheSignedHashOnly() async throws {
         let context = try fixture()
         context.provider.reply("eth_sendRawTransaction", with: .failure(EthereumTransferProbeError.rpc("broadcast")))
-        await expectRPCFailure(
-            { _ = try await context.service.submit(transfer: EthereumTransferFixture.transfer(.erc20)) },
-            message: "broadcast"
-        )
+        do {
+            _ = try await context.service.submit(transfer: EthereumTransferFixture.transfer(.erc20))
+            XCTFail("A broadcast without a hash must not succeed")
+        } catch {
+            // An unknown failure may hide an accepted transaction: the hash is the one signed, never one invented.
+            XCTAssertEqual(error as? PendingSendError, .outcomeUnknown(hash: try context.broadcastHash()))
+        }
         XCTAssertEqual(context.provider.requests.filter { $0.method == "eth_sendRawTransaction" }.count, 1)
     }
 

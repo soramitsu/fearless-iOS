@@ -4,19 +4,19 @@ import Web3
 @testable import fearless
 
 final class EthereumTransferEmptyResponseTests: EthereumTransferTestCase {
-    func testNativeEmptyWireResponseCompletesWithAnError() async throws {
+    func testNativeEmptyWireResponseCompletesInDoubt() async throws {
         let context = try fixture()
         let service = emptyResponseService(context)
-        await assertEmptyResponse {
+        await assertEmptyResponse(inDoubt: context) {
             _ = try await service.submit(transfer: EthereumTransferFixture.transfer())
         }
         XCTAssertEqual(context.provider.requests.filter { $0.method == "eth_sendRawTransaction" }.count, 1)
     }
 
-    func testTokenEmptyWireResponseCompletesWithAnError() async throws {
+    func testTokenEmptyWireResponseCompletesInDoubt() async throws {
         let context = try fixture()
         let service = emptyResponseService(context)
-        await assertEmptyResponse {
+        await assertEmptyResponse(inDoubt: context) {
             _ = try await service.submit(transfer: EthereumTransferFixture.transfer(.erc20))
         }
         XCTAssertEqual(context.provider.requests.filter { $0.method == "eth_sendRawTransaction" }.count, 1)
@@ -50,7 +50,11 @@ final class EthereumTransferEmptyResponseTests: EthereumTransferTestCase {
         )
     }
 
-    private func assertEmptyResponse(_ operation: @escaping () async throws -> Void) async {
+    /// A broadcast answered with no hash may still have reached the pool, so it ends in doubt with the signed hash.
+    private func assertEmptyResponse(
+        inDoubt context: EthereumTransferFixture? = nil,
+        _ operation: @escaping () async throws -> Void
+    ) async {
         let completed = expectation(description: "empty response completes")
         var receivedError: Error?
         let task = Task {
@@ -64,6 +68,10 @@ final class EthereumTransferEmptyResponseTests: EthereumTransferTestCase {
         defer { task.cancel() }
         await fulfillment(of: [completed], timeout: 3)
         // Do not await task.value after a timeout: the negative control must fail within its bound.
+        if let context {
+            XCTAssertEqual(receivedError as? PendingSendError, .outcomeUnknown(hash: (try? context.broadcastHash()) ?? ""))
+            return
+        }
         guard let receivedError, case Web3Response<EthereumData>.Error.emptyResponse = receivedError else {
             return XCTFail("Expected the explicit empty-response error before the timeout")
         }

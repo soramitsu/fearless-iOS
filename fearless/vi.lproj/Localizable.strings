@@ -9,6 +9,16 @@
 "ton.transfer.prior_confirmed.title" = "Giao dịch trước đã được xác nhận";
 "ton.transfer.prior_confirmed.message" = "Một giao dịch trước đã được xác nhận. Giao dịch mới này chưa được gửi. Hãy xem lại và xác nhận mã băm trước đó trước khi xác nhận lại:\n%@";
 "ton.transfer.prior_confirmed.acknowledge" = "Xác nhận và tính lại phí";
+"transfer.pending.unknown.title" = "Không rõ trạng thái chuyển tiền";
+"transfer.pending.unknown.message" = "Mạng có thể đã chấp nhận giao dịch chuyển tiền này. Đừng gửi lại từ ứng dụng hoặc ví khác: Fearless sẽ kiểm tra giao dịch này trước lần chuyển tiền tiếp theo từ tài khoản này.\n%@";
+"transfer.pending.prior_sent.title" = "Giao dịch chuyển tiền trước của bạn đã thành công";
+"transfer.pending.prior_sent.message" = "Giao dịch chuyển tiền trước của bạn đã đến mạng, vì vậy giao dịch này không được gửi. Hãy kiểm tra số dư trước khi gửi lại.\n%@";
+"transfer.pending.prior_unresolved.title" = "Một giao dịch chuyển tiền trước chưa được xác định";
+"transfer.pending.prior_unresolved.message" = "Một giao dịch chuyển tiền trước từ tài khoản này vẫn có thể thành công, vì vậy giao dịch này không được gửi. Hãy đợi vài phút rồi thử lại.";
+"transfer.pending.prior_unresolved.replace_message" = "Một giao dịch chuyển tiền trước từ tài khoản này vẫn có thể thành công, vì vậy giao dịch này không được gửi. Hãy đợi đến khi giao dịch đó được xác định, hoặc gửi lại đúng giao dịch đó để thay thế.";
+"transfer.pending.check_failed.message" = "Fearless không thể kiểm tra giao dịch chuyển tiền trước từ tài khoản này, vì vậy giao dịch này không được gửi. Hãy kiểm tra kết nối và thử lại.";
+"transfer.pending.record_failed.message" = "Fearless không thể lưu giao dịch chuyển tiền này trước khi gửi, vì vậy giao dịch không được gửi.";
+"transfer.pending.copy_hash" = "Sao chép mã băm giao dịch";
 "NSPhotoLibraryUsageDescription" = "Tải ảnh từ thư viện";
 "about.announcement" = "Nhận thông báo";
 "about.ask.for.support" = "Yêu cầu hỗ trợ";

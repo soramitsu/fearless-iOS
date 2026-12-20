@@ -9,6 +9,16 @@
 "ton.transfer.prior_confirmed.title" = "之前的转账已确认";
 "ton.transfer.prior_confirmed.message" = "之前的转账已确认。本次新转账尚未发送。再次确认前，请核对并确认之前的哈希：\n%@";
 "ton.transfer.prior_confirmed.acknowledge" = "确认并重新计算手续费";
+"transfer.pending.unknown.title" = "转账状态未知";
+"transfer.pending.unknown.message" = "网络可能已接受这笔转账。请勿从其他应用或钱包再次发送：在您从该账户进行下一笔转账之前，Fearless 会先核查这笔转账。\n%@";
+"transfer.pending.prior_sent.title" = "您之前的转账已完成";
+"transfer.pending.prior_sent.message" = "您之前的转账已到达网络，因此这笔转账未发送。再次发送前请先检查余额。\n%@";
+"transfer.pending.prior_unresolved.title" = "之前的转账尚未确定";
+"transfer.pending.prior_unresolved.message" = "该账户之前的一笔转账可能仍会完成，因此这笔转账未发送。请等待几分钟后重试。";
+"transfer.pending.prior_unresolved.replace_message" = "该账户之前的一笔转账可能仍会完成，因此这笔转账未发送。请等待其确定，或再次发送完全相同的转账以替换它。";
+"transfer.pending.check_failed.message" = "Fearless 无法核查该账户之前的转账，因此这笔转账未发送。请检查网络连接后重试。";
+"transfer.pending.record_failed.message" = "Fearless 未能在发送前保存这笔转账，因此未发送。";
+"transfer.pending.copy_hash" = "复制交易哈希";
 "NSPhotoLibraryUsageDescription" = "从图库加载照片";
 "about.announcement" = "接收通知";
 "about.ask.for.support" = "寻求支持";

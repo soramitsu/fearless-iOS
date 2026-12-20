@@ -9,6 +9,16 @@
 "ton.transfer.prior_confirmed.title" = "Previous transfer confirmed";
 "ton.transfer.prior_confirmed.message" = "A previous transfer was confirmed. This new transfer was not sent. Review and acknowledge the previous hash before confirming again:\n%@";
 "ton.transfer.prior_confirmed.acknowledge" = "Acknowledge and recalculate fee";
+"transfer.pending.unknown.title" = "Transfer status is unknown";
+"transfer.pending.unknown.message" = "The network may have accepted this transfer. Don't send it again from another app or wallet: Fearless checks it before your next transfer from this account.\n%@";
+"transfer.pending.prior_sent.title" = "Your earlier transfer went through";
+"transfer.pending.prior_sent.message" = "Your earlier transfer reached the network, so this one was not sent. Check the balance before you send again.\n%@";
+"transfer.pending.prior_unresolved.title" = "An earlier transfer is unresolved";
+"transfer.pending.prior_unresolved.message" = "An earlier transfer from this account may still go through, so this one was not sent. Wait a few minutes, then try again.";
+"transfer.pending.prior_unresolved.replace_message" = "An earlier transfer from this account may still go through, so this one was not sent. Wait until it settles, or send exactly the same transfer again to replace it.";
+"transfer.pending.check_failed.message" = "Fearless couldn't check an earlier transfer from this account, so this one was not sent. Check your connection and try again.";
+"transfer.pending.record_failed.message" = "Fearless couldn't save this transfer before sending it, so it was not sent.";
+"transfer.pending.copy_hash" = "Copy transaction hash";
 "NSPhotoLibraryUsageDescription" = "Load photos from library";
 "about.announcement" = "Receive Announcements";
 "about.ask.for.support" = "Ask for Support";

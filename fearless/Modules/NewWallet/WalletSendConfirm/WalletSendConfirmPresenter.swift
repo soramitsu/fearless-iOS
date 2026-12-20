@@ -455,6 +455,23 @@ final class WalletSendConfirmPresenter {
     }
 }
 
+// MARK: - EVM and Substrate outcome recovery
+
+extension WalletSendConfirmPresenter {
+    /// A send whose outcome is unknown keeps its hash on screen; an earlier one that went through, is unresolved or
+    /// could not be checked stops this one. Confirm stays available: the next attempt passes the same gate.
+    private func presentPendingSend(_ error: PendingSendError) {
+        switch error {
+        case .outcomeUnknown, .priorSendSucceeded:
+            (view as? FWTransferSealShowing)?.didBreakTransfer()
+        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
+            feedback.play(.failure)
+            (view as? FWTransferSealShowing)?.didBreakTransfer()
+        }
+        wireframe.present(viewModel: error.sheetViewModel(locale: selectedLocale, pasteboard: pasteboard), from: view)
+    }
+}
+
 // MARK: - TON outcome recovery
 
 extension WalletSendConfirmPresenter {
@@ -1251,6 +1268,11 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 return
             }
 
+            if let pendingSendError = error as? PendingSendError {
+                presentPendingSend(pendingSendError)
+                return
+            }
+
             // From here on the transfer definitely failed or was rejected: the system's error touch.
             feedback.play(.failure)
             (view as? FWTransferSealShowing)?.didBreakTransfer()
@@ -1260,7 +1282,9 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 return
             }
 
-            if let rpcError = error as? RPCResponse<EthereumData>.Error, rpcError.code == -32000 {
+            // Nodes use -32000 for every refusal; only a lack of funds means the amount is too high.
+            if let rpcError = error as? RPCResponse<EthereumData>.Error, rpcError.code == -32000,
+               rpcError.message.lowercased().contains("insufficient funds") {
                 wireframe.presentAmountTooHigh(from: view, locale: selectedLocale)
                 return
             }

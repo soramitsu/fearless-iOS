@@ -10,18 +10,23 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
     WalletConnectEthereumTransferService {
     private let privateKey: EthereumPrivateKey
     private let senderAddress: String
+    private let pendingSends: PendingSendJournal<EvmPendingSendRecord>
     private let feeLock = NSRecursiveLock()
     private var feeGeneration: UUID?
     private var feeSubscriptionId: String?
     private var feeQuoteTask: Task<Void, Never>?
 
+    /// - Parameter pendingSends: the sends from this account whose outcome is not known yet; see
+    ///   `EvmPendingSendGuard`.
     init(
         ws connection: Web3.Eth,
         privateKey: EthereumPrivateKey,
-        senderAddress: String
+        senderAddress: String,
+        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm
     ) {
         self.privateKey = privateKey
         self.senderAddress = senderAddress
+        self.pendingSends = pendingSends
 
         super.init(ws: connection)
     }
@@ -186,16 +191,55 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
         try EthereumAddress(rawAddress: senderAddress.hexToBytes())
     }
 
-    private func signAndBroadcast(
-        transaction: EthereumTransaction,
-        chainId: EthereumQuantity
-    ) async throws -> EthereumData {
+    private var pendingSendGuard: EvmPendingSendGuard {
+        EvmPendingSendGuard(journal: pendingSends, lookup: self)
+    }
+
+    /// Prices and signs `call` from the captured account at `requiredNonce`, or else at the next pending nonce.
+    /// Only a transaction from the captured account is signed.
+    private func signTransfer(
+        _ call: EthereumCall,
+        requiredNonce: UInt64?,
+        chainId: EthereumQuantity,
+        gasLimit: () async throws -> EthereumQuantity
+    ) async throws -> EthereumSignedTransaction {
+        let sender = try capturedSender()
+        let nonce: EthereumQuantity
+        if let requiredNonce {
+            nonce = EthereumQuantity(quantity: BigUInt(requiredNonce))
+        } else {
+            nonce = try await queryNonce(ethereumAddress: sender)
+        }
+        try Task.checkCancellation()
+        let gasPrice = try await queryGasPrice()
+        try Task.checkCancellation()
+        let gasLimit = try await gasLimit()
+        try Task.checkCancellation()
+        let priorityFee = try await querySupportedPriorityFee()
+        try Task.checkCancellation()
+        let transactionType: EthereumTransaction.TransactionType = priorityFee == nil ? .legacy : .eip1559
+        let transaction = EthereumTransaction(
+            nonce: nonce,
+            gasPrice: gasPrice,
+            maxFeePerGas: gasPrice,
+            maxPriorityFeePerGas: priorityFee.map { EthereumQuantity(quantity: min($0.quantity, gasPrice.quantity)) },
+            gasLimit: gasLimit,
+            from: sender,
+            to: call.to,
+            value: call.value ?? EthereumQuantity(quantity: .zero),
+            data: call.data ?? EthereumData([]),
+            accessList: [:],
+            transactionType: transactionType
+        )
         try Task.checkCancellation()
         guard transaction.from?.rawAddress == privateKey.address.rawAddress else {
             throw TransferServiceError.transferFailed(reason: "The transfer is for another account")
         }
-        let signed = try transaction.sign(with: privateKey, chainId: chainId)
-        return try await withCheckedThrowingContinuation { continuation in
+        return try transaction.sign(with: privateKey, chainId: chainId)
+    }
+
+    private func broadcast(_ signed: EthereumSignedTransaction) async throws -> EthereumData {
+        try await withCheckedThrowingContinuation { continuation in
             do {
                 try Task.checkCancellation()
                 try ws.sendRawTransaction(transaction: signed) { response in
@@ -301,35 +345,30 @@ extension EthereumTransferService {
         guard let chainId = BigUInt(string: transfer.chainAsset.chain.chainId) else {
             throw EthereumSignedTransaction.Error.chainIdNotSet(msg: "EIP1559 transactions need a chainId")
         }
-        let chainIdValue = EthereumQuantity(quantity: chainId)
         let receiverAddress = try EthereumAddress(rawAddress: transfer.receiver.hexToBytes())
         let senderAddress = try capturedSender()
         let quantity = EthereumQuantity(quantity: transfer.amount)
-
         let call = EthereumCall(from: senderAddress, to: receiverAddress, value: quantity)
-        let nonce = try await queryNonce(ethereumAddress: senderAddress)
-        try Task.checkCancellation()
-        let gasPrice = try await queryGasPrice()
-        try Task.checkCancellation()
-        let gasLimit = try await queryGasLimit(call: call)
-        try Task.checkCancellation()
-        let priorityFee = try await querySupportedPriorityFee()
-        try Task.checkCancellation()
-        let transactionType: EthereumTransaction.TransactionType = priorityFee == nil ? .legacy : .eip1559
-        let transaction = EthereumTransaction(
-            nonce: nonce,
-            gasPrice: gasPrice,
-            maxFeePerGas: gasPrice,
-            maxPriorityFeePerGas: priorityFee.map { EthereumQuantity(quantity: min($0.quantity, gasPrice.quantity)) },
-            gasLimit: gasLimit,
-            from: senderAddress,
-            to: receiverAddress,
-            value: quantity,
-            accessList: [:],
-            transactionType: transactionType
+        let intent = EvmSendIntent(
+            to: receiverAddress.hex(eip55: false),
+            value: transfer.amount.description,
+            data: "0x"
         )
 
-        let result = try await signAndBroadcast(transaction: transaction, chainId: chainIdValue)
+        let result = try await pendingSendGuard.send(
+            chainId: transfer.chainAsset.chain.chainId,
+            sender: senderAddress,
+            intent: intent,
+            sign: { requiredNonce in
+                try await self.signTransfer(
+                    call,
+                    requiredNonce: requiredNonce,
+                    chainId: EthereumQuantity(quantity: chainId),
+                    gasLimit: { try await self.queryGasLimit(call: call) }
+                )
+            },
+            broadcast: { try await self.broadcast($0) }
+        )
         return result.hex()
     }
 
@@ -337,45 +376,41 @@ extension EthereumTransferService {
         guard let chainId = BigUInt(string: transfer.chainAsset.chain.chainId) else {
             throw EthereumSignedTransaction.Error.chainIdNotSet(msg: "EIP1559 transactions need a chainId")
         }
-        let chainIdValue = EthereumQuantity(quantity: chainId)
         let senderAddress = try capturedSender()
         let address = try EthereumAddress(rawAddress: transfer.receiver.hexToBytes())
         let contractAddress = try EthereumAddress(rawAddress: transfer.chainAsset.asset.id.hexToBytes())
         let contract = ws.Contract(type: GenericERC20Contract.self, address: contractAddress)
         let transferCall = contract.transfer(to: address, value: transfer.amount)
-        let nonce = try await queryNonce(ethereumAddress: senderAddress)
-        try Task.checkCancellation()
-        let gasPrice = try await queryGasPrice()
-        try Task.checkCancellation()
-        let transferGasLimit = try await queryGasLimit(
-            from: senderAddress,
-            amount: EthereumQuantity(quantity: .zero),
-            transfer: transferCall
-        )
-        try Task.checkCancellation()
-        let priorityFee = try await querySupportedPriorityFee()
-        try Task.checkCancellation()
-        let transactionType: EthereumTransaction.TransactionType = priorityFee == nil ? .legacy : .eip1559
-
         guard let transferData = transferCall.encodeABI() else {
             throw TransferServiceError.transferFailed(reason: "Cannot create ERC20 transfer transaction")
         }
+        let intent = EvmSendIntent(to: contractAddress.hex(eip55: false), value: "0", data: transferData.hex())
 
-        let transaction = EthereumTransaction(
-            nonce: nonce,
-            gasPrice: gasPrice,
-            maxFeePerGas: gasPrice,
-            maxPriorityFeePerGas: priorityFee.map { EthereumQuantity(quantity: min($0.quantity, gasPrice.quantity)) },
-            gasLimit: transferGasLimit,
-            from: senderAddress,
-            to: contractAddress,
-            value: EthereumQuantity(quantity: BigUInt.zero),
-            data: transferData,
-            accessList: [:],
-            transactionType: transactionType
+        let result = try await pendingSendGuard.send(
+            chainId: transfer.chainAsset.chain.chainId,
+            sender: senderAddress,
+            intent: intent,
+            sign: { requiredNonce in
+                try await self.signTransfer(
+                    EthereumCall(
+                        from: senderAddress,
+                        to: contractAddress,
+                        value: EthereumQuantity(quantity: BigUInt.zero),
+                        data: transferData
+                    ),
+                    requiredNonce: requiredNonce,
+                    chainId: EthereumQuantity(quantity: chainId),
+                    gasLimit: {
+                        try await self.queryGasLimit(
+                            from: senderAddress,
+                            amount: EthereumQuantity(quantity: .zero),
+                            transfer: transferCall
+                        )
+                    }
+                )
+            },
+            broadcast: { try await self.broadcast($0) }
         )
-
-        let result = try await signAndBroadcast(transaction: transaction, chainId: chainIdValue)
         return result.hex()
     }
 }

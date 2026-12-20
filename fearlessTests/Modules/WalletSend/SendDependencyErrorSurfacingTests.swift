@@ -417,6 +417,58 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         )
     }
 
+    // MARK: - EVM and Substrate transfers whose outcome is unknown
+
+    func testPendingSendOutcomeUnknownShowsTheHashNotAFailure() throws {
+        let context = makeConfirmPresenter()
+        let hash = "0x" + String(repeating: "ab", count: 32)
+
+        context.presenter.didTransfer(result: .failure(PendingSendError.outcomeUnknown(hash: hash)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "Never the generic \"failed\" message")
+        XCTAssertEqual(sheet.title, "Transfer status is unknown")
+        XCTAssertTrue(sheet.message?.contains("Don't send it again") == true)
+        XCTAssertTrue(sheet.message?.contains(hash) == true)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction hash"])
+
+        sheet.actions[0].handler?()
+        XCTAssertEqual(pasteboard.string, hash)
+    }
+
+    func testPendingSendPriorSendSucceededReportsTheEarlierHash() throws {
+        let context = makeConfirmPresenter()
+        let hash = "0x" + String(repeating: "cd", count: 32)
+
+        context.presenter.didTransfer(result: .failure(PendingSendError.priorSendSucceeded(hash: hash)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        XCTAssertEqual(sheet.title, "Your earlier transfer went through")
+        XCTAssertTrue(sheet.message?.contains(hash) == true)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "This transfer was not sent")
+    }
+
+    func testPendingSendRefusalsExplainWhyNothingWasSent() throws {
+        let cases: [(PendingSendError, String)] = [
+            (.priorSendUnresolved(canReplace: true), "send exactly the same transfer again"),
+            (.priorSendUnresolved(canReplace: false), "Wait a few minutes"),
+            (.priorSendCheckFailed, "couldn't check an earlier transfer"),
+            (.recordUnavailable, "couldn't save this transfer")
+        ]
+        for (error, phrase) in cases {
+            let context = makeConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(error))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first, "\(error)")
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "\(error)")
+            XCTAssertTrue(sheet.message?.contains(phrase) == true, "\(error)")
+            XCTAssertTrue(sheet.actions.isEmpty, "\(error)")
+        }
+    }
+
     // MARK: - Bitcoin transfers whose outcome is unknown (IOSUX-3 B1)
 
     func testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry() throws {

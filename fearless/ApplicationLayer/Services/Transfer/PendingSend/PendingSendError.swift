@@ -1,0 +1,142 @@
+import FearlessWalletConnect
+import Foundation
+import UIKit
+
+/// Why a send ended without the wallet knowing it failed, or was not sent because an earlier one may still land.
+enum PendingSendError: Error, Equatable {
+    /// The node may have accepted the transaction `hash`. It is kept until its outcome is known, and the next send
+    /// from the account first checks it.
+    case outcomeUnknown(hash: String)
+    /// An earlier send from the account went through, so this one was not sent.
+    case priorSendSucceeded(hash: String)
+    /// An earlier send from the account may still go through, so this one was not sent. With `canReplace`, sending
+    /// exactly the earlier transfer again replaces it at its nonce.
+    case priorSendUnresolved(canReplace: Bool)
+    /// An earlier send from the account could not be checked, so this one was not sent.
+    case priorSendCheckFailed
+    /// The record that keeps the send from being paid twice could not be written, so nothing was sent.
+    case recordUnavailable
+
+    /// The hash shown to the person, when there is one.
+    var hash: String? {
+        switch self {
+        case let .outcomeUnknown(hash), let .priorSendSucceeded(hash):
+            return hash
+        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
+            return nil
+        }
+    }
+
+    /// The answer a dApp gets: fixed text that names no transaction, account or amount.
+    var walletConnectError: FearlessWalletConnect.JSONRPCError {
+        switch self {
+        case .outcomeUnknown:
+            return FearlessWalletConnect.JSONRPCError(
+                code: -32603,
+                message: "The transaction outcome is unknown"
+            )
+        case .priorSendSucceeded:
+            return FearlessWalletConnect.JSONRPCError(
+                code: -32003,
+                message: "An earlier transaction from this account went through"
+            )
+        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
+            return FearlessWalletConnect.JSONRPCError(
+                code: -32003,
+                message: "An earlier transaction from this account is unresolved"
+            )
+        }
+    }
+
+    func title(locale: Locale) -> String {
+        switch self {
+        case .outcomeUnknown:
+            return Self.localized("transfer.pending.unknown.title", "Transfer status is unknown", locale)
+        case .priorSendSucceeded:
+            return Self.localized("transfer.pending.prior_sent.title", "Your earlier transfer went through", locale)
+        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
+            return Self.localized(
+                "transfer.pending.prior_unresolved.title",
+                "An earlier transfer is unresolved",
+                locale
+            )
+        }
+    }
+
+    func message(locale: Locale) -> String {
+        switch self {
+        case let .outcomeUnknown(hash):
+            let template = Self.localized(
+                "transfer.pending.unknown.message",
+                "The network may have accepted this transfer. Don't send it again from another app or wallet: " +
+                    "Fearless checks it before your next transfer from this account.\n%@",
+                locale
+            )
+            return String(format: template, locale: locale, hash)
+        case let .priorSendSucceeded(hash):
+            let template = Self.localized(
+                "transfer.pending.prior_sent.message",
+                "Your earlier transfer reached the network, so this one was not sent. " +
+                    "Check the balance before you send again.\n%@",
+                locale
+            )
+            return String(format: template, locale: locale, hash)
+        case let .priorSendUnresolved(canReplace):
+            guard canReplace else {
+                return Self.localized(
+                    "transfer.pending.prior_unresolved.message",
+                    "An earlier transfer from this account may still go through, so this one was not sent. " +
+                        "Wait a few minutes, then try again.",
+                    locale
+                )
+            }
+            return Self.localized(
+                "transfer.pending.prior_unresolved.replace_message",
+                "An earlier transfer from this account may still go through, so this one was not sent. " +
+                    "Wait until it settles, or send exactly the same transfer again to replace it.",
+                locale
+            )
+        case .priorSendCheckFailed:
+            return Self.localized(
+                "transfer.pending.check_failed.message",
+                "Fearless couldn't check an earlier transfer from this account, so this one was not sent. " +
+                    "Check your connection and try again.",
+                locale
+            )
+        case .recordUnavailable:
+            return Self.localized(
+                "transfer.pending.record_failed.message",
+                "Fearless couldn't save this transfer before sending it, so it was not sent.",
+                locale
+            )
+        }
+    }
+
+    /// The sheet the send screens show. A hash comes with an action that copies it.
+    func sheetViewModel(
+        locale: Locale,
+        pasteboard: PasteboardStringAccessing = UIPasteboard.general,
+        dismissCompletion: (() -> Void)? = nil
+    ) -> SheetAlertPresentableViewModel {
+        let actions: [SheetAlertPresentableAction] = hash.map { hash in
+            [SheetAlertPresentableAction(
+                title: Self.localized("transfer.pending.copy_hash", "Copy transaction hash", locale)
+            ) {
+                pasteboard.string = hash
+            }]
+        } ?? []
+
+        return SheetAlertPresentableViewModel(
+            title: title(locale: locale),
+            message: message(locale: locale),
+            actions: actions,
+            closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
+            dismissCompletion: dismissCompletion,
+            icon: R.image.iconWarningBig()
+        )
+    }
+
+    private static func localized(_ key: String, _ fallback: String, _ locale: Locale) -> String {
+        Bundle.localizationBundle(for: locale).localizedString(forKey: key, value: fallback, table: "Localizable")
+    }
+}

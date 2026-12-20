@@ -6,6 +6,16 @@ import XCTest
 @testable import fearless
 
 final class CovFEthereumServicesTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        EvmPendingSendTestJournal.reset()
+    }
+
+    override func tearDown() {
+        EvmPendingSendTestJournal.reset()
+        super.tearDown()
+    }
+
     func testBaseQueriesReturnQuantitiesAndUsePendingNonce() async throws {
         let fixture = try CovFEthereumFixture()
         let service = BaseEthereumService(ws: fixture.web3.eth)
@@ -87,9 +97,12 @@ final class CovFEthereumServicesTests: XCTestCase {
         let fixture = try CovFEthereumFixture()
         fixture.provider.failedMethods = ["eth_sendRawTransaction"]
         for type in [EthereumAssetType.normal, .erc20] {
+            // A transport failure may hide an accepted transaction: it is reported in doubt and stays recorded.
+            EvmPendingSendTestJournal.reset()
             do { _ = try await fixture.service.submit(transfer: fixture.transfer(type: type)); XCTFail("Expected rejected transaction") }
-            catch { XCTAssertEqual((error as NSError).domain, "CovFRPC") }
+            catch { XCTAssertNotNil((error as? PendingSendError)?.hash) }
         }
+        EvmPendingSendTestJournal.reset()
         fixture.provider.failedMethods = ["eth_estimateGas"]
         do { _ = try await fixture.service.estimateFee(for: fixture.transfer(type: .erc20)); XCTFail("Expected failed gas estimate") }
         catch { XCTAssertEqual((error as NSError).domain, "CovFRPC") }

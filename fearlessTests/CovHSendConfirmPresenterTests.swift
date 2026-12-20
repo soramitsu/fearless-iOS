@@ -205,6 +205,15 @@ final class CovHSendConfirmPresenterTests: XCTestCase {
         XCTAssertEqual(fixture.interactor.refreshCount, 0)
     }
 
+    func testEthereumRefusalOtherThanFundsIsNotCalledAmountTooHigh() throws {
+        // Nodes answer -32000 for every refusal; a replacement priced too low says nothing about the amount.
+        let data = Data(#"{"code":-32000,"message":"replacement transaction underpriced"}"#.utf8)
+        let rpcError = try JSONDecoder().decode(RPCResponse<EthereumData>.Error.self, from: data)
+        let fixture = CovHSendConfirmPresenterFixture(chainAsset: CovHSendFixtures.chainAsset(chainName: "Covh EVM", assetUtility: true))
+        fixture.presenter.didTransfer(result: .failure(rpcError))
+        XCTAssertEqual(fixture.wireframe.amountTooHigh, 0)
+    }
+
     func testFailureWithoutViewIsDropped() {
         let fixture = CovHSendConfirmPresenterFixture(chainAsset: CovHSendFixtures.chainAsset(chainName: "Covh", assetUtility: true))
         fixture.presenter.view = nil

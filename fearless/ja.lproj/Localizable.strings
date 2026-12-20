@@ -9,6 +9,16 @@
 "ton.transfer.prior_confirmed.title" = "以前の送金が確認されました";
 "ton.transfer.prior_confirmed.message" = "以前の送金が確認されました。この新しい送金は送信されていません。再度確認する前に、以前のハッシュを確認して承認してください:\n%@";
 "ton.transfer.prior_confirmed.acknowledge" = "承認して手数料を再計算";
+"transfer.pending.unknown.title" = "送金ステータスを確認できません";
+"transfer.pending.unknown.message" = "ネットワークがこの送金を受け付けた可能性があります。別のアプリやウォレットから再送しないでください。このアカウントから次に送金する前に、Fearless がこの送金を確認します。\n%@";
+"transfer.pending.prior_sent.title" = "以前の送金は完了しています";
+"transfer.pending.prior_sent.message" = "以前の送金がネットワークに届いたため、この送金は送信されませんでした。再送する前に残高を確認してください。\n%@";
+"transfer.pending.prior_unresolved.title" = "以前の送金が未確定です";
+"transfer.pending.prior_unresolved.message" = "このアカウントからの以前の送金がまだ処理される可能性があるため、この送金は送信されませんでした。数分待ってから、もう一度お試しください。";
+"transfer.pending.prior_unresolved.replace_message" = "このアカウントからの以前の送金がまだ処理される可能性があるため、この送金は送信されませんでした。確定するまで待つか、まったく同じ送金をもう一度送信して置き換えてください。";
+"transfer.pending.check_failed.message" = "このアカウントからの以前の送金を確認できなかったため、この送金は送信されませんでした。接続を確認して、もう一度お試しください。";
+"transfer.pending.record_failed.message" = "送信前にこの送金を保存できなかったため、送信されませんでした。";
+"transfer.pending.copy_hash" = "トランザクションハッシュをコピー";
 "NSPhotoLibraryUsageDescription" = "ライブラリーから写真をアップロードする";
 "about.announcement" = "お知らせを受け取る";
 "about.ask.for.support" = "サポートを求める";
