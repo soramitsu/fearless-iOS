@@ -6,7 +6,7 @@
 	<dict>
 		<key>Headers/sr25519.h</key>
 		<data>
-		+7bUf6nlSyN6fUfSPUpzDxjGWiM=
+		DDmNp3RImF+qJIA7UBFUePJFehk=
 		</data>
 		<key>Headers/sr25519lib.h</key>
 		<data>
@@ -22,7 +22,7 @@
 		</data>
 		<key>libsr25519crust.a</key>
 		<data>
-		ugBHfMYRL3tPfsmV4QrTw9qASlE=
+		NAGQozA01JpiQJXAnFXa6lzGkYk=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -31,7 +31,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			Y6VCvCQafFfkSw/jaNNZomRV1laAT/Iaeyt8R6+Tu/A=
+			tyN2uBR1tLRyr4lGJBxesaRiSOZbnH9/uwqiBsRe9ik=
 			</data>
 		</dict>
 		<key>Headers/sr25519lib.h</key>
@@ -52,7 +52,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			uF9IDn2ZHnTA68WusdYH+K2mSeg80pWUHBYLrzTXy/Q=
+			5nSxAZkPETGZ6vIt7BAaOa1LsOg41vy56H2MtQbA7BA=
 			</data>
 		</dict>
 	</dict>

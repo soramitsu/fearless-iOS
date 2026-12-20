@@ -60,16 +60,25 @@ The checked-in executable archives have these SHA-256 hashes:
 
 | Slice | SHA-256 |
 | --- | --- |
-| iOS arm64 `sr25519lib` | `12b28297b7292eabd8aa86c0f6ca55a710807018cfe9ef291005df3e83be8640` |
-| iOS simulator arm64/x86_64 `sr25519lib` | `b85f480e7d991e74c0ebc5aeb1d607f8ada649e83cd295941c160baf34d7cbf4` |
-| macOS arm64/x86_64 `sr25519lib` | `d510f867ca94eea982332a28956a340720bdf06393ffc03092e47b312d3edf87` |
+| iOS arm64 `sr25519lib` | `3cc2a527cb90ec1b2c27caf51e010539426500e147fa232519755112200fb9ee` |
+| iOS simulator arm64/x86_64 `sr25519lib` | `e674b101990f113199eaf22dec101a39ad4bb0e838d6fcb9e87d8cb506c0ec10` |
+| macOS arm64/x86_64 `sr25519lib` | `9b43335b5bd8823aa21dce9c2200a5a21422da29c1497c66b58cbe16af41116f` |
 
-These hashes are from the build that stopped the exports panicking or printing
-keys and added the three `*_is_valid` checks. The previous executables were
+These hashes are from the build of source `979bde426`, which refuses a keypair
+whose public half is not its secret's own public key and makes
+`sr25519_sign_checked` refuse a message longer than the 32-bit Merlin
+transcript length. Only the documentation comments of `sr25519_keypair_is_valid`,
+`sr25519_sign` and `sr25519_sign_checked` changed in `sr25519.h`; the
+declarations and the 16 exported symbols are unchanged. The previous
+executables were `12b28297b7292eabd8aa86c0f6ca55a710807018cfe9ef291005df3e83be8640`
+(device), `b85f480e7d991e74c0ebc5aeb1d607f8ada649e83cd295941c160baf34d7cbf4`
+(simulator) and `d510f867ca94eea982332a28956a340720bdf06393ffc03092e47b312d3edf87`
+(macOS), from the build that stopped the exports panicking or printing keys and
+added the three `*_is_valid` checks. Before that they were
 `4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4` (device) and
-`7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba` (simulator);
-they and the new library verify each other's signatures
-(`test-sr25519-native.py --compare-baseline`).
+`7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba` (simulator).
+Each build and the one before it verify each other's signatures for valid
+keypairs (`test-sr25519-native.py --compare-baseline`).
 
 The simulator `libsr25519crust.a` sidecar is byte-identical to the simulator
 framework executable archive. Before an earlier dependency update, the source-built

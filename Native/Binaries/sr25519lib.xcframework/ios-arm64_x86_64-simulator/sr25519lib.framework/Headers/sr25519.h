@@ -117,8 +117,8 @@ bool sr25519_secret_key_is_valid(const uint8_t *secret_ptr,
  * * keypair_ptr: keypair [32b key | 32b nonce | 32b public] - input buffer of keypair_length bytes
  * * keypair_length: must be SR25519_KEYPAIR_SIZE
  *
- * * returns true only if both the secret and the public half are valid.
- *   It does not check that the public half belongs to the secret.
+ * * returns true only if both halves are valid and the public half is the
+ *   public key of the secret half
  */
 bool sr25519_keypair_is_valid(const uint8_t *keypair_ptr,
                               size_t keypair_length);
@@ -201,8 +201,9 @@ void sr25519_keypair_from_seed(uint8_t *keypair_out,
  * * message_ptr: Arbitrary message; input buffer of size message_length
  * * message_length: Length of a message
  *
- * If a key is null or invalid, or the message is null with a nonzero length,
- * a non-null signature_out is zeroed. Prefer sr25519_sign_checked.
+ * If a key is null or invalid, the public key is not the secret's own, or the
+ * message is null with a nonzero length, a non-null signature_out is zeroed.
+ * Prefer sr25519_sign_checked.
  */
 void sr25519_sign(uint8_t *signature_out,
                   const uint8_t *public_ptr,
@@ -212,7 +213,8 @@ void sr25519_sign(uint8_t *signature_out,
 
 /**
  * Sign without unwinding through the C ABI. Every buffer size is explicit.
- * `message_ptr` may be null only when `message_length` is zero. On failure,
+ * `message_ptr` may be null only when `message_length` is zero, and the
+ * message must fit the 32-bit length of the Merlin transcript. On failure,
  * the first SR25519_SIGNATURE_SIZE bytes of a valid output buffer are zeroed.
  */
 enum Sr25519SignResult sr25519_sign_checked(uint8_t *signature_out,

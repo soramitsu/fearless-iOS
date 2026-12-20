@@ -30,9 +30,12 @@ Apache-2.0 sr25519 crate, Cargo.lock and Rust 1.97.1 toolchain as iOS. The
 crate uses the wallet's existing C ABI. Each architecture includes the
 framework version symbols from `native/sr25519lib_vers.c`. The universal
 archive has SHA-256
+`9b43335b5bd8823aa21dce9c2200a5a21422da29c1497c66b58cbe16af41116f`, from the
+complete platform rebuild of source `979bde426` that refuses keypairs whose
+public half belongs to another secret (previously
 `d510f867ca94eea982332a28956a340720bdf06393ffc03092e47b312d3edf87`, from the
-complete platform rebuild that stopped the exports panicking or printing keys
-(previously `201f93acf248ba4638d94f3e555a6f5163228d8e9d4072806c8d64a320fe7d06`).
+rebuild that stopped the exports panicking or printing keys, and before that
+`201f93acf248ba4638d94f3e555a6f5163228d8e9d4072806c8d64a320fe7d06`).
 The versioned framework uses relative bundle symlinks and an ad hoc code
 signature. `config/native-sources.json` pins every file of all three slices.
 
@@ -68,3 +71,11 @@ for all ten macOS framework files and the outer XCFramework plist. Xcode's
 explicit `xcrun --sdk macosx` steps still use the active Xcode SDK. The file
 digests and relative symlink destinations are recorded in
 `config/native-sources.json`.
+
+A complete platform rebuild cannot set `SDKROOT` for all of Cargo: the crate
+also links a `cdylib` for each iOS target, and that link refuses a macOS SDK.
+Give only the host linker the older SDK. The `979bde426` rebuild used an
+executable wrapper containing
+`SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk exec cc "$@"`,
+named in `CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER`, with an empty
+`CARGO_TARGET_DIR` and `CARGO_BUILD_JOBS=1`.

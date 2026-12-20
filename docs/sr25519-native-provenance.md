@@ -11,17 +11,25 @@ The current executable archive hashes are:
 
 | Slice | SHA-256 |
 | --- | --- |
-| Device arm64 | `12b28297b7292eabd8aa86c0f6ca55a710807018cfe9ef291005df3e83be8640` |
-| Simulator arm64/x86_64 | `b85f480e7d991e74c0ebc5aeb1d607f8ada649e83cd295941c160baf34d7cbf4` |
+| Device arm64 | `3cc2a527cb90ec1b2c27caf51e010539426500e147fa232519755112200fb9ee` |
+| Simulator arm64/x86_64 | `e674b101990f113199eaf22dec101a39ad4bb0e838d6fcb9e87d8cb506c0ec10` |
 
-They come from the rebuild that made every export refuse invalid input without
-panicking or printing key material, and added `sr25519_public_key_is_valid`,
-`sr25519_secret_key_is_valid` and `sr25519_keypair_is_valid`. That build and the
-reviewed upgrade below (device `4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4`,
-simulator `7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba`) verify
-each other's signatures and produce the same legacy derivation and signing vectors
-(`Native/scripts/test-sr25519-native.py --compare-baseline`). The four-slice
-comparison below was run on the reviewed upgrade.
+They come from the rebuild of source `979bde426`, which refuses a keypair whose
+public half is not its secret's own public key (in `sr25519_sign`,
+`sr25519_keypair_is_valid`, soft derivation and VRF signing) and makes
+`sr25519_sign_checked` refuse a message longer than the 32-bit Merlin transcript
+length. The build before it (device
+`12b28297b7292eabd8aa86c0f6ca55a710807018cfe9ef291005df3e83be8640`, simulator
+`b85f480e7d991e74c0ebc5aeb1d607f8ada649e83cd295941c160baf34d7cbf4`) made every
+export refuse invalid input without panicking or printing key material, and
+added `sr25519_public_key_is_valid`, `sr25519_secret_key_is_valid` and
+`sr25519_keypair_is_valid`. Each of these builds and the one before it, back to
+the reviewed upgrade below (device
+`4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4`, simulator
+`7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba`), verify each
+other's signatures for valid keypairs and produce the same legacy derivation and
+signing vectors (`Native/scripts/test-sr25519-native.py --compare-baseline`). The
+four-slice comparison below was run on the reviewed upgrade.
 
 The simulator sidecar archive has the same hash as its framework executable.
 The source review checked all 13 public C/framework-version exports, unchanged
