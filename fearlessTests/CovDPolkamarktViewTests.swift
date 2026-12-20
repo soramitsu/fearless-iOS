@@ -118,7 +118,7 @@ final class CovDPolkamarktLiveServiceTests: XCTestCase {
         XCTAssertNil(offline.rpcClient)
         XCTAssertNil(offline.indexerClient)
         let empty = try await offline.snapshot()
-        XCTAssertEqual(empty.currentBlock, "0")
+        XCTAssertEqual(empty.currentBlock, "")
         XCTAssertTrue(empty.markets.isEmpty)
         XCTAssertTrue(empty.capabilities.rpc.isEmpty)
     }

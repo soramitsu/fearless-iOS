@@ -19,7 +19,7 @@ final class PolkamarktSnapshotCoverageTests: XCTestCase {
         let service = service(transport: transport)
         let snapshot = try await service.snapshot()
         XCTAssertTrue(snapshot.markets.isEmpty)
-        XCTAssertEqual(snapshot.currentBlock, "0")
+        XCTAssertEqual(snapshot.currentBlock, "")
         XCTAssertTrue(transport.methods.isEmpty)
     }
 
@@ -77,8 +77,10 @@ final class PolkamarktSnapshotCoverageTests: XCTestCase {
             transport: transport,
             withRPC: true
         ).snapshot()
-        XCTAssertEqual(snapshot.currentBlock, "0")
+        XCTAssertEqual(snapshot.currentBlock, "")
         XCTAssertEqual(snapshot.markets.count, 1)
+        // Without the current height the market cannot be shown as open, even with a close block.
+        XCTAssertNotEqual(snapshot.markets.first?.displayStatus(currentBlock: snapshot.currentBlock), .open)
         XCTAssertTrue(transport.methods.contains("chain_getHeader"))
     }
 

@@ -2026,8 +2026,9 @@ final class PolkamarktLiveService {
     }
 
     func snapshot() async throws -> PolkamarktSnapshot {
-        let headerResult = try await readSnapshotValue { try await rpcClient?.currentBlock() ?? "0" }
-        let currentBlock = (try? headerResult.get()) ?? "0"
+        // An unknown height stays empty. Block 0 would make every market with a close block look open.
+        let headerResult = try await readSnapshotValue { try await rpcClient?.currentBlock() ?? "" }
+        let currentBlock = (try? headerResult.get()) ?? ""
         let capabilities = await PolkamarktCapabilityNegotiator.negotiate(chain: chain, rpcClient: rpcClient)
         try Task.checkCancellation()
 
