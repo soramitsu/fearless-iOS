@@ -6,6 +6,8 @@ tab_width = 2
 language = "C"
 style = "Both"
 documentation_style = "Doxy"
+# Rust usize is size_t in C. On Apple platforms both are unsigned long.
+usize_is_size_t = true
 
 [fn]
 args = "Vertical"
