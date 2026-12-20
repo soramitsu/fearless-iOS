@@ -149,6 +149,8 @@ enum PolkamarktDisplayStatus: String, Equatable {
     case closed
     case resolved
     case cancelled
+    /// The close block or the current block is unknown, so the market cannot be shown as open.
+    case unknown
 
     var isOpen: Bool { self == .open }
 }
@@ -173,12 +175,20 @@ struct PolkamarktMarket: Equatable {
         if normalizedStatus.contains("cancel") { return .cancelled }
         if normalizedStatus.contains("resolv") || normalizedStatus.contains("final") { return .resolved }
 
-        guard let closeBlock = closeBlock.flatMap({ BigUInt($0, radix: 10) }),
-              let current = BigUInt(currentBlock, radix: 10) else {
-            return normalizedStatus == "closed" ? .closed : .open
+        guard let closeBlock = closeBlock.flatMap(Self.blockHeight),
+              let current = Self.blockHeight(currentBlock) else {
+            // Without both heights nobody can tell whether trading is still open, and the
+            // submission check refuses such a market, so it must not be listed as open.
+            return normalizedStatus == "closed" ? .closed : .unknown
         }
 
         return current >= closeBlock ? .closed : .open
+    }
+
+    /// BigUInt reads an empty string as zero, which would turn a missing height into block 0.
+    private static func blockHeight(_ value: String) -> BigUInt? {
+        guard !value.isEmpty, value.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return BigUInt(value, radix: 10)
     }
 }
 
@@ -2383,8 +2393,16 @@ final class PolkamarktMarketDetailViewController: UIViewController {
     }
 
     private func requestTrade(isBuy: Bool, outcome: PolkamarktOutcome) {
-        guard market.displayStatus(currentBlock: currentBlock).isOpen else {
-            presentMessage(title: "Market closed", message: "This market is closed at the current SORA block.")
+        let status = market.displayStatus(currentBlock: currentBlock)
+        guard status.isOpen else {
+            if status == .unknown {
+                presentMessage(
+                    title: "Market status unavailable",
+                    message: "The closing block of this market is not known yet. Refresh and try again."
+                )
+            } else {
+                presentMessage(title: "Market closed", message: "This market is closed at the current SORA block.")
+            }
             return
         }
         guard capabilities.canTrade else {

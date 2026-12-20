@@ -244,11 +244,14 @@ final class PolkamarktReadClientCoverageTests: XCTestCase {
     func testCatalogPrioritizesOpenMarketsThenLiquidityThenNumericIdentifier() {
         var closed = market(id: "1", liquidity: "100")
         closed.closeBlock = "1"
+        // A market is only open with a known close block after the current block.
+        let open = [("10", "2"), ("2", "2"), ("3", "4")].map { id, liquidity -> PolkamarktMarket in
+            var row = self.market(id: id, liquidity: liquidity)
+            row.closeBlock = "50"
+            return row
+        }
         let markets = PolkamarktCatalog.merge(
-            indexed: [market(id: "10", liquidity: "2"), closed, market(id: "2", liquidity: "2"), market(
-                id: "3",
-                liquidity: "4"
-            )],
+            indexed: [open[0], closed, open[1], open[2]],
             runtime: [],
             currentBlock: "1"
         )

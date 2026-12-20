@@ -137,6 +137,16 @@ final class PolkamarktDetailScreenContractTests: XCTestCase {
         XCTAssertEqual(alert.actions.map(\.title), ["OK"])
     }
 
+    func testMarketWithoutCloseBlockIsNotOpenAndOffersNoQuote() throws {
+        let fixture = try PolkamarktScreenFixture(close: nil, canTrade: true)
+        fixture.attach(); defer { fixture.closeWindow() }
+        XCTAssertEqual(try fixture.cell(1).secondaryText, "Unknown")
+        fixture.controller.tableView(fixture.table, didSelectRowAt: IndexPath(row: 0, section: 3))
+        let alert = try XCTUnwrap(fixture.controller.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, "Market status unavailable"); XCTAssertTrue(alert.textFields?.isEmpty ?? true)
+        XCTAssertEqual(alert.actions.map(\.title), ["OK"])
+    }
+
     func testUnsupportedRuntimeTapExplainsUnavailableTrading() throws {
         let fixture = try PolkamarktScreenFixture()
         fixture.attach(); defer { fixture.closeWindow() }

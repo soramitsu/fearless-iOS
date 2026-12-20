@@ -245,9 +245,21 @@ final class CovDPolkamarktCatalogTests: XCTestCase {
         XCTAssertEqual(Self.market(id: "1", closeBlock: "10").displayStatus(currentBlock: "10"), .closed)
         XCTAssertEqual(Self.market(id: "1", closeBlock: "10").displayStatus(currentBlock: "9"), .open)
         XCTAssertEqual(Self.market(id: "1", status: "closed").displayStatus(currentBlock: "x"), .closed)
-        XCTAssertEqual(Self.market(id: "1").displayStatus(currentBlock: "x"), .open)
+        XCTAssertEqual(Self.market(id: "1").displayStatus(currentBlock: "x"), .unknown)
         XCTAssertTrue(PolkamarktDisplayStatus.open.isOpen)
         XCTAssertFalse(PolkamarktDisplayStatus.resolved.isOpen)
+        XCTAssertFalse(PolkamarktDisplayStatus.unknown.isOpen)
+    }
+
+    func testMarketWithoutBothBlockHeightsIsNeverShownOpen() {
+        // The submission check refuses a market whose close block or current block is unknown.
+        XCTAssertEqual(Self.market(id: "1").displayStatus(currentBlock: "9"), .unknown)
+        XCTAssertEqual(Self.market(id: "1", status: "Open").displayStatus(currentBlock: "9"), .unknown)
+        XCTAssertEqual(Self.market(id: "1", closeBlock: "soon", status: "Open").displayStatus(currentBlock: "9"), .unknown)
+        XCTAssertEqual(Self.market(id: "1", closeBlock: "10", status: "Open").displayStatus(currentBlock: ""), .unknown)
+        XCTAssertEqual(Self.market(id: "1", status: "closed").displayStatus(currentBlock: "9"), .closed)
+        XCTAssertEqual(Self.market(id: "1", closeBlock: "10", status: "Open").displayStatus(currentBlock: "9"), .open)
+        XCTAssertEqual(PolkamarktCatalog.activeMarkets([Self.market(id: "1", status: "Open")], currentBlock: "9").count, 0)
     }
 
     func testMergeEnrichesIndexedMarketsAndAddsRuntimeOnlyMarkets() throws {
