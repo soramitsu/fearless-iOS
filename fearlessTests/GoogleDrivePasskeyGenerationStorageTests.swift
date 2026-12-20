@@ -744,6 +744,51 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         XCTAssertTrue(fixture.transport.requests.isEmpty)
     }
 
+    func testAuthenticatedHeadAcceptsOnlyHistoriesTheAuthorityCanCommit() throws {
+        // The authority keeps the key epoch or raises it by one, and never reuses a digest.
+        let binding = String(repeating: "c", count: 64)
+        func descriptor(revision: Int64, parent: String?, bundle: String, epoch: Int64, label: String) throws
+            -> PasskeyBackupHeadDescriptor {
+            try PasskeyBackupHeadDescriptor(
+                headRevision: revision, parentHeadRevision: revision - 1, parentHeadSha256: parent,
+                generationId: String(repeating: label, count: 43), bundleSha256: bundle,
+                keyEpoch: epoch, driveFileID: "drive-" + label, storageAccountBinding: binding
+            )
+        }
+        func pair(previousEpoch: Int64, headEpoch: Int64, sameDigest: Bool = false) throws
+            -> PasskeyBackupAuthenticatedHead {
+            let previousDigest = String(repeating: "a", count: 64)
+            let previous = try descriptor(
+                revision: 6, parent: String(repeating: "b", count: 64), bundle: previousDigest,
+                epoch: previousEpoch, label: "E"
+            )
+            let head = try descriptor(
+                revision: 7, parent: previousDigest,
+                bundle: sameDigest ? previousDigest : String(repeating: "d", count: 64),
+                epoch: headEpoch, label: "Q"
+            )
+            let owner = "owner:" + String(repeating: "A", count: 43)
+            let namespace = "backup:" + String(repeating: "I", count: 43)
+            return try PasskeyBackupAuthenticatedHead(
+                ownerSubject: owner, backupNamespace: namespace, head: head, previous: previous,
+                expectedOwnerSubject: owner, expectedBackupNamespace: namespace,
+                expectedStorageAccountBinding: binding
+            )
+        }
+
+        XCTAssertNoThrow(try pair(previousEpoch: 7, headEpoch: 7))
+        XCTAssertNoThrow(try pair(previousEpoch: 7, headEpoch: 8))
+        XCTAssertNoThrow(try pair(previousEpoch: Int64.max - 1, headEpoch: Int64.max))
+        for (previousEpoch, headEpoch) in [(7, 9), (1, Int64.max), (8, 7)] as [(Int64, Int64)] {
+            XCTAssertThrowsError(try pair(previousEpoch: previousEpoch, headEpoch: headEpoch)) { error in
+                XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
+            }
+        }
+        XCTAssertThrowsError(try pair(previousEpoch: 7, headEpoch: 7, sameDigest: true)) { error in
+            XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
+        }
+    }
+
     func testEmptyAuthenticatedHeadCannotChooseUncommittedDriveCandidate() async throws {
         let fixture = try fixture()
         let candidate = try fixture.store.prepareCandidate(fileID: fileID, generation: generation())

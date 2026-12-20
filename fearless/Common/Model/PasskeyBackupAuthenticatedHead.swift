@@ -107,9 +107,14 @@ struct PasskeyBackupAuthenticatedHead: Equatable, CustomStringConvertible, Custo
         case let (head?, nil):
             guard head.headRevision == 1 else { throw PasskeyBackupAuthenticatedHeadError.brokenHistory }
         case let (head?, previous?):
+            // The authority commits a child only at the same key epoch or one above it,
+            // and never with a bundle digest it has already recorded. A pair it could not
+            // have committed is not a real history. Both epochs are at least 1, so the
+            // subtraction cannot overflow.
             guard head.headRevision > 1, previous.headRevision == head.parentHeadRevision,
                   head.parentHeadSha256 == previous.bundleSha256,
-                  previous.keyEpoch <= head.keyEpoch,
+                  (0 ... 1).contains(head.keyEpoch - previous.keyEpoch),
+                  previous.bundleSha256 != head.bundleSha256,
                   previous.generationId != head.generationId,
                   previous.driveFileID != head.driveFileID else {
                 throw PasskeyBackupAuthenticatedHeadError.brokenHistory
