@@ -114,21 +114,37 @@ final class SubstrateTransferExtrinsicProbe: SSFExtrinsicKit.ExtrinsicServicePro
         nonce: 12,
         mortalityEndBlock: 164
     )
+    /// The finalized head's number; its hash is `finalizedHeadHash`.
     var finalizedHead: Result<UInt64, Error> = .success(100)
+    let finalizedHeadHash = "0x" + String(repeating: "f1", count: 32)
+    /// What `system_accountNextIndex` would answer: it counts the sender's extrinsics in the pool too.
     var nextNonce: Result<UInt32, Error> = .success(12)
+    /// The sender's nonce in the finalized head's state; nil when no extrinsic is only in the pool, so that it equals
+    /// `nextNonce`.
+    var finalizedNonce: Result<UInt32, Error>?
+    /// The blocks whose state the nonce was read in.
+    var nonceBlockHashes: [String] = []
     /// "head", "nonce", "draft" (handed over) and "submit" (left the app), in order.
     var events: [String] = []
 
     var senderAccountId: AccountId? { sender }
 
-    func fetchFinalizedHeadNumber(runningIn _: DispatchQueue, completion: @escaping (Result<UInt64, Error>) -> Void) {
+    func fetchFinalizedHead(
+        runningIn _: DispatchQueue,
+        completion: @escaping (Result<SSFExtrinsicKit.ExtrinsicFinalizedHead, Error>) -> Void
+    ) {
         events.append("head")
-        completion(finalizedHead)
+        completion(finalizedHead.map { SSFExtrinsicKit.ExtrinsicFinalizedHead(blockHash: finalizedHeadHash, number: $0) })
     }
 
-    func fetchSenderNextNonce(runningIn _: DispatchQueue, completion: @escaping (Result<UInt32, Error>) -> Void) {
+    func fetchSenderNonce(
+        atBlockHash blockHash: String,
+        runningIn _: DispatchQueue,
+        completion: @escaping (Result<UInt32, Error>) -> Void
+    ) {
         events.append("nonce")
-        completion(nextNonce)
+        nonceBlockHashes.append(blockHash)
+        completion(finalizedNonce ?? nextNonce)
     }
 
     func submit(_ closure: @escaping SSFExtrinsicKit.ExtrinsicBuilderClosure, signer: TransactionSignerProtocol, runningIn queue: DispatchQueue, beforeSubmission: @escaping SSFExtrinsicKit.ExtrinsicBeforeSubmissionClosure, completion: @escaping SSFExtrinsicKit.ExtrinsicSubmitClosure) {

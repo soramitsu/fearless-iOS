@@ -61,14 +61,16 @@ public protocol ExtrinsicServiceProtocol {
     /// The account that signs the service's extrinsics; nil when the service cannot tell.
     var senderAccountId: AccountId? { get }
 
-    /// The number of the chain's finalized head.
-    func fetchFinalizedHeadNumber(
+    /// The chain's finalized head: its hash and number.
+    func fetchFinalizedHead(
         runningIn queue: DispatchQueue,
-        completion completionClosure: @escaping (Result<UInt64, Error>) -> Void
+        completion completionClosure: @escaping (Result<ExtrinsicFinalizedHead, Error>) -> Void
     )
 
-    /// The sender's next nonce, as `system_accountNextIndex` reports it.
-    func fetchSenderNextNonce(
+    /// The sender's nonce in the state of block `blockHash` (`AccountNonceApi_account_nonce`): the number of its
+    /// extrinsics included up to that block. Unlike `system_accountNextIndex`, it does not count the pool.
+    func fetchSenderNonce(
+        atBlockHash blockHash: String,
         runningIn queue: DispatchQueue,
         completion completionClosure: @escaping (Result<UInt32, Error>) -> Void
     )
@@ -258,24 +260,25 @@ extension ExtrinsicService: ExtrinsicServiceProtocol {
         accountId
     }
 
-    public func fetchFinalizedHeadNumber(
+    public func fetchFinalizedHead(
         runningIn queue: DispatchQueue,
-        completion completionClosure: @escaping (Result<UInt64, Error>) -> Void
+        completion completionClosure: @escaping (Result<ExtrinsicFinalizedHead, Error>) -> Void
     ) {
         enqueue(
-            operationFactory.finalizedHeadNumberOperation(),
+            operationFactory.finalizedHeadOperation(),
             in: .transient,
             runningIn: queue,
             completion: completionClosure
         )
     }
 
-    public func fetchSenderNextNonce(
+    public func fetchSenderNonce(
+        atBlockHash blockHash: String,
         runningIn queue: DispatchQueue,
         completion completionClosure: @escaping (Result<UInt32, Error>) -> Void
     ) {
         enqueue(
-            operationFactory.senderNextNonceOperation(),
+            operationFactory.senderNonceOperation(atBlockHash: blockHash),
             in: .transient,
             runningIn: queue,
             completion: completionClosure

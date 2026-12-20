@@ -16,7 +16,8 @@ enum SubstrateHeadLookup: Equatable {
     case failed
 }
 
-/// The sender's next nonce (`system_accountNextIndex`), asked for after the head.
+/// The sender's nonce in the finalized head's state (`AccountNonceApi_account_nonce` at that block), asked for after
+/// the head. Not `system_accountNextIndex`: it counts the pool, where an extrinsic can still expire unincluded.
 enum SubstrateNonceLookup: Equatable {
     case value(UInt32)
     case failed
@@ -25,8 +26,8 @@ enum SubstrateNonceLookup: Equatable {
 enum SubstratePriorSendDecision: Equatable {
     /// Nothing is recorded.
     case noPriorSend
-    /// The account's nonce moved past the recorded one: the earlier extrinsic reached the network. It is reported
-    /// once with its hash and cleared; this send stops.
+    /// The account's nonce in the finalized head moved past the recorded one: a finalized block included the earlier
+    /// extrinsic, or another one at its nonce. It is reported once with its hash and cleared; this send stops.
     case priorSendIncluded(hash: String)
     /// The nonce did not move and the finalized head is past the extrinsic's mortality, so no block can include it
     /// any more: cleared, and this send continues.
@@ -64,10 +65,10 @@ enum SubstratePendingSendGate {
 
     /// Decides what a new send from the record's account may do.
     ///
-    /// The head must be read before the nonce: a nonce that has not moved by the time a head past the mortality was
-    /// finalized cannot move for this extrinsic any more. A nonce below the recorded one (an earlier pool entry was
-    /// dropped) counts as not moved: once the mortality has passed, no block can include the extrinsic either way.
-    /// An immortal extrinsic never expires, so only a moved nonce settles it.
+    /// The nonce is the one in the finalized head's own state, read after the head: a nonce that has not moved in a
+    /// finalized head past the mortality cannot move for this extrinsic any more, and a moved one was included in a
+    /// finalized block. A nonce below the recorded one counts as not moved: once the mortality has passed, no block
+    /// can include the extrinsic either way. An immortal extrinsic never expires, so only a moved nonce settles it.
     static func decide(
         record: SubstratePendingSendRecord?,
         finalizedHead: SubstrateHeadLookup,

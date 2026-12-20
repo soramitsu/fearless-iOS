@@ -85,14 +85,41 @@ final class SubstrateExtrinsicTrackingTests: XCTestCase {
         XCTAssertTrue(node.submitted.isEmpty, "Nothing was submitted")
     }
 
-    func testTheFinalizedHeadAndTheNextNonceAreReadFromTheNode() throws {
+    /// The nonce is read in the finalized block's state, not from `system_accountNextIndex`, which counts the pool.
+    func testTheFinalizedHeadAndTheSenderNonceInItsStateAreRead() throws {
         let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 41, finalizedNumber: 0x1234)
+        node.finalizedNonce = "0x28000000"
         let service = try makeService(node: node)
 
-        let head = wait { service.fetchFinalizedHeadNumber(runningIn: .global(), completion: $0) }
-        XCTAssertEqual(try head.get(), 0x1234)
-        XCTAssertEqual(try wait { service.fetchSenderNextNonce(runningIn: .global(), completion: $0) }.get(), 41)
+        let head = try wait { service.fetchFinalizedHead(runningIn: .global(), completion: $0) }.get()
+        XCTAssertEqual(head, ExtrinsicFinalizedHead(blockHash: TrackingNode.finalizedHash, number: 0x1234))
+        let nonce = wait { service.fetchSenderNonce(atBlockHash: head.blockHash, runningIn: .global(), completion: $0) }
+
+        XCTAssertEqual(try nonce.get(), 40, "The pool's 41 is not counted")
+        XCTAssertEqual(node.stateCalls, [[
+            "AccountNonceApi_account_nonce", TrackingNode.sender.toHex(includePrefix: true), TrackingNode.finalizedHash
+        ]])
+        XCTAssertFalse(node.engine.methods.contains(RPCMethod.getExtrinsicNonce))
         XCTAssertEqual(service.senderAccountId, TrackingNode.sender)
+    }
+
+    func testANonceOfAnotherWidthIsAnErrorAndAU64IsRead() throws {
+        let node = TrackingNode(genesis: genesis, eraBlockHash: eraBlockHash, nonce: 1, finalizedNumber: 1)
+        let service = try makeService(node: node)
+        let read = {
+            self.wait {
+                service.fetchSenderNonce(atBlockHash: TrackingNode.finalizedHash, runningIn: .global(), completion: $0)
+            }
+        }
+
+        node.finalizedNonce = "0x0c00"
+        XCTAssertThrowsError(try read().get()) { error in
+            XCTAssertEqual(error as? ExtrinsicSubmissionTrackingError, .unreadableNonce)
+        }
+        node.finalizedNonce = "0x0100000001000000"
+        XCTAssertThrowsError(try read().get(), "Beyond u32")
+        node.finalizedNonce = "0x0c00000000000000"
+        XCTAssertEqual(try read().get(), 12)
     }
 
     func testAnUnreadableHeadIsAnError() throws {
@@ -100,7 +127,7 @@ final class SubstrateExtrinsicTrackingTests: XCTestCase {
         node.headerNumber = "0x"
         let service = try makeService(node: node)
 
-        XCTAssertThrowsError(try wait { service.fetchFinalizedHeadNumber(runningIn: .global(), completion: $0) }.get())
+        XCTAssertThrowsError(try wait { service.fetchFinalizedHead(runningIn: .global(), completion: $0) }.get())
     }
 
     // MARK: - Helpers
@@ -172,12 +199,22 @@ private final class TrackingNode {
     struct Unanswered: Error {}
 
     static let sender = Data(repeating: 0x2A, count: 32)
+    static let finalizedHash = "0x" + String(repeating: "fa", count: 32)
 
     let engine: CovFRtMethodEngine
     var headerNumber: String
+    /// `AccountNonceApi_account_nonce` in the finalized block, SCALE-encoded.
+    var finalizedNonce = "0x07000000"
     private let lock = NSLock()
     private var submittedStore: [String] = []
     private var blockHashStore: [UInt64] = []
+    private var stateCallStore: [[String]] = []
+
+    var stateCalls: [[String]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stateCallStore
+    }
 
     var submitted: [String] {
         lock.lock()
@@ -204,7 +241,11 @@ private final class TrackingNode {
             case RPCMethod.getExtrinsicNonce:
                 return nonce
             case RPCMethod.getFinalizedBlockHash:
-                return "0xfinal"
+                return TrackingNode.finalizedHash
+            case RPCMethod.stateCall:
+                node.record(stateCall: params)
+                guard params.first == "AccountNonceApi_account_nonce" else { throw Unanswered() }
+                return node.finalizedNonce
             case RPCMethod.getBlockHeader:
                 return covFRtHeader(number: node.headerNumber, parent: "")
             case RPCMethod.submitExtrinsic:
@@ -221,6 +262,12 @@ private final class TrackingNode {
     private func record(submitted extrinsic: String) {
         lock.lock()
         submittedStore.append(extrinsic)
+        lock.unlock()
+    }
+
+    private func record(stateCall params: [String]) {
+        lock.lock()
+        stateCallStore.append(params)
         lock.unlock()
     }
 

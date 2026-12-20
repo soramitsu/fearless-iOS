@@ -5,23 +5,24 @@ import SSFUtils
 
 /// What the gate reads from the chain before a new send.
 protocol SubstratePendingSendLookup {
-    func finalizedHeadNumber() async throws -> UInt64
-    func nextNonce() async throws -> UInt32
+    func finalizedHead() async throws -> ExtrinsicFinalizedHead
+    /// The sender's nonce in the state of `blockHash`: its extrinsics included up to that block, the pool not counted.
+    func nonce(atBlockHash blockHash: String) async throws -> UInt32
 }
 
 /// Reads through the extrinsic service that signs for the sender.
 struct SubstrateExtrinsicPendingSendLookup: SubstratePendingSendLookup {
     let service: SSFExtrinsicKit.ExtrinsicServiceProtocol
 
-    func finalizedHeadNumber() async throws -> UInt64 {
+    func finalizedHead() async throws -> ExtrinsicFinalizedHead {
         try await withCheckedThrowingContinuation { continuation in
-            service.fetchFinalizedHeadNumber(runningIn: .global()) { continuation.resume(with: $0) }
+            service.fetchFinalizedHead(runningIn: .global()) { continuation.resume(with: $0) }
         }
     }
 
-    func nextNonce() async throws -> UInt32 {
+    func nonce(atBlockHash blockHash: String) async throws -> UInt32 {
         try await withCheckedThrowingContinuation { continuation in
-            service.fetchSenderNextNonce(runningIn: .global()) { continuation.resume(with: $0) }
+            service.fetchSenderNonce(atBlockHash: blockHash, runningIn: .global()) { continuation.resume(with: $0) }
         }
     }
 }
@@ -146,22 +147,27 @@ struct SubstratePendingSendGuard {
         }
     }
 
-    /// Reads the finalized head, then the nonce, and decides. A head that cannot be read stops the lookup.
+    /// Reads the finalized head, then the sender's nonce in that block's state, and decides. A head that cannot be
+    /// read stops the lookup. The pool is never asked: an extrinsic only in the pool may still expire unincluded.
     private func decide(previous: SubstratePendingSendRecord) async -> SubstratePriorSendDecision {
-        let head: SubstrateHeadLookup
+        let head: ExtrinsicFinalizedHead
         do {
-            head = try .value(await lookup.finalizedHeadNumber())
+            head = try await lookup.finalizedHead()
         } catch {
             return SubstratePendingSendGate.decide(record: previous, finalizedHead: .failed, accountNonce: .failed)
         }
 
         let nonce: SubstrateNonceLookup
         do {
-            nonce = try .value(await lookup.nextNonce())
+            nonce = try .value(await lookup.nonce(atBlockHash: head.blockHash))
         } catch {
             nonce = .failed
         }
-        return SubstratePendingSendGate.decide(record: previous, finalizedHead: head, accountNonce: nonce)
+        return SubstratePendingSendGate.decide(
+            record: previous,
+            finalizedHead: .value(head.number),
+            accountNonce: nonce
+        )
     }
 }
 

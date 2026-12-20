@@ -40,9 +40,9 @@ public protocol ExtrinsicOperationFactoryProtocol {
         beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure
     ) -> CompoundOperationWrapper<String>
 
-    func finalizedHeadNumberOperation() -> CompoundOperationWrapper<UInt64>
+    func finalizedHeadOperation() -> CompoundOperationWrapper<ExtrinsicFinalizedHead>
 
-    func senderNextNonceOperation() -> CompoundOperationWrapper<UInt32>
+    func senderNonceOperation(atBlockHash blockHash: String) -> CompoundOperationWrapper<UInt32>
 }
 
 extension ExtrinsicOperationFactoryProtocol {
@@ -521,7 +521,7 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
         )
     }
 
-    func finalizedHeadNumberOperation() -> CompoundOperationWrapper<UInt64> {
+    func finalizedHeadOperation() -> CompoundOperationWrapper<ExtrinsicFinalizedHead> {
         let hashOperation = JSONRPCListOperation<String>(engine: engine, method: RPCMethod.getFinalizedBlockHash)
         let headerOperation = JSONRPCListOperation<Block.Header>(engine: engine, method: RPCMethod.getBlockHeader)
         headerOperation.configurationBlock = {
@@ -534,23 +534,49 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
         }
         headerOperation.addDependency(hashOperation)
 
-        let numberOperation = ClosureOperation<UInt64> {
+        let headOperation = ClosureOperation<ExtrinsicFinalizedHead> {
+            let hash = try hashOperation.extractNoCancellableResultData()
             let number = try headerOperation.extractNoCancellableResultData().number
             let digits = number.hasPrefix("0x") ? String(number.dropFirst(2)) : number
             guard !digits.isEmpty, let value = UInt64(digits, radix: 16) else {
                 throw ExtrinsicSubmissionTrackingError.unreadableHeader
             }
-            return value
+            return ExtrinsicFinalizedHead(blockHash: hash, number: value)
         }
-        numberOperation.addDependency(headerOperation)
+        headOperation.addDependency(headerOperation)
 
         return CompoundOperationWrapper(
-            targetOperation: numberOperation,
+            targetOperation: headOperation,
             dependencies: [hashOperation, headerOperation]
         )
     }
 
-    func senderNextNonceOperation() -> CompoundOperationWrapper<UInt32> {
-        CompoundOperationWrapper(targetOperation: createNonceOperation())
+    /// `AccountNonceApi_account_nonce` in the state of `blockHash`. `system_accountNextIndex` would also count the
+    /// sender's extrinsics in the pool, and an extrinsic only in the pool can still expire without being included.
+    func senderNonceOperation(atBlockHash blockHash: String) -> CompoundOperationWrapper<UInt32> {
+        let callOperation = JSONRPCListOperation<String>(
+            engine: engine,
+            method: RPCMethod.stateCall,
+            parameters: ["AccountNonceApi_account_nonce", accountId.toHex(includePrefix: true), blockHash]
+        )
+        let nonceOperation = ClosureOperation<UInt32> {
+            let bytes = try Data(hexStringSSF: callOperation.extractNoCancellableResultData())
+            guard let nonce = Self.decodeNonce(bytes) else {
+                throw ExtrinsicSubmissionTrackingError.unreadableNonce
+            }
+            return nonce
+        }
+        nonceOperation.addDependency(callOperation)
+
+        return CompoundOperationWrapper(targetOperation: nonceOperation, dependencies: [callOperation])
+    }
+
+    /// A SCALE u32, or a u64 that fits one: the runtime's account index type.
+    static func decodeNonce(_ bytes: Data) -> UInt32? {
+        guard bytes.count == 4 || bytes.count == 8 else {
+            return nil
+        }
+        let value = bytes.reversed().reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        return UInt32(exactly: value)
     }
 }

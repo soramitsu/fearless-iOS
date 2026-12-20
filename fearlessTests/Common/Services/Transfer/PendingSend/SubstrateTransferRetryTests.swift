@@ -124,6 +124,66 @@ final class SubstrateTransferRetryTests: XCTestCase {
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
     }
 
+    // MARK: - The nonce in the finalized head, not the pool
+
+    /// `system_accountNextIndex` counts the pool. A transfer only in the pool is not one that went through: it stays
+    /// unresolved, and once its mortality passes unincluded the retry is sent.
+    func testATransferOnlyInThePoolIsNotReportedAsGoneThroughAndKeepsItsRecord() async throws {
+        let fixture = SubstrateTransferFixture()
+        await timedOut(fixture)
+        fixture.extrinsic.nextNonce = .success(13)
+        fixture.extrinsic.finalizedNonce = .success(12)
+
+        let pooled = await submit(fixture)
+
+        assertError(pooled, .priorSendUnresolved(canReplace: false))
+        XCTAssertEqual(fixture.extrinsic.events, ["head", "nonce"], "The head is read before the nonce")
+        XCTAssertEqual(fixture.extrinsic.nonceBlockHashes, [fixture.extrinsic.finalizedHeadHash])
+        XCTAssertEqual(fixture.extrinsic.submitCalls, 1)
+        XCTAssertFalse(SubstratePendingSendTestJournal.isEmpty, "The record stays")
+
+        // The pool dropped it and its mortality passed: never reported as gone through, and the retry goes.
+        fixture.extrinsic.events = []
+        fixture.extrinsic.finalizedHead = .success(165)
+        let retry = await submit(fixture)
+
+        XCTAssertEqual(try retry.get(), "0xreviewed-transfer")
+        XCTAssertEqual(fixture.extrinsic.events, ["head", "nonce", "draft", "submit"])
+        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+    }
+
+    /// A finalized block included the transfer: reported once. The pool is not read (here it cannot be).
+    func testAFinalizedNonceAboveTheRecordedOneReportsTheTransferOnce() async throws {
+        let fixture = SubstrateTransferFixture()
+        await timedOut(fixture)
+        fixture.extrinsic.nextNonce = .failure(NSError(domain: "pool", code: 3))
+        fixture.extrinsic.finalizedNonce = .success(13)
+
+        let first = await submit(fixture)
+
+        assertError(first, .priorSendSucceeded(hash: fixture.extrinsic.draft.extrinsicHash))
+        XCTAssertEqual(fixture.extrinsic.nonceBlockHashes, [fixture.extrinsic.finalizedHeadHash])
+        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+
+        fixture.extrinsic.events = []
+        let second = await submit(fixture)
+        XCTAssertEqual(try second.get(), "0xreviewed-transfer")
+        XCTAssertEqual(fixture.extrinsic.events, ["draft", "submit"])
+    }
+
+    func testAFailedReadOfTheFinalizedStateRefusesAndKeepsTheRecord() async {
+        let fixture = SubstrateTransferFixture()
+        await timedOut(fixture)
+        fixture.extrinsic.nextNonce = .success(13)
+        fixture.extrinsic.finalizedNonce = .failure(NSError(domain: "state", code: 4))
+
+        let result = await submit(fixture)
+
+        assertError(result, .priorSendCheckFailed)
+        XCTAssertEqual(fixture.extrinsic.submitCalls, 1)
+        XCTAssertFalse(SubstratePendingSendTestJournal.isEmpty, "The record stays")
+    }
+
     func testAHeadThatCannotBeReadRefusesWithoutAskingForTheNonce() async {
         let fixture = SubstrateTransferFixture()
         await timedOut(fixture)

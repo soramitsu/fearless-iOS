@@ -18,6 +18,18 @@ public struct ExtrinsicSubmissionDraft: Equatable {
     }
 }
 
+/// The chain's finalized head.
+public struct ExtrinsicFinalizedHead: Equatable {
+    /// 0x-prefixed hash of the block.
+    public let blockHash: String
+    public let number: UInt64
+
+    public init(blockHash: String, number: UInt64) {
+        self.blockHash = blockHash
+        self.number = number
+    }
+}
+
 /// Called with the signed extrinsic's draft before it is submitted. When it throws, nothing is submitted and the
 /// submission fails with its error.
 public typealias ExtrinsicBeforeSubmissionClosure = (ExtrinsicSubmissionDraft) throws -> Void
@@ -27,6 +39,8 @@ public enum ExtrinsicSubmissionTrackingError: Error, Equatable {
     case unsupported
     /// The node returned a block header without a readable number.
     case unreadableHeader
+    /// The node returned an account nonce that is not a SCALE u32 or u64 within u32.
+    case unreadableNonce
     /// A tracked extrinsic would have had an immortal era, so it could never expire and its sender could never send
     /// again until it was included; nothing was signed or sent.
     case mortalEraUnavailable
@@ -38,14 +52,15 @@ public extension ExtrinsicServiceProtocol {
         nil
     }
 
-    func fetchFinalizedHeadNumber(
+    func fetchFinalizedHead(
         runningIn queue: DispatchQueue,
-        completion completionClosure: @escaping (Result<UInt64, Error>) -> Void
+        completion completionClosure: @escaping (Result<ExtrinsicFinalizedHead, Error>) -> Void
     ) {
         queue.async { completionClosure(.failure(ExtrinsicSubmissionTrackingError.unsupported)) }
     }
 
-    func fetchSenderNextNonce(
+    func fetchSenderNonce(
+        atBlockHash _: String,
         runningIn queue: DispatchQueue,
         completion completionClosure: @escaping (Result<UInt32, Error>) -> Void
     ) {
