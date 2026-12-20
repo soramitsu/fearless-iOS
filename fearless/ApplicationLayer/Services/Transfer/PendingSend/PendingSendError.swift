@@ -16,6 +16,15 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     case priorSendCheckFailed
     /// The record that keeps the send from being paid twice could not be written, so nothing was sent.
     case recordUnavailable
+    /// A cancel of an earlier send went through, so that send was not made; nothing else was sent.
+    case priorSendCancelled(hash: String)
+    /// Nothing unresolved is recorded for the account, so there is nothing to cancel; nothing was signed.
+    case nothingToCancel
+    /// The cancel could not be priced (a lookup failed, or the node gave a recorded transaction without its fees);
+    /// nothing was signed.
+    case cancelUnavailable
+    /// The cancel's fee rose above the one the person confirmed; nothing was signed.
+    case cancelFeeRose
 
     /// The case alone: error logs never carry the hash.
     var description: String {
@@ -30,15 +39,24 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             return "PendingSendError.priorSendCheckFailed"
         case .recordUnavailable:
             return "PendingSendError.recordUnavailable"
+        case .priorSendCancelled:
+            return "PendingSendError.priorSendCancelled"
+        case .nothingToCancel:
+            return "PendingSendError.nothingToCancel"
+        case .cancelUnavailable:
+            return "PendingSendError.cancelUnavailable"
+        case .cancelFeeRose:
+            return "PendingSendError.cancelFeeRose"
         }
     }
 
     /// The hash shown to the person, when there is one.
     var hash: String? {
         switch self {
-        case let .outcomeUnknown(hash), let .priorSendSucceeded(hash):
+        case let .outcomeUnknown(hash), let .priorSendSucceeded(hash), let .priorSendCancelled(hash):
             return hash
-        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
+        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
+             .cancelFeeRose:
             return nil
         }
     }
@@ -56,7 +74,13 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 code: -32003,
                 message: "An earlier transaction from this account went through"
             )
-        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
+        case .priorSendCancelled:
+            return FearlessWalletConnect.JSONRPCError(
+                code: -32003,
+                message: "An earlier transaction from this account was cancelled"
+            )
+        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
+             .cancelFeeRose:
             return FearlessWalletConnect.JSONRPCError(
                 code: -32003,
                 message: "An earlier transaction from this account is unresolved"
@@ -76,6 +100,14 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 "An earlier transfer is unresolved",
                 locale
             )
+        case .priorSendCancelled:
+            return Self.localized(
+                "transfer.pending.cancelled.title",
+                "Your earlier payment was cancelled",
+                locale
+            )
+        case .nothingToCancel, .cancelUnavailable, .cancelFeeRose:
+            return Self.localized("transfer.pending.cancel.failed.title", "Cancellation not sent", locale)
         }
     }
 
@@ -125,6 +157,34 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 "Fearless couldn't save this transfer before sending it, so it was not sent.",
                 locale
             )
+        case let .priorSendCancelled(hash):
+            let template = Self.localized(
+                "transfer.pending.cancelled.message",
+                "The cancellation went through, so the earlier payment was not made. Nothing else was sent; " +
+                    "you can send again now.\n%@",
+                locale
+            )
+            return String(format: template, locale: locale, hash)
+        case .nothingToCancel:
+            return Self.localized(
+                "transfer.pending.cancel.nothing.message",
+                "Fearless has no unresolved payment from this account to cancel. You can send again now.",
+                locale
+            )
+        case .cancelUnavailable:
+            return Self.localized(
+                "transfer.pending.cancel.unavailable.message",
+                "Fearless couldn't price the cancellation, so nothing was sent. " +
+                    "Check your connection and try again.",
+                locale
+            )
+        case .cancelFeeRose:
+            return Self.localized(
+                "transfer.pending.cancel.fee_rose.message",
+                "The network fee rose above the amount you confirmed, so nothing was sent. " +
+                    "Try again to see the new fee.",
+                locale
+            )
         }
     }
 
@@ -134,19 +194,16 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
         return ErrorContent(title: title(locale: locale), message: message(locale: locale))
     }
 
-    /// The sheet the send screens show. A hash comes with an action that copies it.
+    /// The sheet the send screens show. A hash comes with an action that copies it; `leadingActions` come first.
     func sheetViewModel(
         locale: Locale,
         pasteboard: PasteboardStringAccessing = UIPasteboard.general,
+        leadingActions: [SheetAlertPresentableAction] = [],
         dismissCompletion: (() -> Void)? = nil
     ) -> SheetAlertPresentableViewModel {
-        let actions: [SheetAlertPresentableAction] = hash.map { hash in
-            [SheetAlertPresentableAction(
-                title: Self.localized("transfer.pending.copy_hash", "Copy transaction hash", locale)
-            ) {
-                pasteboard.string = hash
-            }]
-        } ?? []
+        let actions: [SheetAlertPresentableAction] = leadingActions + (hash.map { hash in
+            [Self.copyHashAction(hash: hash, locale: locale, pasteboard: pasteboard)]
+        } ?? [])
 
         return SheetAlertPresentableViewModel(
             title: title(locale: locale),
@@ -158,7 +215,19 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
         )
     }
 
-    private static func localized(_ key: String, _ fallback: String, _ locale: Locale) -> String {
+    static func copyHashAction(
+        hash: String,
+        locale: Locale,
+        pasteboard: PasteboardStringAccessing
+    ) -> SheetAlertPresentableAction {
+        SheetAlertPresentableAction(
+            title: localized("transfer.pending.copy_hash", "Copy transaction hash", locale)
+        ) {
+            pasteboard.string = hash
+        }
+    }
+
+    static func localized(_ key: String, _ fallback: String, _ locale: Locale) -> String {
         Bundle.localizationBundle(for: locale).localizedString(forKey: key, value: fallback, table: "Localizable")
     }
 }

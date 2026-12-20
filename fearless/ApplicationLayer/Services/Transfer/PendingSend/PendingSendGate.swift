@@ -40,9 +40,76 @@ struct EvmPendingSendRecord: Codable, Equatable {
     /// Transactions signed earlier at the same nonce for the same intent. They share the nonce with `hash`, so at most
     /// one of them all can be mined, and any of them may be the one that is.
     let earlierHashes: [String]
+    /// Cancels the person signed at the same nonce: 0-value transactions from the sender to itself with no data. At
+    /// most one of every recorded hash can be mined; when it is a cancel, the transfer was not made. Records written
+    /// before cancels existed have none, and a record without one is written exactly as those were.
+    let cancelHashes: [String]
 
+    init(
+        hash: String,
+        nonce: UInt64,
+        intent: EvmSendIntent,
+        recordedAt: Date,
+        earlierHashes: [String],
+        cancelHashes: [String] = []
+    ) {
+        self.hash = hash
+        self.nonce = nonce
+        self.intent = intent
+        self.recordedAt = recordedAt
+        self.earlierHashes = earlierHashes
+        self.cancelHashes = cancelHashes
+    }
+
+    /// Every transaction recorded at the nonce: the transfer's copies, then the cancels.
     var allHashes: [String] {
+        transferHashes + cancelHashes
+    }
+
+    /// The copies of the transfer itself.
+    var transferHashes: [String] {
         [hash] + earlierHashes
+    }
+
+    /// The record with `cancelHash` added to its cancels; unchanged when the hash is recorded already.
+    func addingCancel(_ cancelHash: String) -> EvmPendingSendRecord {
+        guard !allHashes.contains(cancelHash) else {
+            return self
+        }
+        return EvmPendingSendRecord(
+            hash: hash,
+            nonce: nonce,
+            intent: intent,
+            recordedAt: recordedAt,
+            earlierHashes: earlierHashes,
+            cancelHashes: cancelHashes + [cancelHash]
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hash, nonce, intent, recordedAt, earlierHashes, cancelHashes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        hash = try container.decode(String.self, forKey: .hash)
+        nonce = try container.decode(UInt64.self, forKey: .nonce)
+        intent = try container.decode(EvmSendIntent.self, forKey: .intent)
+        recordedAt = try container.decode(Date.self, forKey: .recordedAt)
+        earlierHashes = try container.decode([String].self, forKey: .earlierHashes)
+        cancelHashes = try container.decodeIfPresent([String].self, forKey: .cancelHashes) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(hash, forKey: .hash)
+        try container.encode(nonce, forKey: .nonce)
+        try container.encode(intent, forKey: .intent)
+        try container.encode(recordedAt, forKey: .recordedAt)
+        try container.encode(earlierHashes, forKey: .earlierHashes)
+        if !cancelHashes.isEmpty {
+            try container.encode(cancelHashes, forKey: .cancelHashes)
+        }
     }
 }
 
@@ -75,15 +142,21 @@ enum EvmPriorSendDecision: Equatable {
     case replace(nonce: UInt64)
     /// Still unresolved, and this send has another intent: refused; the record stays.
     case refuseUnresolved
+    /// A recorded cancel of the send was mined and succeeded, so the transfer was not made: it is reported once with
+    /// the cancel's hash and cleared; this send stops.
+    case priorSendCancelled(hash: String)
+    /// Still unresolved, and a cancel is recorded: refused whatever this send's intent, so the transfer the person
+    /// cancelled is never signed again; the record stays.
+    case refuseCancelPending
     /// The nonce or a receipt could not be read: refused; the record stays.
     case refuseLookupFailed
 
     /// The record is removed before anything else happens.
     var clearsRecord: Bool {
         switch self {
-        case .priorSendSucceeded, .priorSendReverted, .priorSendReplaced:
+        case .priorSendSucceeded, .priorSendReverted, .priorSendReplaced, .priorSendCancelled:
             return true
-        case .noPriorSend, .replace, .refuseUnresolved, .refuseLookupFailed:
+        case .noPriorSend, .replace, .refuseUnresolved, .refuseCancelPending, .refuseLookupFailed:
             return false
         }
     }
@@ -91,7 +164,7 @@ enum EvmPriorSendDecision: Equatable {
     /// Nothing is signed or broadcast for this send.
     var stopsSend: Bool {
         switch self {
-        case .priorSendSucceeded, .refuseUnresolved, .refuseLookupFailed:
+        case .priorSendSucceeded, .priorSendCancelled, .refuseUnresolved, .refuseCancelPending, .refuseLookupFailed:
             return true
         case .noPriorSend, .priorSendReverted, .priorSendReplaced, .replace:
             return false
@@ -121,10 +194,19 @@ enum EvmPendingSendGate {
         case .failed:
             return .refuseLookupFailed
         case let .found(hash, succeeded):
-            return succeeded ? .priorSendSucceeded(hash: hash) : .priorSendReverted
+            guard succeeded else {
+                return .priorSendReverted
+            }
+            if record.cancelHashes.contains(hash) {
+                return .priorSendCancelled(hash: hash)
+            }
+            return .priorSendSucceeded(hash: hash)
         case .notFound:
             if mined > record.nonce {
                 return .priorSendReplaced
+            }
+            if !record.cancelHashes.isEmpty {
+                return .refuseCancelPending
             }
             return intent == record.intent ? .replace(nonce: record.nonce) : .refuseUnresolved
         }

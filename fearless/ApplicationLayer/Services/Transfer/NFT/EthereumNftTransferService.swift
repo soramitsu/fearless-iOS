@@ -234,3 +234,24 @@ final class EthereumNftTransferService: BaseEthereumService, NftTransferService 
         }
     }
 }
+
+// MARK: - Cancel earlier payment
+
+extension EthereumNftTransferService: EvmPendingSendCancelling {
+    func quoteEarlierPaymentCancel(chainId: String) async throws -> EvmCancelQuote {
+        try await canceller.quote(chainId: chainId)
+    }
+
+    func cancelEarlierPayment(chainId: String, confirmedMaximumFee: BigUInt) async throws -> String {
+        try await canceller.cancel(chainId: chainId, confirmedMaximumFee: confirmedMaximumFee)
+    }
+
+    private var canceller: EvmPendingSendCanceller {
+        EvmPendingSendCanceller(
+            service: self,
+            privateKey: privateKey,
+            senderAddress: senderAddress,
+            journal: pendingSends
+        )
+    }
+}

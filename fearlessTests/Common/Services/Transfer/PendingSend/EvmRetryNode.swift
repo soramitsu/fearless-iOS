@@ -24,6 +24,23 @@ final class EvmRetryNode: Web3Provider {
         let to: String
         let value: BigUInt
         let data: [UInt8]
+        /// An EIP-1559 envelope; otherwise legacy.
+        var typed = false
+        var gasLimit: BigUInt = 0
+        /// The legacy gas price; nil in an EIP-1559 envelope.
+        var gasPrice: BigUInt?
+        var maxFeePerGas: BigUInt?
+        var maxPriorityFeePerGas: BigUInt?
+    }
+
+    /// How `eth_getTransactionByHash` answers about a transaction it holds.
+    enum TransactionLookup {
+        /// With its fee fields, as nodes answer.
+        case answer
+        /// Without any fee field.
+        case withoutFees
+        /// With a JSON-RPC failure.
+        case fail
     }
 
     enum Failure: Error {
@@ -45,6 +62,12 @@ final class EvmRetryNode: Web3Provider {
     private var currentGasPrice = EvmRetryNode.gasPrice
     var failNonceLookup = false
     var failReceiptLookup = false
+    /// False on a chain without EIP-1559 fees: `eth_maxPriorityFeePerGas` fails.
+    var supportsPriorityFee = true
+    /// What `eth_estimateGas` answers.
+    var gasEstimate = "0xfde8"
+    var failGasEstimate = false
+    var transactionLookup = TransactionLookup.answer
 
     init(minedCount: UInt64 = 7) {
         self.minedCount = minedCount
@@ -164,9 +187,14 @@ final class EvmRetryNode: Web3Provider {
         case "eth_gasPrice":
             return .success(currentGasPrice)
         case "eth_maxPriorityFeePerGas":
-            return .success("0x3")
+            return supportsPriorityFee ? .success("0x3") : .failure(EvmRetryNodeRPCError.rpc(
+                code: -32601,
+                message: "the method eth_maxPriorityFeePerGas does not exist"
+            ))
         case "eth_estimateGas":
-            return .success("0xfde8")
+            return failGasEstimate ? .failure(Failure.lookupFailed) : .success(gasEstimate)
+        case "eth_getTransactionByHash":
+            return transactionLocked(hash: (params.first as? String)?.lowercased() ?? "")
         case "eth_getTransactionReceipt":
             if failReceiptLookup {
                 return .failure(Failure.lookupFailed)
@@ -180,6 +208,39 @@ final class EvmRetryNode: Web3Provider {
         default:
             return .failure(Failure.unexpected(method))
         }
+    }
+
+    /// A pooled or mined transaction as nodes describe it, or `null`.
+    private func transactionLocked(hash: String) -> Swift.Result<Any, Error> {
+        if transactionLookup == .fail {
+            return .failure(Failure.lookupFailed)
+        }
+        let known = pool.values.first { $0.hash == hash } ?? mined.first { $0.hash == hash }
+        guard let transaction = known else {
+            return .success(NSNull())
+        }
+        var object: [String: Any] = [
+            "hash": transaction.hash,
+            "nonce": "0x" + String(transaction.nonce, radix: 16),
+            "to": transaction.to,
+            "value": "0x" + String(transaction.value, radix: 16),
+            "gas": "0x" + String(transaction.gasLimit, radix: 16),
+            "input": "0x" + transaction.data.map { String(format: "%02x", $0) }.joined(),
+            "type": transaction.typed ? "0x2" : "0x0"
+        ]
+        guard transactionLookup == .answer else {
+            return .success(object)
+        }
+        let hex: (BigUInt) -> String = { "0x" + String($0, radix: 16) }
+        if transaction.typed {
+            // Nodes also report a pending EIP-1559 transaction's fee cap as its gas price.
+            object["gasPrice"] = transaction.maxFeePerGas.map(hex)
+            object["maxFeePerGas"] = transaction.maxFeePerGas.map(hex)
+            object["maxPriorityFeePerGas"] = transaction.maxPriorityFeePerGas.map(hex)
+        } else {
+            object["gasPrice"] = transaction.gasPrice.map(hex)
+        }
+        return .success(object)
     }
 
     private func broadcastLocked(hex: String) -> Swift.Result<Any, Error> {
@@ -219,13 +280,22 @@ final class EvmRetryNode: Web3Provider {
     static func decode(hex: String) throws -> Transaction {
         let envelope = try EthereumTransferEnvelope(hex: hex)
         let raw = try EthereumData(ethereumValue: .string(hex)).bytes
-        return try Transaction(
+        var transaction = try Transaction(
             hash: Data(raw).keccak256().toHex(includePrefix: true),
             nonce: XCTUnwrap(envelope.nonce),
             to: envelope.destination(),
             value: XCTUnwrap(envelope.value),
             data: XCTUnwrap(envelope.data)
         )
+        transaction.typed = envelope.typed
+        transaction.gasLimit = try XCTUnwrap(envelope.gasLimit)
+        if envelope.typed {
+            transaction.maxPriorityFeePerGas = try envelope.number(2)
+            transaction.maxFeePerGas = try envelope.number(3)
+        } else {
+            transaction.gasPrice = try envelope.number(1)
+        }
+        return transaction
     }
 
     private static func receipt(hash: String, status: Bool) -> [String: Any] {

@@ -455,3 +455,44 @@ extension WalletSendConfirmInteractor: WalletSendConfirmAttemptManaging {
         solanaAttempt.cancel()
     }
 }
+
+// MARK: - Cancel earlier payment
+
+extension WalletSendConfirmInteractor: EvmEarlierPaymentCancelInteracting {
+    func quoteEarlierPaymentCancel(completion: @escaping (Swift.Result<EvmCancelQuote, Error>) -> Void) {
+        runEarlierPaymentCancel(completion: completion) { canceller, chainId in
+            try await canceller.quoteEarlierPaymentCancel(chainId: chainId)
+        }
+    }
+
+    func cancelEarlierPayment(
+        confirmedMaximumFee: BigUInt,
+        completion: @escaping (Swift.Result<String, Error>) -> Void
+    ) {
+        runEarlierPaymentCancel(completion: completion) { canceller, chainId in
+            try await canceller.cancelEarlierPayment(chainId: chainId, confirmedMaximumFee: confirmedMaximumFee)
+        }
+    }
+
+    /// Runs `body` with the screen's EVM send service; only the record of the screen's account and chain is used.
+    private func runEarlierPaymentCancel<T>(
+        completion: @escaping (Swift.Result<T, Error>) -> Void,
+        body: @escaping (EvmPendingSendCancelling, String) async throws -> T
+    ) {
+        let chainAsset = chainAsset
+        let prepare = prepareTransferService
+        Task {
+            let result: Swift.Result<T, Error>
+            do {
+                guard chainAsset.chain.isEthereum,
+                      let canceller = try await prepare(chainAsset) as? EvmPendingSendCancelling else {
+                    throw PendingSendError.nothingToCancel
+                }
+                result = try .success(await body(canceller, chainAsset.chain.chainId))
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run { completion(result) }
+        }
+    }
+}

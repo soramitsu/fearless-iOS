@@ -115,6 +115,19 @@ final class WalletSendConfirmPresenter {
     private var pendingAuthorization: UUID?
 
     private var loadingCollector = SendLoadingCollector()
+    /// "Cancel earlier payment", offered on EVM chains whose interactor can cancel.
+    private lazy var earlierPaymentCancelFlow: EvmEarlierPaymentCancelFlow? = {
+        guard chainAsset.chain.isEthereum,
+              let canceller = interactor as? EvmEarlierPaymentCancelInteracting else {
+            return nil
+        }
+        return EvmEarlierPaymentCancelFlow(
+            canceller: canceller,
+            authorizer: submissionAuthorizer,
+            pasteboard: pasteboard
+        )
+    }()
+
     private var priceData: PriceData? {
         AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
     }
@@ -459,16 +472,72 @@ final class WalletSendConfirmPresenter {
 
 extension WalletSendConfirmPresenter {
     /// A send whose outcome is unknown keeps its hash on screen; an earlier one that went through, is unresolved or
-    /// could not be checked stops this one. Confirm stays available: the next attempt passes the same gate.
+    /// could not be checked stops this one. Confirm stays available: the next attempt passes the same gate. An
+    /// unresolved earlier EVM payment can be cancelled from here.
     private func presentPendingSend(_ error: PendingSendError) {
         switch error {
-        case .outcomeUnknown, .priorSendSucceeded:
+        case .outcomeUnknown, .priorSendSucceeded, .priorSendCancelled:
             (view as? FWTransferSealShowing)?.didBreakTransfer()
-        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
+        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
+             .cancelFeeRose:
             feedback.play(.failure)
             (view as? FWTransferSealShowing)?.didBreakTransfer()
         }
-        wireframe.present(viewModel: error.sheetViewModel(locale: selectedLocale, pasteboard: pasteboard), from: view)
+
+        var cancelChosen = false
+        var leadingActions: [SheetAlertPresentableAction] = []
+        if case .priorSendUnresolved = error, earlierPaymentCancelFlow != nil {
+            leadingActions.append(EvmEarlierPaymentCancelFlow.offerAction(locale: selectedLocale) {
+                cancelChosen = true
+            })
+        }
+        let viewModel = error.sheetViewModel(
+            locale: selectedLocale,
+            pasteboard: pasteboard,
+            leadingActions: leadingActions,
+            dismissCompletion: { [weak self] in
+                guard cancelChosen else { return }
+                self?.startEarlierPaymentCancel()
+            }
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
+    private func startEarlierPaymentCancel() {
+        guard let flow = earlierPaymentCancelFlow, !isSubmitting, !hasSubmitted else { return }
+        flow.start(locale: selectedLocale, presentation: EvmEarlierPaymentCancelFlow.Presentation(
+            view: { [weak self] in self?.view },
+            present: { [weak self] viewModel in
+                guard let self else { return }
+                wireframe.present(viewModel: viewModel, from: view)
+            },
+            presentError: { [weak self] error in
+                guard let self, let view else { return }
+                if !wireframe.present(error: error, from: view, locale: selectedLocale) {
+                    wireframe.presentExtrinsicFailed(from: view, locale: selectedLocale)
+                }
+            },
+            setLoading: { [weak self] loading in
+                if loading {
+                    self?.view?.didStartLoading()
+                } else {
+                    self?.view?.didStopLoading()
+                }
+            },
+            formatFee: { [weak self] fee in
+                self?.formatEarlierPaymentCancelFee(fee) ?? fee.description
+            }
+        ))
+    }
+
+    /// The cancel's maximum fee in the chain's utility asset.
+    private func formatEarlierPaymentCancelFee(_ fee: BigUInt) -> String {
+        guard let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
+              let factory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset),
+              let amount = Decimal.fromSubstrateAmount(fee, precision: Int16(utilityAsset.asset.precision)) else {
+            return fee.description
+        }
+        return factory.amountFromValue(amount, usageCase: .detailsCrypto).value(for: selectedLocale)
     }
 }
 

@@ -160,7 +160,8 @@ struct EvmPendingSendGuard {
             nonce: nonce,
             intent: intent,
             recordedAt: now(),
-            earlierHashes: replaced?.allHashes.filter { $0 != hash } ?? []
+            earlierHashes: replaced?.transferHashes.filter { $0 != hash } ?? [],
+            cancelHashes: replaced?.cancelHashes ?? []
         )
         do {
             try journal.save(record, for: scope, now: now())
@@ -221,8 +222,14 @@ struct EvmPendingSendGuard {
         switch decision {
         case let .priorSendSucceeded(hash):
             throw PendingSendError.priorSendSucceeded(hash: hash)
+        case let .priorSendCancelled(hash):
+            throw PendingSendError.priorSendCancelled(hash: hash)
         case .refuseUnresolved:
             throw PendingSendError.priorSendUnresolved(canReplace: true)
+        case .refuseCancelPending:
+            // The person cancelled the transfer: it is never signed again, and nothing else goes until one of the
+            // recorded transactions is mined or the nonce moves on.
+            throw PendingSendError.priorSendUnresolved(canReplace: false)
         case .refuseLookupFailed:
             throw PendingSendError.priorSendCheckFailed
         case .replace:
@@ -242,15 +249,25 @@ struct EvmPendingSendGuard {
             return .noPriorSend
         }
 
+        let (latestNonce, receipt) = await settlement(of: previous, sender: sender)
+        return EvmPendingSendGate.decide(record: previous, intent: intent, latestNonce: latestNonce, receipt: receipt)
+    }
+
+    /// The latest nonce, then the receipts of every recorded transaction, cancels included. A nonce that cannot be
+    /// read stops the lookup.
+    func settlement(
+        of record: EvmPendingSendRecord,
+        sender: EthereumAddress
+    ) async -> (EvmNonceLookup, EvmReceiptLookup) {
         let latestNonce: EvmNonceLookup
         do {
             latestNonce = try .value(await lookup.latestNonce(of: sender))
         } catch {
-            return .refuseLookupFailed
+            return (.failed, .failed)
         }
 
         var receipt = EvmReceiptLookup.notFound
-        for hash in previous.allHashes {
+        for hash in record.allHashes {
             do {
                 if let succeeded = try await lookup.receiptStatus(of: hash) {
                     receipt = .found(hash: hash, succeeded: succeeded)
@@ -261,8 +278,7 @@ struct EvmPendingSendGuard {
                 break
             }
         }
-
-        return EvmPendingSendGate.decide(record: previous, intent: intent, latestNonce: latestNonce, receipt: receipt)
+        return (latestNonce, receipt)
     }
 
     static func intent(of transaction: EthereumSignedTransaction) -> EvmSendIntent {

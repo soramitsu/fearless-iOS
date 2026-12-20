@@ -111,3 +111,43 @@ extension NftSendConfirmInteractor: AccountInfoSubscriptionAdapterHandler {
         output?.didReceiveAccountInfo(result: result, for: chainAsset)
     }
 }
+
+// MARK: - Cancel earlier payment
+
+extension NftSendConfirmInteractor: EvmEarlierPaymentCancelInteracting {
+    func quoteEarlierPaymentCancel(completion: @escaping (Result<EvmCancelQuote, Error>) -> Void) {
+        runEarlierPaymentCancel(completion: completion) { canceller, chainId in
+            try await canceller.quoteEarlierPaymentCancel(chainId: chainId)
+        }
+    }
+
+    func cancelEarlierPayment(
+        confirmedMaximumFee: BigUInt,
+        completion: @escaping (Result<String, Error>) -> Void
+    ) {
+        runEarlierPaymentCancel(completion: completion) { canceller, chainId in
+            try await canceller.cancelEarlierPayment(chainId: chainId, confirmedMaximumFee: confirmedMaximumFee)
+        }
+    }
+
+    /// Runs `body` with the screen's NFT send service; only the record of the screen's account and chain is used.
+    private func runEarlierPaymentCancel<T>(
+        completion: @escaping (Result<T, Error>) -> Void,
+        body: @escaping (EvmPendingSendCancelling, String) async throws -> T
+    ) {
+        let chain = chain
+        let service = transferService
+        Task {
+            let result: Result<T, Error>
+            do {
+                guard let canceller = service as? EvmPendingSendCancelling else {
+                    throw PendingSendError.nothingToCancel
+                }
+                result = try .success(await body(canceller, chain.chainId))
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run { completion(result) }
+        }
+    }
+}

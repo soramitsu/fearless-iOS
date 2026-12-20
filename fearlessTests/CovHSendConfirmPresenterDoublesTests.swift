@@ -24,11 +24,13 @@ final class CovHSendConfirmPresenterFixture {
         call: SendConfirmTransferCall? = nil,
         feeViewModel: BalanceViewModelProtocol? = nil,
         completing: Bool = true,
-        wallet: MetaAccountModel = AccountGenerator.generateMetaAccount()
+        wallet: MetaAccountModel = AccountGenerator.generateMetaAccount(),
+        interactor: CovHSendConfirmStubInteractor? = nil
     ) {
         self.chainAsset = chainAsset
         self.wallet = wallet
-        interactor = CovHSendConfirmStubInteractor(wallet: wallet)
+        let interactor = interactor ?? CovHSendConfirmStubInteractor(wallet: wallet)
+        self.interactor = interactor
         interactor.feeAsset = WalletSendConfirmInteractor.resolveFeePaymentChainAsset(for: chainAsset)
         wireframe = completing ? CovHSendConfirmCompletingWireframe() : CovHSendConfirmWireframeSpy()
         let transfer = Transfer(chainAsset: chainAsset, amount: 1000, receiver: "receiver-address", tip: nil, appId: nil)
@@ -53,7 +55,7 @@ final class CovHSendConfirmPresenterFixture {
     }
 }
 
-final class CovHSendConfirmStubInteractor: WalletSendConfirmInteractorInputProtocol, WalletSendConfirmAttemptManaging {
+class CovHSendConfirmStubInteractor: WalletSendConfirmInteractorInputProtocol, WalletSendConfirmAttemptManaging {
     let dependencyContainer: SendDepencyContainer
     var feeAsset: ChainAsset?
     var setupCount = 0
