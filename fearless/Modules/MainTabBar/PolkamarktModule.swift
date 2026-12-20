@@ -1157,9 +1157,41 @@ enum PolkamarktMutationQuoteValidator {
     }
 }
 
+/// SORA's `BinaryOutcome` is a unit-variant enum, and the runtime codec reads an enum as
+/// `[variant name, associated value]`. A bare "Yes" or "No" string fails to encode, so every
+/// buy and sell was refused before signing.
+struct PolkamarktOutcomeArgument: Codable, Equatable, ExpressibleByStringLiteral {
+    let name: String
+
+    init(_ outcome: PolkamarktOutcome) {
+        name = outcome.rawValue
+    }
+
+    init(stringLiteral value: String) {
+        name = value
+    }
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        name = try container.decode(String.self)
+        guard try container.decodeNil(), container.isAtEnd else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "BinaryOutcome has no associated value"
+            )
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.unkeyedContainer()
+        try container.encode(name)
+        try container.encodeNil()
+    }
+}
+
 struct PolkamarktBuyCall: Codable {
     let marketId: String
-    let outcome: String
+    let outcome: PolkamarktOutcomeArgument
     let collateralIn: String
     let minSharesOut: String
 
@@ -1173,7 +1205,7 @@ struct PolkamarktBuyCall: Codable {
 
 struct PolkamarktSellCall: Codable {
     let marketId: String
-    let outcome: String
+    let outcome: PolkamarktOutcomeArgument
     let sharesIn: String
     let minCollateralOut: String
 
@@ -1220,7 +1252,7 @@ struct PolkamarktMutationCallBuilder: PolkamarktMutationCallBuilding {
                 callName: callName,
                 args: PolkamarktBuyCall(
                     marketId: marketId,
-                    outcome: outcome.rawValue,
+                    outcome: PolkamarktOutcomeArgument(outcome),
                     collateralIn: collateralIn,
                     minSharesOut: minSharesOut
                 )
@@ -1238,7 +1270,7 @@ struct PolkamarktMutationCallBuilder: PolkamarktMutationCallBuilding {
                 callName: callName,
                 args: PolkamarktSellCall(
                     marketId: marketId,
-                    outcome: outcome.rawValue,
+                    outcome: PolkamarktOutcomeArgument(outcome),
                     sharesIn: sharesIn,
                     minCollateralOut: minCollateralOut
                 )

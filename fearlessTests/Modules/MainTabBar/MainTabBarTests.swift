@@ -3222,6 +3222,48 @@ final class MainTabBarTests: XCTestCase {
         )
     }
 
+    func testPolkamarktTradeOutcomeEncodesAsRuntimeEnumVariant() throws {
+        // SORA's buy and sell take `BinaryOutcome { Yes, No }`. The codec reads an enum as
+        // [name, null], so a bare "Yes" string made every trade fail to encode.
+        let definitions = #"""
+        {"types":{
+        "PolkamarktTestOutcome":{"type":"enum","type_mapping":[["Yes","Null"],["No","Null"]]},
+        "PolkamarktTestBuy":{"type":"struct","type_mapping":[["market_id","u32"],["outcome","PolkamarktTestOutcome"],
+            ["collateral_in","u128"],["min_shares_out","u128"]]},
+        "PolkamarktTestSell":{"type":"struct","type_mapping":[["market_id","u32"],["outcome","PolkamarktTestOutcome"],
+            ["shares_in","u128"],["min_collateral_out","u128"]]}
+        }}
+        """#
+        let metadata = try RuntimeMetadata.v1(modules: [], extrinsic: .init(version: 4, signedExtensions: []))
+        let catalog = try TypeRegistryCatalog.createFromTypeDefinition(
+            Data(definitions.utf8),
+            runtimeMetadata: metadata,
+            usedRuntimePaths: [:]
+        )
+        let capabilities = PolkamarktRuntimeCapabilities(
+            palletAvailable: true,
+            storage: [],
+            rpc: ["polkamarkt_marketState", "polkamarkt_quoteBuy", "polkamarkt_quoteSell"],
+            calls: ["buy", "sell"],
+            claimablePayoutFieldAvailable: true
+        )
+        let amounts = Data([5] + Array(repeating: 0, count: 15) + [4] + Array(repeating: 0, count: 15))
+        let cases: [(PolkamarktMutation, String, UInt8)] = [
+            (.buy(marketId: "7", outcome: .yes, collateralIn: "5", minSharesOut: "4"), "PolkamarktTestBuy", 0),
+            (.buy(marketId: "7", outcome: .no, collateralIn: "5", minSharesOut: "4"), "PolkamarktTestBuy", 1),
+            (.sell(marketId: "7", outcome: .yes, sharesIn: "5", minCollateralOut: "4"), "PolkamarktTestSell", 0),
+            (.sell(marketId: "7", outcome: .no, sharesIn: "5", minCollateralOut: "4"), "PolkamarktTestSell", 1)
+        ]
+        for (mutation, type, tag) in cases {
+            let spy = CovDExtrinsicBuilderSpy()
+            _ = try PolkamarktMutationCallBuilder().builder(for: mutation, capabilities: capabilities)(spy)
+            let args = try JSONDecoder().decode(JSON.self, from: try XCTUnwrap(spy.calls.first?.args))
+            let encoder = DynamicScaleEncoder(registry: catalog, version: 1)
+            try encoder.append(json: args, type: type)
+            XCTAssertEqual(try encoder.encode(), Data([7, 0, 0, 0, tag]) + amounts)
+        }
+    }
+
     func testNftPortfolioSectionsPreserveSameNameCollectionsAcrossNetworksAndContracts() {
         let firstChain = makeChain(id: "nft-chain-a", name: "Alpha")
         let secondChain = makeChain(id: "nft-chain-b", name: "Beta")
