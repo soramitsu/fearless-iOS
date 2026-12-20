@@ -57,7 +57,13 @@ struct PasskeyBackupRegistrationCompensationError: Error {
     let cleanupError: Error?
 }
 
-struct PasskeyBackupEnvelopeMetadata: Equatable {
+/// Associated data an envelope is sealed under; the reader supplies it again, never the ciphertext.
+protocol PasskeyBackupEnvelopeBinding {
+    func canonicalAdditionalAuthenticatedData() -> Data
+}
+
+/// FPBKAAD1 binding of the older single-file backup. It includes the Google account name.
+struct PasskeyBackupEnvelopeMetadata: Equatable, PasskeyBackupEnvelopeBinding {
     let storageKey: String
     let walletId: String
     let accountName: String
@@ -81,13 +87,58 @@ struct PasskeyBackupEnvelopeMetadata: Equatable {
         self.schemaVersion = schemaVersion
     }
 
-    fileprivate func canonicalAdditionalAuthenticatedData() -> Data {
+    func canonicalAdditionalAuthenticatedData() -> Data {
         var data = Data("FPBKAAD1".utf8)
         data.appendBigEndian(UInt32(schemaVersion))
         data.appendBigEndian(UInt64(bitPattern: createdAtMillis))
         data.appendCanonicalUTF8(storageKey)
         data.appendCanonicalUTF8(walletId)
         data.appendCanonicalUTF8(accountName)
+        return data
+    }
+}
+
+/// FPBKGEN2 envelope binding, shared with Android. It names the wallet by storage key and wallet ID
+/// and leaves out the Google account name, so no generation file has to carry the name for a reader
+/// to rebuild it. The reader takes both values from its authenticated head, not from the file.
+struct PasskeyBackupGenerationEnvelopeMetadata: Equatable, PasskeyBackupEnvelopeBinding,
+    CustomStringConvertible, CustomDebugStringConvertible {
+    let storageKey: String
+    let walletId: String
+    let createdAtMillis: Int64
+    let schemaVersion: Int
+
+    init(
+        storageKey: String,
+        walletId: String,
+        createdAtMillis: Int64,
+        schemaVersion: Int = PasskeyBackupContract.schemaVersion
+    ) throws {
+        // Canonical values only, as on Android: a reader never trims what it binds.
+        guard try PasskeyBackupContract.validateStorageKey(storageKey) == storageKey else {
+            throw PasskeyBackupError.invalidStorageKey
+        }
+        guard try PasskeyBackupContract.validateWalletId(walletId) == walletId else {
+            throw PasskeyBackupError.invalidWalletId
+        }
+        self.storageKey = storageKey
+        self.walletId = walletId
+        self.createdAtMillis = try PasskeyBackupContract.validateCreatedAtMillis(createdAtMillis)
+        guard schemaVersion == PasskeyBackupContract.schemaVersion else {
+            throw PasskeyBackupError.unsupportedSchemaVersion(schemaVersion)
+        }
+        self.schemaVersion = schemaVersion
+    }
+
+    var description: String { "PasskeyBackupGenerationEnvelopeMetadata(<redacted>)" }
+    var debugDescription: String { description }
+
+    func canonicalAdditionalAuthenticatedData() -> Data {
+        var data = Data("FPBKAAD2".utf8)
+        data.appendBigEndian(UInt32(schemaVersion))
+        data.appendBigEndian(UInt64(bitPattern: createdAtMillis))
+        data.appendCanonicalUTF8(storageKey)
+        data.appendCanonicalUTF8(walletId)
         return data
     }
 }
@@ -108,13 +159,13 @@ protocol PasskeyBackupEnvelopeCryptography {
     /// Implementations must emit and consume PasskeyBackupEnvelopeV1Format envelopes.
     func encrypt(
         _ plaintext: Data,
-        metadata: PasskeyBackupEnvelopeMetadata,
+        metadata: any PasskeyBackupEnvelopeBinding,
         key: Data
     ) throws -> Data
 
     func decrypt(
         _ envelope: Data,
-        metadata: PasskeyBackupEnvelopeMetadata,
+        metadata: any PasskeyBackupEnvelopeBinding,
         key: Data
     ) throws -> Data
 
@@ -176,7 +227,7 @@ enum PasskeyBackupEnvelopeV1Format {
 struct AESGCMPasskeyBackupEnvelopeCryptography: PasskeyBackupEnvelopeCryptography {
     func encrypt(
         _ plaintext: Data,
-        metadata: PasskeyBackupEnvelopeMetadata,
+        metadata: any PasskeyBackupEnvelopeBinding,
         key: Data
     ) throws -> Data {
         guard !plaintext.isEmpty,
@@ -211,7 +262,7 @@ struct AESGCMPasskeyBackupEnvelopeCryptography: PasskeyBackupEnvelopeCryptograph
 
     func decrypt(
         _ envelope: Data,
-        metadata: PasskeyBackupEnvelopeMetadata,
+        metadata: any PasskeyBackupEnvelopeBinding,
         key: Data
     ) throws -> Data {
         let parsed = try PasskeyBackupEnvelopeV1Format.parse(envelope)

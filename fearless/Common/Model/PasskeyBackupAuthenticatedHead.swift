@@ -34,7 +34,7 @@ struct PasskeyBackupHeadDescriptor: Equatable, CustomStringConvertible, CustomDe
             throw PasskeyBackupAuthenticatedHeadError.invalidDescriptor
         }
         try GoogleDriveGenerationResponse.requireFileID(driveFileID)
-        // Reuse the shared FPBKGEN1 validator for generation, parent, epoch and account identity.
+        // Reuse the shared FPBKGEN2 validator for generation, parent, epoch and account identity.
         _ = try PasskeyBackupGenerationV1.Context(
             ownerSubject: Self.placeholderOwner, backupNamespace: Self.placeholderNamespace,
             generationId: generationId, parentHeadRevision: parentHeadRevision,

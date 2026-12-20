@@ -12,28 +12,26 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
 
     func testExactAndroidNodeContextHKDFAndCiphertextVector() throws {
         let context = try context()
-        XCTAssertEqual(context.canonicalBytes().count, 204)
+        XCTAssertEqual(context.canonicalBytes().count, 183)
         XCTAssertEqual(
             hex(Data(SHA256.hash(data: context.canonicalBytes()))),
-            "8904743b6310afddbf7dec05ae3a4f6d1de438a0a51847eb598e5fe55bce93e3"
+            "fb3b83f3cc2e134d91c004773a5f4fd8d9b7653ecb26f5271596d114ed604a92"
         )
+        XCTAssertEqual(base64URL(context.canonicalBytes()), Vector.wrapperContext)
         let key = try wrapper.deriveKey(prfOutput: prfOutput, prfSalt: prfSalt, hkdfSalt: hkdfSalt, context: context)
         XCTAssertEqual(
             key.withUnsafeBytes { hex(Data($0)) },
-            "a70d98717014284aa2932615c28fb61152e8e20606303ce48b9fc2968b2d3d60"
+            "fd80b464a8e58e49db052940c6281693d5bd87b7045da932d4fdbbee44dde233"
         )
         let aad = PasskeyBackupCredentialKeyWrapper.additionalAuthenticatedData(
             context: context, prfSalt: prfSalt, hkdfSalt: hkdfSalt
         )
         XCTAssertEqual(
             hex(Data(SHA256.hash(data: aad))),
-            "075cee5e8cb5eb7509aee51b05a8b6a1e7c4bdcf0df394577328939e23c2a27f"
+            "d6021450f6cc27e7b645cc02ae299b176a34f59df120cb8809566df12a06100e"
         )
         let record = try fixedRecord()
-        XCTAssertEqual(
-            base64URL(record.ciphertextAndTag),
-            "m_xnd6ezMk5VjmGJjqjAVrBDJYQTp7NxcktIT8CmyM8uzo4ZphIMYP-2QRflGgs5"
-        )
+        XCTAssertEqual(base64URL(record.ciphertextAndTag), Vector.ciphertextAndTag)
         XCTAssertEqual(try wrapper.unwrap(record: record, prfOutput: prfOutput, expectedContext: context), backupKey)
     }
 
@@ -41,9 +39,7 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
         let context = try context()
         let record = try PasskeyBackupCredentialKeyWrapperRecord(
             context: context, prfSalt: prfSalt, hkdfSalt: hkdfSalt, nonce: nonce,
-            ciphertextAndTag: PasskeyBackupContract.decodeBase64URL(
-                "m_xnd6ezMk5VjmGJjqjAVrBDJYQTp7NxcktIT8CmyM8uzo4ZphIMYP-2QRflGgs5"
-            )
+            ciphertextAndTag: PasskeyBackupContract.decodeBase64URL(Vector.ciphertextAndTag)
         )
         XCTAssertEqual(try wrapper.unwrap(record: record, prfOutput: prfOutput, expectedContext: context), backupKey)
     }
@@ -51,11 +47,12 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
     func testCanonicalWireMatchesAndroidHashAndDecodesWithExpectedContext() throws {
         let record = try fixedRecord()
         let encoded = wrapper.encodeRecord(record)
-        XCTAssertEqual(encoded.count, 344)
+        XCTAssertEqual(encoded.count, 136)
         XCTAssertEqual(
             hex(Data(SHA256.hash(data: encoded))),
-            "2ac784e30e93efb4a7fe2505724e1c67ae6f4f16e9aa834029e0bb08c27509dc"
+            "bdb20b73eaff40af14e544951eb0a15419fcba375a6555a5f916af3915225f2a"
         )
+        XCTAssertEqual(base64URL(encoded), Vector.wrapper)
         let decoded = try wrapper.decodeRecord(encoded, expectedContext: record.context)
         XCTAssertEqual(wrapper.encodeRecord(decoded), encoded)
         XCTAssertEqual(
@@ -74,17 +71,37 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
         let encoded = wrapper.encodeRecord(record)
         for length in 0 ..< encoded.count {
             XCTAssertThrowsError(try wrapper.decodeRecord(encoded.prefix(length), expectedContext: record.context))
+            XCTAssertThrowsError(try wrapper.requireCanonicalRecord(encoded.prefix(length)))
         }
         XCTAssertThrowsError(try wrapper.decodeRecord(encoded + Data([0]), expectedContext: record.context))
-        for index in 0 ..< 220 {
+        for index in 0 ..< 12 {
             var changed = encoded
             changed[index] ^= 1
             XCTAssertThrowsError(try wrapper.decodeRecord(changed, expectedContext: record.context))
+            XCTAssertThrowsError(try wrapper.requireCanonicalRecord(changed))
         }
-        XCTAssertThrowsError(try wrapper.decodeRecord(encoded, expectedContext: context(epoch: 8)))
-        var hostileLength = encoded
-        hostileLength.replaceSubrange(12 ..< 16, with: Data(repeating: 0xFF, count: 4))
-        XCTAssertThrowsError(try wrapper.decodeRecord(hostileLength, expectedContext: record.context))
+        // Salts, nonce and ciphertext are opaque to the layout check; the KEK and AAD reject them.
+        for index in 12 ..< encoded.count {
+            var changed = encoded
+            changed[index] ^= 1
+            let decoded = try wrapper.decodeRecord(changed, expectedContext: record.context)
+            XCTAssertThrowsError(
+                try wrapper.unwrap(record: decoded, prfOutput: prfOutput, expectedContext: record.context)
+            )
+        }
+        // The record stores no context: a substituted one decodes and then cannot unwrap.
+        let substituted = try context(epoch: 8)
+        let decoded = try wrapper.decodeRecord(encoded, expectedContext: substituted)
+        XCTAssertThrowsError(try wrapper.unwrap(record: decoded, prfOutput: prfOutput, expectedContext: substituted)) {
+            XCTAssertEqual($0 as? PasskeyBackupKeyWrapperError, .authenticationFailed)
+        }
+    }
+
+    func testFPBKWRP1RecordIsRefused() throws {
+        let legacy = try PasskeyBackupContract.decodeBase64URL(Vector.v1Wrapper)
+        XCTAssertEqual(legacy.count, 344)
+        XCTAssertThrowsError(try wrapper.requireCanonicalRecord(legacy))
+        XCTAssertThrowsError(try wrapper.decodeRecord(legacy, expectedContext: context()))
     }
 
     func testWireDecodingDoesNotTreatCiphertextAsAuthenticatedBeforeUnwrap() throws {
@@ -106,7 +123,7 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
             context(owner: "owner:" + base64URL(Data(repeating: 0x12, count: 32))),
             context(credential: base64URL(Data(repeating: 0x23, count: 32))),
             context(epoch: 8), context(storageKey: "wallet-5678"), context(walletID: "wallet-002"),
-            context(email: "bob@example.com"), context(createdAt: 1_767_225_600_001)
+            context(createdAt: 1_767_225_600_001)
         ]
         for expected in changed {
             XCTAssertThrowsError(try wrapper.unwrap(record: record, prfOutput: prfOutput, expectedContext: expected)) {
@@ -194,8 +211,9 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
         XCTAssertThrowsError(try context(epoch: -1))
         XCTAssertNoThrow(try context(epoch: 0))
         XCTAssertNoThrow(try context(credential: base64URL(Data(repeating: 1, count: 384)), epoch: Int64.max))
-        // Swift grapheme count alone must not admit an unbounded combining-character context.
-        XCTAssertThrowsError(try context(email: "a" + String(repeating: "\u{0301}", count: 3000) + "@example.com"))
+        // A reader binds exactly what it was given: padded wallet values are refused, not trimmed.
+        XCTAssertThrowsError(try context(storageKey: " wallet-1234"))
+        XCTAssertThrowsError(try context(walletID: "wallet-001\n"))
     }
 
     func testProductionWrapUsesFreshSaltAndNonceAndCanBeOpened() throws {
@@ -249,36 +267,107 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
         XCTAssertFalse(PasskeyBackupReleaseConfig.isPasskeyBackupEnabled)
     }
 
-    func testImmutableGenerationMatchesAndroidCanonicalVector() throws {
+    func testImmutableGenerationMatchesAndroidCanonicalVectorAndDecrypts() throws {
         let generation = try fixedGeneration()
         let bytes = try PasskeyBackupGenerationV1Format.encode(generation)
-        XCTAssertEqual(bytes.count, 785)
+        XCTAssertEqual(bytes.count, 527)
         XCTAssertEqual(
             PasskeyBackupGenerationV1Format.sha256(bytes),
-            "1c92b544dc25c687c202317d0e5747b5690a1056cf72e61d1dfab84c07c057a4"
+            "ca21af5ce35bba33ed6b523dfafc0b9b5f28a04391727c037c3f25773066b36b"
         )
+        XCTAssertEqual(base64URL(bytes), Vector.file)
         let decoded = try PasskeyBackupGenerationV1Format.decode(
             bytes, expectedContext: generation.context,
-            expectedSha256: PasskeyBackupGenerationV1Format.sha256(bytes)
+            expectedSha256: PasskeyBackupGenerationV1Format.sha256(bytes), expectedWallet: wallet()
         )
         XCTAssertEqual(try PasskeyBackupGenerationV1Format.encode(decoded), bytes)
+        XCTAssertEqual(decoded.envelope, generation.envelope)
+        let key = try wrapper.unwrap(
+            record: XCTUnwrap(decoded.wrappers.first), prfOutput: prfOutput, expectedContext: context()
+        )
+        XCTAssertEqual(key, backupKey)
         XCTAssertEqual(
-            try wrapper.unwrap(
-                record: XCTUnwrap(decoded.wrappers.first),
-                prfOutput: prfOutput,
-                expectedContext: context()
-            ), backupKey
+            try AESGCMPasskeyBackupEnvelopeCryptography().decrypt(
+                decoded.envelope.encryptedPayload, metadata: decoded.envelope.metadata, key: key
+            ),
+            Data("cross-platform-passkey-backup".utf8)
         )
         XCTAssertEqual(String(reflecting: generation), "PasskeyBackupGenerationV1(<redacted>)")
         XCTAssertEqual(String(reflecting: generation.context), "PasskeyBackupGenerationV1.Context(<redacted>)")
+        XCTAssertEqual(String(reflecting: generation.envelope), "PasskeyBackupGenerationEnvelope(<redacted>)")
+        XCTAssertEqual(
+            String(reflecting: generation.envelope.metadata), "PasskeyBackupGenerationEnvelopeMetadata(<redacted>)"
+        )
+    }
+
+    func testGenerationBytesNameNoGoogleAccountStorageKeyOrWallet() throws {
+        let longName = String(repeating: "é", count: 120) + "@example.com"
+        let full = try PasskeyBackupGenerationV1(
+            context: fixedGeneration().context, envelope: fixedGeneration().envelope,
+            wrappers: (1 ... 32).map { index in
+                try wrapper.wrapWithParameters(
+                    backupKey: backupKey, prfOutput: prfOutput, prfSalt: prfSalt, hkdfSalt: hkdfSalt, nonce: nonce,
+                    context: context(credential: base64URL(Data(repeating: UInt8(index), count: 32)))
+                )
+            }
+        )
+        for file in try [PasskeyBackupGenerationV1Format.encode(fixedGeneration()),
+                         PasskeyBackupGenerationV1Format.encode(full)] {
+            for secret in ["alice@example.com", longName, "wallet-1234", "wallet-001"] {
+                XCTAssertNil(file.range(of: Data(secret.utf8)), secret)
+            }
+        }
+        // The FPBKGEN1 file the old encoder wrote, byte for byte, held all three.
+        let legacy = try PasskeyBackupContract.decodeBase64URL(Vector.v1File)
+        for secret in ["alice@example.com", "wallet-1234", "wallet-001"] {
+            XCTAssertNotNil(legacy.range(of: Data(secret.utf8)), secret)
+        }
+    }
+
+    func testReadersWalletIsBoundByUnwrapAndDecryption() throws {
+        let bytes = try PasskeyBackupContract.decodeBase64URL(Vector.file)
+        let generation = try fixedGeneration()
+        let digest = PasskeyBackupGenerationV1Format.sha256(bytes)
+        for wrong in try [wallet(storageKey: "wallet-9999"), wallet(walletID: "wallet-009")] {
+            // The bytes name no wallet, so a wrong one still parses; it cannot open the key or the envelope.
+            let decoded = try PasskeyBackupGenerationV1Format.decode(
+                bytes, expectedContext: generation.context, expectedSha256: digest, expectedWallet: wrong
+            )
+            XCTAssertEqual(try PasskeyBackupGenerationV1Format.encode(decoded), bytes)
+            let record = try XCTUnwrap(decoded.wrappers.first)
+            XCTAssertThrowsError(try wrapper.unwrap(record: record, prfOutput: prfOutput, expectedContext: record.context)) {
+                XCTAssertEqual($0 as? PasskeyBackupKeyWrapperError, .authenticationFailed)
+            }
+            XCTAssertThrowsError(try AESGCMPasskeyBackupEnvelopeCryptography().decrypt(
+                decoded.envelope.encryptedPayload, metadata: decoded.envelope.metadata, key: backupKey
+            )) { XCTAssertEqual($0 as? PasskeyBackupError, .envelopeAuthenticationFailed) }
+        }
+    }
+
+    func testFPBKGEN1FileIsRefused() throws {
+        let legacy = try PasskeyBackupContract.decodeBase64URL(Vector.v1File)
+        XCTAssertEqual(legacy.count, 785)
+        let digest = PasskeyBackupGenerationV1Format.sha256(legacy)
+        XCTAssertEqual(digest, "1c92b544dc25c687c202317d0e5747b5690a1056cf72e61d1dfab84c07c057a4")
+        let context = try fixedGeneration().context
+        XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.decode(
+            legacy, expectedContext: context, expectedSha256: digest, expectedWallet: wallet()
+        ))
+        XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.requireCanonical(
+            legacy, expectedContext: context, expectedSha256: digest
+        ))
     }
 
     func testImmutableGenerationRejectsWrongHeadAndTamperedBytes() throws {
         let generation = try fixedGeneration()
         let bytes = try PasskeyBackupGenerationV1Format.encode(generation)
         let digest = PasskeyBackupGenerationV1Format.sha256(bytes)
+        XCTAssertNoThrow(try PasskeyBackupGenerationV1Format.requireCanonical(
+            bytes, expectedContext: generation.context, expectedSha256: digest
+        ))
         XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.decode(
-            bytes, expectedContext: generation.context, expectedSha256: String(repeating: "0", count: 64)
+            bytes, expectedContext: generation.context, expectedSha256: String(repeating: "0", count: 64),
+            expectedWallet: wallet()
         ))
         let changedContext = try PasskeyBackupGenerationV1.Context(
             ownerSubject: generation.context.ownerSubject,
@@ -290,28 +379,50 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
             storageAccountBinding: generation.context.storageAccountBinding
         )
         XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.decode(
+            bytes, expectedContext: changedContext, expectedSha256: digest, expectedWallet: wallet()
+        ))
+        XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.requireCanonical(
             bytes, expectedContext: changedContext, expectedSha256: digest
         ))
-        for position in [0, 8, 12, 64, bytes.count - 1] {
+        // Header, context, length fields, payload layout and record headers all reject a flipped bit.
+        let recordStart = bytes.count - 136
+        for position in [0, 8, 11, 12, 64, recordStart - 4, recordStart, recordStart + 11] {
             var changed = bytes
             changed[position] ^= 1
+            let changedDigest = PasskeyBackupGenerationV1Format.sha256(changed)
             XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.decode(
-                changed, expectedContext: generation.context, expectedSha256: digest
+                changed, expectedContext: generation.context, expectedSha256: changedDigest, expectedWallet: wallet()
+            ), "\(position)")
+            XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.requireCanonical(
+                changed, expectedContext: generation.context, expectedSha256: changedDigest
+            ), "\(position)")
+        }
+        for length in 0 ..< bytes.count {
+            let truncated = bytes.prefix(length)
+            let truncatedDigest = PasskeyBackupGenerationV1Format.sha256(truncated)
+            XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.decode(
+                truncated, expectedContext: generation.context, expectedSha256: truncatedDigest,
+                expectedWallet: wallet()
+            ))
+            XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.requireCanonical(
+                truncated, expectedContext: generation.context, expectedSha256: truncatedDigest
             ))
         }
+        let trailing = bytes + Data([0])
         XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.decode(
-            bytes + Data([0]), expectedContext: generation.context,
-            expectedSha256: PasskeyBackupGenerationV1Format.sha256(bytes + Data([0]))
+            trailing, expectedContext: generation.context,
+            expectedSha256: PasskeyBackupGenerationV1Format.sha256(trailing), expectedWallet: wallet()
+        ))
+        XCTAssertThrowsError(try PasskeyBackupGenerationV1Format.requireCanonical(
+            trailing, expectedContext: generation.context,
+            expectedSha256: PasskeyBackupGenerationV1Format.sha256(trailing)
         ))
     }
 
     private func fixedGeneration() throws -> PasskeyBackupGenerationV1 {
-        let envelope = try PasskeyBackupEncryptedRecord(
-            storageKey: "wallet-1234", walletId: "wallet-001", accountName: "alice@example.com",
-            createdAtMillis: 1_767_225_600_000,
-            encryptedPayload: PasskeyBackupContract.decodeBase64URL(
-                "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fJxz0FX_uLctQsHJRM3AfVA"
-            )
+        let envelope = try PasskeyBackupGenerationEnvelope(
+            metadata: metadata(),
+            encryptedPayload: PasskeyBackupContract.decodeBase64URL(Vector.envelope)
         )
         let generationContext = try PasskeyBackupGenerationV1.Context(
             ownerSubject: "owner:ERERERERERERERERERERERERERERERERERERERERERE",
@@ -324,17 +435,28 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
         return try PasskeyBackupGenerationV1(context: generationContext, envelope: envelope, wrappers: [fixedRecord()])
     }
 
+    private func metadata(
+        storageKey: String = "wallet-1234", walletID: String = "wallet-001", createdAt: Int64 = 1_767_225_600_000
+    ) throws -> PasskeyBackupGenerationEnvelopeMetadata {
+        try PasskeyBackupGenerationEnvelopeMetadata(storageKey: storageKey, walletId: walletID, createdAtMillis: createdAt)
+    }
+
+    private func wallet(
+        storageKey: String = "wallet-1234", walletID: String = "wallet-001"
+    ) throws -> PasskeyBackupExpectedWalletIdentity {
+        try PasskeyBackupExpectedWalletIdentity(
+            storageKey: storageKey, walletId: walletID, publicIdentitySha256: String(repeating: "b", count: 64)
+        )
+    }
+
     private func context(
         owner: String = "owner:ERERERERERERERERERERERERERERERERERERERERERE",
         credential: String = "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI", epoch: Int64 = 7,
-        storageKey: String = "wallet-1234", walletID: String = "wallet-001",
-        email: String = "alice@example.com", createdAt: Int64 = 1_767_225_600_000
+        storageKey: String = "wallet-1234", walletID: String = "wallet-001", createdAt: Int64 = 1_767_225_600_000
     ) throws -> PasskeyBackupKeyWrapperContext {
         try PasskeyBackupKeyWrapperContext(
             ownerSubject: owner, credentialId: credential, keyEpoch: epoch,
-            envelopeMetadata: PasskeyBackupEnvelopeMetadata(
-                storageKey: storageKey, walletId: walletID, accountName: email, createdAtMillis: createdAt
-            )
+            envelopeMetadata: metadata(storageKey: storageKey, walletID: walletID, createdAt: createdAt)
         )
     }
 
@@ -351,4 +473,47 @@ final class PasskeyBackupCredentialKeyWrapperTests: XCTestCase {
     }
 
     private func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
+}
+
+/// The shared FPBKGEN2 vector (passkey-generation-v2.json, written by an independent Node encoder
+/// that first rebuilds the FPBKGEN1 vector byte for byte), and the FPBKGEN1 bytes it replaces.
+private enum Vector {
+    static let envelope =
+        "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fQeNEWAdr4FXqC0xTJc7u" +
+        "YA"
+    static let wrapperContext =
+        "RlBCS1dSQVAyAAAAAgAAABFmZWFybGVzc3dhbGxldC5pbwAAADFvd25lcjpFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVS" +
+        "RVJFUkVSRVJFUkVSRVJFAAAAC3dhbGxldC0xMjM0AAAACndhbGxldC0wMDEAAAGbdtqoAAAAAAEAAAArSWlJaUlpSWlJaUlp" +
+        "SWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSQAAAAAAAAAH"
+    static let ciphertextAndTag = "EdqHWPulyBeuweNuZYsKQhnz7NnzCDBV1ezQxotwGtprFplOmYFjrqcz_XMXYfVL"
+    static let wrapper =
+        "RlBCS1dSUDIAAAACMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzNERERERERERERERERERERERERERERERERERERE" +
+        "RERERFVVVVVVVVVVVVVVVRHah1j7pcgXrsHjbmWLCkIZ8-zZ8wgwVdXs0MaLcBraaxaZTpmBY66nM_1zF2H1Sw"
+    static let file =
+        "RlBCS0dFTjIAAAACAAAAMW93bmVyOkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkUAAAAyYmFj" +
+        "a3VwOmlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWcAAAArbVptWm1abVptWm1abVptWm1abVpt" +
+        "Wm1abVptWm1abVptWm1abVptWm1aawAAAAAAAAAGAaqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAAAAAAAAAAel" +
+        "tvq0FO-KdyECXGV4FewRuHI8_cYuxxZiMnC2yqy0kAAAAZt22qgAAAAAAQAAAElGUEJLQUVBRAEBDBAAAAAdAAECAwQFBgcI" +
+        "CQoLzckEKSnAkTLD_8o9X4akVoo1d6y5whas9vKZ3V9B40RYB2vgVeoLTFMlzu5gAAAAAQAAACtJaUlpSWlJaUlpSWlJaUlp" +
+        "SWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJAAAAiEZQQktXUlAyAAAAAjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMz" +
+        "MzMzRERERERERERERERERERERERERERERERERERERERERERVVVVVVVVVVVVVVVUR2odY-6XIF67B425liwpCGfPs2fMIMFXV" +
+        "7NDGi3Aa2msWmU6ZgWOupzP9cxdh9Us"
+    static let v1Wrapper =
+        "RlBCS1dSUDEAAAABAAAAzEZQQktXUkFQMQAAAAEAAAARZmVhcmxlc3N3YWxsZXQuaW8AAAAxb3duZXI6RVJFUkVSRVJFUkVS" +
+        "RVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRQAAAAt3YWxsZXQtMTIzNAAAAAp3YWxsZXQtMDAxAAAAEWFsaWNlQGV4" +
+        "YW1wbGUuY29tAAABm3baqAAAAAABAAAAK0lpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUkAAAAA" +
+        "AAAABzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzRERERERERERERERERERERERERERERERERERERERERERVVVVV" +
+        "VVVVVVVVVVWb_Gd3p7MyTlWOYYmOqMBWsEMlhBOns3FyS0hPwKbIzy7OjhmmEgxg_7ZBF-UaCzk"
+    static let v1File =
+        "RlBCS0dFTjEAAAABAAAAMW93bmVyOkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkUAAAAyYmFj" +
+        "a3VwOmlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWcAAAArbVptWm1abVptWm1abVptWm1abVpt" +
+        "Wm1abVptWm1abVptWm1abVptWm1aawAAAAAAAAAGAaqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAAAAAAAAAAel" +
+        "tvq0FO-KdyECXGV4FewRuHI8_cYuxxZiMnC2yqy0kAAAAAt3YWxsZXQtMTIzNAAAAAp3YWxsZXQtMDAxAAAAEWFsaWNlQGV4" +
+        "YW1wbGUuY29tAAABm3baqAAAAAABAAAASUZQQktBRUFEAQEMEAAAAB0AAQIDBAUGBwgJCgvNyQQpKcCRMsP_yj1fhqRWijV3" +
+        "rLnCFqz28pndXycc9BV_7i3LULByUTNwH1QAAAABAAAAK0lpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlp" +
+        "SWlJaUkAAAFYRlBCS1dSUDEAAAABAAAAzEZQQktXUkFQMQAAAAEAAAARZmVhcmxlc3N3YWxsZXQuaW8AAAAxb3duZXI6RVJF" +
+        "UkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRQAAAAt3YWxsZXQtMTIzNAAAAAp3YWxsZXQtMDAxAAAA" +
+        "EWFsaWNlQGV4YW1wbGUuY29tAAABm3baqAAAAAABAAAAK0lpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlp" +
+        "SWlJaUkAAAAAAAAABzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzRERERERERERERERERERERERERERERERERERE" +
+        "RERERERVVVVVVVVVVVVVVVWb_Gd3p7MyTlWOYYmOqMBWsEMlhBOns3FyS0hPwKbIzy7OjhmmEgxg_7ZBF-UaCzk"
 }

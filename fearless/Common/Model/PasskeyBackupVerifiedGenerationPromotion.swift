@@ -64,8 +64,7 @@ final class PasskeyBackupVerifiedGenerationPromotion {
             storageAccountBinding: binding
         )
         let prepared = try prepare(
-            operationID: operationID, scope: scope, expectedWallet: expectedWallet,
-            suppliedCandidate: suppliedCandidate
+            operationID: operationID, scope: scope, suppliedCandidate: suppliedCandidate
         )
         let context = try PromotionContext(
             prepared: prepared,
@@ -99,7 +98,8 @@ final class PasskeyBackupVerifiedGenerationPromotion {
         let candidate = try storage.prepareCandidate(
             fileID: prepared.fileID,
             generation: PasskeyBackupGenerationV1Format.decode(
-                prepared.bytes, expectedContext: prepared.context, expectedSha256: prepared.sha256
+                prepared.bytes, expectedContext: prepared.context, expectedSha256: prepared.sha256,
+                expectedWallet: context.expectedWallet
             )
         )
         let metadata = try PasskeyBackupGenerationMetadata(
@@ -165,7 +165,6 @@ final class PasskeyBackupVerifiedGenerationPromotion {
 private extension PasskeyBackupVerifiedGenerationPromotion {
     func prepare(
         operationID: String, scope: PasskeyBackupGenerationJournalScope,
-        expectedWallet: PasskeyBackupExpectedWalletIdentity,
         suppliedCandidate: GoogleDrivePasskeyGenerationStorage.Candidate?
     ) throws -> PasskeyBackupGenerationJournalEntry {
         let existing = try journal.read(operationID: operationID, expectedScope: scope)
@@ -173,11 +172,11 @@ private extension PasskeyBackupVerifiedGenerationPromotion {
             guard scope.matches(suppliedCandidate.context) else {
                 throw PasskeyBackupGenerationJournalError.scopeMismatch
             }
-            let generation = try PasskeyBackupGenerationV1Format.decode(
+            // FPBKGEN2 names no wallet; unwrap and decryption bind expectedWallet later.
+            try PasskeyBackupGenerationV1Format.requireCanonical(
                 suppliedCandidate.bytes, expectedContext: suppliedCandidate.context,
                 expectedSha256: suppliedCandidate.sha256
             )
-            try requireWalletIdentity(generation, expectedWallet: expectedWallet)
             if let existing = existing {
                 guard existing.fileID == suppliedCandidate.fileID,
                       existing.context == suppliedCandidate.context,
@@ -194,21 +193,10 @@ private extension PasskeyBackupVerifiedGenerationPromotion {
         guard let existing = existing else {
             throw PasskeyBackupGenerationCoordinatorError.missingPreparedGeneration
         }
-        let generation = try PasskeyBackupGenerationV1Format.decode(
+        try PasskeyBackupGenerationV1Format.requireCanonical(
             existing.bytes, expectedContext: existing.context, expectedSha256: existing.sha256
         )
-        try requireWalletIdentity(generation, expectedWallet: expectedWallet)
         return existing
-    }
-
-    private func requireWalletIdentity(
-        _ generation: PasskeyBackupGenerationV1,
-        expectedWallet: PasskeyBackupExpectedWalletIdentity
-    ) throws {
-        guard generation.envelope.storageKey == expectedWallet.storageKey,
-              generation.envelope.walletId == expectedWallet.walletId else {
-            throw PasskeyBackupGenerationCoordinatorError.walletIdentityMismatch
-        }
     }
 
     private func requireAuthorized(_ session: PasskeyBackupOwnerSession) throws {
@@ -278,7 +266,7 @@ private extension PasskeyBackupVerifiedGenerationPromotion {
               prior.fileID == prepared.fileID, prior.sha256 == prepared.sha256,
               prior.context == prepared.context,
               prior.publicIdentitySha256 == context.expectedWallet.publicIdentitySha256,
-              let downloaded = try await storage.readCurrentHead(selected),
+              let downloaded = try await storage.readCurrentHead(selected, expectedWallet: context.expectedWallet),
               try PasskeyBackupGenerationV1Format.encode(downloaded) == prepared.bytes else {
             throw PasskeyBackupVerifiedPromotionError.candidateMismatch
         }

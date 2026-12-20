@@ -66,12 +66,9 @@ enum PasskeyBackupGenerationJournalRecord {
               entry.bytes.count <= PasskeyBackupGenerationV1Format.maximumBytes else {
             throw PasskeyBackupGenerationJournalError.invalidRecord
         }
-        let generation = try PasskeyBackupGenerationV1Format.decode(
+        try PasskeyBackupGenerationV1Format.requireCanonical(
             entry.bytes, expectedContext: entry.context, expectedSha256: entry.sha256
         )
-        guard try PasskeyBackupGenerationV1Format.encode(generation) == entry.bytes else {
-            throw PasskeyBackupGenerationJournalError.invalidRecord
-        }
         var data = magic
         append(UInt32(1), to: &data)
         try appendText(entry.operationID, to: &data)
@@ -124,12 +121,9 @@ enum PasskeyBackupGenerationJournalRecord {
         guard reader.remaining == 0, PasskeyBackupGenerationV1Format.sha256(bundle) == sha256 else {
             throw PasskeyBackupGenerationJournalError.invalidRecord
         }
-        let generation = try PasskeyBackupGenerationV1Format.decode(
+        try PasskeyBackupGenerationV1Format.requireCanonical(
             bundle, expectedContext: context, expectedSha256: sha256
         )
-        guard try PasskeyBackupGenerationV1Format.encode(generation) == bundle else {
-            throw PasskeyBackupGenerationJournalError.invalidRecord
-        }
         let entry = PasskeyBackupGenerationJournalEntry(
             operationID: operationID, fileID: fileID, context: context,
             bytes: bundle, sha256: sha256, createAttempted: attempted

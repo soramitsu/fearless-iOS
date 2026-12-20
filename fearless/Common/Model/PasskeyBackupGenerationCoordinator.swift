@@ -87,12 +87,13 @@ final class PasskeyBackupCryptoVerifier {
     ) async throws -> PasskeyBackupLocalWalletEvidence {
         try Task.checkCancellation()
         let envelope = generation.envelope
+        let metadata = envelope.metadata
+        // A decoded generation carries the reader's wallet; one built in memory may carry another.
         guard verifiedPRF.storageKey == expectedIdentity.storageKey,
-              envelope.storageKey == expectedIdentity.storageKey,
-              envelope.walletId == expectedIdentity.walletId else {
+              metadata.storageKey == expectedIdentity.storageKey,
+              metadata.walletId == expectedIdentity.walletId else {
             throw PasskeyBackupGenerationCoordinatorError.walletIdentityMismatch
         }
-        let metadata = try envelope.envelopeMetadata()
         let credentialID = Self.base64URL(verifiedPRF.credentialID)
         let context = try PasskeyBackupKeyWrapperContext(
             ownerSubject: generation.context.ownerSubject,
@@ -216,13 +217,14 @@ final class PasskeyBackupGenerationCoordinator {
         let candidate: GoogleDrivePasskeyGenerationStorage.Candidate
         if let existing = existing {
             let generation = try PasskeyBackupGenerationV1Format.decode(
-                existing.bytes, expectedContext: existing.context, expectedSha256: existing.sha256
+                existing.bytes, expectedContext: existing.context, expectedSha256: existing.sha256,
+                expectedWallet: expectedWallet
             )
             candidate = try storage.prepareCandidate(fileID: existing.fileID, generation: generation)
         } else if let suppliedCandidate = suppliedCandidate {
             let generation = try PasskeyBackupGenerationV1Format.decode(
                 suppliedCandidate.bytes, expectedContext: suppliedCandidate.context,
-                expectedSha256: suppliedCandidate.sha256
+                expectedSha256: suppliedCandidate.sha256, expectedWallet: expectedWallet
             )
             candidate = try storage.prepareCandidate(fileID: suppliedCandidate.fileID, generation: generation)
         } else {
@@ -231,10 +233,10 @@ final class PasskeyBackupGenerationCoordinator {
         guard authenticatedScope.matches(candidate.context) else {
             throw PasskeyBackupGenerationJournalError.scopeMismatch
         }
-        let expectedGeneration = try PasskeyBackupGenerationV1Format.decode(
+        // FPBKGEN2 names no wallet: the verifier's unwrap and decryption bind expectedWallet.
+        try PasskeyBackupGenerationV1Format.requireCanonical(
             candidate.bytes, expectedContext: candidate.context, expectedSha256: candidate.sha256
         )
-        try requireEnvelopeIdentity(expectedGeneration.envelope, expectedWallet: expectedWallet)
         let prepared = try journal.persistPrepared(
             operationID: operationID, candidate: suppliedCandidate ?? candidate, expectedScope: authenticatedScope
         )
@@ -250,7 +252,8 @@ final class PasskeyBackupGenerationCoordinator {
         expectedWallet: PasskeyBackupExpectedWalletIdentity
     ) async throws -> PasskeyBackupGenerationV1 {
         guard let downloaded = try await storage.readCandidate(
-            fileID: prepared.fileID, expectedContext: prepared.context, expectedSha256: prepared.sha256
+            fileID: prepared.fileID, expectedContext: prepared.context, expectedSha256: prepared.sha256,
+            expectedWallet: expectedWallet
         ) else {
             throw PasskeyBackupGenerationCoordinatorError.generationUnavailable
         }
@@ -259,7 +262,6 @@ final class PasskeyBackupGenerationCoordinator {
               PasskeyBackupGenerationV1Format.sha256(downloadedBytes) == prepared.sha256 else {
             throw PasskeyBackupGenerationCoordinatorError.downloadedGenerationMismatch
         }
-        try requireEnvelopeIdentity(downloaded.envelope, expectedWallet: expectedWallet)
         return downloaded
     }
 
@@ -284,15 +286,6 @@ final class PasskeyBackupGenerationCoordinator {
             throw PasskeyBackupGenerationCoordinatorError.localVerificationFailed
         }
         return evidence
-    }
-
-    private func requireEnvelopeIdentity(
-        _ envelope: PasskeyBackupEncryptedRecord, expectedWallet: PasskeyBackupExpectedWalletIdentity
-    ) throws {
-        guard envelope.storageKey == expectedWallet.storageKey,
-              envelope.walletId == expectedWallet.walletId else {
-            throw PasskeyBackupGenerationCoordinatorError.walletIdentityMismatch
-        }
     }
 }
 
@@ -336,7 +329,9 @@ final class PasskeyBackupHeadReadbackVerifier {
         guard let head = authenticatedHead.head else {
             throw PasskeyBackupAuthenticatedHeadError.missingHead
         }
-        guard let downloaded = try await storage.readCurrentHead(authenticatedHead) else {
+        guard let downloaded = try await storage.readCurrentHead(
+            authenticatedHead, expectedWallet: expectedWallet
+        ) else {
             throw PasskeyBackupGenerationCoordinatorError.generationUnavailable
         }
         try Task.checkCancellation()

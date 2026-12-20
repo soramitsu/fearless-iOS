@@ -69,10 +69,14 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         let header = try XCTUnwrap(String(data: body.prefix(while: { $0 != 0 }), encoding: .utf8))
         XCTAssertTrue(header.contains("\"id\":\"\(fileID)\""))
         XCTAssertTrue(header.contains("\"parents\":[\"appDataFolder\"]"))
-        XCTAssertTrue(header.contains("\"format\":\"FPBKGEN1\""))
+        XCTAssertTrue(header.contains("\"format\":\"FPBKGEN2\""))
         XCTAssertFalse(header.contains("fixture-token"))
-        XCTAssertEqual(candidate.size, 785)
-        XCTAssertEqual(candidate.sha256, "1c92b544dc25c687c202317d0e5747b5690a1056cf72e61d1dfab84c07c057a4")
+        // Neither the uploaded file nor its Drive metadata names the Google account or the wallet.
+        for secret in ["alice@example.com", "wallet-1234", "wallet-001"] {
+            XCTAssertNil(body.range(of: Data(secret.utf8)), secret)
+        }
+        XCTAssertEqual(candidate.size, 527)
+        XCTAssertEqual(candidate.sha256, "ca21af5ce35bba33ed6b523dfafc0b9b5f28a04391727c037c3f25773066b36b")
         XCTAssertEqual(String(reflecting: candidate), "DriveGenerationCandidate(<redacted>)")
         XCTAssertFalse(PasskeyBackupReleaseConfig.isPasskeyBackupEnabled)
     }
@@ -132,7 +136,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         XCTAssertEqual(fixture.transport.requests.map(\.method), ["POST"])
     }
 
-    func testExactReadPreservesLegacyEnvelopeAfterGoogleEmailRename() async throws {
+    func testExactReadSurvivesGoogleEmailRename() async throws {
         let fixture = try fixture()
         let original = try generation()
         let candidate = try fixture.store.prepareCandidate(fileID: fileID, generation: original)
@@ -140,11 +144,12 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         fixture.transport.responses = [.success(.init(statusCode: 200, body: try metadata(candidate))),
                                        .success(.init(statusCode: 200, body: candidate.bytes))]
         let read = try await fixture.store.readCandidate(
-            fileID: fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256
+            fileID: fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+            expectedWallet: try self.expectedWallet()
         )
         XCTAssertEqual(try PasskeyBackupGenerationV1Format.encode(XCTUnwrap(read)), candidate.bytes)
-        XCTAssertEqual(read?.envelope.accountName, "alice@example.com")
-        XCTAssertEqual(read?.envelope.encryptedPayload, original.envelope.encryptedPayload)
+        // The file never held the email, so a rename cannot change what the reader binds.
+        XCTAssertEqual(read?.envelope, original.envelope)
         XCTAssertEqual(fixture.oauth.refreshes, 2)
         XCTAssertEqual(fixture.transport.requests.map(\.method), ["GET", "GET"])
     }
@@ -159,7 +164,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         XCTAssertEqual(selected.sha256, candidate.sha256)
         fixture.transport.responses = [.success(.init(statusCode: 200, body: try metadata(candidate))),
                                        .success(.init(statusCode: 200, body: candidate.bytes))]
-        let read = try await fixture.store.readCurrentHead(committed)
+        let read = try await fixture.store.readCurrentHead(committed, expectedWallet: try self.expectedWallet())
         XCTAssertEqual(try PasskeyBackupGenerationV1Format.encode(XCTUnwrap(read)), candidate.bytes)
         XCTAssertEqual(fixture.transport.requests.map(\.url.path), [
             "/drive/v3/files/\(fileID)", "/drive/v3/files/\(fileID)"
@@ -502,6 +507,35 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         XCTAssertEqual(fixture.transport.requests.count, 2)
         XCTAssertEqual(wallet.calls, 1)
         XCTAssertFalse(PasskeyBackupReleaseConfig.isPasskeyBackupEnabled)
+    }
+
+    @available(iOS 18.0, *)
+    func testReadbackForAnotherWalletCannotReachTheWalletVerifier() async throws {
+        // FPBKGEN2 names no wallet. A reader whose head names another wallet downloads and parses the
+        // same bytes, and the passkey's unwrap refuses them before any plaintext exists.
+        let fixture = try fixture()
+        let candidate = try fixture.store.prepareCandidate(fileID: fileID, generation: generation())
+        let wrongWallet = try PasskeyBackupExpectedWalletIdentity(
+            storageKey: "wallet-1234", walletId: "wallet-009", publicIdentitySha256: String(repeating: "b", count: 64)
+        )
+        fixture.transport.responses = [.success(.init(statusCode: 200, body: try metadata(candidate))),
+                                       .success(.init(statusCode: 200, body: candidate.bytes))]
+        let wallet = ReadbackWalletVerifierFixture()
+        do {
+            _ = try await PasskeyBackupHeadReadbackVerifier(
+                storage: fixture.store,
+                cryptographicVerifier: PasskeyBackupCryptoVerifier(walletVerifier: wallet),
+                nowUnixSeconds: { self.ownerNowUnixSeconds }
+            ).verify(
+                authenticatedHead: authenticatedHead(candidate),
+                verifiedPRF: try await verifiedReadbackPRF(), expectedWallet: wrongWallet
+            )
+            XCTFail("A wallet the generation was not sealed for opened it")
+        } catch {
+            XCTAssertEqual(error as? PasskeyBackupKeyWrapperError, .authenticationFailed)
+        }
+        XCTAssertEqual(fixture.transport.requests.count, 2)
+        XCTAssertEqual(wallet.calls, 0)
     }
 
     @available(iOS 18.0, *)
@@ -860,7 +894,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
             expectedBackupNamespace: candidate.context.backupNamespace,
             expectedStorageAccountBinding: candidate.context.storageAccountBinding
         )
-        await assertFailure { _ = try await fixture.store.readCurrentHead(empty) }
+        await assertFailure { _ = try await fixture.store.readCurrentHead(empty, expectedWallet: try self.expectedWallet()) }
         XCTAssertTrue(fixture.transport.requests.isEmpty)
     }
 
@@ -870,7 +904,8 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         fixture.transport.responses = [.success(.init(statusCode: 200, body: try metadata(candidate)))]
         fixture.transport.afterRequest = { _ in fixture.oauth.current = try! self.authorization(subject: "other-subject") }
         await assertFailure { _ = try await fixture.store.readCandidate(
-            fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256
+            fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+            expectedWallet: try self.expectedWallet()
         ) }
         XCTAssertEqual(fixture.transport.requests.count, 1)
         XCTAssertEqual(fixture.oauth.refreshes, 1)
@@ -895,7 +930,8 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         let context = try generation().context
         for pair in [("../id", String(repeating: "a", count: 64)), (fileID, "not-a-digest")] {
             await assertFailure { _ = try await fixture.store.readCandidate(
-                fileID: pair.0, expectedContext: context, expectedSha256: pair.1
+                fileID: pair.0, expectedContext: context, expectedSha256: pair.1,
+                expectedWallet: try self.expectedWallet()
             ) }
         }
         XCTAssertEqual(fixture.oauth.refreshes, 0)
@@ -909,7 +945,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         var mutations: [[String: Any]] = []
         for (key, value): (String, Any) in [
             ("id", "other"), ("name", "other.bin"), ("mimeType", "text/plain"), ("spaces", ["drive"]),
-            ("spaces", ["appDataFolder", "appDataFolder"]), ("size", 785), ("size", "0785"), ("size", "0"),
+            ("spaces", ["appDataFolder", "appDataFolder"]), ("size", 527), ("size", "0527"), ("size", "0"),
             ("size", "524289"), ("size", "9223372036854775808"), ("size", "-1"), ("extra", "value")
         ] {
             var changed = valid; changed[key] = value; mutations.append(changed)
@@ -925,7 +961,8 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
             fixture.transport.requests = []
             fixture.transport.responses = [.success(.init(statusCode: 200, body: try json(mutation)))]
             await assertFailure { _ = try await fixture.store.readCandidate(
-                fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256
+                fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+                expectedWallet: try self.expectedWallet()
             ) }
             XCTAssertEqual(fixture.transport.requests.count, 1)
         }
@@ -935,14 +972,15 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         let fixture = try fixture()
         let candidate = try fixture.store.prepareCandidate(fileID: fileID, generation: generation())
         let valid = String(decoding: try metadata(candidate), as: UTF8.self)
-        let responses = [valid + "{}", valid.replacingOccurrences(of: "\"format\":", with: "\"format\":\"FPBKGEN1\",\"format\":"),
+        let responses = [valid + "{}", valid.replacingOccurrences(of: "\"format\":", with: "\"format\":\"FPBKGEN2\",\"format\":"),
                          valid.replacingOccurrences(of: "\"id\":", with: "\"id\":\"other\",\"\\u0069d\":"),
                          String(repeating: " ", count: 8193)]
         for text in responses {
             fixture.transport.requests = []
             fixture.transport.responses = [.success(.init(statusCode: 200, body: Data(text.utf8)))]
             await assertFailure { _ = try await fixture.store.readCandidate(
-                fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256
+                fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+                expectedWallet: try self.expectedWallet()
             ) }
             XCTAssertEqual(fixture.transport.requests.count, 1)
         }
@@ -956,7 +994,8 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
             fixture.transport.responses = [.success(.init(statusCode: 200, body: try metadata(candidate))),
                                            .success(.init(statusCode: 200, body: Data(bytes)))]
             await assertFailure { _ = try await fixture.store.readCandidate(
-                fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256
+                fileID: self.fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+                expectedWallet: try self.expectedWallet()
             ) }
         }
         let foreign = try fixture.store.prepareCandidate(fileID: fileID, generation: generation(epoch: 8))
@@ -966,7 +1005,8 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         fixture.transport.responses = [.success(.init(statusCode: 200, body: try json(spoof))),
                                        .success(.init(statusCode: 200, body: foreign.bytes))]
         await assertFailure { _ = try await fixture.store.readCandidate(
-            fileID: self.fileID, expectedContext: candidate.context, expectedSha256: foreign.sha256
+            fileID: self.fileID, expectedContext: candidate.context, expectedSha256: foreign.sha256,
+            expectedWallet: try self.expectedWallet()
         ) }
     }
 
@@ -977,7 +1017,8 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
             fixture.transport.responses = missingMedia ? [.success(.init(statusCode: 200, body: try metadata(candidate))),
                                                           .success(.init(statusCode: 404))] : [.success(.init(statusCode: 404))]
             let read = try await fixture.store.readCandidate(
-                fileID: fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256
+                fileID: fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+                expectedWallet: try self.expectedWallet()
             )
             XCTAssertNil(read)
             XCTAssertEqual(fixture.transport.requests.map(\.method), missingMedia ? ["GET", "GET"] : ["GET"])
@@ -1000,7 +1041,8 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         fixture.transport.responses = [.success(.init(statusCode: 200, body: try metadata(candidate))),
                                        .success(.init(statusCode: 200, body: candidate.bytes))]
         let read = try await fixture.store.readCandidate(
-            fileID: fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256
+            fileID: fileID, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+            expectedWallet: try self.expectedWallet()
         )
         XCTAssertEqual(read?.envelope.encryptedPayload, generation.envelope.encryptedPayload)
         XCTAssertEqual(PasskeyBackupHTTPTransportPolicy.maximumResponseBytes, 256 * 1024)
@@ -1726,24 +1768,18 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         maximumEnvelope: Bool = false
     ) throws -> PasskeyBackupGenerationV1 {
         let owner = "owner:ERERERERERERERERERERERERERERERERERERERERERE"
-        let metadata = try PasskeyBackupEnvelopeMetadata(
+        let metadata = try PasskeyBackupGenerationEnvelopeMetadata(
             storageKey: "wallet-1234",
             walletId: "wallet-001",
-            accountName: "alice@example.com",
             createdAtMillis: 1_767_225_600_000
         )
+        // The shared FPBKGEN2 vector's envelope and wrapper (passkey-generation-v2.json).
         let payload = try maximumEnvelope ? AESGCMPasskeyBackupEnvelopeCryptography().encrypt(
             Data(repeating: 1, count: 256 * 1024 - 44), metadata: metadata, key: Data(repeating: 0x77, count: 32)
         ) : PasskeyBackupContract.decodeBase64URL(
-            "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fJxz0FX_uLctQsHJRM3AfVA"
+            "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fQeNEWAdr4FXqC0xTJc7uYA"
         )
-        let envelope = try PasskeyBackupEncryptedRecord(
-            storageKey: metadata.storageKey,
-            walletId: metadata.walletId,
-            accountName: metadata.accountName,
-            createdAtMillis: metadata.createdAtMillis,
-            encryptedPayload: payload
-        )
+        let envelope = try PasskeyBackupGenerationEnvelope(metadata: metadata, encryptedPayload: payload)
         let wrapper = try PasskeyBackupCredentialKeyWrapperRecord(
             context: PasskeyBackupKeyWrapperContext(
                 ownerSubject: owner, credentialId: "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI", keyEpoch: epoch,
@@ -1753,7 +1789,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
             hkdfSalt: Data(repeating: 0x44, count: 32),
             nonce: Data(repeating: 0x55, count: 12),
             ciphertextAndTag: PasskeyBackupContract.decodeBase64URL(
-                "m_xnd6ezMk5VjmGJjqjAVrBDJYQTp7NxcktIT8CmyM8uzo4ZphIMYP-2QRflGgs5"
+                "EdqHWPulyBeuweNuZYsKQhnz7NnzCDBV1ezQxotwGtprFplOmYFjrqcz_XMXYfVL"
             )
         )
         return try PasskeyBackupGenerationV1(context: PasskeyBackupGenerationV1.Context(
@@ -1973,7 +2009,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
     private func metadataObject(_ candidate: GoogleDrivePasskeyGenerationStorage.Candidate) throws -> [String: Any] {
         ["id": candidate.fileID, "name": "fearless-passkey-generation-\(candidate.context.generationId).bin",
          "mimeType": "application/octet-stream", "spaces": ["appDataFolder"], "size": String(candidate.size),
-         "appProperties": ["format": "FPBKGEN1", "generationId": candidate.context.generationId,
+         "appProperties": ["format": "FPBKGEN2", "generationId": candidate.context.generationId,
                            "bundleSha256": candidate.sha256,
                            "namespaceSha256": PasskeyBackupGenerationV1Format.sha256(Data(candidate.context.backupNamespace.utf8))]]
     }
