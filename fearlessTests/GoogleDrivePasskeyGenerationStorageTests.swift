@@ -702,7 +702,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         let previous = try PasskeyBackupHeadDescriptor(
             headRevision: 6, parentHeadRevision: 5, parentHeadSha256: String(repeating: "b", count: 64),
             generationId: String(repeating: "E", count: 43), bundleSha256: String(repeating: "a", count: 64),
-            keyEpoch: 7, driveFileID: "previous-drive-id",
+            keyEpoch: 6, driveFileID: "previous-drive-id",
             storageAccountBinding: candidate.context.storageAccountBinding
         )
         XCTAssertThrowsError(try PasskeyBackupAuthenticatedHead(
@@ -726,7 +726,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         let wrongParent = try PasskeyBackupHeadDescriptor(
             headRevision: 6, parentHeadRevision: 5, parentHeadSha256: String(repeating: "b", count: 64),
             generationId: String(repeating: "E", count: 43), bundleSha256: String(repeating: "d", count: 64),
-            keyEpoch: 7, driveFileID: "previous-drive-id",
+            keyEpoch: 6, driveFileID: "previous-drive-id",
             storageAccountBinding: candidate.context.storageAccountBinding
         )
         XCTAssertThrowsError(try PasskeyBackupAuthenticatedHead(
@@ -755,15 +755,15 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
                 keyEpoch: epoch, driveFileID: "drive-" + label, storageAccountBinding: binding
             )
         }
-        func pair(previousEpoch: Int64, headEpoch: Int64, sameDigest: Bool = false) throws
+        func pair(previousEpoch: Int64, headEpoch: Int64, revision: Int64 = 9, sameDigest: Bool = false) throws
             -> PasskeyBackupAuthenticatedHead {
             let previousDigest = String(repeating: "a", count: 64)
             let previous = try descriptor(
-                revision: 6, parent: String(repeating: "b", count: 64), bundle: previousDigest,
+                revision: revision - 1, parent: String(repeating: "b", count: 64), bundle: previousDigest,
                 epoch: previousEpoch, label: "E"
             )
             let head = try descriptor(
-                revision: 7, parent: previousDigest,
+                revision: revision, parent: previousDigest,
                 bundle: sameDigest ? previousDigest : String(repeating: "d", count: 64),
                 epoch: headEpoch, label: "Q"
             )
@@ -779,9 +779,9 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         XCTAssertNoThrow(try pair(previousEpoch: 7, headEpoch: 7))
         XCTAssertNoThrow(try pair(previousEpoch: 7, headEpoch: 8))
         let maxSafe = PasskeyBackupHeadDescriptor.maxSafeInteger
-        XCTAssertNoThrow(try pair(previousEpoch: maxSafe - 1, headEpoch: maxSafe))
+        XCTAssertNoThrow(try pair(previousEpoch: maxSafe - 1, headEpoch: maxSafe, revision: maxSafe))
         for (previousEpoch, headEpoch) in [(7, 9), (1, maxSafe), (8, 7)] as [(Int64, Int64)] {
-            XCTAssertThrowsError(try pair(previousEpoch: previousEpoch, headEpoch: headEpoch)) { error in
+            XCTAssertThrowsError(try pair(previousEpoch: previousEpoch, headEpoch: headEpoch, revision: maxSafe)) { error in
                 XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
             }
         }
@@ -804,7 +804,10 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         }
 
         XCTAssertNoThrow(try descriptor(revision: maxSafe, epoch: maxSafe))
-        for (revision, epoch) in [(1, maxSafe + 1), (1, Int64.max), (maxSafe + 1, 1), (Int64.max, 1)] as [(Int64, Int64)] {
+        XCTAssertNoThrow(try descriptor(revision: 7, epoch: 7))
+        // The epoch starts at 1 and rises at most one per commit, so it never exceeds the revision.
+        for (revision, epoch) in [(1, maxSafe + 1), (1, Int64.max), (maxSafe + 1, 1), (Int64.max, 1),
+                                  (1, 2), (6, 7), (maxSafe - 1, maxSafe)] as [(Int64, Int64)] {
             XCTAssertThrowsError(try descriptor(revision: revision, epoch: epoch)) { error in
                 XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .invalidDescriptor)
             }
@@ -830,9 +833,10 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         }
 
         XCTAssertNoThrow(try first(epoch: 1))
+        // A first head is at revision 1, so the descriptor itself refuses any later epoch.
         for epoch in [2, 7, PasskeyBackupHeadDescriptor.maxSafeInteger] as [Int64] {
             XCTAssertThrowsError(try first(epoch: epoch)) { error in
-                XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
+                XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .invalidDescriptor)
             }
         }
     }
@@ -1753,10 +1757,11 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
     private func authenticatedHead(
         _ candidate: GoogleDrivePasskeyGenerationStorage.Candidate
     ) throws -> PasskeyBackupAuthenticatedHead {
+        // One epoch below the candidate's: no head's epoch exceeds its revision.
         let previous = try PasskeyBackupHeadDescriptor(
             headRevision: 6, parentHeadRevision: 5, parentHeadSha256: String(repeating: "b", count: 64),
             generationId: String(repeating: "E", count: 43), bundleSha256: String(repeating: "a", count: 64),
-            keyEpoch: candidate.context.keyEpoch, driveFileID: "previous-drive-id",
+            keyEpoch: candidate.context.keyEpoch - 1, driveFileID: "previous-drive-id",
             storageAccountBinding: candidate.context.storageAccountBinding
         )
         let head = try PasskeyBackupHeadDescriptor(
@@ -1797,13 +1802,13 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         let previous = try PasskeyBackupHeadDescriptor(
             headRevision: 5, parentHeadRevision: 4, parentHeadSha256: String(repeating: "c", count: 64),
             generationId: String(repeating: "I", count: 43), bundleSha256: String(repeating: "b", count: 64),
-            keyEpoch: candidate.context.keyEpoch, driveFileID: "older-drive-id",
+            keyEpoch: candidate.context.keyEpoch - 2, driveFileID: "older-drive-id",
             storageAccountBinding: candidate.context.storageAccountBinding
         )
         let head = try PasskeyBackupHeadDescriptor(
             headRevision: 6, parentHeadRevision: 5, parentHeadSha256: previous.bundleSha256,
             generationId: String(repeating: "E", count: 43), bundleSha256: String(repeating: "a", count: 64),
-            keyEpoch: candidate.context.keyEpoch, driveFileID: "previous-drive-id",
+            keyEpoch: candidate.context.keyEpoch - 1, driveFileID: "previous-drive-id",
             storageAccountBinding: candidate.context.storageAccountBinding
         )
         return try PasskeyBackupAuthenticatedHead(
