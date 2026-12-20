@@ -778,14 +778,36 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
 
         XCTAssertNoThrow(try pair(previousEpoch: 7, headEpoch: 7))
         XCTAssertNoThrow(try pair(previousEpoch: 7, headEpoch: 8))
-        XCTAssertNoThrow(try pair(previousEpoch: Int64.max - 1, headEpoch: Int64.max))
-        for (previousEpoch, headEpoch) in [(7, 9), (1, Int64.max), (8, 7)] as [(Int64, Int64)] {
+        let maxSafe = PasskeyBackupHeadDescriptor.maxSafeInteger
+        XCTAssertNoThrow(try pair(previousEpoch: maxSafe - 1, headEpoch: maxSafe))
+        for (previousEpoch, headEpoch) in [(7, 9), (1, maxSafe), (8, 7)] as [(Int64, Int64)] {
             XCTAssertThrowsError(try pair(previousEpoch: previousEpoch, headEpoch: headEpoch)) { error in
                 XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
             }
         }
         XCTAssertThrowsError(try pair(previousEpoch: 7, headEpoch: 7, sameDigest: true)) { error in
             XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
+        }
+    }
+
+    func testHeadDescriptorRefusesValuesTheAuthorityCannotCommit() throws {
+        // The authority stores revisions and key epochs as JavaScript safe integers.
+        let maxSafe = PasskeyBackupHeadDescriptor.maxSafeInteger
+        let binding = String(repeating: "c", count: 64)
+        func descriptor(revision: Int64, epoch: Int64) throws -> PasskeyBackupHeadDescriptor {
+            try PasskeyBackupHeadDescriptor(
+                headRevision: revision, parentHeadRevision: revision - 1,
+                parentHeadSha256: revision == 1 ? nil : String(repeating: "a", count: 64),
+                generationId: String(repeating: "Q", count: 43), bundleSha256: String(repeating: "d", count: 64),
+                keyEpoch: epoch, driveFileID: "drive-Q", storageAccountBinding: binding
+            )
+        }
+
+        XCTAssertNoThrow(try descriptor(revision: maxSafe, epoch: maxSafe))
+        for (revision, epoch) in [(1, maxSafe + 1), (1, Int64.max), (maxSafe + 1, 1), (Int64.max, 1)] as [(Int64, Int64)] {
+            XCTAssertThrowsError(try descriptor(revision: revision, epoch: epoch)) { error in
+                XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .invalidDescriptor)
+            }
         }
     }
 
@@ -808,7 +830,7 @@ final class GoogleDrivePasskeyGenerationStorageTests: XCTestCase {
         }
 
         XCTAssertNoThrow(try first(epoch: 1))
-        for epoch in [2, 7, Int64.max - 1, Int64.max] as [Int64] {
+        for epoch in [2, 7, PasskeyBackupHeadDescriptor.maxSafeInteger] as [Int64] {
             XCTAssertThrowsError(try first(epoch: epoch)) { error in
                 XCTAssertEqual(error as? PasskeyBackupAuthenticatedHeadError, .brokenHistory)
             }

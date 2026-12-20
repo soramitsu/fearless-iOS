@@ -25,7 +25,10 @@ struct PasskeyBackupHeadDescriptor: Equatable, CustomStringConvertible, CustomDe
         generationId: String, bundleSha256: String, keyEpoch: Int64,
         driveFileID: String, storageAccountBinding: String
     ) throws {
+        // The owner authority stores revisions and key epochs as JavaScript safe integers, so it never commits a
+        // head above 2^53 - 1.
         guard headRevision > 0, headRevision - 1 == parentHeadRevision,
+              headRevision <= Self.maxSafeInteger, keyEpoch <= Self.maxSafeInteger,
               Self.isDigest(bundleSha256) else {
             throw PasskeyBackupAuthenticatedHeadError.invalidDescriptor
         }
@@ -46,6 +49,8 @@ struct PasskeyBackupHeadDescriptor: Equatable, CustomStringConvertible, CustomDe
         self.driveFileID = driveFileID
         self.storageAccountBinding = storageAccountBinding
     }
+
+    static let maxSafeInteger: Int64 = 9_007_199_254_740_991
 
     var description: String {
         "PasskeyBackupHeadDescriptor(<redacted>)"
