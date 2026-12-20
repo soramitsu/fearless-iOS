@@ -79,9 +79,15 @@ fn create_from_seed(seed: &[u8]) -> Result<Keypair, SignatureError> {
     MiniSecretKey::from_bytes(seed).map(|mini| mini.expand_to_keypair(ExpansionMode::Ed25519))
 }
 
-/// Keypair helper function.
+/// Keypair helper function. A keypair whose public half is not the public key
+/// of its secret half is refused: signing with it gives signatures that do not
+/// verify, and deriving from it gives an inconsistent child.
 fn create_from_pair(pair: &[u8]) -> Result<Keypair, SignatureError> {
-    Keypair::from_bytes(pair)
+    let keypair = Keypair::from_bytes(pair)?;
+    if keypair.secret.to_public() != keypair.public {
+        return Err(SignatureError::InvalidKey);
+    }
+    Ok(keypair)
 }
 
 /// PublicKey helper
@@ -211,8 +217,8 @@ pub unsafe extern "C" fn sr25519_secret_key_is_valid(
 /// * keypair_ptr: keypair [32b key | 32b nonce | 32b public] - input buffer of keypair_length bytes
 /// * keypair_length: must be SR25519_KEYPAIR_SIZE
 ///
-/// * returns true only if both the secret and the public half are valid.
-///   It does not check that the public half belongs to the secret.
+/// * returns true only if both halves are valid and the public half is the
+///   public key of the secret half
 #[no_mangle]
 pub unsafe extern "C" fn sr25519_keypair_is_valid(
     keypair_ptr: *const u8,
@@ -352,8 +358,9 @@ pub unsafe extern "C" fn sr25519_keypair_from_seed(keypair_out: *mut u8, seed_pt
 /// * message_ptr: Arbitrary message; input buffer of size message_length
 /// * message_length: Length of a message
 ///
-/// If a key is null or invalid, or the message is null with a nonzero length,
-/// a non-null signature_out is zeroed. Prefer sr25519_sign_checked.
+/// If a key is null or invalid, the public key is not the secret's own, or the
+/// message is null with a nonzero length, a non-null signature_out is zeroed.
+/// Prefer sr25519_sign_checked.
 #[allow(unused_attributes)]
 #[no_mangle]
 pub unsafe extern "C" fn sr25519_sign(
@@ -366,6 +373,9 @@ pub unsafe extern "C" fn sr25519_sign(
     let signature = guard(None, || {
         let public = create_public(fixed_input(public_ptr, SR25519_PUBLIC_SIZE)?).ok()?;
         let secret = create_secret(fixed_input(secret_ptr, SR25519_SECRET_SIZE)?).ok()?;
+        if secret.to_public() != public {
+            return None;
+        }
         let message = message_input(message_ptr, message_length)?;
         Some(secret.sign_simple(SIGNING_CTX, message, &public).to_bytes())
     });
@@ -385,7 +395,8 @@ pub enum Sr25519SignResult {
 }
 
 /// Sign without unwinding through the C ABI. Every buffer size is explicit.
-/// `message_ptr` may be null only when `message_length` is zero. On failure,
+/// `message_ptr` may be null only when `message_length` is zero, and the
+/// message must fit the 32-bit length of the Merlin transcript. On failure,
 /// the first SR25519_SIGNATURE_SIZE bytes of a valid output buffer are zeroed.
 #[no_mangle]
 pub unsafe extern "C" fn sr25519_sign_checked(
@@ -406,6 +417,7 @@ pub unsafe extern "C" fn sr25519_sign_checked(
     if public_ptr.is_null() || public_length != SR25519_PUBLIC_SIZE as usize
         || secret_ptr.is_null() || secret_length != SR25519_SECRET_SIZE as usize
         || (message_ptr.is_null() && message_length != 0)
+        || message_length as u64 > u32::MAX as u64
     {
         return Sr25519SignResult::Sr25519SignInvalidArgument;
     }
@@ -772,6 +784,7 @@ pub mod tests {
                                        message.len() as c_ulong, public.as_ptr()) });
     }
 
+
     fn signed_empty_message() -> ([u8; SR25519_PUBLIC_SIZE as usize], [u8; SR25519_SIGNATURE_SIZE as usize]) {
         let seed = [7u8; SR25519_SEED_SIZE as usize];
         let mut keypair = [0u8; SR25519_KEYPAIR_SIZE as usize];
@@ -951,6 +964,12 @@ mod invalid_input_tests {
         keypair
     }
 
+    /// A keypair whose halves both parse but do not belong together: the
+    /// public half is the valid keypair's, the secret is another valid scalar.
+    fn mismatched_keypair() -> [u8; SR25519_KEYPAIR_SIZE as usize] {
+        with_secret_key(ORDER_MINUS_ONE)
+    }
+
     fn secret_with_key(key: [u8; 32]) -> [u8; SR25519_SECRET_SIZE as usize] {
         let mut secret = [0u8; SR25519_SECRET_SIZE as usize];
         secret[..32].copy_from_slice(&key);
@@ -998,11 +1017,11 @@ mod invalid_input_tests {
         let keypair = valid_keypair();
         let non_canonical = with_secret_key(ORDER);
         let non_point = with_public(NON_POINT);
-        // The check parses both halves; it does not ask whether they belong together.
+        // Both halves parse, but the public half belongs to another secret.
         let mismatched = with_secret_key(ORDER_MINUS_ONE);
         without_panic(|| unsafe {
             assert!(sr25519_keypair_is_valid(keypair.as_ptr(), keypair.len()));
-            assert!(sr25519_keypair_is_valid(mismatched.as_ptr(), mismatched.len()));
+            assert!(!sr25519_keypair_is_valid(mismatched.as_ptr(), mismatched.len()));
             assert!(!sr25519_keypair_is_valid(non_canonical.as_ptr(), non_canonical.len()));
             assert!(!sr25519_keypair_is_valid(non_point.as_ptr(), non_point.len()));
             assert!(!sr25519_keypair_is_valid(keypair.as_ptr(), keypair.len() - 1));
@@ -1036,7 +1055,8 @@ mod invalid_input_tests {
         let cc = [1u8; SR25519_CHAINCODE_SIZE as usize];
         let valid = valid_keypair();
         for parent in &[with_secret_key(ORDER), with_secret_key([0xff; 32]),
-                        with_public(NON_POINT), with_public(MALFORMED_PUBLIC)] {
+                        with_public(NON_POINT), with_public(MALFORMED_PUBLIC),
+                        mismatched_keypair()] {
             assert_eq!(derive_keypair(derive, parent.as_ptr(), cc.as_ptr()), zero);
         }
         assert_eq!(derive_keypair(derive, ptr::null(), cc.as_ptr()), zero);
@@ -1098,6 +1118,9 @@ mod invalid_input_tests {
         assert_eq!(sign(public.as_ptr(), secret.as_ptr(), ptr::null(), 1), zero);
         assert_eq!(sign(public.as_ptr(), secret.as_ptr(), message.as_ptr(),
                         u32::MAX as c_ulong + 1), zero);
+        // Both keys parse, but the public key belongs to another secret.
+        let other = mismatched_keypair();
+        assert_eq!(sign(public.as_ptr(), other.as_ptr(), message.as_ptr(), length), zero);
         without_panic(|| unsafe {
             sr25519_sign(ptr::null_mut(), public.as_ptr(), secret.as_ptr(), message.as_ptr(), length)
         });
@@ -1168,9 +1191,12 @@ mod invalid_input_tests {
         let valid = valid_keypair();
         let non_canonical = with_secret_key(ORDER);
         let non_point = with_public(NON_POINT);
+        let mismatched = mismatched_keypair();
 
         assert_eq!(vrf_sign(non_canonical.as_ptr(), message.as_ptr(), length, limit.as_ptr()),
                    (Sr25519SignatureResult::ScalarFormatError, false, zero));
+        assert_eq!(vrf_sign(mismatched.as_ptr(), message.as_ptr(), length, limit.as_ptr()),
+                   (Sr25519SignatureResult::EquationFalse, false, zero));
         assert_eq!(vrf_sign(non_point.as_ptr(), message.as_ptr(), length, limit.as_ptr()),
                    (Sr25519SignatureResult::PointDecompressionError, false, zero));
         assert_eq!(vrf_sign(ptr::null(), message.as_ptr(), length, limit.as_ptr()),
@@ -1220,5 +1246,24 @@ mod invalid_input_tests {
         assert_eq!(verify(public.as_ptr(), m, o, ptr::null(), t), refused(Sr25519SignatureResult::BytesLengthError));
         assert_eq!(verify(public.as_ptr(), m, o, p, ptr::null()), refused(Sr25519SignatureResult::BytesLengthError));
         assert_eq!(verify(public.as_ptr(), m, o, p, t), (Sr25519SignatureResult::Ok, true));
+    }
+
+    #[test]
+    fn checked_sign_refuses_a_message_too_long_for_the_transcript() {
+        // The length is refused before the message is read, so a short buffer is enough.
+        let keypair = valid_keypair();
+        let (secret, public) = keypair.split_at(SR25519_SECRET_SIZE as usize);
+        let message = [0u8; 1];
+        let mut signature = [FILL; SR25519_SIGNATURE_SIZE as usize];
+        let result = without_panic(|| unsafe {
+            sr25519_sign_checked(
+                signature.as_mut_ptr(), signature.len(),
+                public.as_ptr(), public.len(),
+                secret.as_ptr(), secret.len(),
+                message.as_ptr(), u32::MAX as usize + 1,
+            )
+        });
+        assert_eq!(result, Sr25519SignResult::Sr25519SignInvalidArgument);
+        assert_eq!(signature, [0u8; SR25519_SIGNATURE_SIZE as usize]);
     }
 }
