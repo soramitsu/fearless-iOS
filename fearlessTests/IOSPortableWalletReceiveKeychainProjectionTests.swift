@@ -290,6 +290,52 @@ final class IOSReceiveKeychainProjectionTests: XCTestCase {
         }
     }
 
+    func testChainAccountWithoutAnySigningSourceIsRefused() throws {
+        let accountID = Data(repeating: 0xAB, count: 20)
+        let rootTag = KeystoreTagV2.ethereumSecretKeyTagForMetaId(destinationID)
+        var snapshot = wallet(slots: [
+            evmRoot(), chain("chain-a", accountID: accountID),
+            source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2])
+        ])
+        defer { snapshot.clearSecrets() }
+        let encoded = try Codec.encode(snapshot)
+        let record = journal(encoded, wallet: snapshot.wallets[0], keys: [(rootTag, Data([0xA1, 0xB2]))])
+        XCTAssertThrowsError(try Projection.project(semantic: encoded, journal: record)) { error in
+            XCTAssertEqual(error as? Projection.ProjectionError, .missingRequiredKey)
+        }
+    }
+
+    func testDerivedNetworkChainAccountNeedsTheWalletPhrase() throws {
+        // Networks the app derives itself sign with the wallet phrase, not a scoped key.
+        let accountID = Data(repeating: 0xAB, count: 32)
+        let solana = chain(UniversalWalletRegistry.solanaMainnet.chainId, accountID: accountID)
+        let rootTag = KeystoreTagV2.ethereumSecretKeyTagForMetaId(destinationID)
+        let entropyTag = KeystoreTagV2.entropyTagForMetaId(destinationID)
+        var withoutPhrase = wallet(slots: [
+            evmRoot(), solana, source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2])
+        ])
+        defer { withoutPhrase.clearSecrets() }
+        let bare = try Codec.encode(withoutPhrase)
+        let bareRecord = journal(bare, wallet: withoutPhrase.wallets[0], keys: [(rootTag, Data([0xA1, 0xB2]))])
+        XCTAssertThrowsError(try Projection.project(semantic: bare, journal: bareRecord)) { error in
+            XCTAssertEqual(error as? Projection.ProjectionError, .missingRequiredKey)
+        }
+
+        var withPhrase = wallet(slots: [
+            evmRoot(), solana,
+            source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2]),
+            source("0001", role: 4, binding: 1, bytes: [0xC3])
+        ])
+        defer { withPhrase.clearSecrets() }
+        let encoded = try Codec.encode(withPhrase)
+        let record = journal(encoded, wallet: withPhrase.wallets[0], keys: [
+            (rootTag, Data([0xA1, 0xB2])), (entropyTag, Data([0xC3]))
+        ])
+        var projected = try Projection.project(semantic: encoded, journal: record)
+        XCTAssertEqual(projected.map(\.tag), [rootTag, entropyTag].sorted())
+        for index in projected.indices { projected[index].clearSecret() }
+    }
+
     func testChainExportFieldsRequireMatchingScopedOriginalSources() throws {
         let accountID = Data(repeating: 0xAB, count: 20)
         let cases: [ExportSourceCase] = [

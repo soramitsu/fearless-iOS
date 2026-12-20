@@ -206,6 +206,13 @@ enum IOSReceiveKeychainProjection {
     ) throws {
         for chain in wallet.slots where chain.role == Codec.Role.chainAccount {
             let accountID = try Data(chain.value(FieldID.accountIDOrAddress))
+            // A chain account must arrive with a key the receiver can sign with. Without
+            // its own scoped key or export source it would install with no key at all.
+            var hasSigningSource = [
+                KeystoreTagV2.substrateSecretKeyTagForMetaId(metaID, accountId: accountID),
+                KeystoreTagV2.ethereumSecretKeyTagForMetaId(metaID, accountId: accountID),
+                KeystoreTagV2.tonSecretKeyTagForMetaId(metaID, accountId: accountID)
+            ].contains { itemIndexes[$0] != nil }
             let sources: [(UInt8, [String])] = [
                 (FieldID.entropy, [KeystoreTagV2.entropyTagForMetaId(metaID, accountId: accountID)]),
                 (FieldID.seed, [
@@ -224,8 +231,23 @@ enum IOSReceiveKeychainProjection {
                 guard candidateIndexes.contains(where: { items[$0].value.elementsEqual(field.value) }) else {
                     throw ProjectionError.invalidSource
                 }
+                hasSigningSource = true
+            }
+            // Networks the app derives itself sign with the wallet phrase instead.
+            if !hasSigningSource,
+               !(UniversalWalletChainAccountSupport.isUniversalWalletChain(chain.key) &&
+                   hasRootPhrase(metaID: metaID, itemIndexes: itemIndexes)) {
+                throw ProjectionError.missingRequiredKey
             }
         }
+    }
+
+    private static func hasRootPhrase(metaID: String, itemIndexes: [String: Int]) -> Bool {
+        if itemIndexes[KeystoreTagV2.entropyTagForMetaId(metaID)] != nil {
+            return true
+        }
+        return itemIndexes[KeystoreTagV2.universalWalletSecretSourceTagForMetaId(metaID)] != nil &&
+            itemIndexes[KeystoreTagV2.substrateSeedTagForMetaId(metaID)] != nil
     }
 
     private static func validateSigningKeyAgreement(
