@@ -10,7 +10,7 @@ final class PolkamarktMutationBuilderContractTests: XCTestCase {
         PolkamarktRuntimeCapabilities(palletAvailable: pallet, storage: ["Markets", "Conditions"], rpc: rpc, calls: calls, claimablePayoutFieldAvailable: true)
     }
 
-    private func assertCall(_ mutation: PolkamarktMutation, name: String, fields: [String: String], file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertCall(_ mutation: PolkamarktMutation, name: String, fields: [String: String], outcome: String? = nil, file: StaticString = #filePath, line: UInt = #line) throws {
         let recorder = PolkamarktContractBuilder()
         let closure = try PolkamarktMutationCallBuilder().builder(for: mutation, capabilities: capabilities())
         XCTAssertTrue(recorder.paths.isEmpty, file: file, line: line)
@@ -23,23 +23,31 @@ final class PolkamarktMutationBuilderContractTests: XCTestCase {
         let inner = try XCTUnwrap(outer[1] as? [Any])
         XCTAssertEqual(inner.count, 2, file: file, line: line)
         XCTAssertEqual(inner[0] as? String, name, file: file, line: line)
-        XCTAssertEqual(inner[1] as? [String: String], fields, file: file, line: line)
+        var arguments = try XCTUnwrap(inner[1] as? [String: Any], file: file, line: line)
+        if let outcome {
+            // BinaryOutcome is a runtime enum: the dynamic codec takes [variant, value], never plain text.
+            let variant = try XCTUnwrap(arguments.removeValue(forKey: "outcome") as? [Any], file: file, line: line)
+            XCTAssertEqual(variant.count, 2, file: file, line: line)
+            XCTAssertEqual(variant.first as? String, outcome, file: file, line: line)
+            XCTAssertTrue(variant.last is NSNull, file: file, line: line)
+        }
+        XCTAssertEqual(arguments as? [String: String], fields, file: file, line: line)
     }
 
     func testBuyYesPreservesLargeDecimalStringsAndExactWireKeys() throws {
-        try assertCall(.buy(marketId: huge, outcome: .yes, collateralIn: huge, minSharesOut: "123"), name: "buy", fields: ["market_id": huge, "outcome": "Yes", "collateral_in": huge, "min_shares_out": "123"])
+        try assertCall(.buy(marketId: huge, outcome: .yes, collateralIn: huge, minSharesOut: "123"), name: "buy", fields: ["market_id": huge, "collateral_in": huge, "min_shares_out": "123"], outcome: "Yes")
     }
 
     func testBuyNoPreservesIndependentMarketAmountAndMinimum() throws {
-        try assertCall(.buy(marketId: "7", outcome: .no, collateralIn: "101", minSharesOut: "98"), name: "buy", fields: ["market_id": "7", "outcome": "No", "collateral_in": "101", "min_shares_out": "98"])
+        try assertCall(.buy(marketId: "7", outcome: .no, collateralIn: "101", minSharesOut: "98"), name: "buy", fields: ["market_id": "7", "collateral_in": "101", "min_shares_out": "98"], outcome: "No")
     }
 
     func testSellNoPreservesLargeShareAmountWithoutFloatConversion() throws {
-        try assertCall(.sell(marketId: "8", outcome: .no, sharesIn: huge, minCollateralOut: "99"), name: "sell", fields: ["market_id": "8", "outcome": "No", "shares_in": huge, "min_collateral_out": "99"])
+        try assertCall(.sell(marketId: "8", outcome: .no, sharesIn: huge, minCollateralOut: "99"), name: "sell", fields: ["market_id": "8", "shares_in": huge, "min_collateral_out": "99"], outcome: "No")
     }
 
     func testSellYesKeepsCollateralMinimumDistinctFromInputShares() throws {
-        try assertCall(.sell(marketId: "9", outcome: .yes, sharesIn: "203", minCollateralOut: "151"), name: "sell", fields: ["market_id": "9", "outcome": "Yes", "shares_in": "203", "min_collateral_out": "151"])
+        try assertCall(.sell(marketId: "9", outcome: .yes, sharesIn: "203", minCollateralOut: "151"), name: "sell", fields: ["market_id": "9", "shares_in": "203", "min_collateral_out": "151"], outcome: "Yes")
     }
 
     func testTraderClaimEncodesOnlyTheExactMarketId() throws {

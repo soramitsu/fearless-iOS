@@ -56,9 +56,14 @@ enum CovEHost {
     }
 
     /// Spins the main run loop until the condition holds or the timeout passes; returns the final condition.
+    ///
+    /// XCTest can hold one run-loop turn for seconds, even minutes, while it symbolicates a runtime issue
+    /// (such as the audio session warning a call clip raises). That time is the test host's, not the code's,
+    /// so a turn that overruns by more than a second moves the deadline by its overrun.
     @discardableResult
     static func spin(until condition: () -> Bool, timeout: TimeInterval = 2) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        let turn: TimeInterval = 0.01
+        var deadline = Date().addingTimeInterval(timeout)
         while true {
             if condition() {
                 return true
@@ -66,7 +71,12 @@ enum CovEHost {
             if Date() > deadline {
                 return condition()
             }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            let start = Date()
+            RunLoop.main.run(until: start.addingTimeInterval(turn))
+            let overrun = Date().timeIntervalSince(start) - turn
+            if overrun > 1 {
+                deadline.addTimeInterval(overrun)
+            }
         }
     }
 }

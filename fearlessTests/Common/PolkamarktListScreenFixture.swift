@@ -16,14 +16,17 @@ final class PolkamarktListScreenFixture {
     ) throws {
         let service = PolkamarktLiveService(
             wallet: AccountGenerator.generateMetaAccount(),
-            chain: indexedProbability == nil
+            // A market is listed as open only when the node reports the current height.
+            chain: (indexedProbability == nil
                 ? SendPresenterFixture.chainAsset(chainId: "market-list-screen", symbol: "XOR", precision: 18).chain
-                : PolkamarktProbabilityTransport.chain(),
+                : PolkamarktProbabilityTransport.chain())
+                .replacingNodes([ChainNodeModel(url: PolkamarktListHeaderTransport.node, name: "SORA", apikey: nil)]),
             runtimeCatalog: PolkamarktListCatalog(entries: entries ?? [
                 Self.entry("17", "Alpha governance", "Governance"),
                 Self.entry("18", "Beta sports", "Sports"),
                 Self.entry("19", "Final question", "Governance", status: "Resolved")
             ]), accountCapabilityProvider: PolkamarktListCapability(),
+            rpcTransport: PolkamarktListHeaderTransport(),
             indexerTransport: PolkamarktProbabilityTransport(probability: indexedProbability ?? "0")
         )
         controller = PolkamarktMarketListViewController(service: service, marketId: initial)
@@ -75,6 +78,23 @@ private struct PolkamarktListCapability: PolkamarktAccountCapabilityProviding {
             hasSoraAccount: false, collateralAssetKey: nil, feeAssetKey: nil,
             collateralSpendable: nil, feeSpendable: nil
         )
+    }
+}
+
+/// The SORA node: current block 5, below the fixtures' close block 10, and no Polkamarkt RPC methods.
+private struct PolkamarktListHeaderTransport: PolkamarktHTTPTransport {
+    static let node = URL(string: "https://sora-rpc.invalid")!
+
+    func post(_ body: Data, to url: URL) async throws -> Data {
+        XCTAssertEqual(url, Self.node)
+        let request = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let result: [String: Any]
+        switch request["method"] as? String {
+        case "chain_getHeader": result = ["number": "0x5"]
+        case "rpc_methods": result = ["methods": [String]()]
+        default: throw URLError(.unsupportedURL)
+        }
+        return try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 1, "result": result])
     }
 }
 
