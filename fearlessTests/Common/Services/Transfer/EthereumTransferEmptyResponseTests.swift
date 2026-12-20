@@ -22,10 +22,10 @@ final class EthereumTransferEmptyResponseTests: EthereumTransferTestCase {
         XCTAssertEqual(context.provider.requests.filter { $0.method == "eth_sendRawTransaction" }.count, 1)
     }
 
-    func testWalletConnectEmptyWireResponseCompletesWithAnError() async throws {
+    func testWalletConnectEmptyWireResponseCompletesInDoubt() async throws {
         let context = try fixture()
         let service = emptyResponseService(context)
-        await assertEmptyResponse {
+        await assertEmptyResponse(inDoubt: context) {
             _ = try await service.send(quote: context.reviewedQuote(for: context.transaction(), chain: EthereumTransferFixture.chain()))
         }
         XCTAssertEqual(context.provider.requests.filter { $0.method == "eth_sendRawTransaction" }.count, 1)

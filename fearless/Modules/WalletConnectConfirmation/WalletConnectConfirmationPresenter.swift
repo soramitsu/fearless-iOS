@@ -1,5 +1,6 @@
 import Foundation
 import SoraFoundation
+import UIKit
 
 protocol WalletConnectConfirmationViewInput: ControllerBackedProtocol, LoadableViewProtocol {
     func didReceive(viewModel: WalletConnectConfirmationViewModel)
@@ -23,6 +24,7 @@ final class WalletConnectConfirmationPresenter {
     /// From the confirm tap until the signing finishes: the PIN screen may be up. A request that ends meanwhile is
     /// caught by the interactor's own checks, so the flow is not closed under the PIN screen.
     private(set) var isSigning = false
+    private let pasteboard: PasteboardStringAccessing
 
     // MARK: - Constructors
 
@@ -31,8 +33,10 @@ final class WalletConnectConfirmationPresenter {
         viewModelFactory: WalletConnectConfirmationViewModelFactory,
         interactor: WalletConnectConfirmationInteractorInput,
         router: WalletConnectConfirmationRouterInput,
-        localizationManager: LocalizationManagerProtocol
+        localizationManager: LocalizationManagerProtocol,
+        pasteboard: PasteboardStringAccessing = UIPasteboard.general
     ) {
+        self.pasteboard = pasteboard
         self.inputData = inputData
         self.viewModelFactory = viewModelFactory
         self.interactor = interactor
@@ -114,6 +118,15 @@ final class WalletConnectConfirmationPresenter {
 
     private func show(error: Error) {
         guard let view = view else {
+            return
+        }
+        if let pendingSendError = error as? PendingSendError {
+            // The hash of a transaction that may still be mined, or why nothing was sent. The request stays open:
+            // confirming again sends the same transaction at the same nonce.
+            router.present(
+                viewModel: pendingSendError.sheetViewModel(locale: selectedLocale, pasteboard: pasteboard),
+                from: view
+            )
             return
         }
         router.presentError(

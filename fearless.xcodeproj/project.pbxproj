@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CDA607D47045E8973146E01B /* WalletConnectSendRetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED4047B217A9C5DF15A57FB9 /* WalletConnectSendRetryTests.swift */; };
 		DECC6EF3CCB6A08F4F0052BA /* NftTransferRetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B39963A50A617F8CEA9947D5 /* NftTransferRetryTests.swift */; };
 		3C214C7845F744C1F853B7BA /* EvmBroadcastFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D176793C53E49BA635EA106 /* EvmBroadcastFailureTests.swift */; };
 		6492C7B8C12FAFCD2DB9102B /* PendingSendJournalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B11797F8B8B5EE908367F4C /* PendingSendJournalTests.swift */; };
@@ -4726,6 +4727,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		ED4047B217A9C5DF15A57FB9 /* WalletConnectSendRetryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WalletConnectSendRetryTests.swift; sourceTree = "<group>"; };
 		B39963A50A617F8CEA9947D5 /* NftTransferRetryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NftTransferRetryTests.swift; sourceTree = "<group>"; };
 		9D176793C53E49BA635EA106 /* EvmBroadcastFailureTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvmBroadcastFailureTests.swift; sourceTree = "<group>"; };
 		6B11797F8B8B5EE908367F4C /* PendingSendJournalTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingSendJournalTests.swift; sourceTree = "<group>"; };
@@ -9509,6 +9511,7 @@
 				6B11797F8B8B5EE908367F4C /* PendingSendJournalTests.swift */,
 				9D176793C53E49BA635EA106 /* EvmBroadcastFailureTests.swift */,
 				B39963A50A617F8CEA9947D5 /* NftTransferRetryTests.swift */,
+				ED4047B217A9C5DF15A57FB9 /* WalletConnectSendRetryTests.swift */,
 			);
 			name = PendingSend;
 			path = PendingSend;
@@ -26957,6 +26960,7 @@
 				6492C7B8C12FAFCD2DB9102B /* PendingSendJournalTests.swift in Sources */,
 				3C214C7845F744C1F853B7BA /* EvmBroadcastFailureTests.swift in Sources */,
 				DECC6EF3CCB6A08F4F0052BA /* NftTransferRetryTests.swift in Sources */,
+				CDA607D47045E8973146E01B /* WalletConnectSendRetryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

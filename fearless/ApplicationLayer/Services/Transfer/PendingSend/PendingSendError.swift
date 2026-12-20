@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 
 /// Why a send ended without the wallet knowing it failed, or was not sent because an earlier one may still land.
-enum PendingSendError: Error, Equatable {
+enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringConvertible {
     /// The node may have accepted the transaction `hash`. It is kept until its outcome is known, and the next send
     /// from the account first checks it.
     case outcomeUnknown(hash: String)
@@ -16,6 +16,22 @@ enum PendingSendError: Error, Equatable {
     case priorSendCheckFailed
     /// The record that keeps the send from being paid twice could not be written, so nothing was sent.
     case recordUnavailable
+
+    /// The case alone: error logs never carry the hash.
+    var description: String {
+        switch self {
+        case .outcomeUnknown:
+            return "PendingSendError.outcomeUnknown"
+        case .priorSendSucceeded:
+            return "PendingSendError.priorSendSucceeded"
+        case let .priorSendUnresolved(canReplace):
+            return "PendingSendError.priorSendUnresolved(canReplace: \(canReplace))"
+        case .priorSendCheckFailed:
+            return "PendingSendError.priorSendCheckFailed"
+        case .recordUnavailable:
+            return "PendingSendError.recordUnavailable"
+        }
+    }
 
     /// The hash shown to the person, when there is one.
     var hash: String? {
@@ -110,6 +126,12 @@ enum PendingSendError: Error, Equatable {
                 locale
             )
         }
+    }
+
+    /// The text error sheets and the WalletConnect screens show.
+    func toErrorContent(for locale: Locale?) -> ErrorContent {
+        let locale = locale ?? Locale.current
+        return ErrorContent(title: title(locale: locale), message: message(locale: locale))
     }
 
     /// The sheet the send screens show. A hash comes with an action that copies it.

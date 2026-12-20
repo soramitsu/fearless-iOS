@@ -186,6 +186,19 @@ struct EvmPendingSendGuard {
         }
     }
 
+    /// Settles the scope's record for a send that is prepared now and signed later, as a WalletConnect request is.
+    /// Returns the nonce the send must use, or nil for the next pending one; throws when the send must stop.
+    /// `send` checks again when it is signed.
+    func requiredNonce(chainId: String, sender: EthereumAddress, intent: EvmSendIntent) async throws -> UInt64? {
+        let scope = PendingSendJournals.evmScope(chainId: chainId, sender: sender.hex(eip55: false))
+        guard EvmSendScopeRegistry.shared.begin(scope) else {
+            throw PendingSendError.priorSendUnresolved(canReplace: false)
+        }
+        defer { EvmSendScopeRegistry.shared.end(scope) }
+
+        return try await resolve(scope: scope, sender: sender, intent: intent)?.nonce
+    }
+
     /// Settles the scope's record before a send. Returns the record the send replaces at its nonce, or nil when the
     /// send takes the next pending nonce; throws when the send must stop.
     private func resolve(

@@ -290,6 +290,25 @@ final class CovJWcConfirmationPresenterTests: XCTestCase {
         XCTAssertEqual(interactor.rejections.count, 0)
     }
 
+    func testTransactionWhoseOutcomeIsUnknownShowsItsHashAndKeepsTheRequestOpen() throws {
+        let interactor = CovJWcConfirmationInteractorStub()
+        let hash = "0x" + String(repeating: "ab", count: 32)
+        interactor.enqueue(.failure(PendingSendError.outcomeUnknown(hash: hash)))
+        let router = CovJWcConfirmationRouterSpy()
+        let presenter = try makePresenter(interactor: interactor, router: router)
+        let view = CovJWcConfirmationViewSpy()
+        presenter.didLoad(view: view)
+
+        presenter.confirmDidTapped()
+        XCTAssertTrue(CovJWait.until(timeout: 5) { router.sheets.count == 1 })
+        let sheet = router.sheets[0]
+        XCTAssertTrue(sheet.message?.contains(hash) == true)
+        XCTAssertNotEqual(sheet.message, "\(PendingSendError.outcomeUnknown(hash: hash))")
+        XCTAssertEqual(sheet.actions.count, 1, "The hash can be copied")
+        XCTAssertFalse(presenter.isSigning)
+        XCTAssertEqual(interactor.rejections.count, 0, "Confirming again sends the same transaction")
+    }
+
     func testOutcomesWithoutAViewPresentNothing() throws {
         let interactor = CovJWcConfirmationInteractorStub()
         let router = CovJWcConfirmationRouterSpy()

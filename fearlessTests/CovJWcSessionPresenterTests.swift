@@ -229,6 +229,34 @@ final class CovJWcSessionPresenterTests: XCTestCase {
         }
     }
 
+    func testRequestsStoppedByAnEarlierTransactionRejectTheDAppWithTextThatNamesNothing() throws {
+        let hash = "0x" + String(repeating: "ab", count: 32)
+        let cases: [(PendingSendError, Int, String)] = [
+            (.outcomeUnknown(hash: hash), -32603, "The transaction outcome is unknown"),
+            (.priorSendSucceeded(hash: hash), -32003, "An earlier transaction from this account went through"),
+            (.priorSendUnresolved(canReplace: true), -32003, "An earlier transaction from this account is unresolved"),
+            (.priorSendCheckFailed, -32003, "An earlier transaction from this account is unresolved")
+        ]
+        for (error, code, message) in cases {
+            let preparer = CovJWcPreparerStub(outcome: .failure(error))
+            let interactor = CovJWcSessionInteractorStub()
+            let router = CovJWcSessionRouterSpy()
+            let (presenter, request) = try makePresenter(
+                session: CovJWcFixture.session(), preparer: preparer, interactor: interactor, router: router, verification: .unverified
+            )
+            presenter.didLoad(view: CovJWcSessionViewSpy())
+            presenter.didReceive(walletsResult: .success([AccountGenerator.generateMetaAccount()]))
+            presenter.didReceive(chainsResult: .success([CovJWcFixture.evmChain()]))
+            XCTAssertTrue(CovJWait.until(timeout: 5) { router.sheets.count == 1 && interactor.signDecisions.count == 1 }, message)
+
+            let rejection = try XCTUnwrap(CovJWcSessionFixture.rejection(interactor.signDecisions.all.first))
+            XCTAssertEqual(rejection.id, request.id)
+            XCTAssertEqual(rejection.error.code, code, "\(error)")
+            XCTAssertEqual(rejection.error.message, message, "\(error)")
+            XCTAssertEqual(router.sheets.first?.title, error.title(locale: LocalizationManager.shared.selectedLocale))
+        }
+    }
+
     func testDisappearingRejectsAsTheUserAndToleratesASubmitFailure() throws {
         let preparer = CovJWcPreparerStub(outcome: .failure(CovJError()))
         let interactor = CovJWcSessionInteractorStub()

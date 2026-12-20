@@ -151,26 +151,33 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
         try signedTransaction(for: quote).rawTransaction()
     }
 
+    /// Broadcasts a reviewed WalletConnect transaction through the same gate as the wallet's own EVM sends. The
+    /// preparer already gave it the recorded nonce when it replaces an unresolved transaction; it is checked again
+    /// here, right before the broadcast.
     func send(quote: WalletConnectEthereumTransactionQuote) async throws -> EthereumData {
         try Task.checkCancellation()
-        let signedTransaction = try signedTransaction(for: quote)
-        try Task.checkCancellation()
+        let sender = try EthereumAddress(rawAddress: Array(quote.from))
+        let intent = EvmSendIntent(
+            to: quote.to.toHex(includePrefix: true),
+            value: quote.value.description,
+            data: quote.data.toHex(includePrefix: true)
+        )
 
-        return try await withCheckedThrowingContinuation { continuation in
-            do {
-                try ws.sendRawTransaction(transaction: signedTransaction) { resp in
-                    if let hash = resp.result {
-                        continuation.resume(with: .success(hash))
-                    } else if let error = resp.error {
-                        continuation.resume(with: .failure(error))
-                    } else {
-                        continuation.resume(with: .failure(TransferServiceError.unexpected))
-                    }
+        return try await pendingSendGuard.send(
+            chainId: quote.chainId.description,
+            sender: sender,
+            intent: intent,
+            sign: { requiredNonce in
+                guard requiredNonce.map({ BigUInt($0) == quote.nonce }) ?? true else {
+                    // Reviewed at another nonce: the transaction it would replace is not this one.
+                    throw PendingSendError.priorSendUnresolved(canReplace: false)
                 }
-            } catch {
-                continuation.resume(with: .failure(error))
-            }
-        }
+                let signed = try self.signedTransaction(for: quote)
+                try Task.checkCancellation()
+                return signed
+            },
+            broadcast: { try await self.broadcast($0) }
+        )
     }
 
     private func signedTransaction(

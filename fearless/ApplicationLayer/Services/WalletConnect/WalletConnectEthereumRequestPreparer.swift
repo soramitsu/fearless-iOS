@@ -5,11 +5,23 @@ import SSFModels
 import SSFUtils
 import Web3
 
-protocol WalletConnectEthereumQuoting {
+protocol WalletConnectEthereumQuoting: EvmPendingSendLookup {
     func pendingNonce(of address: Data) async throws -> BigUInt
     func gasPrice() async throws -> BigUInt
     func supportsEip1559() async -> Bool
     func estimateGas(from: Data, to: Data, value: BigUInt, data: Data) async throws -> BigUInt
+}
+
+extension WalletConnectEthereumQuoting {
+    /// A quoting service that cannot read the chain's state cannot settle an earlier send: the request is refused
+    /// while one is recorded.
+    func latestNonce(of _: EthereumAddress) async throws -> UInt64 {
+        throw EvmPendingSendLookupError.unreadableNonce
+    }
+
+    func receiptStatus(of _: String) async throws -> Bool? {
+        throw EvmPendingSendLookupError.unreadableNonce
+    }
 }
 
 final class WalletConnectEthereumQuoteService: BaseEthereumService, WalletConnectEthereumQuoting {
@@ -56,6 +68,7 @@ protocol WalletConnectEthereumRequestPreparing {
 /// confirmation opens, and checks typed data against the request's network.
 final class WalletConnectEthereumRequestPreparer: WalletConnectEthereumRequestPreparing {
     private let quotingFactory: (ChainModel) throws -> WalletConnectEthereumQuoting
+    private let pendingSends: PendingSendJournal<EvmPendingSendRecord>
 
     init(
         quotingFactory: @escaping (ChainModel) throws -> WalletConnectEthereumQuoting = { chain in
@@ -63,9 +76,11 @@ final class WalletConnectEthereumRequestPreparer: WalletConnectEthereumRequestPr
                 throw ChainRegistryError.connectionUnavailable
             }
             return WalletConnectEthereumQuoteService(ws: connection)
-        }
+        },
+        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm
     ) {
         self.quotingFactory = quotingFactory
+        self.pendingSends = pendingSends
     }
 
     func prepareTransaction(
@@ -89,12 +104,15 @@ final class WalletConnectEthereumRequestPreparer: WalletConnectEthereumRequestPr
             throw WalletConnectRequestError.unsupported
         }
 
-        do {
-            let quoting = try quotingFactory(chain)
+        guard let quoting = try? quotingFactory(chain) else {
+            throw WalletConnectRequestError.feeUnavailable
+        }
+        let gatedNonce = try await gatedNonce(for: transaction, recipient: recipient, chain: chain, quoting: quoting)
 
+        do {
             let nonce: BigUInt
-            if let requestedNonce = transaction.nonce {
-                nonce = requestedNonce
+            if let gatedNonce {
+                nonce = gatedNonce
             } else {
                 nonce = try await quoting.pendingNonce(of: transaction.from)
             }
@@ -134,6 +152,38 @@ final class WalletConnectEthereumRequestPreparer: WalletConnectEthereumRequestPr
         } catch {
             throw WalletConnectRequestError.feeUnavailable
         }
+    }
+
+    /// A request opened again, or sent again by the dApp, passes the gate of the wallet's own EVM sends: while an
+    /// earlier transaction from the account may still be mined, only the same transaction is prepared, at the
+    /// recorded nonce, and anything else is refused with an error that names nothing. Returns the nonce the
+    /// transaction must use: the recorded one, else the one the dApp asked for, else nil for the next pending one.
+    private func gatedNonce(
+        for transaction: WalletConnectEthereumTransactionParams,
+        recipient: Data,
+        chain: ChainModel,
+        quoting: WalletConnectEthereumQuoting
+    ) async throws -> BigUInt? {
+        guard let sender = try? EthereumAddress(rawAddress: Array(transaction.from)) else {
+            throw WalletConnectRequestError.unsupported
+        }
+        let intent = EvmSendIntent(
+            to: recipient.toHex(includePrefix: true),
+            value: transaction.value.description,
+            data: transaction.data.toHex(includePrefix: true)
+        )
+        let requiredNonce = try await EvmPendingSendGuard(journal: pendingSends, lookup: quoting).requiredNonce(
+            chainId: chain.chainId,
+            sender: sender,
+            intent: intent
+        )
+        guard let requiredNonce else {
+            return transaction.nonce
+        }
+        if let requestedNonce = transaction.nonce, requestedNonce != BigUInt(requiredNonce) {
+            throw PendingSendError.priorSendUnresolved(canReplace: false)
+        }
+        return BigUInt(requiredNonce)
     }
 
     func prepareTypedData(
