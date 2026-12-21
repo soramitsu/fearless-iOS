@@ -408,6 +408,150 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         }
     }
 
+    // MARK: - One account in two wallets
+
+    /// The account pays, not the wallet: the other wallet with the same phrase signs nothing
+    /// until the first one's transfer is settled, and then settles it where it is filed.
+    func testAccountInTwoWallets_whenOneTransferIsUnresolved_thenTheOtherWalletSendsNothing() async throws {
+        let rpc = ScriptedSolanaRpc()
+        rpc.sendResults = [.failure(URLError(.timedOut))]
+        let store = Self.isolatedStore()
+        let service = try makeService(rpc: rpc, balances: Self.balances, store: store)
+        let sibling = try makeService(rpc: rpc, balances: Self.balances, store: store, wallet: Self.makeWallet())
+        let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+        await assertStillPending(try await service.submit(transfer: transfer), "the first transfer")
+        let record = try XCTUnwrap(store.pending(for: Self.scope))
+
+        await assertRefused(try await sibling.submit(transfer: transfer), "the same payment again") {
+            guard case let .solanaPriorTransferUnresolved(signature) = $0 else { return false }
+            return signature == record.signature
+        }
+        XCTAssertEqual(rpc.sentTransactions, [record.transactionBase64], "One payment")
+        XCTAssertEqual(store.pending(for: Self.scope), record, "The record stays where it is")
+
+        rpc.statuses = [Self.confirmed]
+        await assertRefused(try await sibling.submit(transfer: transfer), "the payment that landed") {
+            guard case let .solanaPriorTransferConfirmed(signature) = $0 else { return false }
+            return signature == record.signature
+        }
+        XCTAssertNil(store.pending(for: Self.scope), "Settled for both wallets")
+        XCTAssertEqual(rpc.sentTransactions.count, 1)
+        _ = try await sibling.submit(transfer: transfer)
+        XCTAssertEqual(rpc.sentTransactions.count, 2, "Nothing holds the account any more")
+    }
+
+    /// The wallet that sent it was removed and the phrase imported again: nothing in the app
+    /// knows the old wallet, only the files do. An older version left the record in the
+    /// preferences; this one's history also survives without them.
+    func testAccountInTwoWallets_whenTheRecordIsOnlyInOneOfItsTwoPlaces_thenItStillHolds() async throws {
+        for keepsPreference in [true, false] {
+            let suite = "solana-two-wallets-\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let parent = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+            )
+            defer { try? FileManager.default.removeItem(at: parent) }
+            let removed = SolanaPendingBroadcastScope(walletId: "removed-wallet", chainId: Self.scope.chainId)
+            let key = SolanaPendingBroadcastStore.key(for: removed)
+            func store() throws -> SolanaPendingBroadcastStore {
+                try SolanaPendingBroadcastStore(
+                    userDefaults: defaults, logger: nil, journal: SolanaPendingBroadcastJournal(parentDirectoryURL: parent)
+                )
+            }
+            let record = try Self.record(scope: removed)
+            if keepsPreference {
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .millisecondsSince1970
+                defaults.set(try encoder.encode(record), forKey: key)
+            } else {
+                try store().save(record, for: removed)
+                defaults.removeObject(forKey: key)
+            }
+
+            let rpc = ScriptedSolanaRpc()
+            let service = try makeService(rpc: rpc, balances: Self.balances, store: store())
+            let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+            await assertRefused(try await service.submit(transfer: transfer), "preference \(keepsPreference)") {
+                guard case let .solanaPriorTransferUnresolved(signature) = $0 else { return false }
+                return signature == record.signature
+            }
+            XCTAssertEqual(rpc.sentTransactions, [], "preference \(keepsPreference)")
+            XCTAssertEqual(try store().pending(for: removed), record, "preference \(keepsPreference)")
+        }
+    }
+
+    /// Two wallets of one account confirm at the same moment: the second is refused while the
+    /// first is on its way to the node.
+    func testAccountInTwoWallets_whenBothSendAtOnce_thenOneIsSent() async throws {
+        let rpc = ScriptedSolanaRpc()
+        let store = Self.isolatedStore()
+        let service = try makeService(rpc: rpc, balances: Self.balances, store: store)
+        let sibling = try makeService(rpc: rpc, balances: Self.balances, store: store, wallet: Self.makeWallet())
+        let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+        var secondAnswer: Result<String, Error>?
+        rpc.beforeFirstSend = {
+            do { secondAnswer = .success(try await sibling.submit(transfer: transfer)) } catch { secondAnswer = .failure(error) }
+        }
+
+        _ = try await service.submit(transfer: transfer)
+
+        XCTAssertEqual(rpc.sentTransactions.count, 1)
+        XCTAssertThrowsError(try XCTUnwrap(secondAnswer).get())
+    }
+
+    /// "Retry sending" in the other wallet re-sends the first wallet's bytes, never new ones.
+    func testAccountInTwoWallets_whenTheOtherWalletRetries_thenTheSameBytesAreSent() async throws {
+        let rpc = ScriptedSolanaRpc()
+        rpc.sendResults = [.failure(URLError(.timedOut))]
+        let store = Self.isolatedStore()
+        let service = try makeService(rpc: rpc, balances: Self.balances, store: store)
+        let sibling = try makeService(rpc: rpc, balances: Self.balances, store: store, wallet: Self.makeWallet())
+        let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+        await assertStillPending(try await service.submit(transfer: transfer), "the first transfer")
+        let record = try XCTUnwrap(store.pending(for: Self.scope))
+
+        rpc.statuses = [nil, Self.confirmed]
+        let signature = try await sibling.retryUnresolvedTransfer(hash: record.signature)
+
+        XCTAssertEqual(signature, record.signature)
+        XCTAssertEqual(rpc.sentTransactions, [record.transactionBase64, record.transactionBase64])
+        XCTAssertNil(store.pending(for: Self.scope))
+    }
+
+    /// A wallet with another account is not held, and its record is not read as this one's.
+    func testAnotherAccountsUnresolvedTransferHoldsNothing() async throws {
+        let rpc = ScriptedSolanaRpc()
+        let store = Self.isolatedStore()
+        let other = SolanaPendingBroadcastScope(walletId: "another-account", chainId: Self.scope.chainId)
+        let record = try Self.record(scope: other, index: 1)
+        try store.save(record, for: other)
+
+        let service = try makeService(rpc: rpc, balances: Self.balances, store: store)
+        _ = try await service.submit(transfer: Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16)))
+
+        XCTAssertEqual(rpc.sentTransactions.count, 1)
+        XCTAssertEqual(store.pending(for: other), record)
+    }
+
+    private func assertRefused(
+        _ submission: @autoclosure () async throws -> String,
+        _ what: String,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        with expected: (TransferServiceError) -> Bool
+    ) async {
+        do {
+            let signature = try await submission()
+            XCTFail("Sent \(what): \(signature)", file: file, line: line)
+        } catch let error as TransferServiceError {
+            XCTAssertTrue(expected(error), "\(what): \(error)", file: file, line: line)
+        } catch {
+            XCTFail("Unexpected error for \(what): \(error)", file: file, line: line)
+        }
+    }
+
     /// The outcome is open: neither sent, nor not sent, nor released with a warning, which are
     /// the answers after which the same payment may be made again.
     private func assertStillPending(
@@ -769,10 +913,11 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     private func makeService(
         rpc: ScriptedSolanaRpc,
         balances: ScriptedSolanaBalances,
-        store: SolanaPendingBroadcastStoring = SolanaRecipientSafetyTests.isolatedStore()
+        store: SolanaPendingBroadcastStoring = SolanaRecipientSafetyTests.isolatedStore(),
+        wallet: MetaAccountModel = SolanaRecipientSafetyTests.wallet
     ) throws -> SolanaTransferService {
         try SolanaTransferService(
-            wallet: Self.wallet,
+            wallet: wallet,
             chain: Self.chain,
             rpcClient: rpc,
             balanceSync: balances,
@@ -829,9 +974,23 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         )
     }
 
-    private static func signedTransfer() throws -> SignedSolanaTransaction {
+    private static let balances = ScriptedSolanaBalances(nativeLamports: 2_000_000_000)
+
+    /// An unresolved transfer of the account at `index`, filed under `scope`.
+    private static func record(scope: SolanaPendingBroadcastScope, index: Int = 0) throws -> SolanaPendingBroadcast {
+        let signed = try signedTransfer(from: index)
+        return SolanaPendingBroadcast(
+            walletId: scope.walletId, chainId: scope.chainId, signature: signed.signatureBase58,
+            transactionBase64: signed.signedTransactionBase64, lastValidBlockHeight: 1000,
+            createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false,
+            genesisHash: UniversalWalletRegistry.solanaMainnet.genesisHash, blockhashContextSlot: 1
+        )
+    }
+
+    private static func signedTransfer(from index: Int = 0) throws -> SignedSolanaTransaction {
+        let sender = try address(index: index)
         let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(
-            senderAddress: referenceWallet,
+            senderAddress: sender,
             recipientAddress: address(index: 16),
             lamports: 1_000_000,
             recentBlockhash: "7GjNiPun3AzEazTZoFEjZgcBMeuaXdpjHq2raZTmTrfs",
@@ -840,7 +999,8 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         return try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: mnemonic,
             transactionBase64: unsigned.transactionBase64,
-            expectedSigner: referenceWallet
+            expectedSigner: sender,
+            derivationPath: "m/44'/501'/\(index)'/0'"
         )
     }
 
@@ -899,8 +1059,11 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         )
     }()
 
-    private static let wallet: MetaAccountModel = {
-        let account = try! SolanaKeyDerivation.deriveAccount(mnemonic: mnemonic)
+    private static let wallet = makeWallet()
+
+    /// Another wallet of the app with the account of `mnemonic`, or with the one at `index`.
+    private static func makeWallet(index: Int = 0) -> MetaAccountModel {
+        let account = try! SolanaKeyDerivation.deriveAccount(mnemonic: mnemonic, derivationPath: "m/44'/501'/\(index)'/0'")
         return AccountGenerator.generateMetaAccount(with: [
             ChainAccountModel(
                 chainId: UniversalWalletRegistry.solanaMainnet.chainId,
@@ -910,7 +1073,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
                 ethereumBased: false
             )
         ])
-    }()
+    }
 
     private static let scope = SolanaPendingBroadcastScope(walletId: wallet.metaId, chainId: UniversalWalletRegistry.solanaMainnet.chainId)
 
@@ -973,6 +1136,8 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
 
     private(set) var methods: [String] = []
     private(set) var sentTransactions: [String] = []
+    /// Runs once, while the first broadcast is with the node.
+    var beforeFirstSend: (() async -> Void)?
 
     func resolveSignature(
         _ signature: String,
@@ -1029,6 +1194,10 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
     func sendRawTransaction(_ transactionBase64: String, options _: SolanaBroadcastOptions, rpcURL _: String?) async throws -> String {
         methods.append("sendTransaction")
         sentTransactions.append(transactionBase64)
+        if let beforeFirstSend {
+            self.beforeFirstSend = nil
+            await beforeFirstSend()
+        }
         if !sendResults.isEmpty {
             try sendResults.removeFirst().get()
         }

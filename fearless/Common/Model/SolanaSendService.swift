@@ -743,9 +743,9 @@ enum SolanaExpiryVerdict: Equatable {
 }
 
 /// Hands a signed transaction to the cluster and finds out what became of it. While an
-/// earlier transaction for the same wallet and network could still land, it signs and sends
-/// nothing new; retrying only ever re-sends the same bytes, which carry the same signature
-/// and can land at most once.
+/// earlier transaction for the same account and network could still land, it signs and sends
+/// nothing new, whichever wallet sent that one; retrying only ever re-sends the same bytes,
+/// which carry the same signature and can land at most once.
 final class SolanaTransactionBroadcaster {
     private let rpcClient: SolanaRpcClientProtocol
     private let store: SolanaPendingBroadcastStoring
@@ -772,16 +772,21 @@ final class SolanaTransactionBroadcaster {
         self.sleep = sleep
     }
 
+    /// The account whose attempts and payments this broadcaster keeps apart.
+    func account(on scope: SolanaPendingBroadcastScope) -> SolanaSendingAccount {
+        SolanaSendingAccount(chainId: scope.chainId, address: expectedPayer)
+    }
+
     /// No endpoint may supply the missing identity of a historical retained payment.
     func unavailableSignature(for scope: SolanaPendingBroadcastScope) -> String? {
-        guard case let .pending(record) = recoveryState(for: scope), !isBound(record, to: scope) else { return nil }
-        return record.signature
+        guard let held = try? heldPayments(for: scope) else { return nil }
+        return held.first { !isBound($0.record) }?.record.signature
     }
 
     /// A synchronous retained-state check never infers clearance from an old RPC result.
     func retainedTransferState(scope: SolanaPendingBroadcastScope) -> SolanaPriorTransferState {
         do {
-            guard let snapshot = try recoverySnapshot(for: scope) else { return .clear }
+            guard let snapshot = try heldPayments(for: scope).first else { return .clear }
             return .unresolved(signature: snapshot.record.signature)
         } catch { return .unreadableRecord }
     }
@@ -792,8 +797,8 @@ final class SolanaTransactionBroadcaster {
         rpcURL: String?,
         attempt supplied: SolanaSubmissionRegistry.Attempt? = nil
     ) async -> SolanaPriorTransferState {
-        let registry = SolanaSubmissionRegistry.shared
-        guard let attempt = supplied ?? registry.begin(scope), registry.owns(attempt, scope: scope) else {
+        let registry = SolanaSubmissionRegistry.shared, account = account(on: scope)
+        guard let attempt = supplied ?? registry.begin(account), registry.owns(attempt, account: account) else {
             return .inProgress
         }
         defer { if supplied == nil { registry.end(attempt) } }
@@ -803,20 +808,30 @@ final class SolanaTransactionBroadcaster {
     private func resolvePriorTransfer(
         scope: SolanaPendingBroadcastScope, rpcURL: String?
     ) async -> SolanaPriorTransferState {
-        let snapshot: SolanaPendingBroadcastSnapshot
+        let held: [SolanaPendingBroadcastSnapshot]
         do {
-            guard let value = try recoverySnapshot(for: scope) else { return .clear }
-            snapshot = value
+            held = try heldPayments(for: scope)
         } catch { return .unreadableRecord }
+        for snapshot in held {
+            let state = await resolve(snapshot, scope: scope, rpcURL: rpcURL)
+            // One at a time: the user hears about each payment that did not simply settle.
+            guard state == .clear else { return state }
+        }
+        return .clear
+    }
+
+    private func resolve(
+        _ snapshot: SolanaPendingBroadcastSnapshot, scope: SolanaPendingBroadcastScope, rpcURL: String?
+    ) async -> SolanaPriorTransferState {
         let record = snapshot.record
-        guard isBound(record, to: scope) else { return .unresolved(signature: record.signature) }
+        guard isBound(record) else { return .unresolved(signature: record.signature) }
         let resolution: SolanaSignatureResolution
         do {
-            resolution = try await self.resolution(of: record, scope: scope, rpcURL: rpcURL)
+            resolution = try await self.resolution(of: record, rpcURL: rpcURL)
         } catch { return .unresolved(signature: record.signature) }
         switch resolution {
         case let .landed(status):
-            guard store.clear(snapshot, for: scope) else { return retainedAfterRejectedClear(scope: scope) }
+            guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
             if status.errorJSON != nil {
                 return record.reportedAsSent ? .notSentAfterAll(signature: record.signature) : .clear
             }
@@ -826,14 +841,19 @@ final class SolanaTransactionBroadcaster {
             case .unconfirmed:
                 return .expiryUnconfirmed(signature: record.signature)
             case .expired:
-                guard store.clear(snapshot, for: scope) else { return retainedAfterRejectedClear(scope: scope) }
+                guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
                 return record.reportedAsSent ? .notSentAfterAll(signature: record.signature) : .clear
             case .unverified:
-                guard store.clear(snapshot, for: scope) else { return retainedAfterRejectedClear(scope: scope) }
+                guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
                 return .unverified(signature: record.signature)
             }
         case .pending: return .unresolved(signature: record.signature)
         }
+    }
+
+    /// Where a payment is filed, whichever wallet asks.
+    private func clear(_ snapshot: SolanaPendingBroadcastSnapshot) -> Bool {
+        store.clear(snapshot, for: snapshot.record.scope)
     }
 
     private func verdict(expiryProvedBy hosts: Set<String>, for record: SolanaPendingBroadcast) -> SolanaExpiryVerdict {
@@ -856,12 +876,12 @@ final class SolanaTransactionBroadcaster {
         rpcURL: String?,
         attempt supplied: SolanaSubmissionRegistry.Attempt? = nil
     ) async throws -> SolanaTransferOutcome {
-        let registry = SolanaSubmissionRegistry.shared
-        guard let attempt = supplied ?? registry.begin(scope), registry.owns(attempt, scope: scope) else {
+        let registry = SolanaSubmissionRegistry.shared, account = account(on: scope)
+        guard let attempt = supplied ?? registry.begin(account), registry.owns(attempt, account: account) else {
             throw SolanaPendingBroadcastStoreError.submissionInProgress
         }
         defer { if supplied == nil { registry.end(attempt) } }
-        if case .unreadable = recoveryState(for: scope) { return .recoveryRecordUnreadable }
+        guard (try? heldPayments(for: scope)) != nil else { return .recoveryRecordUnreadable }
         guard let genesisHash = rpcClient.expectedGenesisHash else { throw SolanaRpcClientError.unboundCluster }
         let record = SolanaPendingBroadcast(
             walletId: scope.walletId, chainId: scope.chainId, signature: signed.signatureBase58,
@@ -877,10 +897,10 @@ final class SolanaTransactionBroadcaster {
         do { snapshot = try store.admit(record, for: scope) } catch SolanaPendingBroadcastStoreError.unreadableRecord {
             return .recoveryRecordUnreadable
         }
-        return await send(snapshot, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: true)
+        return await send(snapshot, options: options, rpcURL: rpcURL, isFirstAttempt: true)
     }
 
-    /// Re-sends only the retained bytes and cannot overlap another attempt for this scope. Bytes
+    /// Re-sends only the retained bytes and cannot overlap another attempt for this account. Bytes
     /// that a host already proved expired are not sent again: they can't land.
     func retry(
         signature: String,
@@ -889,64 +909,60 @@ final class SolanaTransactionBroadcaster {
         rpcURL: String?,
         attempt supplied: SolanaSubmissionRegistry.Attempt? = nil
     ) async -> SolanaTransferOutcome? {
-        let registry = SolanaSubmissionRegistry.shared
-        guard let attempt = supplied ?? registry.begin(scope), registry.owns(attempt, scope: scope) else { return nil }
+        let registry = SolanaSubmissionRegistry.shared, account = account(on: scope)
+        guard let attempt = supplied ?? registry.begin(account), registry.owns(attempt, account: account) else { return nil }
         defer { if supplied == nil { registry.end(attempt) } }
         let snapshot: SolanaPendingBroadcastSnapshot
         do {
-            guard let value = try recoverySnapshot(for: scope) else { return nil }
+            let held = try heldPayments(for: scope)
+            guard let value = held.first(where: { $0.record.signature == signature }) else { return nil }
             snapshot = value
         } catch { return .recoveryRecordUnreadable }
         let record = snapshot.record
-        guard record.signature == signature else { return nil }
-        guard isBound(record, to: scope) else {
+        guard isBound(record) else {
             // Swift 6.4.2 at -O otherwise destroys the snapshot before copying the signature out of it,
             // and the caller receives a freed string. Keep the snapshot alive past the copy.
             return withExtendedLifetime(snapshot) {
                 SolanaTransferOutcome.recoveryUnavailable(signature: record.signature)
             }
         }
-        if case .expired? = try? await resolution(of: record, scope: scope, rpcURL: rpcURL) {
-            return await settle(snapshot, scope: scope, rpcURL: rpcURL, acceptedByNode: false)
+        if case .expired? = try? await resolution(of: record, rpcURL: rpcURL) {
+            return await settle(snapshot, rpcURL: rpcURL, acceptedByNode: false)
         }
-        return await send(snapshot, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)
+        return await send(snapshot, options: options, rpcURL: rpcURL, isFirstAttempt: false)
     }
 
     private func resolution(
         of record: SolanaPendingBroadcast,
-        scope: SolanaPendingBroadcastScope,
         rpcURL: String?
     ) async throws -> SolanaSignatureResolution {
         try await rpcClient.resolveSignature(
             record.signature,
-            transaction: record.validatedTransaction(for: scope),
+            transaction: record.validatedTransaction(for: record.scope),
             blockhashContextSlot: record.blockhashContextSlot,
             rpcURL: rpcURL
         )
     }
 
-    private func recoverySnapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
-        guard let snapshot = try store.snapshot(for: scope) else { return nil }
-        guard try snapshot.record.validatedTransaction(for: scope).accountKeys.first == expectedPayer else {
-            throw SolanaPendingBroadcastStoreError.unreadableRecord
+    /// Every payment that holds this account, whichever wallet filed it. A payment filed for
+    /// another account under this wallet is not one this wallet can judge.
+    private func heldPayments(for scope: SolanaPendingBroadcastScope) throws -> [SolanaPendingBroadcastSnapshot] {
+        try store.heldSnapshots(for: scope, payer: expectedPayer).map { snapshot in
+            let record = snapshot.record
+            guard record.scope.chainId == scope.chainId,
+                  try record.validatedTransaction(for: record.scope).accountKeys.first == expectedPayer else {
+                throw SolanaPendingBroadcastStoreError.unreadableRecord
+            }
+            return snapshot
         }
-        return snapshot
     }
 
-    private func recoveryState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
-        do {
-            return try recoverySnapshot(for: scope).map { .pending($0.record) } ?? .absent
-        } catch { return .unreadable }
-    }
-
-    private func isBound(_ record: SolanaPendingBroadcast, to scope: SolanaPendingBroadcastScope) -> Bool {
-        SolanaPendingBroadcastScope(walletId: record.walletId, chainId: record.chainId) == scope &&
-            record.genesisHash != nil && record.genesisHash == rpcClient.expectedGenesisHash
+    private func isBound(_ record: SolanaPendingBroadcast) -> Bool {
+        record.genesisHash != nil && record.genesisHash == rpcClient.expectedGenesisHash
     }
 
     private func send(
         _ snapshot: SolanaPendingBroadcastSnapshot,
-        scope: SolanaPendingBroadcastScope,
         options: SolanaBroadcastOptions,
         rpcURL: String?,
         isFirstAttempt: Bool
@@ -959,7 +975,7 @@ final class SolanaTransactionBroadcaster {
             )
             // A node answering with some other signature proves nothing about this one.
             let accepted = signature == record.signature
-            return await settle(snapshot, scope: scope, rpcURL: rpcURL, acceptedByNode: accepted)
+            return await settle(snapshot, rpcURL: rpcURL, acceptedByNode: accepted)
         } catch let error as SolanaBroadcastFailure {
             failure = error
         } catch {
@@ -970,18 +986,17 @@ final class SolanaTransactionBroadcaster {
         // something that may already be on its way, so a refusal ("already processed",
         // "blockhash not found") proves nothing and only the chain can answer.
         if isFirstAttempt, !failure.mayHaveReachedCluster {
-            guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
+            guard clear(snapshot) else { return .unknown(signature: record.signature) }
             // A node that read the transaction and refused it says more than one that could
             // not be reached.
             return .notSent(failure.someNodeRefused ? .rejectedByNetwork : .noConnection)
         }
 
-        return await settle(snapshot, scope: scope, rpcURL: rpcURL, acceptedByNode: false)
+        return await settle(snapshot, rpcURL: rpcURL, acceptedByNode: false)
     }
 
     private func settle(
         _ snapshot: SolanaPendingBroadcastSnapshot,
-        scope: SolanaPendingBroadcastScope,
         rpcURL: String?,
         acceptedByNode: Bool
     ) async -> SolanaTransferOutcome {
@@ -990,10 +1005,10 @@ final class SolanaTransactionBroadcaster {
         var expiryUnconfirmed = false
 
         repeat {
-            if let resolution = try? await resolution(of: record, scope: scope, rpcURL: rpcURL) {
+            if let resolution = try? await resolution(of: record, rpcURL: rpcURL) {
                 switch resolution {
                 case let .landed(status):
-                    guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
+                    guard clear(snapshot) else { return .unknown(signature: record.signature) }
                     return status.errorJSON == nil
                         ? .sent(signature: record.signature, confirmed: true)
                         : .failedOnChain(signature: record.signature)
@@ -1004,7 +1019,7 @@ final class SolanaTransactionBroadcaster {
                         expiryUnconfirmed = true
                         break
                     }
-                    guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
+                    guard clear(snapshot) else { return .unknown(signature: record.signature) }
                     return verdict == .expired
                         ? .notSent(.expired(signature: record.signature))
                         : .unverified(signature: record.signature)
@@ -1029,7 +1044,7 @@ final class SolanaTransactionBroadcaster {
         }
         // A node accepted it after simulating it; it is on its way. The record stays so the
         // next transfer checks that it really landed. Never mark an unaccepted payment.
-        guard acceptedByNode, (try? store.markReported(snapshot, for: scope)) == true else {
+        guard acceptedByNode, (try? store.markReported(snapshot, for: record.scope)) == true else {
             return .unknown(signature: record.signature)
         }
         return .sent(signature: record.signature, confirmed: false)

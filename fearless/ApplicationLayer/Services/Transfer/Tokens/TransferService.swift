@@ -1448,8 +1448,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
 
         let scope = pendingScope
-        guard let attempt = SolanaSubmissionRegistry.shared.begin(scope) else {
-            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+        guard let attempt = SolanaSubmissionRegistry.shared.begin(broadcaster.account(on: scope)) else {
+            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this account is still being sent")
         }
         defer { SolanaSubmissionRegistry.shared.end(attempt) }
 
@@ -1508,8 +1508,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         try SolanaSendAuthorization.requireCurrent()
         try sendGate.requireTransfer(on: .solana)
         let scope = pendingScope
-        guard let attempt = SolanaSubmissionRegistry.shared.begin(scope) else {
-            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+        guard let attempt = SolanaSubmissionRegistry.shared.begin(broadcaster.account(on: scope)) else {
+            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this account is still being sent")
         }
         defer { SolanaSubmissionRegistry.shared.end(attempt) }
 
@@ -1538,7 +1538,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         switch state {
         case .inProgress:
             throw TransferServiceError.transferFailed(
-                reason: "Another Solana transfer from this wallet is still being sent"
+                reason: "Another Solana transfer from this account is still being sent"
             )
         case .clear:
             return

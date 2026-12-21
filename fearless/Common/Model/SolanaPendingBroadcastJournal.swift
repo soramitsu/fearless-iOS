@@ -10,6 +10,7 @@ final class SolanaPendingBroadcastJournal {
     private static let processLock = NSRecursiveLock()
     private static var leases: [DirectoryIdentity: WeakLease] = [:]
     private static let directoryName = "solana-pending-v1"
+    private static let fileSuffix = ".journal"
     private static let maximumBytes = 64 * 1024 * 1024
     private let directoryURL: URL
     private let directoryFD: Int32
@@ -77,6 +78,12 @@ final class SolanaPendingBroadcastJournal {
 
     /// All reads/CAS/migration remain under the same process and file lock. No RPC await is allowed here.
     func withState<T>(for scope: SolanaPendingBroadcastScope, _ action: (State) throws -> T) throws -> T {
+        try withSession { try action($0.state(for: scope)) }
+    }
+
+    /// One lock over every history an operation needs: an account's payments may lie in the
+    /// histories of several wallets, and admitting one must see them all at the same moment.
+    func withSession<T>(_ action: (Session) throws -> T) throws -> T {
         Self.processLock.lock(); defer { Self.processLock.unlock() }
         // A recursive constructor or peer release is safe, but a nested state mutation
         // must not unlock or overwrite the outer operation's state.
@@ -90,23 +97,123 @@ final class SolanaPendingBroadcastJournal {
         }
         try requireDirectoryIdentity()
         try lease.requireIdentity(in: directoryFD)
-        let scopeBytes = try JSONSerialization.data(withJSONObject: [scope.walletId, scope.chainId])
-        let name = Self.digest(scopeBytes) + ".journal"
-        let file = Darwin.openat(
-            directoryFD,
-            name,
-            O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK,
-            mode_t(S_IRUSR | S_IWUSR)
-        )
-        guard file >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        let session = Session(journal: self)
+        defer { session.close() }
+        return try action(session)
+    }
+
+    /// The histories one operation has open. Each is opened once, so what the operation read of
+    /// it is what it writes after.
+    final class Session {
+        private unowned let journal: SolanaPendingBroadcastJournal
+        private var opened: [SolanaPendingBroadcastScope: (file: Int32, state: State)] = [:]
+
+        fileprivate init(journal: SolanaPendingBroadcastJournal) {
+            self.journal = journal
+        }
+
+        func state(for scope: SolanaPendingBroadcastScope) throws -> State {
+            if let state = opened[scope]?.state {
+                return state
+            }
+            let name = try SolanaPendingBroadcastJournal.name(for: scope)
+            let file = Darwin.openat(
+                journal.directoryFD,
+                name,
+                O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK,
+                mode_t(S_IRUSR | S_IWUSR)
+            )
+            guard file >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+            do {
+                try SolanaPendingBroadcastJournal.requireFile(file, maximum: SolanaPendingBroadcastJournal.maximumBytes)
+                let state = try State(file: file, scope: scope, journal: journal)
+                // Reopening a complete-looking write after an uncertain acknowledgement must not
+                // bypass the barrier. This also acknowledges the name of a newly created empty file.
+                try journal.synchronize(file)
+                opened[scope] = (file, state)
+                return state
+            } catch {
+                _ = Darwin.close(file)
+                throw error
+            }
+        }
+
+        /// The wallets with a history on `chainId`, read from the histories themselves: a wallet
+        /// that was removed still has one. A history whose first line can't be read names no
+        /// wallet; it still blocks its own, which finds it by name.
+        func scopes(on chainId: String) throws -> [SolanaPendingBroadcastScope] {
+            let names: [String]
+            do {
+                names = try FileManager.default.contentsOfDirectory(atPath: journal.directoryURL.path)
+            } catch {
+                throw SolanaPendingBroadcastStoreError.notPersisted
+            }
+            return try names.filter { $0.hasSuffix(SolanaPendingBroadcastJournal.fileSuffix) }.compactMap { name in
+                guard let first = try journal.payloads(in: name).first,
+                      let owner = try? JSONDecoder().decode(Owner.self, from: first) else { return nil }
+                let scope = SolanaPendingBroadcastScope(walletId: owner.walletId, chainId: owner.chainId)
+                let filed = try SolanaPendingBroadcastJournal.name(for: scope)
+                return scope.chainId == chainId && filed == name ? scope : nil
+            }
+        }
+
+        /// Every payment and set-aside value in `scope`'s history that can still be read, whether
+        /// or not the history as a whole is sound. It says whose payments they are, never that
+        /// one is settled.
+        func retainedValues(for scope: SolanaPendingBroadcastScope) throws -> [Data] {
+            try journal.payloads(in: SolanaPendingBroadcastJournal.name(for: scope)).flatMap { payload -> [Data] in
+                guard let entry = try? JSONDecoder().decode(Entry.self, from: payload) else { return [] }
+                return [entry.record].compactMap { $0 } + (entry.conflicts ?? []).map(\.bytes)
+            }
+        }
+
+        fileprivate func close() {
+            for (file, state) in opened.values {
+                state.isOpen = false
+                _ = Darwin.close(file)
+            }
+            opened.removeAll()
+        }
+    }
+
+    /// The JSON of each line whose digest matches, without judging the history. A file that is
+    /// missing or is not a private regular file has none.
+    private func payloads(in name: String) throws -> [Data] {
+        let file = Darwin.openat(directoryFD, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard file >= 0 else {
+            guard errno == ENOENT || errno == ELOOP else { throw SolanaPendingBroadcastStoreError.notPersisted }
+            return []
+        }
         defer { _ = Darwin.close(file) }
-        try Self.requireFile(file, maximum: Self.maximumBytes)
-        let state = try State(file: file, scope: scope, journal: self)
-        defer { state.isOpen = false }
-        // Reopening a complete-looking write after an uncertain acknowledgement must not
-        // bypass the barrier. This also acknowledges the name of a newly created empty file.
-        try synchronize(file)
-        return try action(state)
+        guard (try? Self.requireFile(file, maximum: Self.maximumBytes)) != nil else { return [] }
+        return try Self.contents(of: file).split(separator: 0x0A).compactMap { line in
+            guard line.count > 65, line[line.startIndex + 64] == 0x20 else { return nil }
+            let payload = Data(line.dropFirst(65))
+            return String(bytes: line.prefix(64), encoding: .utf8) == Self.digest(payload) ? payload : nil
+        }
+    }
+
+    private static func name(for scope: SolanaPendingBroadcastScope) throws -> String {
+        let scopeBytes = try JSONSerialization.data(withJSONObject: [scope.walletId, scope.chainId])
+        return digest(scopeBytes) + fileSuffix
+    }
+
+    private static func contents(of file: Int32) throws -> Data {
+        guard Darwin.lseek(file, 0, SEEK_SET) == 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        var data = Data(); var buffer = [UInt8](repeating: 0, count: 16384)
+        while true {
+            let count = Darwin.read(file, &buffer, buffer.count)
+            if count < 0, errno == EINTR {
+                continue
+            }
+            guard count >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+            if count == 0 {
+                break
+            }
+            data.append(contentsOf: buffer.prefix(count))
+            guard data.count <= maximumBytes else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
+        }
+        return data
     }
 
     private func requireDirectoryIdentity() throws {
@@ -143,32 +250,12 @@ final class SolanaPendingBroadcastJournal {
             journal: SolanaPendingBroadcastJournal
         ) throws {
             self.file = file; self.scope = scope; self.journal = journal
-            let data = try readHistory()
+            let data = try SolanaPendingBroadcastJournal.contents(of: file)
             byteCount = data.count
             guard data.isEmpty || data.last == 0x0A else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
             for line in data.split(separator: 0x0A, omittingEmptySubsequences: false).dropLast() {
                 try consume(line)
             }
-        }
-
-        private func readHistory() throws -> Data {
-            guard Darwin.lseek(file, 0, SEEK_SET) == 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
-            var data = Data(); var buffer = [UInt8](repeating: 0, count: 16384)
-            while true {
-                let count = Darwin.read(file, &buffer, buffer.count)
-                if count < 0, errno == EINTR {
-                    continue
-                }
-                guard count >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
-                if count == 0 {
-                    break
-                }
-                data.append(contentsOf: buffer.prefix(count))
-                guard data.count <= SolanaPendingBroadcastJournal.maximumBytes else {
-                    throw SolanaPendingBroadcastStoreError.unreadableRecord
-                }
-            }
-            return data
         }
 
         private func consume(_ line: Data.SubSequence) throws {
@@ -271,6 +358,11 @@ final class SolanaPendingBroadcastJournal {
         let previous: String
         let record: Data?
         let conflicts: [Conflict]?
+    }
+
+    private struct Owner: Decodable {
+        let walletId: String
+        let chainId: String
     }
 }
 

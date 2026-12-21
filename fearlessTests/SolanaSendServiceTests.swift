@@ -1398,9 +1398,13 @@ final class SolanaSendServiceTests: XCTestCase {
         isNative: false
     )
 
+    private static func derivationPath(_ index: Int) -> String {
+        "m/44'/501'/\(index)'/0'"
+    }
+
     private static func deriveAddress(_ index: Int) throws -> String {
         try SolanaKeyDerivation
-            .deriveAccount(mnemonic: mnemonic, derivationPath: "m/44'/501'/\(index)'/0'")
+            .deriveAccount(mnemonic: mnemonic, derivationPath: derivationPath(index))
             .address
     }
 
@@ -2120,12 +2124,36 @@ extension SolanaSendServiceTests {
         fixture.defaults.set(try semanticEncodedRecord(semanticPublicRecord(scope: originalScope),
             changes: ["signature": "inconsistent"]), forKey: SolanaPendingBroadcastStore.key(for: originalScope))
         let other = SolanaPendingBroadcastScope(walletId: originalScope.walletId + "-independent", chainId: originalScope.chainId)
-        let legacy = legacyClusterRecord(scope: other)
+        let ownAccount = try admissionSigned(amount: 1, account: 1)
+        let legacy = SolanaPendingBroadcast(walletId: other.walletId, chainId: other.chainId,
+            signature: ownAccount.signatureBase58, transactionBase64: ownAccount.signedTransactionBase64,
+            lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false)
         try fixture.store.save(legacy, for: other)
         XCTAssertEqual(fixture.store.readState(for: originalScope), .unreadable)
         XCTAssertEqual(fixture.store.readState(for: other), .pending(legacy))
         XCTAssertNil(legacy.genesisHash)
         XCTAssertTrue(fixture.transport.requests.isEmpty)
+    }
+
+    /// The bytes of a record that can't be trusted still name the account that signed them, and
+    /// that account is held in every wallet. Bytes that name nobody hold only their own wallet
+    /// (`testUnreadableOtherWalletDoesNotBlockHealthyScopeAdmission`).
+    func testUnreadableRecordOfOneWalletHoldsItsAccountInAnother() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let other = SolanaPendingBroadcastScope(walletId: fixture.walletId + "-other", chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: other)
+        let bytes = try semanticEncodedRecord(semanticPublicRecord(scope: other), changes: ["signature": "inconsistent"])
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("The account may have paid from the other wallet")
+        } catch TransferServiceError.solanaRecoveryRecordUnreadable {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        XCTAssertThrowsError(try fixture.store.save(semanticPublicRecord(scope: scope, amount: 2), for: scope))
+        XCTAssertNoThrow(try fixture.store.save(semanticPublicRecord(scope: scope, account: 1), for: scope))
     }
 
     private func assertSemanticSubmitBlocked(changes: [String: Any], file: StaticString = #filePath, line: UInt = #line) async throws {
@@ -2367,13 +2395,14 @@ extension SolanaSendServiceTests {
         XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)), file: file, line: line)
     }
 
-    private func semanticPublicRecord(scope: SolanaPendingBroadcastScope, amount: Int64 = 1, height: Int64 = 99) throws -> SolanaPendingBroadcast {
-        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
-            recipientAddress: Self.recipient, lamports: amount, recentBlockhash: Self.blockhash)
-        let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
-            transactionBase64: unsigned.transactionBase64, expectedSigner: Self.sender)
+    private func semanticPublicRecord(
+        scope: SolanaPendingBroadcastScope, amount: Int64 = 1, height: Int64 = 99, account index: Int = 0
+    ) throws -> SolanaPendingBroadcast {
+        let signed = try admissionSigned(amount: amount, account: index)
         let parsed = try SolanaTransactionSigner.parseSerializedTransaction(signed.signedTransaction)
-        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let account = try SolanaKeyDerivation.deriveAccount(
+            mnemonic: Self.mnemonic, derivationPath: Self.derivationPath(index)
+        )
         let signature = signed.signedTransaction.subdata(in: parsed.signaturesOffset ..< parsed.signaturesOffset + 64)
         XCTAssertTrue(try SolanaSigner.verifyMessage(publicKey: account.publicKey, message: parsed.messageBytes, signature: signature))
         return SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId, signature: signed.signatureBase58,
@@ -2659,7 +2688,7 @@ extension SolanaSendServiceTests {
     func testAdmissionOtherWalletRemainsAvailableDuringHeldOutput() async throws {
         let f = try admissionFixture()
         let first = try admissionSigned(amount: 1)
-        let second = try admissionSigned(amount: 2)
+        let second = try admissionSigned(amount: 2, account: 1)
         f.transport.signatures = [first.signedTransactionBase64: first.signatureBase58,
                                   second.signedTransactionBase64: second.signatureBase58]
         let entered = expectation(description: "first wallet output held")
@@ -2671,7 +2700,14 @@ extension SolanaSendServiceTests {
             scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom) }
         await fulfillment(of: [entered], timeout: 5)
         let otherScope = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
-        let result = try await f.broadcaster.broadcast(second, lastValidBlockHeight: 99, scope: otherScope,
+        let otherAccount = SolanaTransactionBroadcaster(rpcClient: f.client, expectedPayer: try Self.deriveAddress(1),
+            store: f.store, policy: .init(timeout: 0, pollInterval: 0))
+        do {
+            _ = try await f.broadcaster.broadcast(admissionSigned(amount: 3), lastValidBlockHeight: 99, scope: otherScope,
+                options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+            XCTFail("The account being sent from is held in every wallet")
+        } catch SolanaPendingBroadcastStoreError.submissionInProgress {}
+        let result = try await otherAccount.broadcast(second, lastValidBlockHeight: 99, scope: otherScope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: second.signatureBase58, confirmed: false))
         XCTAssertEqual(f.store.pending(for: otherScope)?.signature, second.signatureBase58)
@@ -2682,11 +2718,13 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(f.transport.sent.count, 2)
     }
 
-    private func admissionSigned(amount: Int64) throws -> SignedSolanaTransaction {
-        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
+    private func admissionSigned(amount: Int64, account index: Int = 0) throws -> SignedSolanaTransaction {
+        let sender = try Self.deriveAddress(index)
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: sender,
             recipientAddress: Self.recipient, lamports: amount, recentBlockhash: Self.blockhash)
         return try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
-            transactionBase64: unsigned.transactionBase64, expectedSigner: Self.sender)
+            transactionBase64: unsigned.transactionBase64, expectedSigner: sender,
+            derivationPath: Self.derivationPath(index))
     }
 
     private func admissionReportedRecord(scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcast {
@@ -2804,16 +2842,17 @@ extension SolanaSendServiceTests {
 
     func testAdmissionRegistryTokenRejectsOverlappingAndStaleOwners() throws {
         let registry = SolanaSubmissionRegistry()
-        let a = SolanaPendingBroadcastScope(walletId: "one", chainId: "solana")
-        let b = SolanaPendingBroadcastScope(walletId: "two", chainId: "solana")
+        let a = SolanaSendingAccount(chainId: "solana", address: "one")
+        let b = SolanaSendingAccount(chainId: "solana", address: "two")
+        XCTAssertEqual(a, SolanaSendingAccount(chainId: UniversalWalletRegistry.solanaMainnet.chainId, address: "one"))
         let first = try XCTUnwrap(registry.begin(a))
         XCTAssertNil(registry.begin(a))
         let other = try XCTUnwrap(registry.begin(b))
-        XCTAssertFalse(registry.owns(first, scope: b))
+        XCTAssertFalse(registry.owns(first, account: b))
         registry.end(first)
         let replacement = try XCTUnwrap(registry.begin(a))
         registry.end(first)
-        XCTAssertTrue(registry.owns(replacement, scope: a))
+        XCTAssertTrue(registry.owns(replacement, account: a))
         XCTAssertNil(registry.begin(a))
         registry.end(replacement); registry.end(other)
         XCTAssertNotNil(registry.begin(a))
@@ -3245,12 +3284,18 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(f.transport.sent, [])
         XCTAssertEqual(try Data(contentsOf: file), corrupt)
         let other = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
-        let signed = try admissionSigned(amount: 3)
+        let held = try await f.broadcaster.broadcast(admissionSigned(amount: 3), lastValidBlockHeight: 99, scope: other,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(held, .recoveryRecordUnreadable, "The first line still names the account")
+        XCTAssertEqual(f.transport.sent, [])
+        let client = try SolanaRpcClient(transport: f.transport, defaultRPCURL: ClusterTransport.custom)
+        let signed = try admissionSigned(amount: 3, account: 1)
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
-        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: other,
+        let result = try await SolanaTransactionBroadcaster(rpcClient: client, expectedPayer: Self.deriveAddress(1),
+            store: f.store, policy: .init(timeout: 0, pollInterval: 0)
+        ).broadcast(signed, lastValidBlockHeight: 99, scope: other,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
-        let client = try SolanaRpcClient(transport: f.transport, defaultRPCURL: ClusterTransport.custom)
         let balance = try await client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
         XCTAssertEqual(balance, 2_000_000_000)
     }
