@@ -1115,6 +1115,10 @@ extension BitcoinKeyDerivation {
         )
     }
 
+    /// Building the tables of a context takes longer than hundreds of derivations, and a search derives thousands of
+    /// keys: they share this one. Nothing changes it after it was made, so every thread may use it.
+    private static let publicKeyContext = secp256k1_context_create(UInt32(SECP256K1_CONTEXT_VERIFY))
+
     /// BIP32 CKDpub for a non-hardened `index`: `point(IL) + K`, chain code `IR`.
     static func publicChild(
         publicKey parentPublicKey: Data,
@@ -1140,12 +1144,9 @@ extension BitcoinKeyDerivation {
             throw DerivationError.childPrivateKeyTweakOutOfRange
         }
 
-        guard let context = secp256k1_context_create(
-            UInt32(SECP256K1_CONTEXT_SIGN | SECP256K1_CONTEXT_VERIFY)
-        ) else {
+        guard let context = publicKeyContext else {
             throw DerivationError.secp256k1ContextUnavailable
         }
-        defer { secp256k1_context_destroy(context) }
 
         var point = try parsePublicKey(parentPublicKey, context: context)
         let tweaked = tweak.withUnsafeBytes { tweakBytes -> Int32 in

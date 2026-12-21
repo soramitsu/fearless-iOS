@@ -167,6 +167,10 @@ struct BitcoinSendingAccount {
         case unknown
     }
 
+    /// Whether the account signed a transaction never changes, and telling another account's apart takes a search
+    /// through all of this one's keys: one send asks several times and searches once.
+    private static let searched = NSCache<NSString, NSNumber>()
+
     func ownership(of record: BitcoinPendingBroadcast) -> Ownership {
         if let source = record.sourceAddress {
             return source.caseInsensitiveCompare(address) == .orderedSame ? .own : .foreign
@@ -186,7 +190,12 @@ struct BitcoinSendingAccount {
         }
         // One input key of the account is enough: a transaction is signed by one account.
         let accounts = [descriptor, descriptor.wrappedDescriptor].compactMap { $0 }
-        if accounts.contains(where: { $0.derivesAny(of: keys, upTo: BitcoinReceiveDiscovery.defaultMaxLookahead) }) {
+        let search = [address, String(accounts.count), record.txHex].joined(separator: "/") as NSString
+        let signed = Self.searched.object(forKey: search)?.boolValue ?? accounts.contains {
+            $0.derivesAny(of: keys, upTo: BitcoinReceiveDiscovery.defaultMaxLookahead)
+        }
+        Self.searched.setObject(NSNumber(value: signed), forKey: search)
+        if signed {
             return .own
         }
         // Without the wrapped half, coins on the account's other addresses can't be told apart.
