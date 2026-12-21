@@ -1,4 +1,5 @@
 import RobinHood
+import SSFEraKit
 import SSFUtils
 import XCTest
 @testable import fearless
@@ -14,7 +15,7 @@ final class CovFRtMortalEraTests: XCTestCase {
             default: throw NSError(domain: "unexpected \(method)", code: 1)
             }
         }
-        let era = try CovFFixtures.execute(MortalEraOperationFactory().createOperation(from: engine, runtimeService: covFRtBareRuntime()))
+        let era = try CovFFixtures.execute(fearless.MortalEraOperationFactory().createOperation(from: engine, runtimeService: covFRtBareRuntime()))
         XCTAssertEqual(era.blockNumber, 109)
         guard case let .mortal(period, phase) = era.extrinsicEra else {
             return XCTFail("Expected a mortal era")
@@ -35,7 +36,7 @@ final class CovFRtMortalEraTests: XCTestCase {
                 }
             }
             let era = try CovFFixtures.execute(
-                MortalEraOperationFactory().createOperation(from: engine, runtimeService: try covFRtBareRuntime())
+                fearless.MortalEraOperationFactory().createOperation(from: engine, runtimeService: try covFRtBareRuntime())
             )
             XCTAssertEqual(era.blockNumber, expected)
         }
@@ -44,20 +45,20 @@ final class CovFRtMortalEraTests: XCTestCase {
     func testNodeFailuresFailTheEraButRuntimeFailureFallsBackToDefaults() throws {
         let failing = CovFRtMethodEngine { _, _ in throw NSError(domain: "node", code: 2) }
         XCTAssertThrowsError(
-            try CovFFixtures.execute(MortalEraOperationFactory().createOperation(from: failing, runtimeService: try covFRtBareRuntime()))
+            try CovFFixtures.execute(fearless.MortalEraOperationFactory().createOperation(from: failing, runtimeService: try covFRtBareRuntime()))
         )
         let malformed = CovFRtMethodEngine { method, _ in
             method == RPCMethod.getFinalizedBlockHash ? "0xfinal" as Any : covFRtHeader(number: "zz", parent: "") as Any
         }
         XCTAssertThrowsError(
-            try CovFFixtures.execute(MortalEraOperationFactory().createOperation(from: malformed, runtimeService: try covFRtBareRuntime()))
+            try CovFFixtures.execute(fearless.MortalEraOperationFactory().createOperation(from: malformed, runtimeService: try covFRtBareRuntime()))
         )
         let runtime = try covFRtBareRuntime()
         runtime.failure = NSError(domain: "runtime", code: 3)
         let healthy = CovFRtMethodEngine { method, _ in
             method == RPCMethod.getFinalizedBlockHash ? "0xfinal" as Any : covFRtHeader(number: "0x10", parent: "") as Any
         }
-        let era = try CovFFixtures.execute(MortalEraOperationFactory().createOperation(from: healthy, runtimeService: runtime))
+        let era = try CovFFixtures.execute(fearless.MortalEraOperationFactory().createOperation(from: healthy, runtimeService: runtime))
         XCTAssertEqual(era.blockNumber, 16)
         guard case let .mortal(period, phase) = era.extrinsicEra else {
             return XCTFail("Expected a mortal era")
@@ -66,12 +67,29 @@ final class CovFRtMortalEraTests: XCTestCase {
         XCTAssertEqual(phase, 16)
     }
 
+    /// The Asset Hubs have no Babe and publish a minimum period of zero. Without a block time of their own both the
+    /// app's factory and the kit's, which signs the transfers, take the usual six seconds.
+    func testAnAssetHubWithoutABlockTimeGetsTheDefaultPeriod() throws {
+        for name in ["polkadot", "kusama", "westend"] {
+            let runtime = try AssetHubRuntimeFixture(name: name)
+            let engine = CovFRtMethodEngine { method, _ in
+                method == RPCMethod.getFinalizedBlockHash ? "0xfinal" as Any : covFRtHeader(number: "0x3e8", parent: "") as Any
+            }
+            let app = try CovFFixtures.execute(fearless.MortalEraOperationFactory().createOperation(from: engine, runtimeService: runtime))
+            let kit = try CovFFixtures.execute(SSFEraKit.MortalEraOperationFactory().createOperation(from: engine, runtimeService: runtime))
+            XCTAssertEqual(app.extrinsicEra, .mortal(period: 64, phase: 40), name)
+            XCTAssertEqual(app.blockNumber, 1000, name)
+            XCTAssertEqual(kit.extrinsicEra, .mortal(period: 64, phase: 40), name)
+            XCTAssertEqual(kit.blockNumber, 1000, name)
+        }
+    }
+
     func testRuntimeWithoutConstantsFallsBackToDefaultPeriodAndHashCount() throws {
         let runtime = try covFRtBareRuntime()
         let engine = CovFRtMethodEngine { method, _ in
             method == RPCMethod.getFinalizedBlockHash ? "0xfinal" as Any : covFRtHeader(number: "0x3e8", parent: "") as Any
         }
-        let era = try CovFFixtures.execute(MortalEraOperationFactory().createOperation(from: engine, runtimeService: runtime))
+        let era = try CovFFixtures.execute(fearless.MortalEraOperationFactory().createOperation(from: engine, runtimeService: runtime))
         guard case let .mortal(period, _) = era.extrinsicEra else {
             return XCTFail("Expected a mortal era")
         }
