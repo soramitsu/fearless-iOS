@@ -13,6 +13,8 @@
 "transfer.pending.unknown.message" = "Jaringan mungkin sudah menerima transfer ini. Jangan kirim lagi dari aplikasi atau dompet lain: Fearless memeriksanya sebelum transfer berikutnya dari akun ini.\n%@";
 "transfer.pending.prior_sent.title" = "Transfer Anda sebelumnya berhasil";
 "transfer.pending.prior_sent.message" = "Transfer Anda sebelumnya sudah sampai ke jaringan, jadi transfer ini tidak dikirim. Periksa saldo sebelum mengirim lagi.\n%@";
+"transfer.pending.prior_unverified.title" = "Transfer Anda sebelumnya tidak dapat diverifikasi";
+"transfer.pending.prior_unverified.message" = "Fearless tidak dapat memastikan apakah transfer Anda sebelumnya berhasil, jadi transfer ini tidak dikirim. Periksa saldo dan riwayat transaksi Anda. Jika transfer itu tidak berhasil, konfirmasi transfer ini lagi.\n%@";
 "transfer.pending.prior_unresolved.title" = "Transfer sebelumnya belum selesai";
 "transfer.pending.prior_unresolved.message" = "Transfer sebelumnya dari akun ini mungkin masih berhasil, jadi transfer ini tidak dikirim. Tunggu beberapa menit, lalu coba lagi.";
 "transfer.pending.prior_unresolved.replace_message" = "Transfer sebelumnya dari akun ini mungkin masih berhasil, jadi transfer ini tidak dikirim. Tunggu hingga selesai, atau kirim lagi transfer yang sama persis untuk menggantikannya.";

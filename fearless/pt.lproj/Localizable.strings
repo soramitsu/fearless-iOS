@@ -13,6 +13,8 @@
 "transfer.pending.unknown.message" = "A rede pode ter aceitado esta transferência. Não a envie novamente a partir de outra app ou carteira: a Fearless verifica-a antes da sua próxima transferência desta conta.\n%@";
 "transfer.pending.prior_sent.title" = "A sua transferência anterior foi concluída";
 "transfer.pending.prior_sent.message" = "A sua transferência anterior chegou à rede, por isso esta não foi enviada. Verifique o saldo antes de enviar novamente.\n%@";
+"transfer.pending.prior_unverified.title" = "Não foi possível verificar a sua transferência anterior";
+"transfer.pending.prior_unverified.message" = "A Fearless não conseguiu confirmar se a sua transferência anterior foi concluída, por isso esta não foi enviada. Verifique o seu saldo e o histórico de transações. Se não tiver sido concluída, confirme esta transferência novamente.\n%@";
 "transfer.pending.prior_unresolved.title" = "Uma transferência anterior está por resolver";
 "transfer.pending.prior_unresolved.message" = "Uma transferência anterior desta conta ainda pode ser concluída, por isso esta não foi enviada. Aguarde alguns minutos e tente novamente.";
 "transfer.pending.prior_unresolved.replace_message" = "Uma transferência anterior desta conta ainda pode ser concluída, por isso esta não foi enviada. Aguarde até que fique resolvida ou envie novamente exatamente a mesma transferência para a substituir.";

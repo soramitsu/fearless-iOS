@@ -13,6 +13,8 @@
 "transfer.pending.unknown.message" = "Ağ bu transferi kabul etmiş olabilir. Başka bir uygulamadan veya cüzdandan yeniden göndermeyin: Fearless bu hesaptan yapacağınız bir sonraki transferden önce bunu kontrol eder.\n%@";
 "transfer.pending.prior_sent.title" = "Önceki transferiniz gerçekleşti";
 "transfer.pending.prior_sent.message" = "Önceki transferiniz ağa ulaştı, bu nedenle bu transfer gönderilmedi. Yeniden göndermeden önce bakiyeyi kontrol edin.\n%@";
+"transfer.pending.prior_unverified.title" = "Önceki transferiniz doğrulanamadı";
+"transfer.pending.prior_unverified.message" = "Fearless önceki transferinizin gerçekleşip gerçekleşmediğini doğrulayamadı, bu nedenle bu transfer gönderilmedi. Bakiyenizi ve işlem geçmişinizi kontrol edin. Gerçekleşmediyse bu transferi yeniden onaylayın.\n%@";
 "transfer.pending.prior_unresolved.title" = "Önceki bir transfer sonuçlanmadı";
 "transfer.pending.prior_unresolved.message" = "Bu hesaptan yapılan önceki bir transfer hâlâ gerçekleşebilir, bu nedenle bu transfer gönderilmedi. Birkaç dakika bekleyip yeniden deneyin.";
 "transfer.pending.prior_unresolved.replace_message" = "Bu hesaptan yapılan önceki bir transfer hâlâ gerçekleşebilir, bu nedenle bu transfer gönderilmedi. Sonuçlanmasını bekleyin veya onun yerine geçmesi için tamamen aynı transferi yeniden gönderin.";

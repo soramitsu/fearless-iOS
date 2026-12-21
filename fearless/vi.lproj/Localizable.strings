@@ -13,6 +13,8 @@
 "transfer.pending.unknown.message" = "Mạng có thể đã chấp nhận giao dịch chuyển tiền này. Đừng gửi lại từ ứng dụng hoặc ví khác: Fearless sẽ kiểm tra giao dịch này trước lần chuyển tiền tiếp theo từ tài khoản này.\n%@";
 "transfer.pending.prior_sent.title" = "Giao dịch chuyển tiền trước của bạn đã thành công";
 "transfer.pending.prior_sent.message" = "Giao dịch chuyển tiền trước của bạn đã đến mạng, vì vậy giao dịch này không được gửi. Hãy kiểm tra số dư trước khi gửi lại.\n%@";
+"transfer.pending.prior_unverified.title" = "Không thể xác minh giao dịch chuyển tiền trước của bạn";
+"transfer.pending.prior_unverified.message" = "Fearless không thể xác nhận giao dịch chuyển tiền trước của bạn đã thành công hay chưa, vì vậy giao dịch này không được gửi. Hãy kiểm tra số dư và lịch sử giao dịch. Nếu giao dịch đó không thành công, hãy xác nhận lại giao dịch này.\n%@";
 "transfer.pending.prior_unresolved.title" = "Một giao dịch chuyển tiền trước chưa được xác định";
 "transfer.pending.prior_unresolved.message" = "Một giao dịch chuyển tiền trước từ tài khoản này vẫn có thể thành công, vì vậy giao dịch này không được gửi. Hãy đợi vài phút rồi thử lại.";
 "transfer.pending.prior_unresolved.replace_message" = "Một giao dịch chuyển tiền trước từ tài khoản này vẫn có thể thành công, vì vậy giao dịch này không được gửi. Hãy đợi đến khi giao dịch đó được xác định, hoặc gửi lại đúng giao dịch đó để thay thế.";

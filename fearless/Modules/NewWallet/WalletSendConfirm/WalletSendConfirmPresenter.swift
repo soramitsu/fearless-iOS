@@ -476,7 +476,7 @@ extension WalletSendConfirmPresenter {
     /// unresolved earlier EVM payment can be cancelled from here.
     private func presentPendingSend(_ error: PendingSendError) {
         switch error {
-        case .outcomeUnknown, .priorSendSucceeded, .priorSendCancelled:
+        case .outcomeUnknown, .priorSendSucceeded, .priorSendUnverified, .priorSendCancelled:
             (view as? FWTransferSealShowing)?.didBreakTransfer()
         case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
              .cancelFeeRose, .mortalEraUnavailable:

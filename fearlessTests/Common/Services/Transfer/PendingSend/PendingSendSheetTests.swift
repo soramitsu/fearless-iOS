@@ -77,6 +77,25 @@ final class PendingSendSheetTests: XCTestCase {
         XCTAssertEqual(navigation.viewControllers, [root, confirmation])
     }
 
+    /// It sent nothing, so the screen stays; the hash can be copied, and every language has the text.
+    func testAnUnverifiedEarlierTransferNamesItInEveryLanguage() {
+        let hash = "0x" + String(repeating: "5a", count: 32)
+        let error = PendingSendError.priorSendUnverified(hash: hash)
+        XCTAssertTrue(error.provesNothingWasSent)
+        XCTAssertFalse(error.walletConnectError.message.contains(hash))
+        XCTAssertFalse("\(error)".contains(hash))
+        let english = error.message(locale: locale)
+        XCTAssertEqual(error.sheetViewModel(locale: locale).actions.count, 1)
+        for language in ["en", "id", "ja", "pt-PT", "ru", "tr", "vi", "zh-Hans"] {
+            let message = error.message(locale: Locale(identifier: language))
+            XCTAssertTrue(message.hasSuffix("\n" + hash), language)
+            if language != "en" {
+                XCTAssertNotEqual(message, english, language)
+                XCTAssertNotEqual(error.title(locale: Locale(identifier: language)), error.title(locale: locale), language)
+            }
+        }
+    }
+
     func testOtherErrorsAreLeftToTheScreen() throws {
         let confirmation = Confirmation()
         window = try CovDFixtures.host(confirmation)

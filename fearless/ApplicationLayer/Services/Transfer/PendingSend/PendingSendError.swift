@@ -9,6 +9,9 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     case outcomeUnknown(hash: String)
     /// An earlier send from the account went through, so this one was not sent.
     case priorSendSucceeded(hash: String)
+    /// An earlier send from the account can't go through any more, but the chain no longer tells whether it did, so
+    /// this one was not sent. It is reported once: the next send goes.
+    case priorSendUnverified(hash: String)
     /// An earlier send from the account may still go through, so this one was not sent. With `canReplace`, sending
     /// exactly the earlier transfer again replaces it at its nonce.
     case priorSendUnresolved(canReplace: Bool)
@@ -36,6 +39,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             return "PendingSendError.outcomeUnknown"
         case .priorSendSucceeded:
             return "PendingSendError.priorSendSucceeded"
+        case .priorSendUnverified:
+            return "PendingSendError.priorSendUnverified"
         case let .priorSendUnresolved(canReplace):
             return "PendingSendError.priorSendUnresolved(canReplace: \(canReplace))"
         case .priorSendCheckFailed:
@@ -58,7 +63,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     /// The hash shown to the person, when there is one.
     var hash: String? {
         switch self {
-        case let .outcomeUnknown(hash), let .priorSendSucceeded(hash), let .priorSendCancelled(hash):
+        case let .outcomeUnknown(hash), let .priorSendSucceeded(hash), let .priorSendUnverified(hash),
+             let .priorSendCancelled(hash):
             return hash
         case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
              .cancelFeeRose, .mortalEraUnavailable:
@@ -92,8 +98,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 code: -32003,
                 message: "An earlier transaction from this account was cancelled"
             )
-        case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
-             .cancelFeeRose, .mortalEraUnavailable:
+        case .priorSendUnverified, .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel,
+             .cancelUnavailable, .cancelFeeRose, .mortalEraUnavailable:
             return FearlessWalletConnect.JSONRPCError(
                 code: -32003,
                 message: "An earlier transaction from this account is unresolved"
@@ -107,6 +113,12 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             return Self.localized("transfer.pending.unknown.title", "Transfer status is unknown", locale)
         case .priorSendSucceeded:
             return Self.localized("transfer.pending.prior_sent.title", "Your earlier transfer went through", locale)
+        case .priorSendUnverified:
+            return Self.localized(
+                "transfer.pending.prior_unverified.title",
+                "Your earlier transfer could not be verified",
+                locale
+            )
         case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable:
             return Self.localized(
                 "transfer.pending.prior_unresolved.title",
@@ -141,6 +153,15 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 "transfer.pending.prior_sent.message",
                 "Your earlier transfer reached the network, so this one was not sent. " +
                     "Check the balance before you send again.\n%@",
+                locale
+            )
+            return String(format: template, locale: locale, hash)
+        case let .priorSendUnverified(hash):
+            let template = Self.localized(
+                "transfer.pending.prior_unverified.message",
+                "Fearless could not confirm whether your earlier transfer went through, so this one was not sent. " +
+                    "Check your balance and the transaction history. If it did not go through, confirm this " +
+                    "transfer again.\n%@",
                 locale
             )
             return String(format: template, locale: locale, hash)

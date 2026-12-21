@@ -38,8 +38,21 @@ final class SubstratePendingSendGateTests: XCTestCase {
         XCTAssertEqual(decision, .priorSendExpired)
         XCTAssertTrue(decision.clearsRecord)
         XCTAssertFalse(decision.stopsSend)
-        // A nonce below the recorded one (the pool dropped an earlier entry) has not moved either.
-        XCTAssertEqual(decide(record, head: .value(165), nonce: .value(11)), .priorSendExpired)
+    }
+
+    /// A transfer that empties its account removes it, and a later deposit starts its nonce again at 0. The nonce
+    /// then can't tell whether the extrinsic was included, not even for one recorded at 0.
+    func testANonceThatWentBackOrIsZeroLeavesTheOutcomeUnverified() {
+        for (recorded, nonce) in [(7, 0), (7, 3), (7, 6), (0, 0)] as [(UInt32, UInt32)] {
+            let earlier = entry("0xa", nonce: recorded, end: 164), what = "recorded \(recorded), now \(nonce)"
+            let decision = decide(earlier, head: .value(165), nonce: .value(nonce))
+            XCTAssertEqual(decision, .priorSendUnverified(hash: "0xa"), what)
+            XCTAssertTrue(decision.clearsRecord, what)
+            XCTAssertTrue(decision.stopsSend, what)
+            XCTAssertEqual(decide(earlier, head: .value(164), nonce: .value(nonce)), .refuseUnresolved, what)
+        }
+        XCTAssertEqual(decide(entry("0xa", nonce: 0, end: 164), head: .value(165), nonce: .value(1)), .priorSendIncluded(hash: "0xa"))
+        XCTAssertEqual(decide(entry("0xa", nonce: 7, end: nil), head: .value(165), nonce: .value(0)), .refuseUnresolved)
     }
 
     func testAnExtrinsicThatCanStillBeIncludedRefusesTheSend() {
@@ -185,6 +198,23 @@ final class SubstratePendingSendGateTests: XCTestCase {
             resolve(["a": second, "b": first], head: .value(100), nonce: .value(13)),
             SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: ["b"]),
             "The later one can still be included and keeps its entry"
+        )
+    }
+
+    func testEachUnverifiedEntryIsReportedOnce() {
+        let first = entry("0xb", nonce: 3, end: 164), second = entry("0xa", nonce: 12, end: 164)
+
+        XCTAssertEqual(
+            resolve(["a": second, "b": first], head: .value(165), nonce: .value(5)),
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: ["b"])
+        )
+        XCTAssertEqual(
+            resolve(["a": second], head: .value(165), nonce: .value(5)),
+            SubstratePriorSendResolution(decision: .priorSendUnverified(hash: "0xa"), clearedKeys: ["a"])
+        )
+        XCTAssertEqual(
+            resolve(["a": second, "b": first], head: .value(165), nonce: .value(0)),
+            SubstratePriorSendResolution(decision: .priorSendUnverified(hash: "0xb"), clearedKeys: ["b"])
         )
     }
 

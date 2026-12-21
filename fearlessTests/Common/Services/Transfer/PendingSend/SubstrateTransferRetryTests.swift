@@ -124,6 +124,29 @@ final class SubstrateTransferRetryTests: XCTestCase {
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
     }
 
+    /// The timed-out transfer took the balance below the existential deposit: the chain removed the account, and the
+    /// nonce started again when it was funded. Nobody can tell from it that the transfer was paid.
+    func testRetryAfterTheAccountWasRemovedStopsOnceAndSaysTheOutcomeIsUnverified() async throws {
+        for nonce: UInt32 in [0, 3] {
+            let fixture = SubstrateTransferFixture()
+            await timedOut(fixture)
+            fixture.extrinsic.finalizedHead = .success(165)
+            fixture.extrinsic.nextNonce = .success(nonce)
+
+            guard case let .failure(error) = await submit(fixture), let stopped = error as? PendingSendError else {
+                return XCTFail("The transfer may have been paid already, nonce \(nonce)")
+            }
+
+            XCTAssertEqual(stopped.description, "PendingSendError.priorSendUnverified")
+            XCTAssertEqual(stopped.hash, fixture.extrinsic.draft.extrinsicHash)
+            XCTAssertEqual(fixture.extrinsic.submitCalls, 1, "The retry was not sent, nonce \(nonce)")
+            XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+
+            let second = await submit(fixture)
+            XCTAssertEqual(try second.get(), "0xreviewed-transfer", "Reported once: the next transfer is sent")
+        }
+    }
+
     // MARK: - The nonce in the finalized head, not the pool
 
     /// `system_accountNextIndex` counts the pool. A transfer only in the pool is not one that went through: it stays

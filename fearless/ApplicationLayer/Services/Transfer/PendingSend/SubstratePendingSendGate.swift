@@ -77,9 +77,13 @@ enum SubstratePriorSendDecision: Equatable {
     /// The account's nonce in the finalized head moved past the recorded one: a finalized block included the earlier
     /// extrinsic, or another one at its nonce. It is reported once with its hash and cleared; this send stops.
     case priorSendIncluded(hash: String)
-    /// The nonce did not move and the finalized head is past the extrinsic's mortality, so no block can include it
-    /// any more: cleared, and this send continues.
+    /// The nonce is still the recorded one and the finalized head is past the extrinsic's mortality, so no block
+    /// included it and none can any more: cleared, and this send continues.
     case priorSendExpired
+    /// The mortality is over, but the nonce does not say what happened. An account whose balance fell below the
+    /// existential deposit is removed, and its nonce starts again at 0, whether or not the extrinsic that emptied it
+    /// was this one. It is reported once with its hash and cleared; this send stops.
+    case priorSendUnverified(hash: String)
     /// The earlier extrinsic can still be included: refused; the record stays.
     case refuseUnresolved
     /// The head or the nonce could not be read: refused; the record stays.
@@ -87,7 +91,7 @@ enum SubstratePriorSendDecision: Equatable {
 
     var clearsRecord: Bool {
         switch self {
-        case .priorSendIncluded, .priorSendExpired:
+        case .priorSendIncluded, .priorSendExpired, .priorSendUnverified:
             return true
         case .noPriorSend, .refuseUnresolved, .refuseLookupFailed:
             return false
@@ -96,7 +100,7 @@ enum SubstratePriorSendDecision: Equatable {
 
     var stopsSend: Bool {
         switch self {
-        case .priorSendIncluded, .refuseUnresolved, .refuseLookupFailed:
+        case .priorSendIncluded, .priorSendUnverified, .refuseUnresolved, .refuseLookupFailed:
             return true
         case .noPriorSend, .priorSendExpired:
             return false
@@ -122,8 +126,9 @@ enum SubstratePendingSendGate {
     ///
     /// The nonce is the one in the finalized head's own state, read after the head: a nonce that has not moved in a
     /// finalized head past the mortality cannot move for this extrinsic any more, and a moved one was included in a
-    /// finalized block. A nonce below the recorded one counts as not moved: once the mortality has passed, no block
-    /// can include the extrinsic either way. An immortal extrinsic never expires, so only a moved nonce settles it.
+    /// finalized block. That holds only for a nonce that never goes back. One below the recorded one did, because the
+    /// chain removed the account, and one of 0 may have: neither tells an included extrinsic from one that was not.
+    /// An immortal extrinsic never expires, so only a moved nonce settles it.
     static func decide(
         record: SubstratePendingSendRecord?,
         finalizedHead: SubstrateHeadLookup,
@@ -138,17 +143,17 @@ enum SubstratePendingSendGate {
         if nonce > record.nonce {
             return .priorSendIncluded(hash: record.hash)
         }
-        if let mortalityEnd = record.mortalityEndBlock, head > mortalityEnd {
-            return .priorSendExpired
+        guard let mortalityEnd = record.mortalityEndBlock, head > mortalityEnd else {
+            return .refuseUnresolved
         }
-        return .refuseUnresolved
+        return nonce == record.nonce && nonce > 0 ? .priorSendExpired : .priorSendUnverified(hash: record.hash)
     }
 
     /// Settles all of an account's entries with one reading of the chain. There is more than one only when wallets
     /// that share the account recorded their sends under the keys of an earlier version.
     ///
-    /// One entry that can still be included refuses the send. An included entry comes first, one per attempt and in
-    /// nonce order, so every hash is reported once. An expired entry goes as soon as it is seen expired: its nonce is
+    /// One entry that can still be included refuses the send. An included entry, or one that can't be told, comes
+    /// first, one per attempt and in nonce order, so every hash is reported once. An expired entry goes as soon as it is seen expired: its nonce is
     /// free again, and a later extrinsic at that nonce must not be reported as this one.
     static func resolve(
         entries: [String: SubstratePendingSendRecord],
@@ -170,8 +175,11 @@ enum SubstratePendingSendGate {
             return SubstratePriorSendResolution(decision: .refuseLookupFailed, clearedKeys: [])
         }
         for (key, decision) in decided {
-            if case .priorSendIncluded = decision {
+            switch decision {
+            case .priorSendIncluded, .priorSendUnverified:
                 return SubstratePriorSendResolution(decision: decision, clearedKeys: expired.union([key]))
+            case .noPriorSend, .priorSendExpired, .refuseUnresolved, .refuseLookupFailed:
+                continue
             }
         }
         if decided.contains(where: { $0.decision == .refuseUnresolved }) {

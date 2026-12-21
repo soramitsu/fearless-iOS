@@ -13,6 +13,8 @@
 "transfer.pending.unknown.message" = "网络可能已接受这笔转账。请勿从其他应用或钱包再次发送：在您从该账户进行下一笔转账之前，Fearless 会先核查这笔转账。\n%@";
 "transfer.pending.prior_sent.title" = "您之前的转账已完成";
 "transfer.pending.prior_sent.message" = "您之前的转账已到达网络，因此这笔转账未发送。再次发送前请先检查余额。\n%@";
+"transfer.pending.prior_unverified.title" = "无法核实您之前的转账";
+"transfer.pending.prior_unverified.message" = "Fearless 无法确认您之前的转账是否已完成，因此这笔转账未发送。请查看余额和交易记录。如果之前的转账没有成功，请再次确认这笔转账。\n%@";
 "transfer.pending.prior_unresolved.title" = "之前的转账尚未确定";
 "transfer.pending.prior_unresolved.message" = "该账户之前的一笔转账可能仍会完成，因此这笔转账未发送。请等待几分钟后重试。";
 "transfer.pending.prior_unresolved.replace_message" = "该账户之前的一笔转账可能仍会完成，因此这笔转账未发送。请等待其确定，或再次发送完全相同的转账以替换它。";

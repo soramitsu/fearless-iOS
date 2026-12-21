@@ -146,6 +146,8 @@ struct SubstratePendingSendGuard {
         switch resolution.decision {
         case let .priorSendIncluded(hash):
             throw PendingSendError.priorSendSucceeded(hash: hash)
+        case let .priorSendUnverified(hash):
+            throw PendingSendError.priorSendUnverified(hash: hash)
         case .refuseUnresolved:
             throw PendingSendError.priorSendUnresolved(canReplace: false)
         case .refuseLookupFailed:
