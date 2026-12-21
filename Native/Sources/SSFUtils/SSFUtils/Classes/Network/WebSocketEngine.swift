@@ -246,6 +246,15 @@ public final class WebSocketEngine {
         mutex.unlock()
     }
 
+    public func cancelQueuedRequest(_ identifier: UInt16) -> Bool {
+        mutex.lock()
+        defer { mutex.unlock() }
+        guard let index = pendingRequests.firstIndex(where: { $0.requestId == identifier }),
+              !pendingRequests[index].options.resendOnReconnect else { return false }
+        pendingRequests.remove(at: index)
+        return true
+    }
+
     /// Stops a subscription's updates and ends it on the node. The handler is
     /// removed at once; a subscription still waiting for its remote ID is ended
     /// as soon as that ID arrives, and one whose request was never sent is
@@ -375,6 +384,10 @@ extension WebSocketEngine {
             notify(requests: [request], error: error)
             processSubscriptionError(request.requestId, error: error, shouldUnsubscribe: true)
         }
+        // A watched extrinsic whose subscription ID never came: nothing asks for it again, so its watcher is told.
+        for request in inProgressRequests.values where !request.options.resendOnReconnect {
+            processSubscriptionError(request.requestId, error: JSONRPCEngineError.remoteCancelled, shouldUnsubscribe: true)
+        }
         let idempotentRequests: [JSONRPCRequest] = inProgressRequests.compactMap {
             $1.options.resendOnReconnect ? $1 : nil
         }
@@ -396,8 +409,15 @@ extension WebSocketEngine {
         for subscription in guarded {
             processSubscriptionError(subscription.requestId, error: JSONRPCEngineError.submissionOutcomeUnknown, shouldUnsubscribe: true)
         }
-        let activeSubscriptions = subscriptions.compactMap {
-            $1.remoteId != nil ? $1 : nil
+        let endedSubscriptions = subscriptions.values.filter { $0.remoteId != nil }
+        // The watch ended with its socket. One that may not be re-sent (an `author_submitAndWatchExtrinsic` would
+        // submit the extrinsic again) or was added without a request of its own cannot be opened again.
+        let activeSubscriptions = endedSubscriptions.filter {
+            $0.requestOptions.resendOnReconnect && !$0.requestData.isEmpty
+        }
+        for subscription in endedSubscriptions
+            where !subscription.requestOptions.resendOnReconnect || subscription.requestData.isEmpty {
+            processSubscriptionError(subscription.requestId, error: JSONRPCEngineError.remoteCancelled, shouldUnsubscribe: true)
         }
 
         for subscription in activeSubscriptions {
@@ -477,6 +497,11 @@ extension WebSocketEngine {
     )
         throws -> JSONRPCRequest
     {
+        // A second copy of an extrinsic can be refused after the first was taken, and the refusal would read as the
+        // first one's. Whatever the caller asked for, no `author_*` request is written twice.
+        let options = method.hasPrefix("author_") && options.resendOnReconnect
+            ? JSONRPCOptions(resendOnReconnect: false)
+            : options
         let data: Data
 
         let requestId = generateRequestIdLocked()
@@ -559,7 +584,7 @@ extension WebSocketEngine {
 
             notify(
                 requests: [request],
-                error: request.options.writeAuthorization == nil ? JSONRPCEngineError.clientCancelled : JSONRPCEngineError.requestNotSent
+                error: request.options.resendOnReconnect ? JSONRPCEngineError.clientCancelled : JSONRPCEngineError.requestNotSent
             )
             if request.options.writeAuthorization != nil {
                 processSubscriptionError(identifier, error: JSONRPCEngineError.requestNotSent, shouldUnsubscribe: true)
@@ -784,9 +809,12 @@ extension WebSocketEngine {
             let requests = pendingRequests
             pendingRequests = []
 
-            let requestError = error ?? JSONRPCEngineError.unknownError
-            notify(requests: requests, error: requestError)
-            for request in requests where subscriptions[request.requestId] != nil {
+            for request in requests {
+                // One that is never re-sent is queued only until its first write, so its bytes never left.
+                let requestError = request.options.resendOnReconnect
+                    ? error ?? JSONRPCEngineError.unknownError
+                    : JSONRPCEngineError.requestNotSent
+                notify(requests: [request], error: requestError)
                 processSubscriptionError(request.requestId, error: requestError, shouldUnsubscribe: true)
             }
         }

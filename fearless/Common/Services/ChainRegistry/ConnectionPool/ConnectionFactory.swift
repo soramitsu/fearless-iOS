@@ -109,6 +109,10 @@ final class FailoverChainConnection: JSONRPCEngine, WebSocketEngineDelegate {
         currentConnection?.cancelForIdentifier(identifier, writeAuthorization: writeAuthorization)
     }
 
+    func cancelQueuedRequest(_ identifier: UInt16) -> Bool {
+        currentConnection?.cancelQueuedRequest(identifier) ?? false
+    }
+
     func generateRequestId() -> UInt16 {
         currentConnection?.generateRequestId() ?? 0
     }

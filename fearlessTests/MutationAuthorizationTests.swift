@@ -913,10 +913,13 @@ extension MutationAuthorizationTests {
         }
     }
 
-    func testUnguardedSubmissionRetainsExistingRpcOptions() throws {
-        let submission = try submissionOperations(nil, method: .submit) { _ in }.submission
-        XCTAssertNil(submission.requestOptions.writeAuthorization)
-        XCTAssertTrue(submission.requestOptions.resendOnReconnect)
+    /// The node's answer to a second copy says nothing about the first, so a lost socket ends the submission.
+    func testUnguardedSubmissionIsNeverSentAgain() throws {
+        for method in [ExtrinsicSubmissionMethod.submit, .submitAndWatch] {
+            let submission = try submissionOperations(nil, method: method) { _ in }.submission
+            XCTAssertNil(submission.requestOptions.writeAuthorization)
+            XCTAssertFalse(submission.requestOptions.resendOnReconnect)
+        }
     }
 
     /// The operations of one submission. `build` stands in for the node's answers and the signed extrinsic.

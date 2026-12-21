@@ -95,9 +95,8 @@ public class JSONRPCOperation<P: Codable, T: Decodable>: BaseOperation<T> {
                     return
                 }
                 if case .failure(let error) = result, error as? JSONRPCEngineError == .clientCancelled {
-                    if let authorization = self.writeAuthorization {
-                        self.finish(.failure(authorization.cancel()))
-                    }
+                    // The engine gave the request up, not this operation: a lost socket reports itself this way too.
+                    self.finish(.failure(self.writeAuthorization?.cancel() ?? error))
                 } else {
                     self.finish(result)
                 }
@@ -117,6 +116,10 @@ public class JSONRPCOperation<P: Codable, T: Decodable>: BaseOperation<T> {
                 if let authorization = writeAuthorization {
                     finish(.failure(authorization.cancel()))
                     if let identifier = requestId { cancelRequest(identifier) }
+                } else if !requestOptions.resendOnReconnect, let identifier = requestId,
+                          engine.cancelQueuedRequest(identifier) {
+                    // No connection opened in time, so there is no unknown outcome to report.
+                    finish(.failure(JSONRPCEngineError.requestNotSent))
                 } else {
                     finish(.failure(JSONRPCOperationError.timeout))
                 }

@@ -120,6 +120,9 @@ final class ExtrinsicOperationFactory {
     let expectedGenesisHash: String
     let eraOperationFactory: ExtrinsicEraOperationFactoryProtocol
 
+    /// One copy only: when the socket drops, the answer to a second one says nothing about the first.
+    private static let submissionOptions = JSONRPCOptions(resendOnReconnect: false)
+
     init(
         accountId: AccountId,
         chainFormat: SFChainFormat,
@@ -364,7 +367,8 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             engine: engine,
             method: "author_submitAndWatchExtrinsic",
             parameters: nil,
-            timeout: 60
+            timeout: 60,
+            requestOptions: Self.submissionOptions
         )
         submitOperation.configurationBlock = {
             do {
@@ -420,7 +424,8 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             (0 ..< numberOfExtrinsics).map { index in
                 let submitOperation = JSONRPCListOperation<String>(
                     engine: engine,
-                    method: RPCMethod.submitExtrinsic
+                    method: RPCMethod.submitExtrinsic,
+                    requestOptions: Self.submissionOptions
                 )
 
                 submitOperation.configurationBlock = {
@@ -497,7 +502,11 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
         }
         draftOperation.addDependency(built.wrapper.targetOperation)
 
-        let submitOperation = JSONRPCListOperation<String>(engine: engine, method: RPCMethod.submitExtrinsic)
+        let submitOperation = JSONRPCListOperation<String>(
+            engine: engine,
+            method: RPCMethod.submitExtrinsic,
+            requestOptions: Self.submissionOptions
+        )
         submitOperation.configurationBlock = {
             do {
                 let extrinsic = try draftOperation.extractNoCancellableResultData()

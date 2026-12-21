@@ -306,8 +306,9 @@ final class ExtrinsicOperationFactory {
             method: method.name,
             parameters: nil,
             timeout: method.timeout,
+            // One copy only: when the socket drops, the answer to a second one says nothing about the first.
             requestOptions: signer.mutationAuthorization.map { JSONRPCOptions(writeAuthorization: $0) }
-                ?? JSONRPCOptions()
+                ?? JSONRPCOptions(resendOnReconnect: false)
         )
         submitOperation.configurationBlock = {
             do {

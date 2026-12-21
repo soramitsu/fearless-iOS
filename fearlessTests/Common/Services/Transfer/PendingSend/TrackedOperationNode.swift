@@ -79,13 +79,14 @@ final class TrackedOperationNode: JSONRPCEngine {
     }
 
     /// The service the screens use, on this node. `UserDefaults.standard` holds its journal, as in the app.
-    func makeService(account: AccountId) -> ExtrinsicService {
+    /// - Parameter engine: the connection to this node, when it is not the node itself.
+    func makeService(account: AccountId, engine: JSONRPCEngine? = nil) -> ExtrinsicService {
         ExtrinsicService(
             accountId: account,
             chainFormat: .substrate(42),
             cryptoType: .sr25519,
             runtimeRegistry: runtime,
-            engine: self,
+            engine: engine ?? self,
             expectedGenesisHash: chainId,
             operationManager: OperationManager()
         )
@@ -135,10 +136,8 @@ final class TrackedOperationNode: JSONRPCEngine {
     func disconnectIfNeeded() {}
     func unsubsribe(_: UInt16) throws {}
 
-    // MARK: Private
-
-    /// Nil when nothing is answered.
-    private func reply(to method: String, parameters: [String]) throws -> Any? {
+    /// What the node answers. Nil when nothing is answered.
+    func reply(to method: String, parameters: [String]) throws -> Any? {
         locked { storedMethods.append(method) }
         switch method {
         case RPCMethod.getBlockHash:
@@ -161,6 +160,8 @@ final class TrackedOperationNode: JSONRPCEngine {
             throw Unexpected(method: method)
         }
     }
+
+    // MARK: Private
 
     private func take(_ parameters: [String], watched: Bool) throws -> Any? {
         let answer = answer

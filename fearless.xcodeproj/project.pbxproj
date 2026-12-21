@@ -17,6 +17,7 @@
 		87113138A349FC3DE2FA86FB /* TrackedOperationNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A3A936999DBCFB5B3CA634 /* TrackedOperationNode.swift */; };
 		EE4A005D01D0ED9AA9F497A2 /* PendingSendSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C3387C192AEE03F76EE5427 /* PendingSendSheetTests.swift */; };
 		9F53FC7A9156F79D2121AD61 /* OperationUnknownOutcomeScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE0A774D0859C8579136AE5 /* OperationUnknownOutcomeScreenTests.swift */; };
+		5F0B8D26C3E94A71B8D05C13 /* SubmissionReconnectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C35E1D9B2F4608D1E7A402 /* SubmissionReconnectTests.swift */; };
 		1792DB952009AAD133D73701 /* OperationDoubleSubmitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDDF9FC6CC1315828C4D9A00 /* OperationDoubleSubmitTests.swift */; };
 		B21DB1E9B87126738C3FB0F3 /* EvmPendingSendCancelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B224B34B31436B6D9F62E895 /* EvmPendingSendCancelTests.swift */; };
 		22C2A6F377864DF9818490B3 /* SubstratePendingSend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373E5D1F5985A23306B3A771 /* SubstratePendingSend.swift */; };
@@ -4750,6 +4751,7 @@
 		D4A3A936999DBCFB5B3CA634 /* TrackedOperationNode.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrackedOperationNode.swift; sourceTree = "<group>"; };
 		6C3387C192AEE03F76EE5427 /* PendingSendSheetTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingSendSheetTests.swift; sourceTree = "<group>"; };
 		5CE0A774D0859C8579136AE5 /* OperationUnknownOutcomeScreenTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperationUnknownOutcomeScreenTests.swift; sourceTree = "<group>"; };
+		A7C35E1D9B2F4608D1E7A402 /* SubmissionReconnectTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubmissionReconnectTests.swift; sourceTree = "<group>"; };
 		FDDF9FC6CC1315828C4D9A00 /* OperationDoubleSubmitTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperationDoubleSubmitTests.swift; sourceTree = "<group>"; };
 		B224B34B31436B6D9F62E895 /* EvmPendingSendCancelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvmPendingSendCancelTests.swift; sourceTree = "<group>"; };
 		373E5D1F5985A23306B3A771 /* SubstratePendingSend.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubstratePendingSend.swift; sourceTree = "<group>"; };
@@ -9542,6 +9544,7 @@
 				D4A3A936999DBCFB5B3CA634 /* TrackedOperationNode.swift */,
 				6C3387C192AEE03F76EE5427 /* PendingSendSheetTests.swift */,
 				5CE0A774D0859C8579136AE5 /* OperationUnknownOutcomeScreenTests.swift */,
+				A7C35E1D9B2F4608D1E7A402 /* SubmissionReconnectTests.swift */,
 				FDDF9FC6CC1315828C4D9A00 /* OperationDoubleSubmitTests.swift */,
 				B224B34B31436B6D9F62E895 /* EvmPendingSendCancelTests.swift */,
 				3247B9D6927953366AACB3B9 /* SubstrateTransferRetryTests.swift */,
@@ -27009,6 +27012,7 @@
 				87113138A349FC3DE2FA86FB /* TrackedOperationNode.swift in Sources */,
 				EE4A005D01D0ED9AA9F497A2 /* PendingSendSheetTests.swift in Sources */,
 				9F53FC7A9156F79D2121AD61 /* OperationUnknownOutcomeScreenTests.swift in Sources */,
+				5F0B8D26C3E94A71B8D05C13 /* SubmissionReconnectTests.swift in Sources */,
 				1792DB952009AAD133D73701 /* OperationDoubleSubmitTests.swift in Sources */,
 				B21DB1E9B87126738C3FB0F3 /* EvmPendingSendCancelTests.swift in Sources */,
 				3558FA5404D5D93B4DA3C179 /* SubstrateTransferRetryTests.swift in Sources */,
