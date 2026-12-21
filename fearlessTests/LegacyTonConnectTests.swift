@@ -1795,6 +1795,36 @@ extension LegacyTonConnectServiceTests {
         XCTAssertEqual(replay, reply, "A paused request is answered once and never signed later")
         XCTAssertEqual(handler.processCount, 1)
     }
+
+    /// Without an answer the bridge delivers a request again every few seconds, and each time the user is asked.
+    func testRequestThatAnEarlierPaymentStoppedGetsOneDurableReply() async throws {
+        let session = try tonConnectTestSession()
+        let errors: [(LegacyTonConnectError, String)] = [
+            (.earlierPaymentFirst,
+             "An earlier transaction from this account had to be checked first. Nothing was sent."),
+            (.unverifiedOutcome,
+             "This transaction may have gone through. Check the account before requesting it again.")
+        ]
+        for (index, (error, text)) in errors.enumerated() {
+            let handler = TonConnectFakeHandler()
+            handler.processError = error
+            let service = LegacyTonConnectService(
+                store: TonConnectFakeSessionStore(values: [session]),
+                replies: .init(keystore: TonConnectFixtureKeychain()), transport: TonConnectFakeTransport()
+            )
+            await service.set(handler: handler)
+            let request = Data(#"{"id":"stopped-\#(index)","method":"sendTransaction","params":["{}"]}"#.utf8)
+            let reply = try await service.handle(request, session: session, network: "-239")
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: reply) as? [String: Any])
+            XCTAssertEqual((json["error"] as? [String: Any])?["code"] as? Int, 0)
+            XCTAssertEqual((json["error"] as? [String: Any])?["message"] as? String, text)
+            handler.processError = nil
+            let replay = try await service.handle(request, session: session, network: "-239")
+            XCTAssertEqual(replay, reply)
+            XCTAssertEqual(handler.processCount, 1)
+            XCTAssertEqual(handler.acknowledgeCount, 0)
+        }
+    }
 }
 
 extension LegacyTonConnectCoordinatorTests {
@@ -4961,6 +4991,162 @@ final class LegacyTonConnectPinBackgroundTests: XCTestCase {
         XCTAssertNil(root.presentedViewController)
         let event = try tonConnectEvent(try XCTUnwrap(transport.sent.first).data)
         XCTAssertEqual(event["event"] as? String, "connect_error")
+        coordinator.throttle()
+    }
+}
+
+/// A website's request meets a payment of the account whose result the user has not seen. The website can't settle
+/// it: the user hears about it, and until they have closed that message nothing is forgotten and nothing is signed.
+final class LegacyTonConnectEarlierPaymentTests: XCTestCase {
+    private let validUntil = UInt64(UInt32.max)
+
+    @MainActor
+    private func coordinator(
+        _ held: TonHeldWallet, notice: LegacyTonConnectCoordinator.EarlierPaymentNotice? = nil
+    ) async throws -> LegacyTonConnectCoordinator {
+        let keys = TonConnectFixtureKeychain()
+        let wallet = try LegacyNativeTonFixture.wallet()
+        let session = try tonConnectTestSession()
+        keys.values[KeystoreTagV2.tonSecretKeyTagForMetaId(session.walletId)] = try LegacyNativeTonFixture.privateKey()
+        let store = TonConnectFakeSessionStore(values: [session])
+        let coordinator: LegacyTonConnectCoordinator
+        if let notice {
+            coordinator = LegacyTonConnectCoordinator(
+                store: store, transport: TonConnectFakeTransport(), replies: .init(keystore: keys), keystore: keys,
+                selectedWallet: { wallet }, approval: { _, _ in true }, walletLoader: { _ in wallet },
+                isEnabled: { true }, earlierPaymentNotice: notice, makeSendService: { _ in held.service() }
+            )
+        } else {
+            coordinator = LegacyTonConnectCoordinator(
+                store: store, transport: TonConnectFakeTransport(), replies: .init(keystore: keys), keystore: keys,
+                selectedWallet: { wallet }, approval: { _, _ in true }, walletLoader: { _ in wallet },
+                isEnabled: { true }, makeSendService: { _ in held.service() }
+            )
+        }
+        await coordinator.activate()
+        return coordinator
+    }
+
+    private func request(id: String) throws -> LegacyTonConnectRPCRequest {
+        let parameters: [String: Any] = [
+            "valid_until": validUntil, "network": "-239",
+            "messages": [["address": "0:" + String(repeating: "22", count: 32), "amount": "123"]]
+        ]
+        let text = try String(decoding: JSONSerialization.data(withJSONObject: parameters), as: UTF8.self)
+        return try LegacyTonConnectRPCRequest.decode(
+            JSONSerialization.data(withJSONObject: ["id": id, "method": "sendTransaction", "params": [text]])
+        )
+    }
+
+    /// Requests check the time with the phone's clock.
+    private func heldWallet() throws -> TonHeldWallet {
+        let held = try TonHeldWallet(start: UInt64(Date().timeIntervalSince1970))
+        held.server.executesAtOnce = false
+        return held
+    }
+
+    @MainActor
+    func testEarlierPaymentIsForgottenOnlyOnceTheUserHasSeenWhatBecameOfIt() async throws {
+        for landed in [false, true] {
+            let held = try heldWallet()
+            let hash = try await held.lose(held.payment())
+            if landed {
+                held.server.execute()
+            }
+            held.now += 361
+            var told: [PendingSendError] = []
+            var closes = false
+            let coordinator = try await coordinator(held, notice: { told.append($0); return closes })
+            let session = try tonConnectTestSession()
+
+            for (index, isSeen) in [false, true].enumerated() {
+                closes = isSeen
+                let rpc = try request(id: "r\(index)")
+                do {
+                    _ = try await coordinator.process(session: session, network: "-239", request: rpc)
+                    XCTFail("The user hears of the earlier payment first")
+                } catch LegacyTonConnectError.earlierPaymentFirst {}
+                XCTAssertEqual(told.count, index + 1)
+                XCTAssertEqual(told.last, landed ? .priorSendSucceeded(hash: hash) : .priorSendUnverified(hash: hash))
+                XCTAssertEqual(try held.recordedHash(), isSeen ? nil : hash)
+            }
+            XCTAssertEqual(held.server.signedHashes, [hash], "The website's requests signed nothing")
+
+            held.server.drop()
+            held.server.executesAtOnce = true
+            let outcome = try await coordinator.process(session: session, network: "-239", request: request(id: "next"))
+            XCTAssertEqual(outcome.messageHashHex, held.server.executed.last)
+            XCTAssertEqual(held.server.signedHashes.count, 2)
+            XCTAssertEqual(told.count, 2)
+            coordinator.throttle()
+        }
+    }
+
+    @MainActor
+    func testWebsitesOwnRequestThatNobodyCanVerifyIsNotCalledUnsent() async throws {
+        let held = try heldWallet()
+        var told: [PendingSendError] = []
+        let coordinator = try await coordinator(held, notice: { told.append($0); return true })
+        let session = try tonConnectTestSession()
+        do {
+            _ = try await coordinator.process(session: session, network: "-239", request: request(id: "own"))
+            XCTFail("Its outcome is unknown")
+        } catch let TonSendServiceError.broadcastOutcomeUnknown(hash) {
+            XCTAssertEqual(held.server.signedHashes, [hash])
+        }
+        // The bridge delivers it again, until it has held the account long enough.
+        held.now += 361
+        do {
+            _ = try await coordinator.process(session: session, network: "-239", request: request(id: "own"))
+            XCTFail("Nobody can say whether it went through")
+        } catch LegacyTonConnectError.unverifiedOutcome {}
+        XCTAssertEqual(told, [.priorSendUnverified(hash: held.server.signedHashes[0])])
+        XCTAssertEqual(held.server.signedHashes.count, 1)
+        XCTAssertNil(try held.recordedHash())
+        coordinator.throttle()
+    }
+
+    @MainActor
+    func testTheUserReadsItOnTheSheetTheTransfersUse() async throws {
+        let held = try heldWallet()
+        let hash = try await held.lose(held.payment())
+        held.now += 361
+        let coordinator = try await coordinator(held)
+        let session = try tonConnectTestSession()
+
+        // Nothing is shown over the lock screen, and nothing is forgotten.
+        ApplicationLockState.shared.markLockPending()
+        do {
+            _ = try await coordinator.process(session: session, network: "-239", request: request(id: "locked"))
+            XCTFail("The user hears of the earlier payment first")
+        } catch LegacyTonConnectError.earlierPaymentFirst {}
+        ApplicationLockState.shared.cancelPendingLock()
+        XCTAssertEqual(try held.recordedHash(), hash)
+
+        let screen = UIViewController()
+        let window = try CovDFixtures.host(screen)
+        defer { CovDFixtures.tearDown(window) }
+        let stopped = expectation(description: "The request is refused once the user has closed the sheet")
+        Task { @MainActor in
+            do {
+                _ = try await coordinator.process(session: session, network: "-239", request: request(id: "shown"))
+                XCTFail("The user hears of the earlier payment first")
+            } catch LegacyTonConnectError.earlierPaymentFirst {
+                stopped.fulfill()
+            }
+        }
+        var sheet: SheetAletViewController?
+        for _ in 0 ..< 200 where sheet == nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            sheet = (screen.presentedViewController as? SheetAletViewController).flatMap {
+                $0.viewIfLoaded?.window != nil && !$0.isBeingPresented ? $0 : nil
+            }
+        }
+        XCTAssertEqual(try held.recordedHash(), hash, "Shown, and not closed yet")
+        try XCTUnwrap(sheet).rootView.closeButton.sendActions(for: .touchUpInside)
+        await fulfillment(of: [stopped], timeout: 10)
+        XCTAssertNil(try held.recordedHash())
+        XCTAssertEqual(held.server.signedHashes, [hash])
         coordinator.throttle()
     }
 }

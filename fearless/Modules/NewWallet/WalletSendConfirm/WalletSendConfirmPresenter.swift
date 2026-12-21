@@ -607,10 +607,7 @@ extension WalletSendConfirmPresenter {
             return false
         }
 
-        pendingTonFeePresentation = nil
-        confirmingTonFeePresentation = nil
-        loadingCollector.feeReady = false
-        checkLoadingState()
+        dropTonFeePresentation()
 
         let acknowledgeAction = SheetAlertPresentableAction(
             title: tonRecoveryLocalizedString(
@@ -619,18 +616,7 @@ extension WalletSendConfirmPresenter {
             ),
             style: .pinkBackgroundWhiteText
         ) { [weak self] in
-            guard let self else { return }
-            interactor.acknowledgeSubmittedTransfer(
-                hash: recovery.messageHashHex,
-                recoveredIdentity: identity
-            ) { [weak self] acknowledged in
-                guard let self else { return }
-                if acknowledged {
-                    interactor.refreshFee()
-                } else if let view {
-                    wireframe.presentExtrinsicFailed(from: view, locale: selectedLocale)
-                }
-            }
+            self?.acknowledgePriorTonTransfer(hash: recovery.messageHashHex, identity: identity)
         }
         let messageTemplate = tonRecoveryLocalizedString(
             key: "ton.transfer.prior_confirmed.message",
@@ -655,6 +641,57 @@ extension WalletSendConfirmPresenter {
         )
         wireframe.present(viewModel: viewModel, from: view)
         return true
+    }
+
+    /// Nobody can say whether an earlier transfer went through. Its record goes once the user has closed this sheet;
+    /// when the lock screen took it away instead, the next confirm tells it again.
+    private func presentTonPriorTransferUnverified(
+        identity: TonTransferIntentIdentity,
+        messageHashHex: String
+    ) -> Bool {
+        guard let recovery = TonUnknownOutcomeRecoveryModel(
+            messageHashHex: messageHashHex
+        ) else {
+            return false
+        }
+
+        dropTonFeePresentation()
+        (view as? FWTransferSealShowing)?.didBreakTransfer()
+
+        let viewModel = PendingSendError.priorSendUnverified(hash: recovery.messageHashHex).sheetViewModel(
+            locale: selectedLocale,
+            pasteboard: pasteboard,
+            externalDismissalCompletion: { [weak self] in
+                self?.interactor.refreshFee()
+            },
+            markSeen: { [weak self] hash in
+                self?.acknowledgePriorTonTransfer(hash: hash, identity: identity)
+            }
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+        return true
+    }
+
+    /// The attempt used up its fee quote: confirm waits for the next one.
+    private func dropTonFeePresentation() {
+        pendingTonFeePresentation = nil
+        confirmingTonFeePresentation = nil
+        loadingCollector.feeReady = false
+        checkLoadingState()
+    }
+
+    private func acknowledgePriorTonTransfer(hash: String, identity: TonTransferIntentIdentity) {
+        interactor.acknowledgeSubmittedTransfer(
+            hash: hash,
+            recoveredIdentity: identity
+        ) { [weak self] acknowledged in
+            guard let self else { return }
+            if acknowledged {
+                interactor.refreshFee()
+            } else if let view {
+                wireframe.presentExtrinsicFailed(from: view, locale: selectedLocale)
+            }
+        }
     }
 
     private enum BitcoinRecoveryChoice {
@@ -1343,6 +1380,14 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 return
             }
 
+            if case let TransferServiceError.tonPriorTransferUnverified(identity, messageHashHex) = error,
+               presentTonPriorTransferUnverified(
+                   identity: identity,
+                   messageHashHex: messageHashHex
+               ) {
+                return
+            }
+
             if case let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) = error,
                presentTonUnknownOutcome(messageHashHex: messageHashHex) {
                 return
@@ -1410,7 +1455,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
             if !wireframe.present(error: error, from: view, locale: selectedLocale) {
                 wireframe.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }
-            if isBitcoinTransfer || isSolanaTransfer {
+            if isBitcoinTransfer || isSolanaTransfer || chainAsset.chain.isTonCompatibilityChain {
                 // The failed attempt used up its fee quote; fetch a new one in the background so
                 // Confirm works again once the user has read the error.
                 interactor.refreshFee()

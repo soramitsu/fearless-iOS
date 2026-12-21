@@ -9,6 +9,8 @@ enum TonTransferRemoteError: Error, Equatable {
     case invalidFee
     case unsupportedAccountState
     case untrustedSignedOperationEndpoint
+    /// The chain has a transaction for the message, but it is not the reviewed transfer: it failed, for example.
+    case transferNotAccepted
 }
 
 enum TonAccountSafetyPolicy {
@@ -385,7 +387,7 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
                 intent: intent,
                 externalMessageBoc: message.boc
             ) else {
-                throw TonTransferRemoteError.unsupportedAccountState
+                throw TonTransferRemoteError.transferNotAccepted
             }
             return .confirmed
         case let .default(statusCode, _):

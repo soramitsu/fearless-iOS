@@ -246,7 +246,72 @@ enum TonSendServiceError: Error, Equatable {
     case sendAlreadyInFlight(senderAddress: String)
     case differentPendingIntent(senderAddress: String)
     case priorIntentConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String)
+    /// Nobody can say whether an earlier message went through. This one was not sent.
+    case priorIntentUnverified(identity: TonTransferIntentIdentity, messageHashHex: String)
     case broadcastOutcomeUnknown(messageHashHex: String)
+}
+
+/// What becomes of a recorded message whose outcome was unknown, before another one may be signed. A message that
+/// was not found is never taken for one that did not land: the server can be behind, or the phone's clock ahead.
+enum TonRecordedMessageSettlement: Equatable, Sendable {
+    /// What the chain answered when it was asked for the message by its hash.
+    enum LookUp: Equatable, Sendable {
+        case landed
+        /// It has a transaction, but not the reviewed one: the transfer failed, for example.
+        case notAccepted
+        case notFound
+        case failed
+    }
+
+    /// It went through. The user is told before another message is signed.
+    case landed
+    /// It has held the account long enough, and nothing shows that it landed. The user is told once, and then the
+    /// next one may go.
+    case unverified
+    /// It may land any moment, or the chain gave no usable answer. The record stays and nothing is sent.
+    case unresolved
+
+    /// How long after its signing a message holds the account at most. A website chooses how long its message can
+    /// land, years if it likes.
+    static let maximumHoldSeconds = TonTransferTransactionBuilder.maximumLifetimeSeconds
+    /// How far the phone's clock may be ahead of the chain's, which is the one that ends a message's time.
+    static let clockAllowanceSeconds: UInt64 = 60
+
+    /// Whether the message signed at `signedAt` has held the account long enough. A clock that reads an earlier time
+    /// than that was set back, and can't tell how much is left.
+    static func holdIsOver(validUntil: UInt64, signedAt: UInt64, now: UInt64) -> Bool {
+        guard now >= signedAt else {
+            return true
+        }
+        return now - signedAt > maximumHoldSeconds + clockAllowanceSeconds ||
+            (now > validUntil && now - validUntil > clockAllowanceSeconds)
+    }
+
+    /// - Parameter current: The account's sequence number, read after the look-up; nil when that failed.
+    static func decide(
+        lookUp: LookUp,
+        validUntil: UInt64,
+        signedAt: UInt64,
+        now: UInt64,
+        recorded: UInt64,
+        current: UInt64?
+    ) -> TonRecordedMessageSettlement {
+        switch lookUp {
+        case .landed:
+            return .landed
+        case .failed:
+            return .unresolved
+        case .notAccepted, .notFound:
+            break
+        }
+        guard let current else {
+            return .unresolved
+        }
+        // A used sequence number lets the message land no more. The message itself may have used it.
+        let slotIsUsed = current > recorded
+        let isOver = slotIsUsed || holdIsOver(validUntil: validUntil, signedAt: signedAt, now: now)
+        return isOver ? .unverified : .unresolved
+    }
 }
 
 struct TonTransferIntentIdentity: Equatable, Hashable, Sendable {

@@ -17,6 +17,10 @@ enum LegacyTonConnectError: LocalizedError {
     case disabled
     /// The remote `ton_dapp_signing_enabled: false` veto is in force: transactions and sign-in proofs are refused.
     case signingPaused
+    /// An earlier payment of the account stopped this request: the user hears what became of it first.
+    case earlierPaymentFirst
+    /// This request was signed earlier, and nobody can say whether it went through.
+    case unverifiedOutcome
     /// A sign-in proof was requested for a site that the host serving the manifest does not vouch for.
     case unverifiedApplication(claimedHost: String, sourceHost: String)
 
@@ -30,6 +34,10 @@ enum LegacyTonConnectError: LocalizedError {
         case .unavailableBridge: return "The original TonConnect bridge is unavailable. Try again after the TON network loads."
         case .transportFailed: return "The TonConnect bridge could not be reached. Try again."
         case .busy: return "Finish the current TonConnect approval before opening another request."
+        case .earlierPaymentFirst:
+            return "An earlier transaction from this account had to be checked first. Nothing was sent."
+        case .unverifiedOutcome:
+            return "This transaction may have gone through. Check the account before requesting it again."
         case .disabled:
             return R.string.localizable.tonconnectDisabled(preferredLanguages: LegacyTonConnectProtocol.languages)
         case .signingPaused:

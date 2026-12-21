@@ -22,6 +22,8 @@ actor TonPendingIntentCoordinator {
 
     private let journal: TonPendingIntentJournaling
     private var statesBySender: [String: State] = [:]
+    /// The messages this run found that nobody can verify. Once the user has seen that, their record goes too.
+    private var unverifiedHashes: Set<String> = []
 
     init(journal: TonPendingIntentJournaling) {
         self.journal = journal
@@ -152,6 +154,17 @@ actor TonPendingIntentCoordinator {
         statesBySender[pending.identity.coordinationKey] = .pending(retained)
     }
 
+    /// The user is about to be told that nobody can say whether `pending` went through. Its record, which this
+    /// leaves as it is, stays until then.
+    func retainUnverified(_ pending: TonPendingSignedIntent) {
+        let key = pending.identity.coordinationKey
+        guard case let .retrying(stored) = statesBySender[key], stored.message == pending.message else {
+            return
+        }
+        statesBySender[key] = .pending(stored)
+        unverifiedHashes.insert(stored.message.messageHashHex)
+    }
+
     func abortBeforeExposure(_ identity: TonTransferIntentIdentity) {
         guard case let .preparing(existing) = statesBySender[identity.coordinationKey],
               existing == identity
@@ -159,6 +172,27 @@ actor TonPendingIntentCoordinator {
             return
         }
         statesBySender.removeValue(forKey: identity.coordinationKey)
+    }
+
+    /// The user has seen what became of a message: that it went through, or that nobody can say whether it did. Only
+    /// the user settles the second one; a website's reply goes through `acknowledgeConfirmed` alone.
+    func acknowledgeSeen(
+        senderRaw: String,
+        identity: TonTransferIntentIdentity,
+        messageHashHex: String
+    ) throws {
+        guard unverifiedHashes.contains(messageHashHex) else {
+            return try acknowledgeConfirmed(senderRaw: senderRaw, identity: identity, messageHashHex: messageHashHex)
+        }
+        guard case let .pending(pending) = statesBySender[senderRaw],
+              pending.identity == identity,
+              pending.message.messageHashHex == messageHashHex
+        else {
+            throw TonSendServiceError.differentPendingIntent(senderAddress: senderRaw)
+        }
+        try journal.delete(senderRaw: senderRaw, expectedMessageHashHex: messageHashHex)
+        statesBySender.removeValue(forKey: senderRaw)
+        unverifiedHashes.remove(messageHashHex)
     }
 
     func acknowledgeConfirmed(

@@ -1,6 +1,7 @@
 import CryptoKit
 @testable import fearless
 import SoraKeystore
+import TonAPI
 import TonSwift
 import XCTest
 
@@ -370,5 +371,545 @@ final class TonPendingIntentJournalTests: XCTestCase {
         func fetchKey(for _: String) throws -> Data { throw KeystoreError.unexpectedFail }
         func checkKey(for _: String) throws -> Bool { throw KeystoreError.unexpectedFail }
         func deleteKey(for _: String) throws { throw KeystoreError.unexpectedFail }
+    }
+}
+
+/// What becomes of a message whose outcome was unknown when the person confirms again. A missing answer is never taken
+/// for "it did not land": the person hears about it before anything else is signed, and no message holds for good.
+final class TonRecordedMessageTests: XCTestCase {
+    func testLostAnswer_whenALaggingServerStillShowsTheOldState_thenTheUserHearsBeforeAnythingIsSigned() async throws {
+        let wallet = try TonHeldWallet()
+        // The payment lands and its answer is lost. The server shows the state from before, long after its time.
+        wallet.server.shownSequenceNumber = 7
+        wallet.server.showsMessages = false
+        let hash = try await wallet.lose(wallet.payment())
+        XCTAssertEqual(wallet.server.executed, [hash])
+        wallet.now = wallet.start + 120 + 61
+
+        for request in try [wallet.payment(), wallet.payment(amount: "2000000"), wallet.payment()] {
+            let answer = try await wallet.confirm(request)
+            XCTAssertEqual(answer, .unverified(hash))
+        }
+        XCTAssertEqual(wallet.server.signedHashes, [hash], "Nothing else was signed")
+        XCTAssertEqual(try wallet.recordedHash(), hash, "The record stays until the user has seen that")
+
+        try await wallet.acknowledge(hash)
+        XCTAssertNil(try wallet.recordedHash())
+        // The user looked, and wants another one. The server is still behind, so it can't land, and is told as well.
+        let next = try await wallet.confirm(wallet.payment()).unknownHash()
+        XCTAssertNotEqual(next, hash)
+        XCTAssertEqual(wallet.server.executed, [hash])
+        wallet.server.shownSequenceNumber = nil
+        wallet.server.showsMessages = true
+        let told = try await wallet.confirm(wallet.payment())
+        XCTAssertEqual(told, .unverified(next))
+        XCTAssertEqual(wallet.server.executed, [hash])
+    }
+
+    func testMessage_whenThePhonesClockRunsAhead_thenTheUserHearsFirstAndOnlyOneCanLand() async throws {
+        let wallet = try TonHeldWallet()
+        wallet.server.executesAtOnce = false
+        let first = try await wallet.lose(wallet.payment())
+        // The phone's clock jumps an hour ahead. For the chain the message is still good.
+        wallet.now += 3600
+        let answer = try await wallet.confirm(wallet.payment())
+        XCTAssertEqual(answer, .unverified(first))
+        XCTAssertEqual(wallet.server.signedHashes, [first])
+
+        try await wallet.acknowledge(first)
+        let second = try await wallet.confirm(wallet.payment()).unknownHash()
+        wallet.server.execute()
+        XCTAssertEqual(wallet.server.broadcasts, [first, second])
+        XCTAssertEqual(wallet.server.executed, [first], "Both carry the same sequence number")
+    }
+
+    func testMessageThatMayStillLandHoldsTheAccountUntilAMinuteAfterItsTime() async throws {
+        let wallet = try TonHeldWallet()
+        wallet.server.executesAtOnce = false
+        let hash = try await wallet.lose(wallet.payment())
+        let record = try wallet.recordedBytes()
+        for (seconds, expected) in [
+            (0, TonHeldWallet.Answer.unknown(hash)), (180, .unknown(hash)), (181, .unverified(hash))
+        ] {
+            wallet.now = wallet.start + UInt64(seconds)
+            for request in try [wallet.payment(), wallet.payment(amount: "2000000"), wallet.jetton()] {
+                let answer = try await wallet.confirm(request)
+                XCTAssertEqual(answer, expected, "after \(seconds) s")
+            }
+        }
+        XCTAssertEqual(wallet.server.signedHashes, [hash])
+        XCTAssertEqual(try wallet.recordedBytes(), record)
+    }
+
+    func testUsedSequenceNumberIsToldWithoutWaitingForTheTime() async throws {
+        let wallet = try TonHeldWallet()
+        // Another wallet with the same key used the sequence number, so this message can't land.
+        wallet.server.executesAtOnce = false
+        let hash = try await wallet.lose(wallet.payment())
+        wallet.server.shownSequenceNumber = 8
+        let answer = try await wallet.confirm(wallet.payment())
+        XCTAssertEqual(answer, .unverified(hash))
+        try await wallet.acknowledge(hash)
+        let next = try await wallet.confirm(wallet.payment()).unknownHash()
+        XCTAssertNotEqual(next, hash)
+    }
+
+    func testMessageThatTheIndexShowsLateIsToldAsSent() async throws {
+        for sameAgain in [true, false] {
+            let wallet = try TonHeldWallet()
+            wallet.server.showsMessages = false
+            let hash = try await wallet.lose(wallet.payment())
+            // The account shows the used sequence number before the index of messages shows the message: the send and
+            // the new quote read the account three times, and the fourth read is the one after the look-up.
+            wallet.server.readsWallet = { server, reads in server.showsMessages = reads > 3 }
+            let answer = try await wallet.confirm(wallet.payment(amount: sameAgain ? "1000000" : "2000000"))
+            XCTAssertEqual(answer, sameAgain ? .sent(hash) : .wentThrough(hash))
+            XCTAssertEqual(wallet.server.signedHashes, [hash])
+        }
+    }
+
+    func testReadThatFailsKeepsTheRecordHoweverOldItIs() async throws {
+        let wallet = try TonHeldWallet()
+        wallet.server.executesAtOnce = false
+        let hash = try await wallet.lose(wallet.payment())
+        let record = try wallet.recordedBytes()
+        wallet.now += 100_000
+        let failures: [(String, (TonLaggingServer) -> Void)] = [
+            ("the look-up", { $0.failsLookUps = true }),
+            ("the account", { $0.failsWallet = true }),
+            ("the second look-up", { $0.readsWallet = { server, _ in server.failsLookUps = true } })
+        ]
+        for (name, fail) in failures {
+            let answer = try await wallet.confirm(wallet.payment()) { fail(wallet.server) }
+            XCTAssertEqual(answer, .unknown(hash), name)
+            XCTAssertEqual(try wallet.recordedBytes(), record, name)
+            wallet.server.failsLookUps = false
+            wallet.server.failsWallet = false
+            wallet.server.readsWallet = nil
+        }
+        XCTAssertEqual(wallet.server.signedHashes, [hash])
+        // The next good answers settle it.
+        let answer = try await wallet.confirm(wallet.payment())
+        XCTAssertEqual(answer, .unverified(hash))
+    }
+
+    func testMessageWhoseTransferFailedOnTheChainDoesNotHoldForGood() async throws {
+        let wallet = try TonHeldWallet()
+        let hash = try await wallet.lose(wallet.payment()) { wallet.server.refusesMessages = true }
+        let answer = try await wallet.confirm(wallet.payment())
+        XCTAssertEqual(answer, .unverified(hash))
+        try await wallet.acknowledge(hash)
+        wallet.server.refusesMessages = false
+        let next = try await wallet.confirm(wallet.payment())
+        XCTAssertNotEqual(next, .sent(hash))
+        XCTAssertEqual(wallet.server.executed.count, 2)
+    }
+
+    func testWebsitesMessageHoldsTheAccountForMinutesHoweverLongItCouldLand() async throws {
+        for validUntil in [1_700_000_000 + 10 * 365 * 86400, UInt64(UInt32.max)] as [UInt64] {
+            let wallet = try TonHeldWallet()
+            wallet.server.executesAtOnce = false
+            let request = try wallet.websiteRequest(validUntil: validUntil)
+            let hash = try await wallet.lose(request)
+            XCTAssertEqual(try wallet.record()?.message.validUntil, validUntil, "What the website asked for is signed")
+            wallet.now = wallet.start + 360
+            var answer = try await wallet.confirm(wallet.payment())
+            XCTAssertEqual(answer, .unknown(hash))
+            wallet.now += 1
+            answer = try await wallet.confirm(wallet.payment())
+            XCTAssertEqual(answer, .unverified(hash))
+            try await wallet.acknowledge(hash)
+            // The website's message can still land, but only instead of the next one.
+            let next = try await wallet.confirm(wallet.payment()).unknownHash()
+            wallet.server.execute()
+            XCTAssertEqual(wallet.server.broadcasts, [hash, next])
+            XCTAssertEqual(wallet.server.executed, [hash])
+        }
+    }
+
+    func testClockThatWasSetBackDoesNotHoldTheAccount() async throws {
+        for isWebsites in [false, true] {
+            let wallet = try TonHeldWallet()
+            wallet.server.executesAtOnce = false
+            let hash = isWebsites
+                ? try await wallet.lose(wallet.websiteRequest(validUntil: wallet.start + 100_000))
+                : try await wallet.lose(wallet.payment())
+            wallet.now = wallet.start - 3600
+            let answer = try await wallet.confirm(wallet.payment())
+            XCTAssertEqual(answer, .unverified(hash))
+        }
+    }
+
+    func testRecordOfAReleasedVersionIsToldOnceAndLetsTheNextGo() async throws {
+        // The bytes that 4.2.1 to 4.2.4 put into the Keychain are pinned in `TonPendingIntentJournalTests`; here they
+        // are read by another run of the app, which knows nothing else about the message.
+        let kinds: [(String, (TonHeldWallet) throws -> TonHeldWallet.Request)] = [
+            ("TON", { try .own($0.payment()) }),
+            ("jetton", { try .own($0.jetton()) }),
+            ("website", { try .website($0.websiteRequest(validUntil: UInt64(UInt32.max))) })
+        ]
+        for (kind, request) in kinds {
+            for isFoundation17Order in [false, true] {
+                let wallet = try TonHeldWallet()
+                wallet.server.executesAtOnce = false
+                let hash = try await wallet.lose(request(wallet))
+                if isFoundation17Order {
+                    try wallet.rewriteRecordInFoundation17Order()
+                }
+                let released = try wallet.recordedBytes()
+                wallet.restart()
+                wallet.now += 86400
+
+                var answer = try await wallet.confirm(wallet.payment(amount: "2000000"))
+                XCTAssertEqual(answer, .unverified(hash), kind)
+                XCTAssertEqual(try wallet.recordedBytes(), released, kind)
+                wallet.restart()
+                answer = try await wallet.confirm(wallet.payment(amount: "2000000"))
+                XCTAssertEqual(answer, .unverified(hash), "\(kind), told again after a restart")
+
+                try await wallet.acknowledge(hash)
+                XCTAssertNil(try wallet.recordedHash(), kind)
+                let next = try await wallet.confirm(wallet.payment(amount: "2000000")).unknownHash()
+                XCTAssertNotEqual(next, hash, kind)
+            }
+        }
+    }
+
+    func testWebsitesReplyNeverForgetsAMessageNobodyCanVerify() async throws {
+        let wallet = try TonHeldWallet()
+        wallet.server.executesAtOnce = false
+        let request = try wallet.websiteRequest(validUntil: wallet.start + 100_000)
+        let hash = try await wallet.lose(request)
+        wallet.now += 361
+        let answer = try await wallet.confirm(request)
+        XCTAssertEqual(answer, .unverified(hash))
+        do {
+            try await wallet.service().acknowledgeTonConnect(request: request, messageHashHex: hash)
+            XCTFail("Only the user settles it")
+        } catch {}
+        XCTAssertEqual(try wallet.recordedHash(), hash)
+
+        // The user's own payment is none of the website's either.
+        let own = try TonHeldWallet()
+        own.server.executesAtOnce = false
+        let payment = try await own.lose(own.payment())
+        own.now += 361
+        let blocked = try await own.confirm(request)
+        XCTAssertEqual(blocked, .unverified(payment))
+        try await own.service().acknowledgeTonConnect(request: request, messageHashHex: payment)
+        XCTAssertEqual(try own.recordedHash(), payment)
+    }
+
+    func testAnAcknowledgementBeforeTheUserWasToldChangesNothing() async throws {
+        let wallet = try TonHeldWallet()
+        wallet.server.executesAtOnce = false
+        let hash = try await wallet.lose(wallet.payment())
+        do {
+            try await wallet.acknowledge(hash)
+            XCTFail("Nobody was told about it yet")
+        } catch {}
+        XCTAssertEqual(try wallet.recordedHash(), hash)
+    }
+}
+
+/// An account that signs, its Keychain record and the server it asks, as the confirmation screen uses them.
+final class TonHeldWallet: @unchecked Sendable {
+    enum Request {
+        case own(TonNativeEstimateRequest)
+        case website(TonConnectTransferRequest)
+    }
+
+    enum Answer: Equatable {
+        case sent(String)
+        case unknown(String)
+        case wentThrough(String)
+        case unverified(String)
+
+        func unknownHash(file: StaticString = #filePath, line: UInt = #line) throws -> String {
+            guard case let .unknown(hash) = self else {
+                XCTFail("Expected an unknown outcome, not \(self)", file: file, line: line)
+                throw TonPendingIntentJournalError.unavailable
+            }
+            return hash
+        }
+    }
+
+    let start: UInt64
+    var now: UInt64
+    let server = TonLaggingServer()
+    let account: LegacyTonAccount
+    private let privateKey: Data
+    private let keystore = TonRecordKeystore()
+    private var coordinator: TonPendingIntentCoordinator
+
+    init(start: UInt64 = 1_700_000_000) throws {
+        self.start = start
+        now = start
+        account = try LegacyNativeTonFixture.account()
+        privateKey = try LegacyNativeTonFixture.privateKey()
+        coordinator = TonPendingIntentCoordinator(journal: TonKeychainPendingIntentJournal(keystore: keystore))
+    }
+
+    func restart() {
+        coordinator = TonPendingIntentCoordinator(journal: TonKeychainPendingIntentJournal(keystore: keystore))
+    }
+
+    func service() -> TonSendService {
+        TonSendService(remote: server, pendingCoordinator: coordinator, clock: { self.now })
+    }
+
+    func payment(amount: String = "1000000") throws -> TonNativeEstimateRequest {
+        TonNativeEstimateRequest(
+            publicKey: account.publicKey, senderAddress: account.address,
+            recipientAddress: "EQAimhPwOYc5Z1JP_pddxo82SHOl67T0Lklw91pKtSX2Q094", amountNanotons: amount, bounce: true
+        )
+    }
+
+    func jetton() throws -> TonNativeEstimateRequest {
+        let master = "0:" + String(repeating: "11", count: 32)
+        return try TonNativeEstimateRequest(
+            asset: .jetton(masterAddress: master), publicKey: account.publicKey, senderAddress: account.address,
+            recipientAddress: "0:" + String(repeating: "22", count: 32),
+            amountNanotons: TonJettonTransferDetails.attachedNanotons, bounce: true,
+            jetton: TonJettonTransferDetails(
+                masterAddress: master, recipientAddress: "0:" + String(repeating: "33", count: 32), amount: "5"
+            )
+        )
+    }
+
+    func websiteRequest(validUntil: UInt64, id: String = "session/rpc-1") throws -> TonConnectTransferRequest {
+        try TonConnectTransferRequest(
+            publicKey: account.publicKey, senderAddress: account.address, network: .mainnet, validUntil: validUntil,
+            replayIdentifier: id,
+            messages: [TonConnectTransferMessage(
+                recipientAddress: "0:" + String(repeating: "22", count: 32), amountNanotons: "123"
+            )]
+        )
+    }
+
+    /// Quotes and sends, as one confirmation does. `quoted` runs between the two.
+    func confirm(_ request: Request, quoted: () -> Void = {}) async throws -> Answer {
+        let service = service()
+        let credentials: () throws -> TonSigningCredentials = { [privateKey] in
+            TonSigningCredentials(mnemonic: "", legacyNativePrivateKey: privateKey)
+        }
+        do {
+            switch request {
+            case let .own(payment):
+                let quote = try await service.quote(payment)
+                quoted()
+                return try .sent(await service.send(
+                    payment, feeQuote: quote, legacyAccount: account, signingCredentials: credentials
+                ).messageHashHex)
+            case let .website(connect):
+                let quote = try await service.quoteTonConnect(connect)
+                quoted()
+                return try .sent(await service.sendTonConnect(
+                    connect, feeQuote: quote, legacyAccount: account, signingCredentials: credentials
+                ).messageHashHex)
+            }
+        } catch let TonSendServiceError.broadcastOutcomeUnknown(hash) {
+            return .unknown(hash)
+        } catch let TonSendServiceError.priorIntentConfirmed(identity, hash) {
+            XCTAssertEqual(try record()?.identity, identity)
+            return .wentThrough(hash)
+        } catch let TonSendServiceError.priorIntentUnverified(identity, hash) {
+            XCTAssertEqual(try record()?.identity, identity)
+            return .unverified(hash)
+        }
+    }
+
+    func confirm(_ request: TonNativeEstimateRequest, quoted: () -> Void = {}) async throws -> Answer {
+        try await confirm(.own(request), quoted: quoted)
+    }
+
+    func confirm(_ request: TonConnectTransferRequest) async throws -> Answer {
+        try await confirm(.website(request))
+    }
+
+    /// Sends `request`; its answer is lost on the way back.
+    func lose(_ request: Request, before: () -> Void = {}) async throws -> String {
+        before()
+        let showsMessages = server.showsMessages
+        server.showsMessages = false
+        defer { server.showsMessages = showsMessages }
+        return try await confirm(request).unknownHash()
+    }
+
+    func lose(_ request: TonNativeEstimateRequest, before: () -> Void = {}) async throws -> String {
+        try await lose(.own(request), before: before)
+    }
+
+    func lose(_ request: TonConnectTransferRequest) async throws -> String {
+        try await lose(.website(request))
+    }
+
+    /// The user closed the message about it.
+    func acknowledge(_ hash: String) async throws {
+        let identity = try XCTUnwrap(record()).identity
+        try await service().acknowledgeConfirmedTransfer(
+            senderAddress: account.address, identity: identity, messageHashHex: hash
+        )
+    }
+
+    func record() throws -> TonPendingSignedIntent? {
+        try TonKeychainPendingIntentJournal(keystore: keystore).load(senderRaw: senderRaw())
+    }
+
+    func recordedHash() throws -> String? {
+        try record()?.message.messageHashHex
+    }
+
+    func recordedBytes() throws -> [String: Data] {
+        keystore.keys
+    }
+
+    /// The order that released versions wrote on iOS 17 and later.
+    func rewriteRecordInFoundation17Order() throws {
+        for (tag, data) in keystore.keys {
+            var text = String(decoding: data, as: UTF8.self)
+            let fee = try XCTUnwrap(text.range(of: #""quotedFeeNanotons":[0-9]+,"#, options: .regularExpression))
+            let entry = String(text[fee])
+            text.removeSubrange(fee)
+            try text.insert(contentsOf: entry, at: XCTUnwrap(text.range(of: "\"quoteEndpointOrigin\":")).lowerBound)
+            XCTAssertNotEqual(Data(text.utf8), data)
+            keystore.keys[tag] = Data(text.utf8)
+        }
+    }
+
+    private func senderRaw() throws -> String {
+        try TonSwift.Address.parse(account.address).toRaw()
+    }
+}
+
+private final class TonRecordKeystore: KeystoreProtocol {
+    var keys: [String: Data] = [:]
+
+    func addKey(_ key: Data, with identifier: String) throws { keys[identifier] = key }
+    func updateKey(_ key: Data, with identifier: String) throws { keys[identifier] = key }
+    func checkKey(for identifier: String) throws -> Bool { keys[identifier] != nil }
+    func deleteKey(for identifier: String) throws { keys[identifier] = nil }
+    func fetchKey(for identifier: String) throws -> Data {
+        guard let key = keys[identifier] else {
+            throw KeystoreError.noKeyFound
+        }
+        return key
+    }
+}
+
+/// A chain that executes each sequence number once, behind a server that may show an older state.
+final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
+    let reviewedSignedOperationOrigin: String? = TonAPIClientFactory.canonicalAuthenticatedOrigin.absoluteString
+
+    private(set) var sequenceNumber: UInt64 = 7
+    /// The hashes of the messages that landed, in order.
+    private(set) var executed: [String] = []
+    private(set) var broadcasts: [String] = []
+    private(set) var signedHashes: [String] = []
+    private var waiting: [TonSignedExternalMessage] = []
+
+    /// Off: messages wait until `execute()`.
+    var executesAtOnce = true
+    /// The sequence number the server shows, when it is not the account's own.
+    var shownSequenceNumber: UInt64?
+    var showsMessages = true
+    /// The chain has another transaction for a message than the reviewed one.
+    var refusesMessages = false
+    var failsLookUps = false
+    var failsWallet = false
+    /// Runs as the account is read, with the number of reads so far.
+    var readsWallet: ((TonLaggingServer, Int) -> Void)?
+    private var walletReads = 0
+
+    /// Every waiting message lands if its sequence number is still free.
+    func execute() {
+        for message in waiting where message.sequenceNumber == sequenceNumber {
+            executed.append(message.messageHashHex)
+            sequenceNumber += 1
+        }
+        waiting = []
+    }
+
+    /// The waiting messages are never executed.
+    func drop() {
+        waiting = []
+    }
+
+    func jettonWallet(
+        ownerAddress _: String, assetAddress _: String, amount _: String, precision _: Int
+    ) async throws -> TonResolvedJettonWallet {
+        TonResolvedJettonWallet(
+            masterAddress: "0:" + String(repeating: "11", count: 32),
+            walletAddress: "0:" + String(repeating: "22", count: 32)
+        )
+    }
+
+    func walletState(address _: String) async throws -> TonWalletRemoteState {
+        guard !failsWallet else {
+            throw URLError(.timedOut)
+        }
+        walletReads += 1
+        readsWallet?(self, walletReads)
+        return TonWalletRemoteState(sequenceNumber: shownSequenceNumber ?? sequenceNumber, isInitialized: true)
+    }
+
+    func recipientRequiresMemo(address _: String) async throws -> Bool { false }
+
+    func emulateUnsigned(
+        message _: TonUnsignedEmulationMessage, intent: TonEmulationIntent
+    ) async throws -> TonEmulationResult {
+        try emulation(intent)
+    }
+
+    func emulateSigned(
+        message: TonSignedExternalMessage, intent: TonEmulationIntent
+    ) async throws -> TonEmulationResult {
+        signedHashes.append(message.messageHashHex)
+        return try emulation(intent)
+    }
+
+    func broadcast(message: TonSignedExternalMessage) async throws {
+        broadcasts.append(message.messageHashHex)
+        waiting.append(message)
+        if executesAtOnce {
+            execute()
+        }
+    }
+
+    func reconcile(
+        message: TonSignedExternalMessage, intent _: TonEmulationIntent
+    ) async throws -> TonReconciliationResult {
+        guard !failsLookUps else {
+            throw URLError(.timedOut)
+        }
+        guard showsMessages, executed.contains(message.messageHashHex) else {
+            return .notFound
+        }
+        guard !refusesMessages else {
+            throw TonTransferRemoteError.transferNotAccepted
+        }
+        return .confirmed
+    }
+
+    private func emulation(_ intent: TonEmulationIntent) throws -> TonEmulationResult {
+        guard intent.tonConnect != nil else {
+            return TonEmulationResult(accepted: true, totalFeeNanotons: 1000)
+        }
+        func account(_ address: String) -> [String: Any] {
+            ["address": address, "is_scam": false, "is_wallet": true]
+        }
+        let action: [String: Any] = [
+            "type": "TonTransfer", "status": "ok",
+            "TonTransfer": [
+                "sender": account(intent.senderAddress), "recipient": account(intent.recipientAddress), "amount": 123
+            ],
+            "simple_preview": ["name": "TON transfer", "description": "Fixture", "value": "123", "accounts": []]
+        ]
+        let actions = try JSONDecoder().decode(
+            [Components.Schemas.Action].self, from: JSONSerialization.data(withJSONObject: [action])
+        )
+        return try TonEmulationResult(
+            accepted: true, totalFeeNanotons: 1000, executionEffects: TonConnectExecutionEffects(actions: actions)
+        )
     }
 }

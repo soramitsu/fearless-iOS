@@ -1,5 +1,6 @@
 import XCTest
 import BigInt
+import SoraFoundation
 import SSFModels
 import TonSwift
 import Web3
@@ -206,6 +207,7 @@ final class CovHSendConfirmPresenterTests: XCTestCase {
         XCTAssertEqual(fixture.view.breaks, 1)
         XCTAssertEqual(fixture.wireframe.errors.count, 1)
         XCTAssertEqual(fixture.wireframe.extrinsicFailed, 1)
+        XCTAssertEqual(fixture.interactor.refreshCount, 1, "The failed attempt used up its quote")
     }
 
     func testTonPriorTransferConfirmedAcknowledgesAndRequotesOrReportsFailure() throws {
@@ -224,6 +226,51 @@ final class CovHSendConfirmPresenterTests: XCTestCase {
             XCTAssertEqual(fixture.interactor.refreshCount, acknowledged ? 1 : 0)
             XCTAssertEqual(fixture.wireframe.extrinsicFailed, acknowledged ? 0 : 1)
         }
+    }
+
+    func testTonPriorTransferThatNobodyCanVerifyIsForgottenOnlyAfterTheUserClosedItsSheet() throws {
+        let identity = try tonIdentity()
+        let error = TransferServiceError.tonPriorTransferUnverified(identity: identity, messageHashHex: messageHash)
+        for acknowledged in [true, false] {
+            let fixture = CovHSendConfirmPresenterFixture(chainAsset: tonNative())
+            fixture.interactor.acknowledgeResult = acknowledged
+            fixture.presenter.didTransfer(result: .failure(error))
+            XCTAssertEqual(fixture.view.loadingFlags.last, true, "The used quote can't be confirmed again")
+            XCTAssertEqual(fixture.view.breaks, 1)
+            XCTAssertTrue(fixture.interactor.acknowledgements.isEmpty)
+            let sheet = try XCTUnwrap(fixture.wireframe.sheets.last)
+            XCTAssertEqual(
+                sheet.title,
+                PendingSendError.priorSendUnverified(hash: messageHash)
+                    .title(locale: LocalizationManager.shared.selectedLocale)
+            )
+            XCTAssertTrue(sheet.message?.contains(messageHash) == true)
+            sheet.actions.first?.handler?()
+            XCTAssertEqual(fixture.pasteboard.string, messageHash)
+            XCTAssertTrue(fixture.interactor.acknowledgements.isEmpty)
+
+            sheet.dismissCompletion?()
+            XCTAssertEqual(fixture.interactor.acknowledgements.map(\.hash), [messageHash])
+            XCTAssertEqual(fixture.interactor.acknowledgements.first?.recovered, true)
+            XCTAssertEqual(fixture.interactor.refreshCount, acknowledged ? 1 : 0)
+            XCTAssertEqual(fixture.wireframe.extrinsicFailed, acknowledged ? 0 : 1)
+            XCTAssertEqual(fixture.interactor.submitCount, 0, "Nothing goes without another confirm")
+        }
+
+        // The lock screen took the sheet away: the next confirm tells it again.
+        let fixture = CovHSendConfirmPresenterFixture(chainAsset: tonNative())
+        fixture.presenter.didTransfer(result: .failure(error))
+        try XCTUnwrap(fixture.wireframe.sheets.last?.externalDismissalCompletion)()
+        XCTAssertTrue(fixture.interactor.acknowledgements.isEmpty)
+        XCTAssertEqual(fixture.interactor.refreshCount, 1)
+
+        let malformed = CovHSendConfirmPresenterFixture(chainAsset: tonNative())
+        malformed.presenter.didTransfer(
+            result: .failure(TransferServiceError.tonPriorTransferUnverified(identity: identity, messageHashHex: "XYZ"))
+        )
+        XCTAssertTrue(malformed.wireframe.sheets.isEmpty)
+        XCTAssertEqual(malformed.wireframe.extrinsicFailed, 1)
+        XCTAssertEqual(malformed.interactor.refreshCount, 1, "The failed attempt used up its quote")
     }
 
     func testBitcoinPriorUnresolvedRetryCloseAndReplaceChoices() throws {

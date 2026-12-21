@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import RobinHood
+import SoraFoundation
 import SoraKeystore
 import TonSwift
 import TweetNacl
@@ -31,6 +32,11 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
     private let selectedWallet: () -> MetaAccountModel?
     private let networkSelection: () -> String
     private let approval: ((String, String) async throws -> Bool)?
+    /// Tells the user what became of an earlier payment; returns whether they closed the message themselves.
+    // swiftformat:disable:next spaceAroundParens
+    typealias EarlierPaymentNotice = @MainActor (PendingSendError) async -> Bool
+    private let earlierPaymentNotice: EarlierPaymentNotice
+    private let makeSendService: (TonTransferNetwork) throws -> TonSendService
     /// The remote veto (`RemoteKillSwitch.tonConnect`); an absent key keeps TON Connect on.
     private let isEnabled: () -> Bool
     /// The remote signing veto (`RemoteKillSwitch.tonDappSigning`): transactions and `ton_proof` sign-ins, as on
@@ -107,6 +113,15 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             PinViewFactory.createScreenAuthorizationView(with: $0, cancellable: $1)
         },
         reportError: ((Error) -> Void)? = nil,
+        earlierPaymentNotice: @escaping EarlierPaymentNotice = {
+            await LegacyTonConnectEarlierPaymentSheet.present($0)
+        },
+        makeSendService: @escaping (TonTransferNetwork) throws -> TonSendService = { network in
+            guard let registry = ChainRegistryFacade.sharedRegistry as? ChainRegistry else {
+                throw LegacyTonConnectError.unavailableBridge
+            }
+            return try TonSendService(remote: TonAPIRemoteClient(factory: registry.getTonApiClientFactory(for: network)))
+        },
         logger: LoggerProtocol = Logger.shared,
         requestBackgroundTime: @escaping BackgroundTimeRequest = LegacyTonConnectBackgroundTime.request
     ) {
@@ -124,6 +139,8 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         self.replyRetryWait = replyRetryWait
         self.authorizationViewFactory = authorizationViewFactory
         self.reportError = reportError
+        self.earlierPaymentNotice = earlierPaymentNotice
+        self.makeSendService = makeSendService
         self.logger = logger
         self.requestBackgroundTime = requestBackgroundTime
         service = LegacyTonConnectService(store: store, replies: replies, transport: transport)
@@ -248,7 +265,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
     }
 
     /// In a window, with no presentation, dismissal or interactive transition in flight.
-    private static func isSettled(_ controller: UIViewController) -> Bool {
+    fileprivate static func isSettled(_ controller: UIViewController) -> Bool {
         controller.viewIfLoaded?.window != nil && controller.transitionCoordinator == nil
             && !controller.isBeingPresented && !controller.isBeingDismissed
     }
@@ -447,8 +464,18 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
               try await store.sessions().contains(session) else { throw LegacyTonConnectError.invalidSession }
         guard isEnabled() else { throw LegacyTonConnectError.disabled }
         guard isSigningEnabled() else { throw LegacyTonConnectError.signingPaused }
-        let result = try await sender.sendTonConnect(transfer, feeQuote: quote, legacyAccount: account) { [keystore] in
-            try account.signingCredentials(keystore: keystore, metaId: session.walletId)
+        let result: TonSentTransferTransaction
+        do {
+            result = try await sender.sendTonConnect(transfer, feeQuote: quote, legacyAccount: account) { [keystore] in
+                try account.signingCredentials(keystore: keystore, metaId: session.walletId)
+            }
+        } catch let TonSendServiceError.priorIntentConfirmed(identity, messageHashHex) {
+            await tell(.priorSendSucceeded(hash: messageHashHex), about: identity, account: account, sender: sender)
+            throw LegacyTonConnectError.earlierPaymentFirst
+        } catch let TonSendServiceError.priorIntentUnverified(identity, messageHashHex) {
+            await tell(.priorSendUnverified(hash: messageHashHex), about: identity, account: account, sender: sender)
+            let isThisRequest = try TonTransferIntentIdentity(request: transfer.estimateRequest) == identity
+            throw isThisRequest ? LegacyTonConnectError.unverifiedOutcome : .earlierPaymentFirst
         }
         return LegacyTonConnectRPCOutcome(
             response: try LegacyTonConnectProtocol.response(id: request.id, result: result.prepared.signedMessage.bocBase64),
@@ -495,13 +522,24 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         )
     }
 
+    /// Tells the user what became of an earlier payment that stopped a request, and forgets that payment only once
+    /// they have closed the message. Otherwise the next send or request tells it again.
+    @MainActor
+    private func tell(
+        _ earlier: PendingSendError, about identity: TonTransferIntentIdentity,
+        account: LegacyTonAccount, sender: TonSendService
+    ) async {
+        guard await earlierPaymentNotice(earlier), let hash = earlier.settledHash else { return }
+        try? await sender.acknowledgeConfirmedTransfer(
+            senderAddress: account.address, identity: identity, messageHashHex: hash
+        )
+    }
+
     private func sendService(network: String) throws -> TonSendService {
-        guard ["-239", "-3"].contains(network),
-              let registry = ChainRegistryFacade.sharedRegistry as? ChainRegistry else {
+        guard ["-239", "-3"].contains(network) else {
             throw LegacyTonConnectError.unavailableBridge
         }
-        let selected: TonTransferNetwork = network == "-3" ? .testnet : .mainnet
-        return TonSendService(remote: TonAPIRemoteClient(factory: try registry.getTonApiClientFactory(for: selected)))
+        return try makeSendService(network == "-3" ? .testnet : .mainnet)
     }
 
     @MainActor
@@ -766,6 +804,47 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
     private static func formatTon(_ nanotons: String) -> String {
         guard let value = Decimal(string: nanotons) else { return nanotons }
         return NSDecimalNumber(decimal: value / 1_000_000_000).stringValue
+    }
+}
+
+/// The sheet the transfers use, over whatever is on screen when an earlier payment stops a website's request.
+private final class LegacyTonConnectEarlierPaymentSheet: SheetAlertPresentable, ControllerBackedProtocol {
+    let controller: UIViewController
+    let isSetup = true
+
+    private init(controller: UIViewController) {
+        self.controller = controller
+    }
+
+    /// Returns true once the user closed it, and false when it could not be shown or something else took it away.
+    @MainActor
+    static func present(_ earlier: PendingSendError) async -> Bool {
+        // Never over the PIN screen or the re-lock cover.
+        guard UIApplication.shared.applicationState == .active, !ApplicationLockState.shared.isLocked,
+              let top = UIApplication.topViewController(), LegacyTonConnectCoordinator.isSettled(top) else {
+            return false
+        }
+        return await withCheckedContinuation { continuation in
+            var resumed = false
+            let resume: (Bool) -> Void = { seen in
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: seen)
+            }
+            let screen = LegacyTonConnectEarlierPaymentSheet(controller: top)
+            screen.present(
+                viewModel: earlier.sheetViewModel(
+                    locale: LocalizationManager.shared.selectedLocale,
+                    externalDismissalCompletion: { resume(false) },
+                    markSeen: { _ in resume(true) }
+                ),
+                from: screen
+            )
+            // UIKit declines a presentation during another transition and only logs it.
+            if !(top.presentedViewController is SheetAletViewController) {
+                resume(false)
+            }
+        }
     }
 }
 

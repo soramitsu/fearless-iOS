@@ -33,6 +33,8 @@ enum TransferServiceError: Error {
     case transferFailed(reason: String)
     case tonProductionSendDisabled
     case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String)
+    /// Nobody can say whether an earlier TON transfer went through; this one was not sent.
+    case tonPriorTransferUnverified(identity: TonTransferIntentIdentity, messageHashHex: String)
     case tonBroadcastOutcomeUnknown(messageHashHex: String)
     case bitcoinSendPaused
     case solanaSendPaused
@@ -1148,6 +1150,12 @@ final class TonTransferService: TransferServiceProtocol {
         } catch let error as TonSendServiceError {
             if case let .priorIntentConfirmed(identity, messageHashHex) = error {
                 throw TransferServiceError.tonPriorTransferConfirmed(
+                    identity: identity,
+                    messageHashHex: messageHashHex
+                )
+            }
+            if case let .priorIntentUnverified(identity, messageHashHex) = error {
+                throw TransferServiceError.tonPriorTransferUnverified(
                     identity: identity,
                     messageHashHex: messageHashHex
                 )

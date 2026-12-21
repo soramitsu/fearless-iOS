@@ -258,6 +258,8 @@ private struct TonAPIAuthorizationMiddleware: ClientMiddleware {
 }
 
 final class TonAPIClientFactory {
+    /// Do not change the two origins without a migration. The record of a sent TON message names the one that it went
+    /// through, and is refused under any other: it would hold its sender for good.
     static let canonicalAuthenticatedOrigin = URL(string: "https://tonapi.io")!
     /// Binary-owned allowlist for operations that expose a signed bearer BOC.
     /// Read-only balance clients may still use other valid registry nodes, but native

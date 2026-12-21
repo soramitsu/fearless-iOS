@@ -367,6 +367,7 @@ final class TonSendService: @unchecked Sendable {
         return try await broadcastAndReconcile(emulatedPending)
     }
 
+    /// The user has seen that this message went through, or that nobody can say whether it did.
     func acknowledgeConfirmedTransfer(
         senderAddress: String,
         identity: TonTransferIntentIdentity,
@@ -381,7 +382,7 @@ final class TonSendService: @unchecked Sendable {
         else {
             throw TonPendingIntentJournalError.corrupted
         }
-        try await pendingCoordinator.acknowledgeConfirmed(
+        try await pendingCoordinator.acknowledgeSeen(
             senderRaw: identity.coordinationKey,
             identity: identity,
             messageHashHex: messageHashHex
@@ -637,20 +638,68 @@ extension TonSendService {
     private func recoverPendingWithoutRebroadcast(
         _ pending: TonPendingSignedIntent
     ) async throws -> TonSentTransferTransaction {
-        if pending.confirmed {
+        switch await settle(pending) {
+        case .landed:
             return try await confirmedResult(pending)
+        case .unverified:
+            await pendingCoordinator.retainUnverified(pending)
+            throw TonSendServiceError.priorIntentUnverified(
+                identity: pending.identity,
+                messageHashHex: pending.message.messageHashHex
+            )
+        case .unresolved:
+            try? await pendingCoordinator.retainPending(pending)
+            throw TonSendServiceError.broadcastOutcomeUnknown(
+                messageHashHex: pending.message.messageHashHex
+            )
         }
+    }
+
+    /// A message landed if the chain names it. Without that, it holds the next one for as long as it may land, a few
+    /// minutes at most, or until something used its sequence number. Then the user is told that it can't be verified,
+    /// since it may have gone through.
+    private func settle(_ pending: TonPendingSignedIntent) async -> TonRecordedMessageSettlement {
+        guard !pending.confirmed else {
+            return .landed
+        }
+        // Never without a quote: the journal stores no message that lacks one.
+        guard let signedAt = pending.feeQuote?.templateCreatedAt else {
+            return .unresolved
+        }
+        func decide(_ lookUp: TonRecordedMessageSettlement.LookUp, current: UInt64?) -> TonRecordedMessageSettlement {
+            .decide(
+                lookUp: lookUp,
+                validUntil: pending.message.validUntil,
+                signedAt: signedAt,
+                now: clock(),
+                recorded: pending.message.sequenceNumber,
+                current: current
+            )
+        }
+
+        let first = await lookUp(pending)
+        guard first == .notFound || first == .notAccepted else {
+            return decide(first, current: nil)
+        }
+        // Read after the look-up: a message that lands in between has used its sequence number by now.
+        let current = try? await loadWalletState(senderAddress: pending.message.walletAddress).sequenceNumber
+        guard decide(first, current: current) == .unverified else {
+            return .unresolved
+        }
+        // The account can be ahead of the index of messages, so ask once more before calling it unverified.
+        let second = await lookUp(pending)
+        return decide(second, current: current)
+    }
+
+    private func lookUp(_ pending: TonPendingSignedIntent) async -> TonRecordedMessageSettlement.LookUp {
         do {
-            if try await reconciled(pending) {
-                return try await confirmedResult(pending)
-            }
+            return try await reconciled(pending) ? .landed : .notFound
+        } catch TonTransferRemoteError.transferNotAccepted {
+            return .notAccepted
         } catch {
             // A transport failure or malformed response cannot authorize another bearer BOC.
+            return .failed
         }
-        try? await pendingCoordinator.retainPending(pending)
-        throw TonSendServiceError.broadcastOutcomeUnknown(
-            messageHashHex: pending.message.messageHashHex
-        )
     }
 
     private func recoverDifferentPending(

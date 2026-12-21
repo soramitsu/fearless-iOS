@@ -2838,6 +2838,60 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
             )
             XCTAssertTrue(acknowledged)
         }
+
+        func testTonPriorTransferThatNobodyCanVerifyIsReportedOnceItWasSeenTheNextOneGoes() async throws {
+            let chain = makeTonTransferChain()
+            let wallet = try walletWithTonAccount(chainId: chain.chainId)
+            let transfer = try Transfer(
+                chainAsset: ChainAsset(chain: chain, asset: Self.tonAsset),
+                amount: BigUInt(100_000_000),
+                receiver: TonKeyDerivation.deriveAccount(mnemonic: Self.otherMnemonic).addressBounceable,
+                tip: nil,
+                appId: nil
+            )
+            let coordinator = TonPendingIntentCoordinator(journal: TonInMemoryPendingIntentJournal())
+            let remote = TonTransferRemoteStub()
+            remote.reconciliationResult = .notFound
+            func service(now: UInt64) -> TonTransferService {
+                TonTransferService(
+                    wallet: wallet,
+                    chain: chain,
+                    remote: remote,
+                    mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: Self.mnemonic),
+                    pendingCoordinator: coordinator,
+                    clock: { now }
+                )
+            }
+            let first = service(now: 1_700_000_000)
+            _ = try await prepareDisplayedTonFee(service: first, transfer: transfer)
+            var priorHash: String?
+            do {
+                _ = try await first.submit(transfer: transfer)
+            } catch let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) {
+                priorHash = messageHashHex
+            }
+            let hash = try XCTUnwrap(priorHash)
+
+            let later = service(now: 1_700_000_000 + 3600)
+            _ = try await prepareDisplayedTonFee(service: later, transfer: transfer)
+            var recovered: TonTransferIntentIdentity?
+            do {
+                _ = try await later.submit(transfer: transfer)
+            } catch let TransferServiceError.tonPriorTransferUnverified(identity, messageHashHex) {
+                recovered = identity
+                XCTAssertEqual(messageHashHex, hash)
+            }
+            let identity = try XCTUnwrap(recovered)
+            XCTAssertEqual(remote.broadcastMessageHashes, [hash])
+
+            let acknowledged = await later.acknowledgeRecoveredTransfer(hash: hash, identity: identity)
+            XCTAssertTrue(acknowledged)
+            remote.reconciliationResult = .confirmed
+            _ = try await prepareDisplayedTonFee(service: later, transfer: transfer)
+            let sent = try await later.submit(transfer: transfer)
+            XCTAssertNotEqual(sent, hash)
+            XCTAssertEqual(remote.broadcastMessageHashes, [hash, sent])
+        }
     #endif
 
     func testTonFeeEstimateNeverRequestsMnemonicOrProducesSignedEmulation() async throws {
