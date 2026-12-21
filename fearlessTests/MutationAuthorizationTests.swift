@@ -4,6 +4,7 @@ import XCTest
 import SSFUtils
 import RobinHood
 import SSFRuntimeCodingService
+import struct SSFExtrinsicKit.ExtrinsicSubmissionDraft
 import IrohaCrypto
 @testable import fearless
 
@@ -809,27 +810,23 @@ private extension Harness {
 
 extension MutationAuthorizationTests {
     func testSubmitAndWatchCarryFinalAuthorizationAndDisableReconnectReplay() throws {
-        for watch in [false, true] {
+        for method in [ExtrinsicSubmissionMethod.submit, .submitAndWatch] {
             let harness = try Harness()
             try harness.enable()
             let authorization = try harness.operation(intent: intent)
-            let signer = MutationFactorySigner(authorization: authorization)
-            let factory = mutationFactory()
-            let operations: [Operation]
-            if watch { operations = factory.submitAndWatch({ $0 }, signer: signer).allOperations }
-            else { operations = factory.submit({ builder, _ in builder }, signer: signer, numberOfExtrinsics: 1).allOperations }
-            let method = watch ? "author_submitAndWatchExtrinsic" : "author_submitExtrinsic"
-            let submission = try XCTUnwrap(operations.compactMap { $0 as? JSONRPCListOperation<String> }.first { $0.method == method })
+            var recorded: [ExtrinsicSubmissionDraft] = []
+            let operations = try submissionOperations(authorization, method: method) { recorded.append($0) }
+            let submission = operations.submission
+            XCTAssertEqual(submission.method, method == .submit ? "author_submitExtrinsic" : "author_submitAndWatchExtrinsic")
             XCTAssertFalse(submission.requestOptions.resendOnReconnect)
             let transportGuard = try XCTUnwrap(submission.requestOptions.writeAuthorization)
             XCTAssertThrowsError(try transportGuard.authorize { XCTFail("Send before signing") })
             try authorization.withKeyAccess {}
             try authorization.withSignature {}
-            let built = try XCTUnwrap(submission.dependencies.first as? BaseOperation<[Data]>)
-            built.result = .success([Data([1, 2, 3])])
-            submission.configurationBlock?()
+            operations.build(Data([1, 2, 3]))
             XCTAssertNil(submission.result)
             XCTAssertEqual(submission.parameters, ["0x010203"])
+            XCTAssertEqual(recorded.map(\.nonce), [7], "The hash is recorded before the hand-over")
             // Revocation after async construction must still stop the exact
             // guard carried to the SDK's final transport boundary.
             harness.authority.refreshFailed()
@@ -890,47 +887,88 @@ extension MutationAuthorizationTests {
         let harness = try Harness()
         try harness.enable()
         let authorization = try harness.operation(intent: intent, expectedCall: Data([9, 9]))
-        let wrapper = mutationFactory().submitAndWatch({ $0 }, signer: MutationFactorySigner(authorization: authorization))
-        let submission = try XCTUnwrap(wrapper.allOperations.compactMap { $0 as? JSONRPCListOperation<String> }
-            .first { $0.method == "author_submitAndWatchExtrinsic" })
+        let operations = try submissionOperations(authorization, method: .submitAndWatch) { _ in
+            XCTFail("An extrinsic the confirmed intent does not name is not recorded")
+        }
         try authorization.withKeyAccess {}
         try authorization.withSignature {}
-        let built = try XCTUnwrap(submission.dependencies.first as? BaseOperation<[Data]>)
-        built.result = .success([Data([0x0C, 1, 2, 3])])
-        submission.configurationBlock?()
-        XCTAssertNil(submission.parameters)
-        guard case let .failure(error)? = submission.result else {
+        operations.build(Data([0x0C, 1, 2, 3]))
+        XCTAssertNil(operations.submission.parameters)
+        guard case let .failure(error)? = operations.submission.result else {
             return XCTFail("The extrinsic must not be handed to transport")
         }
         XCTAssertEqual(error as? MutationAuthorizationError, .changedIntent)
     }
 
-    func testGuardedBatchIsRejectedBeforeConstructingTransactions() throws {
-        let harness = try Harness()
-        try harness.enable()
-        let signer = MutationFactorySigner(authorization: try harness.operation(intent: intent))
-        let wrapper = mutationFactory().submit({ _, _ in
-            XCTFail("Guarded batch constructed")
-            throw MutationAuthorizationError.changedIntent
-        }, signer: signer, numberOfExtrinsics: 2)
-        XCTAssertEqual(wrapper.allOperations.count, 1)
-        wrapper.targetOperation.start()
-        XCTAssertThrowsError(try XCTUnwrap(wrapper.targetOperation.result).get())
+    /// Nothing may leave the app that the pending-send gate could not record.
+    func testAnExtrinsicThatWasNotRecordedIsNotHandedToTransport() throws {
+        for method in [ExtrinsicSubmissionMethod.submit, .submitAndWatch] {
+            let operations = try submissionOperations(nil, method: method) { _ in throw PendingSendError.recordUnavailable }
+            operations.build(Data([1, 2, 3]))
+            XCTAssertNil(operations.submission.parameters)
+            guard case let .failure(error)? = operations.submission.result else {
+                return XCTFail("The extrinsic must not be handed to transport")
+            }
+            XCTAssertEqual(error as? PendingSendError, .recordUnavailable)
+        }
     }
 
-    func testLegacySubmissionRetainsExistingRpcOptions() throws {
-        let wrapper = mutationFactory().submit({ builder, _ in builder },
-                                               signer: MutationFactorySigner(authorization: nil), numberOfExtrinsics: 1)
-        let submission = try XCTUnwrap(wrapper.allOperations.compactMap { $0 as? JSONRPCListOperation<String> }
-            .first { $0.method == "author_submitExtrinsic" })
+    func testUnguardedSubmissionRetainsExistingRpcOptions() throws {
+        let submission = try submissionOperations(nil, method: .submit) { _ in }.submission
         XCTAssertNil(submission.requestOptions.writeAuthorization)
         XCTAssertTrue(submission.requestOptions.resendOnReconnect)
     }
 
-    private func mutationFactory() -> ExtrinsicOperationFactory {
+    /// The operations of one submission. `build` stands in for the node's answers and the signed extrinsic.
+    private struct SubmissionOperations {
+        let submission: JSONRPCListOperation<String>
+        let draft: ClosureOperation<Data>
+        let built: BaseOperation<[Data]>
+
+        func build(_ extrinsic: Data) {
+            built.result = .success([extrinsic])
+            draft.main()
+            submission.configurationBlock?()
+        }
+    }
+
+    private func submissionOperations(
+        _ authorization: MutationOperationAuthorization?,
+        method: ExtrinsicSubmissionMethod,
+        beforeSubmission: @escaping (ExtrinsicSubmissionDraft) throws -> Void
+    ) throws -> SubmissionOperations {
+        let era = ExtrinsicEraParameters(blockNumber: 100, extrinsicEra: .mortal(period: 64, phase: 36))
+        let operations = mutationFactory(era: era).submissionOperation(
+            { $0 },
+            signer: MutationFactorySigner(authorization: authorization),
+            method: method,
+            beforeSubmission: beforeSubmission
+        ).allOperations
+        let submission = try XCTUnwrap(operations.compactMap { $0 as? JSONRPCListOperation<String> }
+            .first { $0.method == method.name })
+        let draft = try XCTUnwrap(submission.dependencies.first as? ClosureOperation<Data>)
+        let built = try XCTUnwrap(draft.dependencies.first as? BaseOperation<[Data]>)
+        let nonce = try XCTUnwrap(operations.compactMap { $0 as? JSONRPCListOperation<UInt32> }.first)
+        nonce.result = .success(7)
+        return SubmissionOperations(submission: submission, draft: draft, built: built)
+    }
+
+    private func mutationFactory(era: ExtrinsicEraParameters) -> ExtrinsicOperationFactory {
         ExtrinsicOperationFactory(accountId: Data(repeating: 1, count: 32), chainFormat: .substrate(42),
                                   cryptoType: .sr25519, runtimeRegistry: MutationFactoryRuntime(), engine: MockConnection(),
-                                  expectedGenesisHash: String(repeating: "ab", count: 32))
+                                  expectedGenesisHash: String(repeating: "ab", count: 32),
+                                  eraOperationFactory: MutationFactoryEra(parameters: era))
+    }
+}
+
+private struct MutationFactoryEra: ExtrinsicEraOperationFactoryProtocol {
+    let parameters: ExtrinsicEraParameters
+
+    func createOperation(
+        from _: JSONRPCEngine,
+        runtimeService _: RuntimeCodingServiceProtocol
+    ) -> CompoundOperationWrapper<ExtrinsicEraParameters> {
+        CompoundOperationWrapper.createWithResult(parameters)
     }
 }
 

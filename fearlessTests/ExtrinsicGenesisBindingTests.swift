@@ -24,7 +24,7 @@ final class ExtrinsicGenesisBindingTests: XCTestCase {
         let signer = RecordingSigningWrapper()
         let factory = makeFactory(engine: engine, expectedGenesisHash: polkadot)
 
-        let wrapper = factory.submit({ $0 }, signer: signer)
+        let wrapper = submission(factory, signer: signer, method: .submit)
         OperationQueue().addOperations(wrapper.allOperations, waitUntilFinished: true)
 
         assertMismatch(wrapper.targetOperation.result)
@@ -37,13 +37,10 @@ final class ExtrinsicGenesisBindingTests: XCTestCase {
         let signer = RecordingSigningWrapper()
         let factory = makeFactory(engine: engine, expectedGenesisHash: polkadot)
 
-        let wrapper = factory.submitAndWatch({ $0 }, signer: signer)
+        let wrapper = submission(factory, signer: signer, method: .submitAndWatch)
         OperationQueue().addOperations(wrapper.allOperations, waitUntilFinished: true)
 
-        guard case let .success(outcome)? = wrapper.targetOperation.result else {
-            return XCTFail("The refusal is the submission result")
-        }
-        assertMismatch(outcome.result)
+        assertMismatch(wrapper.targetOperation.result)
         XCTAssertTrue(signer.payloads.isEmpty)
         XCTAssertTrue(engine.requests(for: RPCMethod.submitAndWatchExtrinsic).isEmpty)
     }
@@ -65,7 +62,7 @@ final class ExtrinsicGenesisBindingTests: XCTestCase {
         let signer = RecordingSigningWrapper()
         let factory = makeFactory(engine: engine, expectedGenesisHash: polkadot)
 
-        let wrapper = factory.submit({ $0 }, signer: signer)
+        let wrapper = submission(factory, signer: signer, method: .submit)
         OperationQueue().addOperations(wrapper.allOperations, waitUntilFinished: true)
 
         guard case let .failure(error)? = wrapper.targetOperation.result else {
@@ -206,6 +203,16 @@ final class ExtrinsicGenesisBindingTests: XCTestCase {
             expectedGenesisHash: expectedGenesisHash,
             eraOperationFactory: FixedEraOperationFactory()
         )
+    }
+
+    private func submission(
+        _ factory: ExtrinsicOperationFactory,
+        signer: SigningWrapperProtocol,
+        method: ExtrinsicSubmissionMethod
+    ) -> CompoundOperationWrapper<SubmittedExtrinsic> {
+        factory.submissionOperation({ $0 }, signer: signer, method: method) { _ in
+            XCTFail("An extrinsic that is not signed is not recorded either")
+        }
     }
 
     private func makeAccountResponse() -> ChainAccountResponse {

@@ -150,16 +150,6 @@ final class CovJFinExtrinsicService: ExtrinsicServiceProtocol {
         completion(submitResult)
     }
 
-    func submit(
-        _: @escaping ExtrinsicBuilderIndexedClosure,
-        signer _: SigningWrapperProtocol,
-        runningIn _: DispatchQueue,
-        numberOfExtrinsics _: Int,
-        completion: @escaping ExtrinsicSubmitIndexedClosure
-    ) {
-        completion([])
-    }
-
     func submitAndWatch(
         _: @escaping ExtrinsicBuilderClosure,
         signer _: SigningWrapperProtocol,

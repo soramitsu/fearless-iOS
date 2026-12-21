@@ -130,13 +130,6 @@ final class PoolDepositorService: ExtrinsicServiceProtocol {
         XCTFail("Creation must be one atomic extrinsic")
     }
 
-    func submit(
-        _: @escaping ExtrinsicBuilderIndexedClosure, signer _: SigningWrapperProtocol, runningIn _: DispatchQueue,
-        numberOfExtrinsics _: Int, completion _: @escaping ExtrinsicSubmitIndexedClosure
-    ) {
-        XCTFail("Creation must be one atomic extrinsic")
-    }
-
     func submitAndWatch(
         _: @escaping ExtrinsicBuilderClosure, signer _: SigningWrapperProtocol, runningIn _: DispatchQueue,
         completion _: @escaping ExtrinsicSubmitAndWatchClosure

@@ -970,20 +970,22 @@ final class CrossChainReviewedRouteTests: XCTestCase {
             pinnedGenesisHash: pinnedGenesisHash,
             eraOperationFactory: FixedEraOperationFactory()
         )
-        let wrapper = operationFactory.submitAndWatch(
+        let wrapper = operationFactory.submissionOperation(
             try ReviewedCrossChainCallBuilder().builder(
                 definition: lld,
                 capability: capability,
                 destinationAccountId: recipient,
                 amount: amount
             ),
-            signer: signer
+            signer: signer,
+            method: .submitAndWatch,
+            beforeSubmission: { _ in }
         )
         OperationQueue().addOperations(wrapper.allOperations, waitUntilFinished: true)
         guard case let .success(submission)? = wrapper.targetOperation.result else {
             throw BaseOperationError.unexpectedDependentResult
         }
-        XCTAssertEqual(try submission.result.get(), "subscription")
+        XCTAssertEqual(submission.reply, "subscription")
         let call = try ReviewedCrossChainCallLayout.expected(
             execution: lld.execution,
             destinationAccountId: recipient,

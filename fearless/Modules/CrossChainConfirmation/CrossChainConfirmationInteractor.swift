@@ -93,6 +93,9 @@ final class CrossChainConfirmationInteractor {
                 throw error
             }
             record.status = .inDoubt
+            if case let .outcomeUnknown(hash)? = error as? PendingSendError {
+                record.extrinsicHash = hash
+            }
             record.updatedAt = now()
             try? journal.save(record)
             throw ReviewedCrossChainDispatchError.submissionInDoubt
@@ -125,6 +128,10 @@ final class CrossChainConfirmationInteractor {
     static func provesNothingWasSent(_ error: Error) -> Bool {
         if error is ReviewedCrossChainSubmissionError || error is MutationAuthorizationError {
             return true
+        }
+        if let pendingSendError = error as? PendingSendError {
+            // The pending-send gate refused it before signing, or its answer was lost after it left the app.
+            return pendingSendError.provesNothingWasSent
         }
         guard let rpcError = error as? JSONRPCError else { return false }
         // Substrate author/error.rs: format/verification failures and explicit pool refusals.

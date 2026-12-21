@@ -25,7 +25,7 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     case cancelUnavailable
     /// The cancel's fee rose above the one the person confirmed; nothing was signed.
     case cancelFeeRose
-    /// A Substrate transfer would have had no mortal era, so it could never expire and would hold the account until
+    /// A Substrate extrinsic would have had no mortal era, so it could never expire and would hold the account until
     /// it was included; nothing was recorded, signed or sent.
     case mortalEraUnavailable
 
@@ -64,6 +64,14 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
              .cancelFeeRose, .mortalEraUnavailable:
             return nil
         }
+    }
+
+    /// Whether this send certainly did not leave the app. Only a lost answer leaves that open.
+    var provesNothingWasSent: Bool {
+        if case .outcomeUnknown = self {
+            return false
+        }
+        return true
     }
 
     /// The answer a dApp gets: fixed text that names no transaction, account or amount.

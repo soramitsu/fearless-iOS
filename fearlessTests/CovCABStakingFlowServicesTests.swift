@@ -159,16 +159,6 @@ final class CovCABSFSExtrinsicService: ExtrinsicServiceProtocol {
         completionClosure(.failure(CovCABSFSError.failed))
     }
 
-    func submit(
-        _: @escaping ExtrinsicBuilderIndexedClosure,
-        signer _: SigningWrapperProtocol,
-        runningIn _: DispatchQueue,
-        numberOfExtrinsics _: Int,
-        completion completionClosure: @escaping ExtrinsicSubmitIndexedClosure
-    ) {
-        completionClosure([])
-    }
-
     func submitAndWatch(
         _: @escaping ExtrinsicBuilderClosure,
         signer _: SigningWrapperProtocol,

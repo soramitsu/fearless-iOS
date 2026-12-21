@@ -14,6 +14,8 @@
 		BB0C9C2B965ADF04274C0DFA /* SubstrateExtrinsicTrackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A363471928ED162E2A7A3F5B /* SubstrateExtrinsicTrackingTests.swift */; };
 		3558FA5404D5D93B4DA3C179 /* SubstrateTransferRetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3247B9D6927953366AACB3B9 /* SubstrateTransferRetryTests.swift */; };
 		77EC2B51CC028C6A9DB6B0ED /* SubstratePendingSendGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F57B7F91C53FC3540F303319 /* SubstratePendingSendGateTests.swift */; };
+		87113138A349FC3DE2FA86FB /* TrackedOperationNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A3A936999DBCFB5B3CA634 /* TrackedOperationNode.swift */; };
+		1792DB952009AAD133D73701 /* OperationDoubleSubmitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDDF9FC6CC1315828C4D9A00 /* OperationDoubleSubmitTests.swift */; };
 		B21DB1E9B87126738C3FB0F3 /* EvmPendingSendCancelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B224B34B31436B6D9F62E895 /* EvmPendingSendCancelTests.swift */; };
 		22C2A6F377864DF9818490B3 /* SubstratePendingSend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373E5D1F5985A23306B3A771 /* SubstratePendingSend.swift */; };
 		CDA607D47045E8973146E01B /* WalletConnectSendRetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED4047B217A9C5DF15A57FB9 /* WalletConnectSendRetryTests.swift */; };
@@ -4743,6 +4745,8 @@
 		A363471928ED162E2A7A3F5B /* SubstrateExtrinsicTrackingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubstrateExtrinsicTrackingTests.swift; sourceTree = "<group>"; };
 		3247B9D6927953366AACB3B9 /* SubstrateTransferRetryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubstrateTransferRetryTests.swift; sourceTree = "<group>"; };
 		F57B7F91C53FC3540F303319 /* SubstratePendingSendGateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubstratePendingSendGateTests.swift; sourceTree = "<group>"; };
+		D4A3A936999DBCFB5B3CA634 /* TrackedOperationNode.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrackedOperationNode.swift; sourceTree = "<group>"; };
+		FDDF9FC6CC1315828C4D9A00 /* OperationDoubleSubmitTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperationDoubleSubmitTests.swift; sourceTree = "<group>"; };
 		B224B34B31436B6D9F62E895 /* EvmPendingSendCancelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvmPendingSendCancelTests.swift; sourceTree = "<group>"; };
 		373E5D1F5985A23306B3A771 /* SubstratePendingSend.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubstratePendingSend.swift; sourceTree = "<group>"; };
 		ED4047B217A9C5DF15A57FB9 /* WalletConnectSendRetryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WalletConnectSendRetryTests.swift; sourceTree = "<group>"; };
@@ -9531,6 +9535,8 @@
 				B39963A50A617F8CEA9947D5 /* NftTransferRetryTests.swift */,
 				ED4047B217A9C5DF15A57FB9 /* WalletConnectSendRetryTests.swift */,
 				F57B7F91C53FC3540F303319 /* SubstratePendingSendGateTests.swift */,
+				D4A3A936999DBCFB5B3CA634 /* TrackedOperationNode.swift */,
+				FDDF9FC6CC1315828C4D9A00 /* OperationDoubleSubmitTests.swift */,
 				B224B34B31436B6D9F62E895 /* EvmPendingSendCancelTests.swift */,
 				3247B9D6927953366AACB3B9 /* SubstrateTransferRetryTests.swift */,
 				A363471928ED162E2A7A3F5B /* SubstrateExtrinsicTrackingTests.swift */,
@@ -26994,6 +27000,8 @@
 				DECC6EF3CCB6A08F4F0052BA /* NftTransferRetryTests.swift in Sources */,
 				CDA607D47045E8973146E01B /* WalletConnectSendRetryTests.swift in Sources */,
 				77EC2B51CC028C6A9DB6B0ED /* SubstratePendingSendGateTests.swift in Sources */,
+				87113138A349FC3DE2FA86FB /* TrackedOperationNode.swift in Sources */,
+				1792DB952009AAD133D73701 /* OperationDoubleSubmitTests.swift in Sources */,
 				B21DB1E9B87126738C3FB0F3 /* EvmPendingSendCancelTests.swift in Sources */,
 				3558FA5404D5D93B4DA3C179 /* SubstrateTransferRetryTests.swift in Sources */,
 				BB0C9C2B965ADF04274C0DFA /* SubstrateExtrinsicTrackingTests.swift in Sources */,

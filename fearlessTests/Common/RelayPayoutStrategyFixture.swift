@@ -135,14 +135,6 @@ final class RelayPayoutFeeFactory: ExtrinsicOperationFactoryProtocol {
         })
     }
 
-    func submit(_: @escaping ExtrinsicBuilderIndexedClosure, signer _: SigningWrapperProtocol, numberOfExtrinsics _: Int) -> CompoundOperationWrapper<[SubmitExtrinsicResult]> {
-        XCTFail("Submission must use the injected service")
-        return .createWithError(RelayPayoutProbeError.unexpected)
-    }
-
-    func submitAndWatch(_: @escaping ExtrinsicBuilderClosure, signer _: SigningWrapperProtocol) -> CompoundOperationWrapper<SubmitAndWatchExtrinsicResult> {
-        XCTFail("No watch operation expected"); return .createWithError(RelayPayoutProbeError.unexpected)
-    }
 
     func createGenesisBlockHashOperation() -> BaseOperation<String> {
         XCTFail("No genesis lookup expected"); return ClosureOperation { throw RelayPayoutProbeError.unexpected }
@@ -165,10 +157,6 @@ final class RelayPayoutExtrinsic: ExtrinsicServiceProtocol {
 
     func estimateFee(_: @escaping ExtrinsicBuilderIndexedClosure, runningIn _: DispatchQueue, numberOfExtrinsics _: Int, completion _: @escaping EstimateFeeIndexedClosure) {
         XCTFail("No indexed fee service")
-    }
-
-    func submit(_: @escaping ExtrinsicBuilderIndexedClosure, signer _: SigningWrapperProtocol, runningIn _: DispatchQueue, numberOfExtrinsics _: Int, completion _: @escaping ExtrinsicSubmitIndexedClosure) {
-        XCTFail("No indexed submit service")
     }
 
     func submitAndWatch(_: @escaping ExtrinsicBuilderClosure, signer _: SigningWrapperProtocol, runningIn _: DispatchQueue, completion _: @escaping ExtrinsicSubmitAndWatchClosure) {

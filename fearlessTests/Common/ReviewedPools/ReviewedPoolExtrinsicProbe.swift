@@ -54,10 +54,6 @@ final class ReviewedPoolExtrinsicProbe: ExtrinsicServiceProtocol {
         XCTFail("Liquidity must use one atomic extrinsic"); completion([])
     }
 
-    func submit(_: @escaping ExtrinsicBuilderIndexedClosure, signer _: SigningWrapperProtocol, runningIn _: DispatchQueue, numberOfExtrinsics _: Int, completion: @escaping ExtrinsicSubmitIndexedClosure) {
-        XCTFail("Liquidity must use one atomic extrinsic"); completion([])
-    }
-
     func submitAndWatch(_: @escaping ExtrinsicBuilderClosure, signer _: SigningWrapperProtocol, runningIn _: DispatchQueue, completion: @escaping ExtrinsicSubmitAndWatchClosure) {
         XCTFail("Unexpected watch request"); completion(.failure(ReviewedPoolFixtureError.remote), nil)
     }

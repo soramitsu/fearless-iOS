@@ -34,6 +34,10 @@ enum SubstrateSubmissionFailure {
         if let engineError = error as? JSONRPCEngineError {
             return engineError == .requestNotSent
         }
+        if error is MutationAuthorizationError {
+            // The last check before the socket write refused it; a write under way reports an unknown outcome instead.
+            return true
+        }
         guard let rpcError = error as? SSFUtils.JSONRPCError else {
             return false
         }

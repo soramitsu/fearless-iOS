@@ -1,11 +1,24 @@
 import IrohaCrypto
 import RobinHood
+import enum SSFExtrinsicKit.ExtrinsicSubmissionTrackingError
 import SSFModels
 import SSFUtils
 import XCTest
 @testable import fearless
 
 final class CovFExtrinsicCallbacksTests: XCTestCase {
+    private static let chainId = String(repeating: "5e", count: 32)
+
+    override func setUp() {
+        super.setUp()
+        SubstratePendingSendTestJournal.reset()
+    }
+
+    override func tearDown() {
+        SubstratePendingSendTestJournal.reset()
+        super.tearDown()
+    }
+
     func testSingleFeeDeliversSuccessFailureAndMissingResultOnRequestedQueue() throws {
         for mode in 0 ..< 3 {
             let fixture = try CovFExtrinsicFixture()
@@ -42,61 +55,86 @@ final class CovFExtrinsicCallbacksTests: XCTestCase {
         }
     }
 
-    func testSingleSubmitDeliversHashAndBothFailureStates() throws {
-        for mode in 0 ..< 3 {
-            let fixture = try CovFExtrinsicFixture()
-            let done = expectation(description: "submit \(mode)")
-            fixture.service.submit({ $0 }, signer: CovFUnusedSigner(), runningIn: .main) { result in
+    func testSubmitDeliversTheHashOrTheNodesRefusalOnRequestedQueue() throws {
+        let refusal = SSFUtils.JSONRPCError(message: "Invalid Transaction", code: 1010, data: "Inability to pay some fees")
+        for answer in [TrackedOperationNode.Answer.hash, .refuse(refusal)] {
+            let node = try TrackedOperationNode.remarks(chainId: Self.chainId)
+            node.answer = answer
+            let done = expectation(description: "submit \(answer)")
+            node.makeService(account: CovFFixtures.account).submit(
+                { try $0.adding(call: TrackedOperationNode.remark()) }, signer: TrackedOperationSigner(), runningIn: .main
+            ) { result in
                 XCTAssertTrue(Thread.isMainThread)
-                if mode == 0 { XCTAssertEqual(try? result.get(), "0xhash") }
-                else { XCTAssertNotNil(covFFailure(result)) }
+                if case .hash = answer { XCTAssertEqual(try? result.get(), try? node.hash(at: 0)) }
+                else { XCTAssertEqual((covFFailure(result) as? SSFUtils.JSONRPCError)?.code, refusal.code) }
                 done.fulfill()
             }
-            let result: Result<String, Error>? = mode == 0 ? .success("0xhash") : mode == 1 ? .failure(fixture.error) : nil
-            try fixture.manager.complete(result)
-            wait(for: [done], timeout: 5)
+            wait(for: [done], timeout: 30)
         }
     }
 
-    func testIndexedSubmissionReplicatesFailureAndKeepsSuccessfulOrder() throws {
-        for mode in 0 ..< 3 {
-            let fixture = try CovFExtrinsicFixture()
-            let done = expectation(description: "submissions \(mode)")
-            fixture.service.submit({ builder, _ in builder }, signer: CovFUnusedSigner(), runningIn: .main, numberOfExtrinsics: 2) { result in
+    func testSubmitAndWatchDeliversTheSubscriptionAndTheExtrinsicOrNothing() throws {
+        let refusal = SSFUtils.JSONRPCError(message: "Invalid Transaction", code: 1010, data: "Inability to pay some fees")
+        for answer in [TrackedOperationNode.Answer.hash, .refuse(refusal)] {
+            let node = try TrackedOperationNode.remarks(chainId: Self.chainId)
+            node.answer = answer
+            let done = expectation(description: "watch \(answer)")
+            node.makeService(account: CovFFixtures.account).submitAndWatch(
+                { try $0.adding(call: TrackedOperationNode.remark()) }, signer: TrackedOperationSigner(), runningIn: .main
+            ) { result, extrinsic in
                 XCTAssertTrue(Thread.isMainThread)
-                XCTAssertEqual(result.count, 2)
-                if mode == 0 { XCTAssertEqual(result.compactMap { try? $0.get() }, ["first", "second"]) }
-                else { result.forEach { XCTAssertNotNil(covFFailure($0)) } }
-                done.fulfill()
-            }
-            let result: Result<[SubmitExtrinsicResult], Error>? = mode == 0 ? .success([.success("first"), .success("second")])
-                : mode == 1 ? .failure(fixture.error) : nil
-            try fixture.manager.complete(result)
-            wait(for: [done], timeout: 5)
-        }
-    }
-
-    func testSubmitAndWatchPreservesInnerResultAndMapsParentFailures() throws {
-        for mode in 0 ..< 4 {
-            let fixture = try CovFExtrinsicFixture()
-            let done = expectation(description: "watch \(mode)")
-            fixture.service.submitAndWatch({ $0 }, signer: CovFUnusedSigner(), runningIn: .main) { result, hash in
-                XCTAssertTrue(Thread.isMainThread)
-                XCTAssertEqual(hash, mode < 2 ? "0xextrinsic" : nil)
-                if mode == 0 { XCTAssertEqual(try? result.get(), "finalized") }
-                else {
-                    let error = covFFailure(result)
-                    if mode == 1 { XCTAssertEqual(error as NSError?, fixture.error) }
-                    else { XCTAssertTrue(error is BaseOperationError) }
+                if case .hash = answer {
+                    XCTAssertEqual(try? result.get(), "watch")
+                    XCTAssertEqual(extrinsic, node.taken.first)
+                    XCTAssertNotNil(extrinsic)
+                } else {
+                    XCTAssertEqual((covFFailure(result) as? SSFUtils.JSONRPCError)?.code, refusal.code)
+                    XCTAssertNil(extrinsic)
                 }
                 done.fulfill()
             }
-            let inner: SubmitExtrinsicResult = mode == 0 ? .success("finalized") : .failure(fixture.error)
-            let result: Result<SubmitAndWatchExtrinsicResult, Error>? = mode < 2 ? .success((inner, "0xextrinsic"))
-                : mode == 2 ? .failure(fixture.error) : nil
-            try fixture.manager.complete(result)
+            wait(for: [done], timeout: 30)
+        }
+    }
+
+    /// Operations that end without a result were cancelled before anything was sent, so nothing holds the account.
+    @MainActor
+    func testACancelledSubmissionIsReportedAndHoldsNothing() async throws {
+        let manager = CovFCallbackOperations()
+        let service = try ExtrinsicService(
+            accountId: CovFFixtures.account, chainFormat: .substrate(42), cryptoType: .sr25519,
+            runtimeRegistry: TrackedOperationNode.remarks(chainId: Self.chainId).runtime, engine: MockConnection(),
+            expectedGenesisHash: Self.chainId, operationManager: manager
+        )
+        let results = CovFSubmitResults()
+        service.submit({ $0 }, signer: CovFUnusedSigner(), runningIn: .main) { results.values.append($0) }
+        await eventually("the submission is enqueued") { manager.batches.count == 1 }
+
+        try manager.complete(Result<SubmittedExtrinsic, Error>?.none)
+
+        await eventually("the result is delivered") { results.values.count == 1 }
+        XCTAssertTrue(try covFFailure(XCTUnwrap(results.values.first)) is BaseOperationError)
+        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+    }
+
+    /// A lost answer must hold the account on its chain. A service that was told no chain cannot do that, and sends
+    /// nothing.
+    func testAServiceThatNamesNoChainSubmitsNothing() throws {
+        let fixture = try CovFExtrinsicFixture()
+        for watch in [false, true] {
+            let done = expectation(description: "refused, watch: \(watch)")
+            let finish: (Result<String, Error>) -> Void = { result in
+                XCTAssertEqual(covFFailure(result) as? ExtrinsicSubmissionTrackingError, .unsupported)
+                done.fulfill()
+            }
+            if watch {
+                fixture.service.submitAndWatch({ $0 }, signer: CovFUnusedSigner(), runningIn: .main) { result, _ in finish(result) }
+            } else {
+                fixture.service.submit({ $0 }, signer: CovFUnusedSigner(), runningIn: .main, completion: finish)
+            }
             wait(for: [done], timeout: 5)
         }
+        XCTAssertTrue(fixture.manager.batches.isEmpty)
     }
 
     func testFeeProxyCoalescesInFlightRequestThenReplaysCachedSuccess() throws {
@@ -155,6 +193,10 @@ private final class CovFCallbackOperations: OperationManagerProtocol {
         target.result = result
         target.completionBlock?()
     }
+}
+
+private final class CovFSubmitResults {
+    var values: [Result<String, Error>] = []
 }
 
 private final class CovFUnusedSigner: SigningWrapperProtocol {

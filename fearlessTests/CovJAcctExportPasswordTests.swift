@@ -102,11 +102,6 @@ final class CovJAcctExtrinsicFactoryStub: ExtrinsicOperationFactoryProtocol {
     func estimateFeeOperation(_: @escaping ExtrinsicBuilderIndexedClosure, numberOfExtrinsics _: Int)
         -> CompoundOperationWrapper<[FeeExtrinsicResult]> { failing() }
 
-    func submit(_: @escaping ExtrinsicBuilderIndexedClosure, signer _: SigningWrapperProtocol, numberOfExtrinsics _: Int)
-        -> CompoundOperationWrapper<[SubmitExtrinsicResult]> { failing() }
-
-    func submitAndWatch(_: @escaping ExtrinsicBuilderClosure, signer _: SigningWrapperProtocol)
-        -> CompoundOperationWrapper<SubmitAndWatchExtrinsicResult> { failing() }
 
     func createGenesisBlockHashOperation() -> BaseOperation<String> {
         let genesis = genesis

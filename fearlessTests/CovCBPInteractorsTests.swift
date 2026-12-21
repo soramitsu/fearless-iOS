@@ -155,16 +155,6 @@ final class CovCBPINExtrinsicService: ExtrinsicServiceProtocol {
         completion(submitResult)
     }
 
-    func submit(
-        _: @escaping ExtrinsicBuilderIndexedClosure,
-        signer _: SigningWrapperProtocol,
-        runningIn _: DispatchQueue,
-        numberOfExtrinsics _: Int,
-        completion: @escaping ExtrinsicSubmitIndexedClosure
-    ) {
-        completion([])
-    }
-
     func submitAndWatch(
         _: @escaping ExtrinsicBuilderClosure,
         signer _: SigningWrapperProtocol,
@@ -253,20 +243,6 @@ final class CovCBPINOperationFactory: ExtrinsicOperationFactoryProtocol {
         CompoundOperationWrapper(targetOperation: ClosureOperation { [.success(RuntimeDispatchInfo(feeValue: 10_000_000_000))] })
     }
 
-    func submit(
-        _: @escaping ExtrinsicBuilderIndexedClosure,
-        signer _: SigningWrapperProtocol,
-        numberOfExtrinsics _: Int
-    ) -> CompoundOperationWrapper<[SubmitExtrinsicResult]> {
-        CompoundOperationWrapper(targetOperation: ClosureOperation { [] })
-    }
-
-    func submitAndWatch(
-        _: @escaping ExtrinsicBuilderClosure,
-        signer _: SigningWrapperProtocol
-    ) -> CompoundOperationWrapper<SubmitAndWatchExtrinsicResult> {
-        CompoundOperationWrapper(targetOperation: ClosureOperation { (result: .success("0x"), extrinsicHash: nil) })
-    }
 
     func createGenesisBlockHashOperation() -> BaseOperation<String> { ClosureOperation { "0x00" } }
 }

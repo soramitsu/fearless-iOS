@@ -414,17 +414,6 @@ final class CovHCCConfirmExtrinsicService: ExtrinsicServiceProtocol {
         queue.async { completionClosure(result) }
     }
 
-    func submit(
-        _: @escaping ExtrinsicBuilderIndexedClosure,
-        signer _: SigningWrapperProtocol,
-        runningIn queue: DispatchQueue,
-        numberOfExtrinsics: Int,
-        completion completionClosure: @escaping ExtrinsicSubmitIndexedClosure
-    ) {
-        let result = submitResult
-        queue.async { completionClosure(Array(repeating: result, count: numberOfExtrinsics)) }
-    }
-
     func submitAndWatch(
         _: @escaping ExtrinsicBuilderClosure,
         signer _: SigningWrapperProtocol,

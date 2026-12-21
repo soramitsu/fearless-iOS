@@ -4,11 +4,16 @@ import SSFUtils
 import IrohaCrypto
 import SSFModels
 import SSFRuntimeCodingService
+import typealias SSFExtrinsicKit.ExtrinsicBeforeSubmissionClosure
+import enum SSFExtrinsicKit.ExtrinsicSubmissionTrackingError
+import struct SSFExtrinsicKit.ExtrinsicSubmissionDraft
 import class SSFExtrinsicKit.VerifiedGenesisHashOperation
 
 typealias ExtrinsicBuilderClosure = (ExtrinsicBuilderProtocol) throws -> (ExtrinsicBuilderProtocol)
 typealias ExtrinsicBuilderIndexedClosure = (ExtrinsicBuilderProtocol, Int) throws -> (ExtrinsicBuilderProtocol)
 
+/// What a caller outside `ExtrinsicService` may build: fee estimates and the genesis hash. Submissions are left out on
+/// purpose. `ExtrinsicService` alone makes them, through the gate that records them.
 protocol ExtrinsicOperationFactoryProtocol {
     func estimateFeeOperation(
         _ closure: @escaping ExtrinsicBuilderIndexedClosure,
@@ -16,18 +21,41 @@ protocol ExtrinsicOperationFactoryProtocol {
     )
         -> CompoundOperationWrapper<[FeeExtrinsicResult]>
 
-    func submit(
-        _ closure: @escaping ExtrinsicBuilderIndexedClosure,
-        signer: SigningWrapperProtocol,
-        numberOfExtrinsics: Int
-    ) -> CompoundOperationWrapper<[SubmitExtrinsicResult]>
-
-    func submitAndWatch(
-        _ closure: @escaping ExtrinsicBuilderClosure,
-        signer: SigningWrapperProtocol
-    ) -> CompoundOperationWrapper<SubmitAndWatchExtrinsicResult>
-
     func createGenesisBlockHashOperation() -> BaseOperation<String>
+}
+
+/// How the node is asked to take a signed extrinsic.
+enum ExtrinsicSubmissionMethod {
+    /// Answers with the extrinsic's hash.
+    case submit
+    /// Answers with the id of a subscription to the extrinsic's status.
+    case submitAndWatch
+
+    var name: String {
+        switch self {
+        case .submit:
+            return RPCMethod.submitExtrinsic
+        case .submitAndWatch:
+            return "author_submitAndWatchExtrinsic"
+        }
+    }
+
+    var timeout: Int {
+        switch self {
+        case .submit:
+            return 10
+        case .submitAndWatch:
+            return 60
+        }
+    }
+}
+
+/// An extrinsic the node took.
+struct SubmittedExtrinsic: Equatable {
+    /// The hash, or the subscription id, the node answered with.
+    let reply: String
+    /// 0x-prefixed encoded extrinsic.
+    let extrinsic: String
 }
 
 extension ExtrinsicOperationFactoryProtocol {
@@ -55,36 +83,6 @@ extension ExtrinsicOperationFactoryProtocol {
         return CompoundOperationWrapper(
             targetOperation: resultMappingOperation,
             dependencies: feeOperation.allOperations
-        )
-    }
-
-    func submit(
-        _ closure: @escaping ExtrinsicBuilderClosure,
-        signer: SigningWrapperProtocol
-    ) -> CompoundOperationWrapper<String> {
-        let wrapperClosure: ExtrinsicBuilderIndexedClosure = { builder, _ in
-            try closure(builder)
-        }
-
-        let submitOperation = submit(
-            wrapperClosure,
-            signer: signer,
-            numberOfExtrinsics: 1
-        )
-
-        let resultMappingOperation = ClosureOperation<String> {
-            guard let result = try submitOperation.targetOperation.extractNoCancellableResultData().first else {
-                throw BaseOperationError.unexpectedDependentResult
-            }
-
-            return try result.get()
-        }
-
-        resultMappingOperation.addDependency(submitOperation.targetOperation)
-
-        return CompoundOperationWrapper(
-            targetOperation: resultMappingOperation,
-            dependencies: submitOperation.allOperations
         )
     }
 }
@@ -128,6 +126,14 @@ final class ExtrinsicOperationFactory {
         (runtimeRegistry as? StakingRuntimeIdentifying).flatMap { AssetHubStakingRoute.staking(on: $0.chainId) }
     }
 
+    /// The account and chain a submission is recorded for: the chain whose genesis hash the extrinsic is signed against.
+    /// Nil when no caller named one, because the node's own answer is no identity to hold an account by.
+    var pendingSendScope: SubstratePendingSendScope? {
+        (pinnedGenesisHash ?? assetHubStakingRoute?.stakingChainId ?? expectedGenesisHash).flatMap {
+            SubstratePendingSendScope(chainId: $0, sender: accountId)
+        }
+    }
+
     private func createNonceOperation() -> BaseOperation<UInt32> {
         do {
             let address = try accountId.toAddress(using: chainFormat)
@@ -162,12 +168,15 @@ final class ExtrinsicOperationFactory {
         return requestOperation
     }
 
-    // swiftlint:disable:next function_body_length
-    private func createExtrinsicOperation(
+    // swiftlint:disable function_body_length
+    /// - Parameter requireMortalEra: refuse with `ExtrinsicSubmissionTrackingError.mortalEraUnavailable`, before
+    ///   anything is signed, when the era would be immortal.
+    private func createExtrinsicOperations(
         customClosure: @escaping ExtrinsicBuilderIndexedClosure,
         numberOfExtrinsics: Int,
+        requireMortalEra: Bool,
         signingClosure: @escaping (Data) throws -> Data
-    ) -> CompoundOperationWrapper<[Data]> {
+    ) -> BuiltExtrinsicOperations {
         let currentCryptoType = cryptoType
         let currentAccountId = accountId
         let currentChainFormat = chainFormat
@@ -197,6 +206,9 @@ final class ExtrinsicOperationFactory {
             let nonce = try nonceOperation.extractNoCancellableResultData()
             let codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
             let era = try eraWrapper.targetOperation.extractNoCancellableResultData().extrinsicEra
+            if requireMortalEra, case .immortal = era {
+                throw ExtrinsicSubmissionTrackingError.mortalEraUnavailable
+            }
             let eraBlockHash = try eraBlockOperation.extractNoCancellableResultData()
 
             let account: MultiAddress = codingFactory.metadata.multiAddressParameter(
@@ -246,11 +258,89 @@ final class ExtrinsicOperationFactory {
 
         dependencies.forEach { extrinsicsOperation.addDependency($0) }
 
-        return CompoundOperationWrapper(
-            targetOperation: extrinsicsOperation,
-            dependencies: dependencies
+        return BuiltExtrinsicOperations(
+            wrapper: CompoundOperationWrapper(targetOperation: extrinsicsOperation, dependencies: dependencies),
+            nonce: nonceOperation,
+            era: eraWrapper.targetOperation
         )
     }
+
+    /// Builds and signs one extrinsic, hands its draft to `beforeSubmission` and gives it to the node only if that
+    /// returns. For `ExtrinsicService` alone: `beforeSubmission` must record the draft with the pending-send gate.
+    func submissionOperation(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: SigningWrapperProtocol,
+        method: ExtrinsicSubmissionMethod,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure
+    ) -> CompoundOperationWrapper<SubmittedExtrinsic> {
+        // It must expire: only then can a submission whose outcome is unknown be settled.
+        let built = createExtrinsicOperations(
+            customClosure: { builder, _ in try closure(builder) },
+            numberOfExtrinsics: 1,
+            requireMortalEra: true,
+            signingClosure: { data in try signer.sign(data).rawData() }
+        )
+
+        // A failure here sends nothing.
+        let draftOperation = ClosureOperation<Data> {
+            guard let extrinsic = try built.wrapper.targetOperation.extractNoCancellableResultData().first else {
+                throw BaseOperationError.unexpectedDependentResult
+            }
+            let nonce = try built.nonce.extractNoCancellableResultData()
+            let era = try built.era.extractNoCancellableResultData()
+            let draft = try ExtrinsicSubmissionDraft(
+                extrinsic: extrinsic,
+                nonce: nonce,
+                era: era.extrinsicEra,
+                eraBlock: UInt64(era.blockNumber)
+            )
+            // The confirmed intent is checked first: an extrinsic it does not name is not even recorded.
+            try signer.mutationAuthorization?.bindSubmission(extrinsic: extrinsic, method: method.name)
+            try beforeSubmission(draft)
+            return extrinsic
+        }
+        draftOperation.addDependency(built.wrapper.targetOperation)
+
+        let submitOperation = JSONRPCListOperation<String>(
+            engine: engine,
+            method: method.name,
+            parameters: nil,
+            timeout: method.timeout,
+            requestOptions: signer.mutationAuthorization.map { JSONRPCOptions(writeAuthorization: $0) }
+                ?? JSONRPCOptions()
+        )
+        submitOperation.configurationBlock = {
+            do {
+                let extrinsic = try draftOperation.extractNoCancellableResultData()
+                submitOperation.parameters = [extrinsic.toHex(includePrefix: true)]
+            } catch {
+                submitOperation.result = .failure(error)
+            }
+        }
+        submitOperation.addDependency(draftOperation)
+
+        let submittedOperation = ClosureOperation<SubmittedExtrinsic> {
+            let reply = try submitOperation.extractNoCancellableResultData()
+            guard let extrinsic = submitOperation.parameters?.first else {
+                throw BaseOperationError.unexpectedDependentResult
+            }
+            return SubmittedExtrinsic(reply: reply, extrinsic: extrinsic)
+        }
+        submittedOperation.addDependency(submitOperation)
+
+        return CompoundOperationWrapper(
+            targetOperation: submittedOperation,
+            dependencies: built.wrapper.allOperations + [draftOperation, submitOperation]
+        )
+    }
+    // swiftlint:enable function_body_length
+}
+
+/// The extrinsics, and the nonce and era operations they were built from.
+private struct BuiltExtrinsicOperations {
+    let wrapper: CompoundOperationWrapper<[Data]>
+    let nonce: BaseOperation<UInt32>
+    let era: BaseOperation<ExtrinsicEraParameters>
 }
 
 extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
@@ -265,11 +355,12 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             try DummySigner(cryptoType: currentCryptoType).sign(data).rawData()
         }
 
-        let builderWrapper = createExtrinsicOperation(
+        let builderWrapper = createExtrinsicOperations(
             customClosure: closure,
             numberOfExtrinsics: numberOfExtrinsics,
+            requireMortalEra: false,
             signingClosure: signingClosure
-        )
+        ).wrapper
 
         let feeOperationList: [JSONRPCListOperation<RuntimeDispatchInfo>] =
             (0 ..< numberOfExtrinsics).map { index in
@@ -310,131 +401,6 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
         return CompoundOperationWrapper(
             targetOperation: wrapperOperation,
             dependencies: builderWrapper.allOperations + feeOperationList
-        )
-    }
-
-    func submitAndWatch(
-        _ closure: @escaping ExtrinsicBuilderClosure,
-        signer: SigningWrapperProtocol
-    ) -> CompoundOperationWrapper<SubmitAndWatchExtrinsicResult> {
-        let wrapperClosure: ExtrinsicBuilderIndexedClosure = { builder, _ in
-            try closure(builder)
-        }
-
-        let signingClosure: (Data) throws -> Data = { data in
-            try signer.sign(data).rawData()
-        }
-
-        let builderWrapper = createExtrinsicOperation(
-            customClosure: wrapperClosure,
-            numberOfExtrinsics: 1,
-            signingClosure: signingClosure
-        )
-
-        let submitOperation = JSONRPCListOperation<String>(
-            engine: engine,
-            method: "author_submitAndWatchExtrinsic",
-            parameters: nil,
-            timeout: 60,
-            requestOptions: signer.mutationAuthorization.map { JSONRPCOptions(writeAuthorization: $0) } ?? JSONRPCOptions()
-        )
-        submitOperation.configurationBlock = {
-            do {
-                guard let bytes = try builderWrapper
-                    .targetOperation
-                    .extractNoCancellableResultData()
-                    .first
-                else {
-                    throw BaseOperationError.unexpectedDependentResult
-                }
-
-                try signer.mutationAuthorization?.bindSubmission(
-                    extrinsic: bytes, method: "author_submitAndWatchExtrinsic"
-                )
-                submitOperation.parameters = [bytes.toHex(includePrefix: true)]
-            } catch {
-                submitOperation.result = .failure(error)
-            }
-        }
-
-        submitOperation.addDependency(builderWrapper.targetOperation)
-
-        let wrapperOperation = ClosureOperation<SubmitAndWatchExtrinsicResult> {
-            if let result = submitOperation.result {
-                return (result, submitOperation.parameters?.first)
-            } else {
-                throw BaseOperationError.unexpectedDependentResult
-            }
-        }
-
-        wrapperOperation.addDependency(submitOperation)
-
-        return CompoundOperationWrapper(
-            targetOperation: wrapperOperation,
-            dependencies: builderWrapper.allOperations + [submitOperation]
-        )
-    }
-
-    func submit(
-        _ closure: @escaping ExtrinsicBuilderIndexedClosure,
-        signer: SigningWrapperProtocol,
-        numberOfExtrinsics: Int
-    ) -> CompoundOperationWrapper<[SubmitExtrinsicResult]> {
-        guard signer.mutationAuthorization == nil || numberOfExtrinsics == 1 else {
-            return CompoundOperationWrapper.createWithError(MutationAuthorizationError.changedIntent)
-        }
-        let signingClosure: (Data) throws -> Data = { data in
-            try signer.sign(data).rawData()
-        }
-
-        let builderWrapper = createExtrinsicOperation(
-            customClosure: closure,
-            numberOfExtrinsics: numberOfExtrinsics,
-            signingClosure: signingClosure
-        )
-
-        let submitOperationList: [JSONRPCListOperation<String>] =
-            (0 ..< numberOfExtrinsics).map { index in
-                let submitOperation = JSONRPCListOperation<String>(
-                    engine: engine,
-                    method: RPCMethod.submitExtrinsic,
-                    requestOptions: signer.mutationAuthorization.map { JSONRPCOptions(writeAuthorization: $0) } ?? JSONRPCOptions()
-                )
-
-                submitOperation.configurationBlock = {
-                    do {
-                        let extrinsics = try builderWrapper.targetOperation.extractNoCancellableResultData()
-                        let bytes = extrinsics[index]
-                        let extrinsic = bytes.toHex(includePrefix: true)
-                        try signer.mutationAuthorization?.bindSubmission(extrinsic: bytes, method: RPCMethod.submitExtrinsic)
-                        submitOperation.parameters = [extrinsic]
-                    } catch {
-                        submitOperation.result = .failure(error)
-                    }
-                }
-
-                submitOperation.addDependency(builderWrapper.targetOperation)
-
-                return submitOperation
-            }
-
-        let wrapperOperation = ClosureOperation<[SubmitExtrinsicResult]> {
-            submitOperationList.map { submitOperation in
-                if let result = submitOperation.result {
-                    return result
-                } else {
-                    return .failure(BaseOperationError.parentOperationCancelled)
-                }
-            }
-        }
-
-        submitOperationList.forEach { submitOperation in
-            wrapperOperation.addDependency(submitOperation)
-        }
-
-        return CompoundOperationWrapper(
-            targetOperation: wrapperOperation,
-            dependencies: builderWrapper.allOperations + submitOperationList
         )
     }
 

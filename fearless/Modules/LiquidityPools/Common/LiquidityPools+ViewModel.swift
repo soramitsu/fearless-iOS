@@ -534,7 +534,12 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         let authorized = try await authorize(liquidityOperation)
         try Task.checkCancellation()
         try authorized.finalGuard()
-        return try await authorized.executor.submit(authorized.builder)
+        // An earlier extrinsic of the account is looked up before this one is built, so the
+        // check runs once more when the call is added, just before signing.
+        return try await authorized.executor.submit { builder in
+            try authorized.finalGuard()
+            return try authorized.builder(builder)
+        }
     }
 
     private func authorize(_ operation: PoolOperation) async throws -> AuthorizedSubmission {
