@@ -566,8 +566,11 @@ final class BitcoinTransferService: TransferServiceProtocol {
         account: BitcoinSendingAccount,
         context: BitcoinTransferContext
     ) async throws -> [BitcoinPendingBroadcast] {
-        var unresolved: [BitcoinPendingBroadcast] = []
-        for record in heldTransfers(of: account) {
+        var unresolved: [BitcoinPendingBroadcast] = [], checked: [BitcoinPendingBroadcast] = []
+        // Settling one transfer can record others again: those it replaced and that can still
+        // confirm. They are looked up too.
+        while let record = heldTransfers(of: account).first(where: { !checked.contains($0) }) {
+            checked.append(record)
             switch await sendService.checkPending(record, network: context.network, baseURL: context.baseURL) {
             case .none:
                 continue

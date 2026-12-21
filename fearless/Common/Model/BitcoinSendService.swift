@@ -115,8 +115,8 @@ final class BitcoinSendService {
             throw BitcoinSendServiceError.replacementDoesNotConflict
         }
 
-        if let scope {
-            let record = BitcoinPendingBroadcast(
+        let record = scope.map { scope in
+            BitcoinPendingBroadcast(
                 walletId: scope.walletId,
                 chainId: scope.chainId,
                 txid: prepared.transaction.txid,
@@ -129,8 +129,11 @@ final class BitcoinSendService {
                 },
                 createdAt: now(),
                 sourceAddress: sourceAddress,
-                replaced: replacing.flatMap(\.replacementLineage)
+                replaced: replacing.flatMap(\.replacementLineage),
+                superseded: replacing
             )
+        }
+        if let scope, let record {
             do {
                 try pendingStore.save(record, for: scope)
             } catch {
@@ -152,8 +155,11 @@ final class BitcoinSendService {
         } catch let error as BitcoinSendServiceError {
             switch error {
             case .broadcastNotSent, .broadcastRejected:
-                // No node has this transaction and nobody else holds it: it cannot land.
-                restore(replacing, clearing: prepared.transaction.txid, scope: scope)
+                // No node has this transaction and nobody else holds it: it cannot land. The
+                // transfers it was meant to replace are exactly as unresolved as before.
+                if let record {
+                    settle(record, leaving: replacing)
+                }
             default:
                 break
             }
@@ -169,8 +175,9 @@ final class BitcoinSendService {
         )
     }
 
-    /// Looks up a recorded transfer and forgets it once the indexers prove what became of it.
-    /// Builds and signs nothing.
+    /// Looks up a recorded transfer and forgets it once the indexers prove what became of it. What
+    /// it replaced and may still confirm is then recorded again on its own, for the caller to look
+    /// up in turn. Builds and signs nothing.
     func checkPending(
         _ record: BitcoinPendingBroadcast,
         network: BitcoinIndexerNetwork,
@@ -181,11 +188,10 @@ final class BitcoinSendService {
             forget(record)
             return .sent(txid: record.txid)
         case let .replacedTransferSeen(txid):
-            forget(record)
+            settle(record, leaving: record.mayStillConfirm(after: txid))
             return .sent(txid: txid)
-        case .dead:
-            forget(record)
-            return .none
+        case let .dead(lost):
+            return settle(record, leaving: record.mayStillConfirm(without: lost)) ? .none : .unresolved(record)
         case .unknown:
             return .unresolved(record)
         }
@@ -209,10 +215,10 @@ final class BitcoinSendService {
                 forget(record)
                 return record.txid
             case let .replacedTransferSeen(txid):
-                forget(record)
+                settle(record, leaving: record.mayStillConfirm(after: txid))
                 throw BitcoinSendServiceError.replacedTransferSent(txid: txid)
-            case .dead:
-                forget(record)
+            case let .dead(lost):
+                settle(record, leaving: record.mayStillConfirm(without: lost))
                 throw BitcoinSendServiceError.pendingTransferCannotConfirm(txid: record.txid)
             case .unknown:
                 throw BitcoinSendServiceError.broadcastOutcomeUnknown(txid: record.txid)
@@ -223,6 +229,30 @@ final class BitcoinSendService {
     /// Where the record is filed, whichever wallet asks.
     private func forget(_ record: BitcoinPendingBroadcast) {
         pendingStore.clear(txid: record.txid, for: record.scope)
+    }
+
+    /// Records each of `transfers` where it was filed, and only then lets go of `record`: a crash in
+    /// between leaves a transfer held twice, never one that nothing holds. Returns false, with
+    /// `record` still in place, when one could not be written.
+    @discardableResult
+    private func settle(_ record: BitcoinPendingBroadcast, leaving transfers: [BitcoinPendingBroadcast]) -> Bool {
+        let inPlace = transfers.firstIndex { $0.scope == record.scope }
+        do {
+            for (index, transfer) in transfers.enumerated() where index != inPlace {
+                let filed = pendingStore.pending(for: transfer.scope)
+                let isFree = filed.map { $0.txid == transfer.txid } ?? true
+                let transfer = isFree ? transfer : transfer.filedAlone
+                try pendingStore.save(transfer, for: transfer.scope)
+            }
+            if let inPlace {
+                try pendingStore.save(transfers[inPlace], for: record.scope)
+            } else {
+                forget(record)
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Returns once a node is known to hold the transaction. Throws `broadcastNotSent` or
@@ -267,28 +297,10 @@ final class BitcoinSendService {
         }
         throw BitcoinSendServiceError.broadcastOutcomeUnknown(txid: txid)
     }
-
-    /// A replacement that provably never left the device leaves the transfers it was meant to
-    /// replace exactly as unresolved as before, each where it was filed.
-    private func restore(
-        _ replacing: [BitcoinPendingBroadcast],
-        clearing txid: String,
-        scope: BitcoinPendingBroadcastScope?
-    ) {
-        guard let scope else {
-            return
-        }
-        for replaced in replacing {
-            try? pendingStore.save(replaced, for: replaced.scope)
-        }
-        if !replacing.contains(where: { $0.scope == scope }) {
-            pendingStore.clear(txid: txid, for: scope)
-        }
-    }
 }
 
 enum BitcoinPendingBroadcastCheck: Equatable {
-    /// It can never confirm; it is no longer tracked.
+    /// It can never confirm; it is no longer tracked. A transfer it replaced may be, again.
     case none
     /// An earlier transfer reached the network; it is no longer tracked.
     case sent(txid: String)

@@ -24,14 +24,14 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
         let recipientAddress: String
     }
 
-    let walletId: String
+    private(set) var walletId: String
     let chainId: String
     let txid: String
     let txHex: String
     let amountSats: Int64
     let feeSats: Int64
     let recipientAddress: String
-    let inputs: [Input]
+    private(set) var inputs: [Input]
     let createdAt: Date
     /// The first receive address of the account that pays, which names it in every wallet.
     /// Missing on records of earlier versions; their input keys name the account then.
@@ -39,7 +39,12 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
     /// Set when the user chose to replace this transfer. The next payment must then spend
     /// every one of `inputs`, which makes it conflict with this transaction.
     var replacementAllowedAt: Date?
-    var replaced: [Replaced]
+    /// Every transfer this one supersedes, by name: the ones it replaced and what those replaced.
+    let replaced: [Replaced]
+    /// The transfers it replaced itself, each as it was recorded. This one spends every coin of
+    /// theirs, but its own fate says nothing about them: once it can't confirm, they still can.
+    /// Nil on records of earlier versions, which know them by name only.
+    let superseded: [BitcoinPendingBroadcast]?
 
     init(
         walletId: String,
@@ -53,7 +58,8 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
         createdAt: Date,
         sourceAddress: String? = nil,
         replacementAllowedAt: Date? = nil,
-        replaced: [Replaced] = []
+        replaced: [Replaced] = [],
+        superseded: [BitcoinPendingBroadcast]? = nil
     ) {
         self.walletId = walletId
         self.chainId = chainId
@@ -67,6 +73,7 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
         self.sourceAddress = sourceAddress
         self.replacementAllowedAt = replacementAllowedAt
         self.replaced = replaced
+        self.superseded = superseded
     }
 
     /// The wallet and network it is filed under.
@@ -82,6 +89,54 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
     /// replaced itself.
     var replacementLineage: [Replaced] {
         replaced + [asReplaced]
+    }
+
+    /// The same transfer in a slot of its own, for when another transfer took the one it had.
+    var filedAlone: BitcoinPendingBroadcast {
+        var record = self
+        record.walletId = [walletId, txid].joined(separator: "/")
+        return record
+    }
+
+    /// What may still confirm now that this transfer can't, because other confirmed transactions
+    /// spent `lost` of its coins: the transfers it replaced.
+    ///
+    /// A record of an earlier version only names them. Each spends coins of this one, so the record
+    /// stays for them with the coins that are left. That ends when one of them shows up, when the
+    /// last coin is spent elsewhere, or when the user replaces it: the next payment then spends
+    /// every coin left and excludes whichever of them could still confirm.
+    func mayStillConfirm(without lost: Set<BitcoinOutpoint>) -> [BitcoinPendingBroadcast] {
+        if let superseded {
+            return superseded
+        }
+        var record = self
+        record.inputs = inputs.filter { !lost.contains($0.outpoint.normalized) }
+        return replaced.isEmpty || record.inputs.isEmpty ? [] : [record]
+    }
+
+    /// What may still confirm now that `txid`, a transfer this one superseded, reached the network:
+    /// each superseded transfer that shares no coin with it. This one does share one.
+    func mayStillConfirm(after txid: String) -> [BitcoinPendingBroadcast] {
+        mayStillConfirm(after: txid, spending: Set(recorded(txid)?.inputs.map(\.outpoint.normalized) ?? []))
+    }
+
+    private func mayStillConfirm(after txid: String, spending coins: Set<BitcoinOutpoint>) -> [BitcoinPendingBroadcast] {
+        (superseded ?? []).flatMap { transfer -> [BitcoinPendingBroadcast] in
+            let isSuperseding = transfer.replacementLineage.contains { $0.txid.lowercased() == txid.lowercased() }
+            let conflicts = transfer.inputs.contains { coins.contains($0.outpoint.normalized) }
+            // One that knows its own replaced transfers by name only is judged later, coin by coin.
+            let namesOthers = transfer.superseded == nil && !transfer.replaced.isEmpty
+            guard isSuperseding || (conflicts && !namesOthers) else { return [transfer] }
+            return transfer.mayStillConfirm(after: txid, spending: coins)
+        }
+    }
+
+    private func recorded(_ txid: String) -> BitcoinPendingBroadcast? {
+        for transfer in superseded ?? [] {
+            if transfer.txid.lowercased() == txid.lowercased() { return transfer }
+            if let earlier = transfer.recorded(txid) { return earlier }
+        }
+        return nil
     }
 }
 
@@ -343,8 +398,9 @@ enum BitcoinPendingBroadcastStatus: Equatable {
     case seen(confirmed: Bool)
     /// A transfer this one was meant to replace is the one that reached the network.
     case replacedTransferSeen(txid: String)
-    /// A coin it spends was spent by a different confirmed transaction: it can never confirm.
-    case dead
+    /// These of its coins were spent by different confirmed transactions: it can never confirm. A
+    /// transfer it replaced that spends none of them still can.
+    case dead(lost: Set<BitcoinOutpoint>)
     /// Nothing proves either outcome; it may still be in flight.
     case unknown
 }
@@ -375,6 +431,7 @@ final class BitcoinPendingBroadcastResolver {
         // The mempool view of one service can lag another's, but who spent a coin is a fact:
         // if anything other than this transaction spent one of its inputs in a block, this
         // transaction is invalid for good.
+        var lost = Set<BitcoinOutpoint>()
         for input in record.inputs {
             guard
                 let outspend = try? await client.outspend(
@@ -396,10 +453,10 @@ final class BitcoinPendingBroadcastResolver {
                 return .replacedTransferSeen(txid: replaced.txid)
             }
             if outspend.status?.confirmed == true {
-                return .dead
+                lost.insert(input.outpoint.normalized)
             }
         }
 
-        return .unknown
+        return lost.isEmpty ? .unknown : .dead(lost: lost)
     }
 }

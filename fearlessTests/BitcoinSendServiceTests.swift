@@ -418,3 +418,196 @@ final class BitcoinSendServiceTests: XCTestCase {
         )
     }
 }
+
+// MARK: - Records of replaced transfers
+
+/// `BitcoinBroadcastAmbiguityTests` drives the same rules through the transfer service.
+final class BitcoinReplacedTransferRecordTests: XCTestCase {
+    private let first = BitcoinPendingBroadcastScope(walletId: "first", chainId: "bitcoin:mainnet")
+    private let second = BitcoinPendingBroadcastScope(walletId: "second", chainId: "bitcoin:mainnet")
+    private var suiteName = ""
+    private var store: BitcoinPendingBroadcastStore!
+    private var ledger: BitcoinTestLedger!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        suiteName = "BitcoinReplacedTransferRecordTests.\(UUID().uuidString)"
+        store = BitcoinPendingBroadcastStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), logger: nil)
+        ledger = BitcoinTestLedger()
+    }
+
+    override func tearDown() {
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        super.tearDown()
+    }
+
+    /// The replaced transfers are written back before the dead replacement goes, so whichever write
+    /// is the last one before a crash, something still holds each of them.
+    func testDeadReplacement_whenTheAppDiesBetweenTwoWrites_thenNoTransferIsLeftUnheld() async throws {
+        for writes in 0 ... 2 {
+            let one = record(first, "1a", spending: [coin()]), two = record(second, "2a", spending: [coin()])
+            let lost = coin()
+            let replacement = record(first, "3a", spending: outpoints(one, two) + [lost], replacing: [one, two])
+            try store.save(replacement, for: first)
+            store.clear(txid: two.txid, for: second)
+            ledger.spendElsewhere(lost, confirmed: true)
+
+            _ = await check(replacement, in: DyingStore(store, writes: writes))
+            for transfer in [one, two] {
+                let held = [first, second].compactMap(store.pending(for:)).flatMap { $0.replaced.map(\.txid) + [$0.txid] }
+                XCTAssertTrue(held.contains(transfer.txid), "\(transfer.txid) after \(writes) writes")
+            }
+
+            // The next check, after the restart, finishes it.
+            if let left = store.pending(for: first), left == replacement {
+                let result = await check(replacement, in: store)
+                XCTAssertEqual(result, .none)
+            }
+            XCTAssertEqual(store.pending(for: first), one)
+            XCTAssertEqual(store.pending(for: second), two)
+        }
+    }
+
+    /// Its slot has another transfer by now, which holds the account too: both stay.
+    func testDeadReplacement_whenTheSlotOfAReplacedTransferIsTaken_thenBothAreHeld() async throws {
+        let replaced = record(second, "1a", spending: [coin()]), newer = record(second, "2a", spending: [coin()])
+        let lost = coin()
+        let replacement = record(first, "3a", spending: outpoints(replaced) + [lost], replacing: [replaced])
+        try store.save(replacement, for: first)
+        try store.save(newer, for: second)
+        ledger.spendElsewhere(lost, confirmed: true)
+
+        let result = await check(replacement, in: store)
+
+        XCTAssertEqual(result, .none)
+        XCTAssertNil(store.pending(for: first))
+        XCTAssertEqual(store.pending(for: second), newer)
+        let held = store.pendingInOtherWallets(than: first)
+        XCTAssertEqual(Set(held.map(\.txid)), [replaced.txid, newer.txid])
+        let account = BitcoinSendingAccount(address: BitcoinTestWallet.address, descriptor: nil)
+        for record in held {
+            guard case .own = account.ownership(of: record) else { return XCTFail("\(record.txid) holds the account") }
+        }
+    }
+
+    /// The transfers a landed one shares a coin with are settled, however deep in the lineage; the
+    /// others can still confirm.
+    func testReplacedTransferLanded_thenOnlyTheTransfersItExcludesAreSettled() async throws {
+        let landed = record(first, "1a", spending: [coin()]), apart = record(second, "2a", spending: [coin()])
+        let middle = record(first, "3a", spending: outpoints(landed, apart), replacing: [landed, apart])
+        let shared = record(scope("third"), "4a", spending: outpoints(landed) + [coin()])
+        let other = record(scope("fourth"), "5a", spending: [coin()])
+        let last = record(
+            first, "6a", spending: Array(Set(outpoints(middle, shared, other))), replacing: [middle, shared, other]
+        )
+        try store.save(last, for: first)
+        ledger.spend(outpoints(landed)[0], by: landed.txid)
+
+        let result = await check(last, in: store)
+
+        XCTAssertEqual(result, .sent(txid: landed.txid))
+        XCTAssertNil(store.pending(for: first))
+        XCTAssertEqual(store.pending(for: second), apart)
+        XCTAssertNil(store.pending(for: scope("third")))
+        XCTAssertEqual(store.pending(for: scope("fourth")), other)
+    }
+
+    /// A replacement that never left the device puts them back in the same order of writes.
+    func testReplacementThatWasNeverSent_whenTheAppDiesBetweenTwoWrites_thenNoTransferIsLeftUnheld() async throws {
+        for writes in 0 ... 3 {
+            let one = record(first, "1a", spending: [coin(of: BitcoinTestWallet.address)])
+            let two = record(second, "2a", spending: [coin(of: BitcoinTestWallet.address)])
+            try store.save(one, for: first)
+            try store.save(two, for: second)
+            ledger.broadcastScript = [.fail(URLError(.notConnectedToInternet))]
+            let service = BitcoinSendService(
+                client: ledger, pendingStore: DyingStore(store, writes: writes), statusPolling: .once
+            )
+
+            _ = try? await service.send(
+                BitcoinSendRequest(
+                    mnemonic: BitcoinTestWallet.mnemonic, amountSats: 60000,
+                    sources: [BitcoinUtxoSource(address: BitcoinTestWallet.address, derivationPath: "m/84'/0'/0'/0/0")],
+                    recipientAddress: BitcoinTestWallet.recipient, feeRateSatPerVbyte: 2,
+                    requiredOutpoints: outpoints(one, two)
+                ),
+                scope: first, sourceAddress: BitcoinTestWallet.address, replacing: [one, two]
+            )
+
+            for transfer in [one, two] {
+                let held = [first, second].compactMap(store.pending(for:)).flatMap { $0.replaced.map(\.txid) + [$0.txid] }
+                XCTAssertTrue(held.contains(transfer.txid), "\(transfer.txid) after \(writes) writes")
+            }
+            [first, second].forEach { scope in
+                store.pending(for: scope).map { store.clear(txid: $0.txid, for: scope) }
+            }
+            [one, two].forEach { ledger.spendElsewhere($0.inputs[0].outpoint, confirmed: true) }
+        }
+    }
+
+    private func check(
+        _ record: BitcoinPendingBroadcast, in store: BitcoinPendingBroadcastStoring
+    ) async -> BitcoinPendingBroadcastCheck {
+        await BitcoinSendService(client: ledger, pendingStore: store, statusPolling: .once)
+            .checkPending(record, network: .mainnet, baseURL: nil)
+    }
+
+    private func scope(_ walletId: String) -> BitcoinPendingBroadcastScope {
+        BitcoinPendingBroadcastScope(walletId: walletId, chainId: "bitcoin:mainnet")
+    }
+
+    private func coin(of address: String = BitcoinTestWallet.recipient) -> BitcoinOutpoint {
+        ledger.fund(address, sats: 100_000)
+    }
+
+    private func outpoints(_ records: BitcoinPendingBroadcast...) -> [BitcoinOutpoint] {
+        records.flatMap { $0.inputs.map(\.outpoint) }
+    }
+
+    private func record(
+        _ scope: BitcoinPendingBroadcastScope,
+        _ name: String,
+        spending coins: [BitcoinOutpoint],
+        replacing: [BitcoinPendingBroadcast] = []
+    ) -> BitcoinPendingBroadcast {
+        BitcoinPendingBroadcast(
+            walletId: scope.walletId, chainId: scope.chainId, txid: String(repeating: name, count: 32), txHex: "0200",
+            amountSats: 50000, feeSats: 500, recipientAddress: BitcoinTestWallet.recipient,
+            inputs: coins.map { .init(txid: $0.txid, vout: $0.vout, valueSats: 100_000) },
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000), sourceAddress: BitcoinTestWallet.address,
+            replaced: replacing.flatMap(\.replacementLineage), superseded: replacing
+        )
+    }
+
+    /// The app is killed after `writes` changes: nothing after them is stored.
+    private final class DyingStore: BitcoinPendingBroadcastStoring {
+        private let base: BitcoinPendingBroadcastStore
+        private var writes: Int
+
+        init(_ base: BitcoinPendingBroadcastStore, writes: Int) {
+            self.base = base
+            self.writes = writes
+        }
+
+        func pending(for scope: BitcoinPendingBroadcastScope) -> BitcoinPendingBroadcast? {
+            base.pending(for: scope)
+        }
+
+        func pendingInOtherWallets(than scope: BitcoinPendingBroadcastScope) -> [BitcoinPendingBroadcast] {
+            base.pendingInOtherWallets(than: scope)
+        }
+
+        func save(_ record: BitcoinPendingBroadcast, for scope: BitcoinPendingBroadcastScope) throws {
+            if isAlive { try base.save(record, for: scope) }
+        }
+
+        func clear(txid: String, for scope: BitcoinPendingBroadcastScope) {
+            if isAlive { base.clear(txid: txid, for: scope) }
+        }
+
+        private var isAlive: Bool {
+            writes -= 1
+            return writes >= 0
+        }
+    }
+}

@@ -99,26 +99,40 @@ Each broadcast attempt is classified:
   electrs answers it with `{"confirmed":false}` for a transaction it has never seen). Found:
   success. Not found: "Transfer status is unknown", and the record stays.
 
-While a record exists, `submit` builds and signs nothing. It first asks the indexers what
-happened, using only lookups:
+While a record exists, `submit` builds and signs nothing for that account, in whichever wallet
+the transfer was recorded. It first asks the indexers what happened, using only lookups:
 
 - the transaction (or one it replaced) is known → the record is cleared and the user is told
   the earlier transfer was sent; nothing new is sent;
 - one of its coins was spent by another confirmed transaction → it can never confirm; the
-  record is cleared and the new transfer proceeds;
+  record is cleared and the new transfer proceeds, unless a transfer it replaced can still
+  confirm (below);
 - otherwise the user sees "An earlier transfer is unresolved" with **Retry the earlier
   transfer** (the same signed bytes again; the same txid, so it can only be the one payment),
   **Replace it with this transfer** (the new transaction must spend every coin of the
   earlier one, so the network can confirm at most one of them; its fee is quoted again
   before Confirm), and **Copy transaction ID**.
 
+A replacement spends every coin of the transfers it replaces, so it settles them when it
+lands. The reverse does not hold: a coin that kills the replacement may be one the replaced
+transfer never spent. The replacement's record therefore keeps the replaced transfers whole.
+When the replacement can't confirm, each of them is recorded again where it was filed and looked
+up by itself; when one of them is the one that landed, those that share no coin with it are. They
+are written before the replacement's record goes, so a crash in between can only leave more
+held. The next payment then has to exclude them like any other unresolved transfer. A record of
+an earlier version (before 4.2.5) names the replaced transfers without their coins: it stays for
+them with the coins that are left, until one of them shows up, every coin is spent elsewhere, or
+the user replaces it, which spends all the coins left.
+
 There is no time limit after which a record is forgotten: a transaction can stay in mempools
 for two weeks, and forgetting it would reopen the double payment. A record that cannot be
 decoded is moved aside (`bitcoin.pending_broadcast.unreadable:…`), never deleted, and does not
-block the wallet. One transfer per wallet and network is in flight at a time.
+block the wallet. One transfer per account and network is in flight at a time.
 
 Tests: `BitcoinBroadcastAmbiguityTests` (including the audit's case
-`testReplyLostAfterTheNodeAcceptedIt_thenASecondConfirmNeverSpendsOtherCoins`),
+`testReplyLostAfterTheNodeAcceptedIt_thenASecondConfirmNeverSpendsOtherCoins` and
+`testReplacement_whenItDiesByACoinTheReplacedTransferDidNotSpend_thenTheNextPaymentExcludesThatTransfer`),
+`BitcoinReplacedTransferRecordTests`,
 `SendDependencyErrorSurfacingTests.testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry`
 and the other Bitcoin sheet tests, and on regtest
 `testAmbiguousBroadcast_whenTheNodeTookItAndTheReplyWasLost_thenNoSecondPaymentIsEverBuilt`,
