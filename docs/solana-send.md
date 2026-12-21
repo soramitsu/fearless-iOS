@@ -92,16 +92,20 @@ The failover client:
   may have relayed it, the rest get the same bytes with preflight skipped;
 - asks every node for signature statuses: a signature counts as seen as soon as one node has
   it and as unseen only when at least one node answered;
-- treats a transaction as expired on a node only when that node has finalized past its last
-  valid block height and still has no trace of it, and reports every distinct host that proved
-  it (lowercased, without a trailing dot, port or path, so two spellings or two paths of one
-  host count once). A node that still accepts the blockhash vetoes the others; a landed status
-  anywhere wins.
+- treats a transaction as expired on a node only when that node shows the finalized block that
+  issued its blockhash, calls the blockhash invalid at a later finalized bank and still has no
+  trace of it, and reports every distinct host that proved it (lowercased, without a trailing
+  dot, port or path, so two spellings or two paths of one host count once). A node that can't
+  show that block (nodes prune blocks after hours to days, and older records name no slot to
+  look at) but says the rest neither proves the expiry nor overrules a node that does. A node
+  that still accepts the blockhash, has seen the transaction, or whose finalized bank is from
+  before the quote vetoes the others; a landed status anywhere wins.
 
 Tests: `SolanaRpcClientTests` (`testFailover*`, `testBroadcast*`,
 `testSignatureStatusesTakeTheMostConfirmedAnswerOfAnyNode`,
 `testResolveSignatureNeedsANodeThatProvesExpiryAndAnySightingWins`,
 `testResolveSignature_countsEachHostThatProvesExpiryOnce`,
+`testResolveSignature_whenANodePrunedTheBlock_thenItNeitherProvesNorVetoesTheExpiry`,
 `testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer`,
 `testOptionalProvider_whenAbsentOrUnusable_thenThePublicNodesServeAlone`,
 `testUserSelectedNodeIsAskedFirst`,
@@ -284,10 +288,12 @@ sender and recipient history.
 ## A broadcast whose outcome is unknown (double-pay guard)
 
 Every transfer is simulated (with signature verification) before it is sent. Before the
-signed transaction leaves the device it is recorded in `SolanaPendingBroadcastStore`
-(`UserDefaults`, key `solana.pending_broadcast:<walletId>:<chainId>`): signature, signed
-transaction and its last valid block height. It is public data once broadcast and holds no key
-material. If the record cannot be written, nothing is broadcast.
+signed transaction leaves the device it is recorded in `SolanaPendingBroadcastStore`: the
+signature, the signed transaction, its last valid block height, when it was signed, the
+network's genesis hash and the slot its blockhash was quoted at. The record is kept twice, in
+a journal file per wallet and network (`solana-pending-v1`) and in `UserDefaults` (key
+`solana.pending_broadcast:<walletId>:<chainId>`); either one holds. It is public data once
+broadcast and holds no key material. If the record cannot be written, nothing is broadcast.
 
 Each node's answer to the broadcast is classified (`SolanaBroadcastAttemptOutcome`):
 
@@ -310,34 +316,74 @@ seconds:
 - confirmed with an error → "The transfer failed": the amount did not move, the fee was paid;
 - the blockhash expired with no trace, proved by two distinct hosts, for a record signed less
   than six hours ago → "This transfer wasn't sent", the record is removed;
-- expired, but proved by one host only, or for an older record → "This transfer could not be
-  verified": the record is released, nothing is retried, and the user is asked to check the
-  balance and look the transaction up on Solscan before sending again. A node whose backend
-  lacks the slot's history answers nothing for a transaction that landed, and nodes keep only
-  hours to days of history (about 9 h on mainnet-beta, 22 h on Vibe Station, 50 h on
-  publicnode), so one host, or an old record, cannot prove that nothing left the wallet;
+- the same, but proved by one host only → the transfer is reported as still pending, with
+  **Copy transaction ID** and no invitation to pay again. The record stays, and its bytes are
+  not sent again, because they can't land. A node whose backend lacks the slot's history
+  answers nothing for a transaction that landed, so one host cannot prove that nothing left
+  the wallet; a second host can, as long as it keeps the history;
+- expired, for a record that is six hours old or older, or whose signing time is unusable →
+  "This transfer could not be verified": the record is released, nothing is sent, and the user
+  is asked to check the balance and look the transaction up on Solscan before sending again.
+  Nodes keep only hours to days of history (about 9 h on mainnet-beta, 22 h on Vibe Station,
+  50 h or more on publicnode), so no number of hosts can prove an old record's expiry. One node
+  that has no trace and calls the blockhash invalid is enough here, whether or not it can show
+  the block, provided that no other node objects;
 - still unknown → "Transfer status is unknown" with **Retry sending** (the same signed bytes,
   the same signature, so it can land at most once) and **Copy transaction ID**. A node that
   accepted it but has not confirmed it yet is reported as sent, and the record stays until it
   lands or expires.
 
-While a record exists, `submit` signs nothing new. It first asks the nodes what happened:
-landed → the user is told the earlier transfer was sent (if they were told its outcome was
-unknown) and nothing new is sent; expired as above → the record is cleared and the new
-transfer goes ahead (or, if the user had been told it was sent, they are told it did not go
-through); expired but unverified → the record is released, the new transfer stops with "Your
-earlier transfer could not be verified" (check the balance and Solscan), and confirming again
-sends it; otherwise "An earlier transfer is still in progress". A Solana transaction can only land until
-its blockhash expires (about 150 blocks, roughly a minute), so a record resolves within
-minutes; nothing is forgotten on a timer. A lookup that fails is never taken as "not sent". A
-record that cannot be decoded is moved aside (`solana.pending_broadcast.unreadable:…`) and
-does not lock the wallet's Solana. One transfer per wallet and network is in flight at a time.
+While a record exists, `submit` signs nothing new for that account, in whichever wallet the
+payment was recorded: a phrase imported twice gives two wallets with one account. It first
+asks the nodes what happened:
+
+- landed → the user is told the earlier transfer was sent (if they were told its outcome was
+  unknown) and nothing new is sent;
+- expired, proved by two hosts within six hours → the record is cleared and the new transfer
+  goes ahead (or, if the user had been told it was sent, they are told it did not go through);
+- proved by one host within six hours → the new transfer stops and the earlier one is still
+  pending;
+- expired and six hours old or older → the record is released, the new transfer stops with
+  "Your earlier transfer could not be verified" (check the balance and Solscan), and confirming
+  again sends it;
+- otherwise "An earlier transfer is still in progress".
+
+A Solana transaction can only land until its blockhash expires (about 150 blocks, roughly a
+minute), so with two reachable nodes a record resolves within minutes, and with one after six
+hours. Age alone releases nothing: a node has to say that it has no trace and that the
+blockhash is invalid. While a node still accepts the blockhash (the phone's clock may have been
+wrong when the payment was signed), has seen the transaction, or no node answers, the record
+holds at any age, and so does a transaction with a durable nonce, which never expires. A lookup
+that fails is never taken as "not sent".
+
+The one exception is a record that names no genesis hash, or another network's. No node here
+can be asked about it, and its bytes are never sent. For six hours it holds the account
+("Saved transfer needs review"); after that its blockhash has run out on every network and the
+record is released with the same warning as an old expired one. Only test builds from before
+15 October 2026 could write one.
+
+A record that cannot be decoded stays where it is and blocks new Solana transfers: from its own
+wallet, and from every wallet with the account that its bytes name. One transfer per account
+and network is in flight at a time.
 
 Tests: `SolanaRecipientSafetyTests` (`testAmbiguousBroadcastResolvedBySignatureStatus`,
 `testExpiredBlockhashWithoutSignatureReportsNotSent`,
-`testExpiry_whenOneHostProvesIt_thenTheTransferIsUnverifiedAndTheRecordIsReleased`,
-`testPriorRecord_whenOneHostProvesItsExpiry_thenTheNextSendStopsOnceAndThenGoesAhead`,
+`testExpiry_whenOneHostProvesItButTheTransferLanded_thenItIsNotPaidAgain`,
+`testExpiry_whenANodeTookTheTransferAndOneHostProvesIt_thenItIsNotReportedAsSent`,
+`testRetry_whenOneHostProvesTheExpiry_thenNothingIsSentAgainAndTheRecordStays`,
+`testPriorRecord_whenOneHostProvesItsExpiry_thenOnlyAnOldRecordIsReleased`,
+`testPriorRecord_whenASecondHostProvesItsExpiry_thenTheNextTransferGoesAhead`,
 `testPriorRecord_whenTwoHostsProveItsExpiry_thenOnlyARecentRecordIsNotSent`,
+`testPriorRecord_whenEveryNodePrunedItsBlock_thenAnOldOneIsReleasedAndTheNextConfirmPaysOnce`,
+`testPriorRecord_whenOneNodeProvesItsExpiryAndOthersPrunedItsBlock_thenAnOldOneIsReleased`,
+`testPriorRecord_whenANodePrunedItsBlockWhileTwoProveItsExpiry_thenItIsSettled`,
+`testPriorRecord_withoutTheSlotOfItsBlock_thenAnOldOneIsReleased`,
+`testPriorRecord_ofAnUnknownOrAnotherCluster_thenAnOldOneIsReleasedWithoutAskingANode`,
+`testPriorRecord_whenItMayStillLand_thenItHoldsAtAnyAge`,
+`testRetry_whenTheRecordIsPastAnyProof_thenNothingIsSentAndTheRecordIsReleased`,
+`testRetry_whenNoNodeShowsTheBlockOfARecentRecord_thenTheSameBytesAreSent`,
+`testAccountInTwoWallets_whenOneTransferIsUnresolved_thenTheOtherWalletSendsNothing`,
+`testAccountInTwoWallets_whenBothSendAtOnce_thenOneIsSent`,
 `testUnknownOutcome_thenNextTransferIsRefusedBeforeSigning`,
 `testRetryResendsTheSameBytesAndLandsOnce`, `testRetryRefusal_thenTheChainDecides`,
 `testFirstAttemptRefusedOrUnreachable_thenNotSentAndRecordCleared`,

@@ -1552,7 +1552,7 @@ extension SolanaSendServiceTests {
     func testClusterBoundRecoveryCannotExpireUnboundRecordOnWrongCluster() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
         let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: UniversalWalletRegistry.solanaMainnet.chainId)
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let key = SolanaPendingBroadcastStore.key(for: scope)
         let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
@@ -1567,7 +1567,7 @@ extension SolanaSendServiceTests {
     func testClusterBoundRecoveryCannotReplayUnboundRecordOnWrongCluster() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
         let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: UniversalWalletRegistry.solanaMainnet.chainId)
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let key = SolanaPendingBroadcastStore.key(for: scope)
         let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
@@ -1620,10 +1620,10 @@ extension SolanaSendServiceTests {
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
 
-    func testClusterBoundRecoveryPreservesOldUnboundBytesEvenOnMatchingEndpoint() async throws {
+    func testClusterBoundRecoveryPreservesRecentUnboundBytesEvenOnMatchingEndpoint() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
         let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: "solana:mainnet")
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
         let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
@@ -1685,7 +1685,7 @@ extension SolanaSendServiceTests {
     func testClusterBoundServicePreservesUnavailableRecordBeforeAnyKeyOrRPCWork() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
         let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
         for retry in [false, true] {
@@ -2186,16 +2186,18 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.defaults.data(forKey: key), bytes, file: file, line: line)
     }
 
-    func testExpiryFalseWithoutOriginalBlockProvenancePreservesRecord() async throws {
-        try await assertExpiryRecordPreserved(hint: nil)
+    // A node that can't show the block keeps a recent record. An old one is released:
+    // `SolanaRecipientSafetyTests.testPriorRecord_whenEveryNodePrunedItsBlock_...`.
+    func testExpiryFalseWithoutOriginalBlockProvenancePreservesRecentRecord() async throws {
+        try await assertExpiryRecordPreserved(hint: nil, hours: [1])
     }
 
-    func testExpiryFalseAtWrongFinalizedBlockPreservesRecord() async throws {
-        try await assertExpiryRecordPreserved { $0.finalizedBlockhash = Self.recipient }
+    func testExpiryFalseAtWrongFinalizedBlockPreservesRecentRecord() async throws {
+        try await assertExpiryRecordPreserved(hours: [1]) { $0.finalizedBlockhash = Self.recipient }
     }
 
-    func testExpiryFalseWithPrunedFinalizedBlockPreservesRecord() async throws {
-        try await assertExpiryRecordPreserved { $0.finalizedBlockhash = nil }
+    func testExpiryFalseWithPrunedFinalizedBlockPreservesRecentRecord() async throws {
+        try await assertExpiryRecordPreserved(hours: [1]) { $0.finalizedBlockhash = nil }
     }
 
     func testExpiryFalseBeforeProvenBlockContextPreservesRecord() async throws {
@@ -2263,8 +2265,6 @@ extension SolanaSendServiceTests {
     }
 
     func testExpiryDurableNonceMarkerCannotUseRecentBlockhashExpiry() async throws {
-        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
-        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
         let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
             recipientAddress: Self.recipient, lamports: 1, recentBlockhash: Self.blockhash)
         var wire = try XCTUnwrap(Data(base64Encoded: unsigned.transactionBase64))
@@ -2276,18 +2276,23 @@ extension SolanaSendServiceTests {
         let parsed = try SolanaTransactionSigner.verifySerializedTransaction(base64: signed.signedTransactionBase64,
             expectedSignature: signed.signatureBase58)
         XCTAssertFalse(parsed.allowsRecentBlockhashExpiry)
-        let record = SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
-            signature: signed.signatureBase58, transactionBase64: signed.signedTransactionBase64,
-            lastValidBlockHeight: 1, createdAt: Date(), reportedAsSent: false,
-            genesisHash: ClusterTransport.mainnet, blockhashContextSlot: 100)
-        let original = try semanticEncodedRecord(record)
-        let key = SolanaPendingBroadcastStore.key(for: scope)
-        fixture.defaults.set(original, forKey: key)
-        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Nonce expiry is unproven") }
-        catch {}
-        XCTAssertEqual(fixture.keys.reads, 0)
-        XCTAssertEqual(fixture.defaults.data(forKey: key), original)
-        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+        // A nonce never runs out, so no age and no missing cluster identity releases it.
+        for (genesis, hours) in [(ClusterTransport.mainnet, 0), (ClusterTransport.mainnet, 96), (nil, 96)] as [(String?, Double)] {
+            let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+            let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+            let record = SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+                signature: signed.signatureBase58, transactionBase64: signed.signedTransactionBase64,
+                lastValidBlockHeight: 1, createdAt: Date(timeIntervalSinceNow: -hours * 3600), reportedAsSent: false,
+                genesisHash: genesis, blockhashContextSlot: 100)
+            let original = try semanticEncodedRecord(record)
+            let key = SolanaPendingBroadcastStore.key(for: scope)
+            fixture.defaults.set(original, forKey: key)
+            do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Nonce expiry is unproven") }
+            catch {}
+            XCTAssertEqual(fixture.keys.reads, 0)
+            XCTAssertEqual(fixture.defaults.data(forKey: key), original, "\(genesis ?? "none"), \(hours) h")
+            XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+        }
     }
 
     func testExpiryProofRequestsUseFinalizedContextAndExactSignedHash() async throws {
@@ -2353,27 +2358,30 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.keys.reads, 0)
     }
 
-    private func assertExpiryRecordPreserved(hint: Int64? = 100, fallback: Bool = false,
+    private func assertExpiryRecordPreserved(hint: Int64? = 100, fallback: Bool = false, hours: [Double] = [1, 96],
         configure: (ClusterTransport) -> Void = { _ in }, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: fallback)
-        configure(fixture.transport)
-        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
-        let record = try semanticPublicRecord(scope: scope)
-        let changes: [String: Any] = hint.map { ["blockhashContextSlot": $0] } ?? [:]
-        let original = try semanticEncodedRecord(record, changes: changes)
-        let key = SolanaPendingBroadcastStore.key(for: scope)
-        fixture.defaults.set(original, forKey: key)
-        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Unproven expiry", file: file, line: line) }
-        catch {}
-        XCTAssertEqual(fixture.keys.reads, 0, "Unproven expiry must not authorize a new signature", file: file, line: line)
-        XCTAssertEqual(fixture.defaults.data(forKey: key), original, file: file, line: line)
-        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"), file: file, line: line)
-        let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
-        XCTAssertNotEqual(reopened.readState(for: scope), .absent, file: file, line: line)
-        let independent = SolanaPendingBroadcastScope(walletId: scope.walletId + "-healthy", chainId: scope.chainId)
-        XCTAssertEqual(reopened.readState(for: independent), .absent, file: file, line: line)
-        let balance = try await fixture.client.balance(address: Self.recipient, commitment: .confirmed, rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(balance, 2_000_000_000, file: file, line: line)
+        for age in hours {
+            let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: fallback)
+            configure(fixture.transport)
+            let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+            let record = try semanticPublicRecord(scope: scope)
+            var changes: [String: Any] = ["createdAt": Int64((Date().timeIntervalSince1970 - age * 3600) * 1000)]
+            changes["blockhashContextSlot"] = hint
+            let original = try semanticEncodedRecord(record, changes: changes)
+            let key = SolanaPendingBroadcastStore.key(for: scope)
+            fixture.defaults.set(original, forKey: key)
+            do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Unproven expiry, \(age) h", file: file, line: line) }
+            catch {}
+            XCTAssertEqual(fixture.keys.reads, 0, "Unproven expiry must not authorize a new signature, \(age) h", file: file, line: line)
+            XCTAssertEqual(fixture.defaults.data(forKey: key), original, "\(age) h", file: file, line: line)
+            XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"), file: file, line: line)
+            let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
+            XCTAssertNotEqual(reopened.readState(for: scope), .absent, file: file, line: line)
+            let independent = SolanaPendingBroadcastScope(walletId: scope.walletId + "-healthy", chainId: scope.chainId)
+            XCTAssertEqual(reopened.readState(for: independent), .absent, file: file, line: line)
+            let balance = try await fixture.client.balance(address: Self.recipient, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+            XCTAssertEqual(balance, 2_000_000_000, file: file, line: line)
+        }
     }
 
     /// One host proved the expiry of a record signed long ago: the transfer stops with
@@ -2428,11 +2436,16 @@ extension SolanaSendServiceTests {
             transactionBase64: unsigned.transactionBase64, expectedSigner: sender)
     }()
 
-    private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
+    /// Under six hours old, in whole seconds like the encoded record keeps it.
+    private static let signedRecently = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 3600).rounded())
+
+    private func legacyClusterRecord(
+        scope: SolanaPendingBroadcastScope, createdAt: Date = Date(timeIntervalSince1970: 1_760_000_000)
+    ) -> SolanaPendingBroadcast {
         let valid = Self.legacyClusterSigned
         return SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
             signature: valid.signatureBase58, transactionBase64: valid.signedTransactionBase64,
-            lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false)
+            lastValidBlockHeight: 99, createdAt: createdAt, reportedAsSent: false)
     }
 
     private func clusterFixture(network: UniversalWalletRegistry.SolanaNetwork = UniversalWalletRegistry.solanaMainnet,

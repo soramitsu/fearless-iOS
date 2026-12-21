@@ -955,6 +955,54 @@ final class SolanaRpcClientTests: XCTestCase {
         } catch {}
     }
 
+    /// Nodes prune blocks after hours to days. One that did can't prove the expiry, and has nothing to
+    /// say against the hosts that do: only a node that still accepts the blockhash, has seen the
+    /// transaction or is behind the quote keeps the outcome open.
+    func testResolveSignature_whenANodePrunedTheBlock_thenItNeitherProvesNorVetoesTheExpiry() async throws {
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.owner,
+            recipientAddress: Self.accountAddress, lamports: 1, recentBlockhash: Self.blockhash)
+        let transaction = try SolanaTransactionSigner.parseSerializedTransaction(base64: unsigned.transactionBase64)
+        enum Node { case proves, pruned, skipped, live, behind, processed, lagging, offline }
+        func resolve(_ nodes: [Node], slot: Int64? = 100) async throws -> String {
+            let endpoints = Array([Self.mainnetBeta, Self.publicNode, Self.provider].prefix(nodes.count))
+            let client = try SolanaFailoverRpcClient(endpoints: endpoints, transport: RoutedSolanaTransport { url, method, _ in
+                let node = nodes[endpoints.firstIndex(of: url) ?? 0]
+                switch (method, node) {
+                case (_, .offline): return .failure(URLError(.timedOut))
+                case ("getBlock", .pruned), ("getBlock", .behind), ("getBlock", .lagging):
+                    return .success("null", error: #"{"code":-32001,"message":"Block 100 cleaned up"}"#)
+                case ("getBlock", .skipped): return .success("null")
+                case ("getBlock", _): return .success("{\"blockhash\":\"\(Self.blockhash)\"}")
+                case ("isBlockhashValid", _):
+                    return .success("{\"context\":{\"slot\":\(node == .behind ? 100 : 1001)},\"value\":\(node == .live)}")
+                case (_, .processed):
+                    return .success(#"{"context":{"slot":1001},"value":[{"slot":3,"err":null,"confirmationStatus":"processed"}]}"#)
+                default: return .success("{\"context\":{\"slot\":\(node == .lagging ? 1000 : 1001)},\"value\":[null]}")
+                }
+            }, health: UniversalWalletEndpointHealth())
+            let answer = try await client.resolveSignature(
+                Self.signature, transaction: transaction, blockhashContextSlot: slot, rpcURL: nil
+            )
+            if case let .expired(hosts) = answer { return "expired by \(hosts.count)" }
+            return "\(answer)"
+        }
+
+        for (nodes, slot, expected) in [
+            ([.pruned, .proves, .proves], 100, "expired by 2"), ([.proves, .pruned], 100, "expired by 1"),
+            ([.skipped, .proves], 100, "expired by 1"), ([.pruned, .pruned], 100, "unprovable"),
+            ([.skipped, .offline], 100, "unprovable"), ([.proves, .proves], nil, "unprovable"),
+            ([.pruned, .live], 100, "pending"), ([.proves, .proves, .live], 100, "pending"), ([.live], nil, "pending"),
+            ([.pruned, .processed], 100, "pending"), ([.pruned, .behind], 100, "pending"), ([.lagging], 100, "pending")
+        ] as [([Node], Int64?, String)] {
+            let answer = try await resolve(nodes, slot: slot)
+            XCTAssertEqual(answer, expected, "\(nodes), slot \(slot.map(String.init) ?? "none")")
+        }
+        do {
+            let answer = try await resolve([.offline, .offline])
+            XCTFail("No node answered: \(answer)")
+        } catch {}
+    }
+
     /// An expiry counts each host that proved it once: lowercased, without a trailing dot, port
     /// or path. One host's backend may lack the slot's history, so one host is one witness
     /// however many of its endpoints answered.

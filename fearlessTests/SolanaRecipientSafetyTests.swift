@@ -408,6 +408,179 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         }
     }
 
+    // MARK: - A block no node can show
+
+    /// Nodes keep hours to days of blocks. A payment first looked up after four days finds none that
+    /// can show the block its blockhash came from, so nobody can prove its expiry, today or ever. It
+    /// can't land any more either: the record goes, with the warning, and the next confirm pays once.
+    func testPriorRecord_whenEveryNodePrunedItsBlock_thenAnOldOneIsReleasedAndTheNextConfirmPaysOnce() async throws {
+        for (hours, answers) in [
+            (96, [.pruned, .pruned, .pruned]), (6, [.pruned, .pruned, .pruned]), (-1, [.pruned, .pruned, .pruned]),
+            (96, [.otherBlock, .pruned, .offline])
+        ] as [(Double, [ExpiryNodes.Node])] {
+            try await assertReleasedThenPaidOnce(earlierPayment(hours: hours, answers: answers), "\(hours) h, \(answers)")
+        }
+    }
+
+    func testPriorRecord_whenOneNodeProvesItsExpiryAndOthersPrunedItsBlock_thenAnOldOneIsReleased() async throws {
+        for answers in [[.proves, .pruned, .pruned], [.pruned, .proves, .offline]] as [[ExpiryNodes.Node]] {
+            try await assertReleasedThenPaidOnce(earlierPayment(hours: 96, answers: answers), "\(answers)")
+        }
+    }
+
+    /// A node that pruned the block has nothing to say about a proof the others give.
+    func testPriorRecord_whenANodePrunedItsBlockWhileTwoProveItsExpiry_thenItIsSettled() async throws {
+        for hours in [1.0, 96] {
+            let payment = try earlierPayment(hours: hours, answers: [.pruned, .proves, .proves])
+            let state = await payment.broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
+            XCTAssertEqual(state, hours < 6 ? .clear : .unverified(signature: payment.record.signature), "\(hours) h")
+            XCTAssertNil(payment.store.pending(for: Self.scope), "\(hours) h")
+        }
+    }
+
+    /// Records of earlier builds name no slot to look the block up at.
+    func testPriorRecord_withoutTheSlotOfItsBlock_thenAnOldOneIsReleased() async throws {
+        try await assertReleasedThenPaidOnce(
+            earlierPayment(hours: 96, answers: [.proves, .proves, .proves], slot: nil), "no slot"
+        )
+        let recent = try earlierPayment(hours: 1, answers: [.proves, .proves, .proves], slot: nil)
+        await assertHeld(recent, "no slot, one hour old") {
+            if case .solanaPriorTransferUnresolved = $0 { return true }
+            return false
+        }
+    }
+
+    /// No node can be asked about a payment whose cluster is unknown or another one. Its blockhash
+    /// ran out on every cluster within minutes, so it holds the account for six hours and no longer.
+    func testPriorRecord_ofAnUnknownOrAnotherCluster_thenAnOldOneIsReleasedWithoutAskingANode() async throws {
+        for genesis in [nil, UniversalWalletRegistry.solanaDevnet.genesisHash] {
+            let what = genesis ?? "no genesis hash"
+            let old = try earlierPayment(hours: 96, answers: [.stillValid, .stillValid, .stillValid], genesis: genesis)
+            let state = await old.broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
+            XCTAssertEqual(state, .unverified(signature: old.record.signature), what)
+            XCTAssertEqual(old.nodes.asked, [], what)
+            try await assertReleasedThenPaidOnce(earlierPayment(hours: 96, answers: [.offline, .offline, .offline], genesis: genesis), what)
+
+            let recent = try earlierPayment(hours: 1, answers: [.proves, .proves, .proves], genesis: genesis)
+            await assertHeld(recent, what) {
+                if case .solanaRecoveryUnavailable = $0 { return true }
+                return false
+            }
+            XCTAssertEqual(recent.nodes.asked, [], what)
+        }
+    }
+
+    /// "Retry sending" on a payment past any proof ends like the next confirm: a warning, no bytes.
+    func testRetry_whenTheRecordIsPastAnyProof_thenNothingIsSentAndTheRecordIsReleased() async throws {
+        let mainnet = UniversalWalletRegistry.solanaMainnet.genesisHash, devnet = UniversalWalletRegistry.solanaDevnet.genesisHash
+        for (genesis, slot) in [(mainnet, 1), (mainnet, nil), (nil, 1), (devnet, 1)] as [(String?, Int64?)] {
+            let payment = try earlierPayment(hours: 96, answers: [.pruned, .pruned, .pruned], genesis: genesis, slot: slot)
+            let what = "genesis \(genesis ?? "none"), slot \(slot.map(String.init) ?? "none")"
+            await assertRefused(try await payment.service.retryUnresolvedTransfer(hash: payment.record.signature), what) {
+                guard case let .solanaTransferUnverified(signature) = $0 else { return false }
+                return signature == payment.record.signature
+            }
+            XCTAssertEqual(payment.rpc.sentTransactions, [], what)
+            XCTAssertNil(payment.store.pending(for: Self.scope), what)
+        }
+    }
+
+    /// Whatever its age, a payment that a node still accepts, has seen or can't judge stays. The clock
+    /// may have been wrong when it was signed, so four days may be a minute.
+    func testPriorRecord_whenItMayStillLand_thenItHoldsAtAnyAge() async throws {
+        for (hours, answers) in [
+            (1, [.pruned, .pruned, .pruned]), (5.9, [.pruned, .otherBlock, .pruned]), (1, [.proves, .pruned, .pruned]),
+            (96, [.pruned, .pruned, .stillValid]), (96, [.proves, .proves, .stillValid]),
+            (96, [.pruned, .pruned, .seen("processed")]), (96, [.behind, .behind, .behind]), (96, [.offline, .offline, .offline])
+        ] as [(Double, [ExpiryNodes.Node])] {
+            await assertHeld(try earlierPayment(hours: hours, answers: answers), "\(hours) h, \(answers)") {
+                switch $0 {
+                case .solanaPriorTransferUnverified, .solanaPriorTransferConfirmed: return false
+                default: return true
+                }
+            }
+        }
+        let landed = try earlierPayment(hours: 96, answers: [.pruned, .pruned, .seen("finalized")])
+        await assertRefused(try await landed.service.submit(transfer: landed.next), "a payment that landed") {
+            guard case let .solanaPriorTransferConfirmed(signature) = $0 else { return false }
+            return signature == landed.record.signature
+        }
+        XCTAssertEqual(landed.rpc.sentTransactions, [])
+    }
+
+    /// Recorded an hour ago, the same bytes may be sent again as before, although no node can show
+    /// the block.
+    func testRetry_whenNoNodeShowsTheBlockOfARecentRecord_thenTheSameBytesAreSent() async throws {
+        let payment = try earlierPayment(hours: 1, answers: [.pruned, .pruned, .pruned])
+        await assertStillPending(try await payment.service.retryUnresolvedTransfer(hash: "another"), "an unknown signature")
+        XCTAssertEqual(payment.rpc.sentTransactions, [])
+        let signature = try await payment.service.retryUnresolvedTransfer(hash: payment.record.signature)
+        XCTAssertEqual(signature, payment.record.signature)
+        XCTAssertEqual(payment.rpc.sentTransactions, [payment.record.transactionBase64])
+        XCTAssertNotNil(payment.store.pending(for: Self.scope))
+    }
+
+    /// A payment of this account recorded some hours ago, three nodes behind the app's own failover
+    /// client that answer for it, and the wallet that is about to pay again.
+    private struct EarlierPayment {
+        let record: SolanaPendingBroadcast
+        let nodes: ExpiryNodes
+        let rpc: ScriptedSolanaRpc
+        let store: SolanaPendingBroadcastStore
+        let service: SolanaTransferService
+        let broadcaster: SolanaTransactionBroadcaster
+        let next: Transfer
+    }
+
+    private func earlierPayment(
+        hours: Double,
+        answers: [ExpiryNodes.Node],
+        genesis: String? = UniversalWalletRegistry.solanaMainnet.genesisHash,
+        slot: Int64? = 1
+    ) throws -> EarlierPayment {
+        let endpoints = [Self.providerNode, Self.mainnetBetaNode, Self.publicNode]
+        let nodes = ExpiryNodes(answers: Dictionary(uniqueKeysWithValues: zip(endpoints, answers)))
+        let rpc = ScriptedSolanaRpc()
+        rpc.lookups = try SolanaFailoverRpcClient(
+            endpoints: endpoints, transport: nodes, health: UniversalWalletEndpointHealth()
+        )
+        let signedAt = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - hours * 3600).rounded())
+        let record = try Self.record(scope: Self.scope, createdAt: signedAt, genesis: genesis, slot: slot)
+        let store = Self.isolatedStore()
+        try store.save(record, for: Self.scope)
+        return EarlierPayment(
+            record: record, nodes: nodes, rpc: rpc, store: store,
+            service: try makeService(rpc: rpc, balances: Self.balances, store: store),
+            broadcaster: makeBroadcaster(rpc: rpc, store: store),
+            next: Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+        )
+    }
+
+    private func assertReleasedThenPaidOnce(
+        _ payment: EarlierPayment, _ what: String, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        await assertRefused(try await payment.service.submit(transfer: payment.next), what, file: file, line: line) {
+            guard case let .solanaPriorTransferUnverified(signature) = $0 else { return false }
+            return signature == payment.record.signature
+        }
+        XCTAssertEqual(payment.rpc.sentTransactions, [], "This send stops: \(what)", file: file, line: line)
+        XCTAssertNil(payment.store.pending(for: Self.scope), what, file: file, line: line)
+
+        payment.nodes.answerAll(.seen("confirmed"))
+        _ = try? await payment.service.submit(transfer: payment.next)
+        XCTAssertEqual(payment.rpc.sentTransactions.count, 1, "The next confirm sends once: \(what)", file: file, line: line)
+        XCTAssertFalse(payment.rpc.sentTransactions.contains(payment.record.transactionBase64), what, file: file, line: line)
+    }
+
+    private func assertHeld(
+        _ payment: EarlierPayment, _ what: String, file: StaticString = #filePath, line: UInt = #line,
+        with expected: (TransferServiceError) -> Bool
+    ) async {
+        await assertRefused(try await payment.service.submit(transfer: payment.next), what, file: file, line: line, with: expected)
+        XCTAssertEqual(payment.rpc.sentTransactions, [], what, file: file, line: line)
+        XCTAssertEqual(payment.store.pending(for: Self.scope), payment.record, what, file: file, line: line)
+    }
+
     // MARK: - One account in two wallets
 
     /// The account pays, not the wallet: the other wallet with the same phrase signs nothing
@@ -977,13 +1150,18 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     private static let balances = ScriptedSolanaBalances(nativeLamports: 2_000_000_000)
 
     /// An unresolved transfer of the account at `index`, filed under `scope`.
-    private static func record(scope: SolanaPendingBroadcastScope, index: Int = 0) throws -> SolanaPendingBroadcast {
+    private static func record(
+        scope: SolanaPendingBroadcastScope,
+        index: Int = 0,
+        createdAt: Date = Date(timeIntervalSince1970: 1_760_000_000),
+        genesis: String? = UniversalWalletRegistry.solanaMainnet.genesisHash,
+        slot: Int64? = 1
+    ) throws -> SolanaPendingBroadcast {
         let signed = try signedTransfer(from: index)
         return SolanaPendingBroadcast(
             walletId: scope.walletId, chainId: scope.chainId, signature: signed.signatureBase58,
             transactionBase64: signed.signedTransactionBase64, lastValidBlockHeight: 1000,
-            createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false,
-            genesisHash: UniversalWalletRegistry.solanaMainnet.genesisHash, blockhashContextSlot: 1
+            createdAt: createdAt, reportedAsSent: false, genesisHash: genesis, blockhashContextSlot: slot
         )
     }
 
@@ -1133,6 +1311,8 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
     /// The distinct hosts that each prove an expiry this scripted node finds, as the failover
     /// client would report them; nil keeps the one unnamed host a single client stands for.
     var expiryWitnesses: Set<String>?
+    /// Answers for a signature instead of this scripted node.
+    var lookups: SolanaFailoverRpcClient?
 
     private(set) var methods: [String] = []
     private(set) var sentTransactions: [String] = []
@@ -1145,6 +1325,11 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
         blockhashContextSlot: Int64?,
         rpcURL: String?
     ) async throws -> SolanaSignatureResolution {
+        if let lookups {
+            return try await lookups.resolveSignature(
+                signature, transaction: transaction, blockhashContextSlot: blockhashContextSlot, rpcURL: rpcURL
+            )
+        }
         let resolution = try await resolveSignatureOnOneNode(
             signature, transaction: transaction, blockhashContextSlot: blockhashContextSlot, rpcURL: rpcURL
         )
@@ -1408,6 +1593,74 @@ private final class BroadcastCodeTransport: UniversalWalletHTTPTransport {
             return Data(#"{"jsonrpc":"2.0","id":\#(id),"result":"\#(signature)"}"#.utf8)
         default:
             throw URLError(.cannotConnectToHost)
+        }
+    }
+}
+
+/// Solana nodes that are asked what became of a payment, each with its own view of the chain.
+private final class ExpiryNodes: UniversalWalletHTTPTransport {
+    enum Node: Equatable {
+        /// Shows the block that issued the blockhash, which is no longer valid.
+        case proves
+        /// No longer has that block (-32001); its finalized bank calls the blockhash invalid.
+        case pruned
+        /// Has another block at that slot.
+        case otherBlock
+        /// Its finalized bank is from before the quote, so it does not know the blockhash.
+        case behind
+        case stillValid
+        /// Has the transaction, with this confirmation status.
+        case seen(String)
+        case offline
+    }
+
+    private let lock = NSLock()
+    private var answers: [String: Node]
+    private var requests: [String] = []
+
+    init(answers: [String: Node]) {
+        self.answers = answers
+    }
+
+    /// Every lookup sent, without the cluster check that precedes it.
+    var asked: [String] {
+        lock.withLock { requests }
+    }
+
+    func answerAll(_ node: Node) {
+        lock.withLock { answers = answers.mapValues { _ in node } }
+    }
+
+    func perform(_ request: URLRequest) async throws -> Data {
+        let body = try (request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+        let id = (body["id"] as? NSNumber)?.int64Value ?? 0
+        let method = body["method"] as? String ?? ""
+        guard let node = lock.withLock({ answers[request.url?.absoluteString ?? ""] }), node != .offline else {
+            throw URLError(.timedOut)
+        }
+        if method == "getGenesisHash" {
+            return Data(#"{"jsonrpc":"2.0","id":\#(id),"result":"\#(UniversalWalletRegistry.solanaMainnet.genesisHash)"}"#.utf8)
+        }
+        lock.withLock { requests.append(method) }
+        func result(_ value: String) -> Data {
+            Data(#"{"jsonrpc":"2.0","id":\#(id),"result":\#(value)}"#.utf8)
+        }
+        switch (method, node) {
+        case let ("getSignatureStatuses", .seen(status)):
+            return result(#"{"context":{"slot":1000},"value":[{"slot":9,"err":null,"confirmationStatus":"\#(status)"}]}"#)
+        case ("getSignatureStatuses", _):
+            return result(#"{"context":{"slot":1000},"value":[null]}"#)
+        case ("getBlock", .otherBlock):
+            return result(#"{"blockhash":"\#(UniversalWalletRegistry.solanaDevnet.genesisHash)"}"#)
+        case ("getBlock", .pruned), ("getBlock", .behind):
+            let error = #"{"code":-32001,"message":"Block 1 cleaned up, does not exist on node."}"#
+            return Data(#"{"jsonrpc":"2.0","id":\#(id),"error":\#(error)}"#.utf8)
+        case ("getBlock", _):
+            return result(#"{"blockhash":"7GjNiPun3AzEazTZoFEjZgcBMeuaXdpjHq2raZTmTrfs"}"#)
+        case ("isBlockhashValid", _):
+            return result(#"{"context":{"slot":\#(node == .behind ? 1 : 1000)},"value":\#(node == .stillValid)}"#)
+        default:
+            throw URLError(.unsupportedURL)
         }
     }
 }

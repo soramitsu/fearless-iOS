@@ -1091,7 +1091,13 @@ enum SolanaSignatureResolution: Equatable {
     /// to say nothing left the wallet: a node whose backend lacks that slot's history answers
     /// nothing for a transaction that landed.
     case expired(provingHosts: Set<String>)
-    /// No confirmed trace yet, but it could still land.
+    /// No node has a trace of it and its blockhash is invalid at a finalized bank, but no node could
+    /// show the block that issued the blockhash: nodes prune blocks after hours to days, or the
+    /// record names no slot to look at. It proves nothing, and it does not contradict a host that
+    /// proved the expiry.
+    case unprovable
+    /// No confirmed trace yet, but it could still land: a node still accepts its blockhash, has seen
+    /// it, or is too far behind to tell, or it uses a durable nonce.
     case pending
 }
 
@@ -1417,9 +1423,10 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         try await read(rpcURL) { try await self.client.recentPrioritizationFees(accounts: accounts, rpcURL: $0) }
     }
 
-    /// Keep each proof on one endpoint. A live or unproven answer vetoes expiry;
-    /// a positive transaction status wins. Missing responses never supply proof. Expiry
-    /// reports every distinct host that proved it, so two endpoints on one host count once.
+    /// Keep each proof on one endpoint. A live answer vetoes expiry; a positive transaction
+    /// status wins. Missing responses never supply proof, and neither does a node that can't show
+    /// the block, which does not overrule one that can. Expiry reports every distinct host that
+    /// proved it, so two endpoints on one host count once.
     func resolveSignature(
         _ signature: String,
         transaction: ParsedSolanaTransaction,
@@ -1427,7 +1434,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         rpcURL: String?
     ) async throws -> SolanaSignatureResolution {
         var provingHosts: Set<String> = []
-        var stillPossible = false
+        var stillPossible = false, unprovable = false
         var lastError: Error?
 
         for endpoint in candidates(rpcURL) {
@@ -1443,6 +1450,8 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                     return answer
                 case let .expired(hosts):
                     provingHosts.formUnion(hosts)
+                case .unprovable:
+                    unprovable = true
                 case .pending:
                     stillPossible = true
                 }
@@ -1456,10 +1465,13 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         if stillPossible {
             return .pending
         }
-        guard !provingHosts.isEmpty else {
+        if !provingHosts.isEmpty {
+            return .expired(provingHosts: provingHosts)
+        }
+        guard unprovable else {
             throw lastError ?? SolanaRpcClientError.invalidSignatureStatusResponse
         }
-        return .expired(provingHosts: provingHosts)
+        return .unprovable
     }
 
     private func candidates(_ rpcURL: String?) -> [String] {

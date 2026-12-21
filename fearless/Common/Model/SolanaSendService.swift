@@ -676,7 +676,8 @@ enum SolanaTransferOutcome: Equatable {
     /// (`SolanaExpiryVerdict`). The record is released so the wallet can send again; the user
     /// checks the balance and the transaction first.
     case unverified(signature: String)
-    /// The retained payment has no matching original cluster binding; no lookup or retry occurred.
+    /// The retained payment has no matching original cluster binding, and it is recent enough that it
+    /// could still land on its own cluster; no lookup or retry occurred.
     case recoveryUnavailable(signature: String)
     /// Preserved data cannot be read safely; there is no trustworthy signature to look up.
     case recoveryRecordUnreadable
@@ -721,7 +722,8 @@ enum SolanaExpiryVerdict: Equatable {
     /// transfer is not sent again, because expired bytes can't land.
     case unconfirmed
     /// Nodes may have pruned the slot, or the signing time is unusable: no number of hosts can
-    /// prove it any more. The record goes, so sending is never blocked for good, with a warning.
+    /// prove it any more, and none need to. The record goes, so sending is never blocked for good,
+    /// with a warning.
     case unverified
 
     /// Distinct hosts whose expiry proof can say a transfer was not sent.
@@ -777,10 +779,11 @@ final class SolanaTransactionBroadcaster {
         SolanaSendingAccount(chainId: scope.chainId, address: expectedPayer)
     }
 
-    /// No endpoint may supply the missing identity of a historical retained payment.
+    /// No endpoint may supply the missing identity of a historical retained payment. One that can't
+    /// land any more is not reported here: `priorTransferState` releases it.
     func unavailableSignature(for scope: SolanaPendingBroadcastScope) -> String? {
         guard let held = try? heldPayments(for: scope) else { return nil }
-        return held.first { !isBound($0.record) }?.record.signature
+        return held.first { !isBound($0.record) && !isUnboundAndOutdated($0.record) }?.record.signature
     }
 
     /// A synchronous retained-state check never infers clearance from an old RPC result.
@@ -824,7 +827,10 @@ final class SolanaTransactionBroadcaster {
         _ snapshot: SolanaPendingBroadcastSnapshot, scope: SolanaPendingBroadcastScope, rpcURL: String?
     ) async -> SolanaPriorTransferState {
         let record = snapshot.record
-        guard isBound(record) else { return .unresolved(signature: record.signature) }
+        guard isBound(record) else {
+            guard isUnboundAndOutdated(record) else { return .unresolved(signature: record.signature) }
+            return releaseUnverified(snapshot, scope: scope)
+        }
         let resolution: SolanaSignatureResolution
         do {
             resolution = try await self.resolution(of: record, rpcURL: rpcURL)
@@ -844,11 +850,19 @@ final class SolanaTransactionBroadcaster {
                 guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
                 return record.reportedAsSent ? .notSentAfterAll(signature: record.signature) : .clear
             case .unverified:
-                guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
-                return .unverified(signature: record.signature)
+                return releaseUnverified(snapshot, scope: scope)
             }
-        case .pending: return .unresolved(signature: record.signature)
+        case .unprovable where isPastProof(record):
+            return releaseUnverified(snapshot, scope: scope)
+        case .pending, .unprovable: return .unresolved(signature: record.signature)
         }
+    }
+
+    private func releaseUnverified(
+        _ snapshot: SolanaPendingBroadcastSnapshot, scope: SolanaPendingBroadcastScope
+    ) -> SolanaPriorTransferState {
+        guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
+        return .unverified(signature: snapshot.record.signature)
     }
 
     /// Where a payment is filed, whichever wallet asks.
@@ -858,6 +872,18 @@ final class SolanaTransactionBroadcaster {
 
     private func verdict(expiryProvedBy hosts: Set<String>, for record: SolanaPendingBroadcast) -> SolanaExpiryVerdict {
         SolanaExpiryVerdict(provingHosts: hosts.count, recordAge: now().timeIntervalSince(record.createdAt))
+    }
+
+    /// So old, or without a usable signing time, that no host's proof is waited for any more.
+    private func isPastProof(_ record: SolanaPendingBroadcast) -> Bool {
+        verdict(expiryProvedBy: [], for: record) == .unverified
+    }
+
+    /// Its cluster is unknown or not the one this wallet uses, so no node here can be asked about it.
+    /// Its blockhash ran out long ago on any cluster. A durable nonce never runs out.
+    private func isUnboundAndOutdated(_ record: SolanaPendingBroadcast) -> Bool {
+        !isBound(record) && isPastProof(record) &&
+            (try? record.validatedTransaction(for: record.scope))?.allowsRecentBlockhashExpiry == true
     }
 
     private func retainedAfterRejectedClear(scope: SolanaPendingBroadcastScope) -> SolanaPriorTransferState {
@@ -901,7 +927,8 @@ final class SolanaTransactionBroadcaster {
     }
 
     /// Re-sends only the retained bytes and cannot overlap another attempt for this account. Bytes
-    /// that a host already proved expired are not sent again: they can't land.
+    /// that a host already proved expired, or that are past any proof, are not sent again: they
+    /// can't land. Neither are bytes for another or an unknown cluster.
     func retry(
         signature: String,
         scope: SolanaPendingBroadcastScope,
@@ -923,13 +950,20 @@ final class SolanaTransactionBroadcaster {
             // Swift 6.4.2 at -O otherwise destroys the snapshot before copying the signature out of it,
             // and the caller receives a freed string. Keep the snapshot alive past the copy.
             return withExtendedLifetime(snapshot) {
-                SolanaTransferOutcome.recoveryUnavailable(signature: record.signature)
+                guard isUnboundAndOutdated(record) else {
+                    return SolanaTransferOutcome.recoveryUnavailable(signature: record.signature)
+                }
+                return clear(snapshot) ? .unverified(signature: record.signature) : .unknown(signature: record.signature)
             }
         }
-        if case .expired? = try? await resolution(of: record, rpcURL: rpcURL) {
+        switch try? await resolution(of: record, rpcURL: rpcURL) {
+        case .expired:
             return await settle(snapshot, rpcURL: rpcURL, acceptedByNode: false)
+        case .unprovable where isPastProof(record):
+            return await settle(snapshot, rpcURL: rpcURL, acceptedByNode: false)
+        case .landed, .unprovable, .pending, nil:
+            return await send(snapshot, options: options, rpcURL: rpcURL, isFirstAttempt: false)
         }
-        return await send(snapshot, options: options, rpcURL: rpcURL, isFirstAttempt: false)
     }
 
     private func resolution(
@@ -1023,7 +1057,10 @@ final class SolanaTransactionBroadcaster {
                     return verdict == .expired
                         ? .notSent(.expired(signature: record.signature))
                         : .unverified(signature: record.signature)
-                case .pending:
+                case .unprovable where isPastProof(record):
+                    guard clear(snapshot) else { return .unknown(signature: record.signature) }
+                    return .unverified(signature: record.signature)
+                case .pending, .unprovable:
                     break
                 }
             }
