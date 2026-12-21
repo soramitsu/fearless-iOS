@@ -790,12 +790,14 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         let coin = BitcoinSpendableUtxo(
             address: address, derivationPath: path, txid: String(repeating: "5a", count: 32), valueSats: 100_000, vout: 0
         )
+        // Change always goes back to a native address of the account, whatever kind of address held the coin.
+        let changeKey = try BitcoinKeyDerivation.deriveKey(mnemonic: mnemonic, derivationPath: "m/84'/0'/0'/0/0")
         let signed = try BitcoinTransactionBuilder.buildP2wpkhTransaction(
             mnemonic: mnemonic,
             passphrase: "",
             inputs: [coin],
             outputs: [BitcoinPaymentOutput(address: BitcoinTestWallet.recipient, valueSats: 50000)],
-            changeAddress: address,
+            changeAddress: BitcoinKeyDerivation.address(fromPublicKey: changeKey.publicKey, purpose: .native),
             feeSats: 500,
             network: .mainnet
         )
