@@ -415,6 +415,163 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         XCTAssertFalse(allowed)
     }
 
+    // MARK: - One account in two wallets
+
+    /// The coins belong to the account, not to the wallet: another wallet with the same phrase
+    /// plans nothing from the other coins while the first one's transfer is unresolved.
+    func testAccountInTwoWallets_whenOneTransferIsUnresolved_thenTheOtherWalletSendsNothing() async throws {
+        ledger.fund(BitcoinTestWallet.address, sats: 100_000)
+        ledger.broadcastScript = [.acceptButFail(URLError(.timedOut))]
+        ledger.lookupError = URLError(.timedOut)
+        let transfer = BitcoinTestWallet.transfer(sats: 50000)
+        let service = makeService()
+        let sibling = makeService(wallet: try BitcoinTestWallet.wallet())
+        _ = try await service.estimateFee(for: transfer)
+        let txid = try await assertOutcomeUnknown { try await service.submit(transfer: transfer) }
+        ledger.fund(BitcoinTestWallet.address, sats: 900_000)
+
+        _ = try await sibling.estimateFee(for: transfer)
+        await assertTransferError(.bitcoinPriorTransferUnresolved(txid: txid)) {
+            _ = try await sibling.submit(transfer: transfer)
+        }
+        XCTAssertEqual(ledger.broadcasts.count, 1)
+        XCTAssertEqual(store.pending(for: scope)?.txid, txid, "The record stays where it is")
+
+        ledger.lookupError = nil
+        _ = try await sibling.estimateFee(for: transfer)
+        await assertTransferError(.bitcoinPriorTransferConfirmed(txid: txid)) {
+            _ = try await sibling.submit(transfer: transfer)
+        }
+        XCTAssertNil(store.pending(for: scope), "Settled for both wallets")
+        XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 50000)
+    }
+
+    /// Two wallets of one account confirm at the same moment: the second is refused while the
+    /// first is on its way to the node.
+    func testAccountInTwoWallets_whenBothSendAtOnce_thenOneIsSent() async throws {
+        ledger.fund(BitcoinTestWallet.address, sats: 100_000)
+        ledger.fund(BitcoinTestWallet.address, sats: 900_000)
+        let transfer = BitcoinTestWallet.transfer(sats: 50000)
+        let service = makeService()
+        let sibling = makeService(wallet: try BitcoinTestWallet.wallet())
+        _ = try await service.estimateFee(for: transfer)
+        _ = try await sibling.estimateFee(for: transfer)
+        var secondAnswer: Result<String, Error>?
+        ledger.duringFirstBroadcast = {
+            do { secondAnswer = .success(try await sibling.submit(transfer: transfer)) } catch { secondAnswer = .failure(error) }
+        }
+
+        _ = try await service.submit(transfer: transfer)
+
+        XCTAssertThrowsError(try XCTUnwrap(secondAnswer).get())
+        XCTAssertEqual(ledger.broadcasts.count, 1)
+        XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 50000)
+    }
+
+    /// An earlier version filed no account with its record. The keys that signed it name the
+    /// account: its first address, or any other one of the account, native or wrapped.
+    func testAccountInTwoWallets_whenAnEarlierVersionFiledTheRecord_thenItsInputKeysHoldTheAccount() async throws {
+        for path in ["m/84'/0'/0'/0/0", "m/84'/0'/0'/1/7", "m/49'/0'/0'/0/3"] {
+            let removed = BitcoinPendingBroadcastScope(walletId: "removed-wallet", chainId: BitcoinTestWallet.chain.chainId)
+            let record = try Self.earlierVersionRecord(scope: removed, path: path)
+            try Self.writeAsEarlierVersion(record, to: defaults)
+            let ledger = BitcoinTestLedger()
+            ledger.fund(BitcoinTestWallet.address, sats: 900_000)
+            let service = makeService(client: ledger)
+            let transfer = BitcoinTestWallet.transfer(sats: 50000)
+
+            _ = try await service.estimateFee(for: transfer)
+            await assertTransferError(.bitcoinPriorTransferUnresolved(txid: record.txid)) {
+                _ = try await service.submit(transfer: transfer)
+            }
+
+            XCTAssertEqual(ledger.broadcasts, [], path)
+            XCTAssertEqual(store.pending(for: removed)?.txid, record.txid, path)
+        }
+    }
+
+    /// Another account's unresolved transfer, whoever filed it, holds nothing here.
+    func testAnotherAccountsUnresolvedTransferHoldsNothing() async throws {
+        let other = BitcoinPendingBroadcastScope(walletId: "another-account", chainId: BitcoinTestWallet.chain.chainId)
+        let record = try Self.earlierVersionRecord(
+            scope: other, path: "m/84'/0'/0'/0/0", mnemonic: "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        )
+        try Self.writeAsEarlierVersion(record, to: defaults)
+        ledger.fund(BitcoinTestWallet.address, sats: 900_000)
+        let service = makeService()
+        let transfer = BitcoinTestWallet.transfer(sats: 50000)
+
+        _ = try await service.estimateFee(for: transfer)
+        _ = try await service.submit(transfer: transfer)
+
+        XCTAssertEqual(ledger.broadcasts.count, 1)
+        XCTAssertEqual(store.pending(for: other)?.txid, record.txid)
+    }
+
+    /// Replacing the other wallet's transfer spends its coins, and only one record is left.
+    func testAccountInTwoWallets_whenTheOtherWalletReplacesTheTransfer_thenItSpendsItsCoins() async throws {
+        let stuckCoin = ledger.fund(BitcoinTestWallet.address, sats: 100_000)
+        ledger.broadcastScript = [.fail(URLError(.timedOut)), .fail(URLError(.timedOut))]
+        let service = makeService()
+        let otherWallet = try BitcoinTestWallet.wallet()
+        let sibling = makeService(wallet: otherWallet)
+        _ = try await service.estimateFee(for: BitcoinTestWallet.transfer(sats: 50000))
+        let stuckTxid = try await assertOutcomeUnknown {
+            try await service.submit(transfer: BitcoinTestWallet.transfer(sats: 50000))
+        }
+        ledger.fund(BitcoinTestWallet.address, sats: 900_000)
+        let replacement = BitcoinTestWallet.transfer(sats: 70000)
+
+        let allowed = await sibling.allowReplacingUnresolvedTransfer(hash: stuckTxid)
+        XCTAssertTrue(allowed)
+        _ = try await sibling.estimateFee(for: replacement)
+        let txid = try await assertOutcomeUnknown { try await sibling.submit(transfer: replacement) }
+
+        XCTAssertEqual(try ParsedBitcoinTransaction(hex: ledger.broadcasts[1]).inputs, [stuckCoin])
+        let otherScope = BitcoinPendingBroadcastScope(walletId: otherWallet.metaId, chainId: BitcoinTestWallet.chain.chainId)
+        XCTAssertEqual(store.pending(for: otherScope)?.txid, txid)
+        XCTAssertEqual(store.pending(for: otherScope)?.replaced.map(\.txid), [stuckTxid])
+        XCTAssertNil(store.pending(for: scope), "The new record carries the one it replaces")
+    }
+
+    /// A transfer the earlier version signed with the key at `path` of `mnemonic`.
+    private static func earlierVersionRecord(
+        scope: BitcoinPendingBroadcastScope,
+        path: String,
+        mnemonic: String = BitcoinTestWallet.mnemonic
+    ) throws -> BitcoinPendingBroadcast {
+        let purpose: BitcoinKeyDerivation.Purpose = path.hasPrefix("m/49'") ? .wrapped : .native
+        let key = try BitcoinKeyDerivation.deriveKey(mnemonic: mnemonic, derivationPath: path)
+        let address = try BitcoinKeyDerivation.address(fromPublicKey: key.publicKey, purpose: purpose)
+        let coin = BitcoinSpendableUtxo(
+            address: address, derivationPath: path, txid: String(repeating: "5a", count: 32), valueSats: 100_000, vout: 0
+        )
+        let signed = try BitcoinTransactionBuilder.buildP2wpkhTransaction(
+            mnemonic: mnemonic,
+            passphrase: "",
+            inputs: [coin],
+            outputs: [BitcoinPaymentOutput(address: BitcoinTestWallet.recipient, valueSats: 50000)],
+            changeAddress: address,
+            feeSats: 500,
+            network: .mainnet
+        )
+        return BitcoinPendingBroadcast(
+            walletId: scope.walletId, chainId: scope.chainId, txid: signed.txid, txHex: signed.txHex,
+            amountSats: 50000, feeSats: 500, recipientAddress: BitcoinTestWallet.recipient,
+            inputs: [.init(txid: coin.txid, vout: 0, valueSats: 100_000)],
+            createdAt: Date(timeIntervalSince1970: 1_760_000_000)
+        )
+    }
+
+    private static func writeAsEarlierVersion(_ record: BitcoinPendingBroadcast, to defaults: UserDefaults) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(record)) as? [String: Any])
+        fields["sourceAddress"] = nil
+        let scope = BitcoinPendingBroadcastScope(walletId: record.walletId, chainId: record.chainId)
+        try defaults.set(JSONSerialization.data(withJSONObject: fields), forKey: BitcoinPendingBroadcastStore.key(for: scope))
+    }
+
     // MARK: - A definite failure is not left pending
 
     func testBroadcastNeverLeftTheDevice_thenNotSentAndNothingPending() async throws {
@@ -847,14 +1004,16 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
     }
 
     private func makeService(
+        wallet: MetaAccountModel? = nil,
+        client: BitcoinTestLedger? = nil,
         store: BitcoinPendingBroadcastStore? = nil,
         mnemonicProvider: BitcoinMnemonicProviding = BitcoinTestMnemonicProvider(),
         sendGate: UniversalSendGate = UniversalSendGate(policy: .production, remoteConfig: { .defaultConfig })
     ) -> BitcoinTransferService {
         BitcoinTransferService(
-            wallet: wallet,
+            wallet: wallet ?? self.wallet,
             chain: BitcoinTestWallet.chain,
-            client: ledger,
+            client: client ?? ledger,
             mnemonicProvider: mnemonicProvider,
             sendGate: sendGate,
             pendingStore: store ?? self.store,
@@ -1178,6 +1337,8 @@ final class BitcoinTestLedger: BitcoinIndexerClientProtocol {
     var lookupError: Error?
     var feeEstimates: [String: Double] = ["2": 2]
     var onBroadcast: ((String) -> Void)?
+    /// Runs once, while the first broadcast is with the node.
+    var duringFirstBroadcast: (() async -> Void)?
     private(set) var broadcasts: [String] = []
     private(set) var utxoRequests: [String] = []
     private(set) var statusRequests: [String] = []
@@ -1345,6 +1506,10 @@ final class BitcoinTestLedger: BitcoinIndexerClientProtocol {
     ) async throws -> String {
         onBroadcast?(txHex)
         broadcasts.append(txHex)
+        if let duringFirstBroadcast {
+            self.duringFirstBroadcast = nil
+            await duringFirstBroadcast()
+        }
         switch broadcastScript.isEmpty ? .accept : broadcastScript.removeFirst() {
         case .accept:
             return try accept(txHex: txHex)

@@ -149,24 +149,30 @@ private struct BitcoinTransferFeeQuote {
     let requiredOutpoints: Set<BitcoinOutpoint>
 }
 
-/// One transfer at a time per wallet and network: a second `submit` racing the first could
-/// read the coin set before the first has recorded what it is about to spend.
+/// One transfer at a time per account and network: a second `submit` racing the first, from
+/// this wallet or another one with the account, could read the coin set before the first has
+/// recorded what it is about to spend.
 private final class BitcoinSubmissionRegistry {
+    struct Account: Hashable {
+        let network: BitcoinIndexerNetwork
+        let sourceAddress: String
+    }
+
     static let shared = BitcoinSubmissionRegistry()
 
     private let lock = NSLock()
-    private var active = Set<BitcoinPendingBroadcastScope>()
+    private var active = Set<Account>()
 
-    func begin(_ scope: BitcoinPendingBroadcastScope) -> Bool {
+    func begin(_ account: Account) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return active.insert(scope).inserted
+        return active.insert(account).inserted
     }
 
-    func end(_ scope: BitcoinPendingBroadcastScope) {
+    func end(_ account: Account) {
         lock.lock()
         defer { lock.unlock() }
-        active.remove(scope)
+        active.remove(account)
     }
 }
 
@@ -385,22 +391,24 @@ final class BitcoinTransferService: TransferServiceProtocol {
             failure: TransferServiceError.transferFailed(reason:)
         )
         let scope = pendingScope
-        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+        let submission = context.submission
+        guard BitcoinSubmissionRegistry.shared.begin(submission) else {
             throw TransferServiceError.transferFailed(
-                reason: "Another Bitcoin transfer from this wallet is still being sent"
+                reason: "Another Bitcoin transfer from this account is still being sent"
             )
         }
-        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+        defer { BitcoinSubmissionRegistry.shared.end(submission) }
 
         // Double-pay guard. If an earlier transfer may still be in flight, nothing is planned or
         // signed: a new plan would pick other coins, and both payments could confirm.
-        let replacing = try await requireNoTransferInFlight(scope: scope, context: context)
+        let account = sendingAccount(for: context)
+        let replacing = try await requireNoTransferInFlight(account: account, context: context)
         guard let quote = feeQuoteStore.consume(identity: quoteIdentity) else {
             throw TransferServiceError.transferFailed(
                 reason: "Bitcoin fee quote is missing or expired; review the fee again"
             )
         }
-        let requiredOutpoints = replacing?.inputs.map(\.outpoint.normalized) ?? []
+        let requiredOutpoints = Self.outpoints(of: replacing)
         guard quote.requiredOutpoints == Set(requiredOutpoints) else {
             throw TransferServiceError.transferFailed(
                 reason: "Bitcoin fee quote no longer matches the coins to spend; review the fee again"
@@ -418,6 +426,16 @@ final class BitcoinTransferService: TransferServiceProtocol {
         }
         // The user confirmed this transfer: later refreshes and quotes can use the descriptor.
         recordDescriptor(from: secret)
+        // Only the phrase names every address of an account whose descriptor is not complete. A
+        // record of an earlier version that no address told apart is looked at once more.
+        if pendingStore.pendingInOtherWallets(than: scope).contains(where: { account.ownership(of: $0) == .unknown }) {
+            let complete = try sendingAccount(for: context, secret: secret)
+            guard try await requireNoTransferInFlight(account: complete, context: context) == replacing else {
+                throw TransferServiceError.transferFailed(
+                    reason: "Bitcoin fee quote no longer matches the coins to spend; review the fee again"
+                )
+            }
+        }
         let sources = try await resolveSpendSources(
             context: context,
             secret: secret,
@@ -441,13 +459,14 @@ final class BitcoinTransferService: TransferServiceProtocol {
                     baseURL: context.baseURL
                 ),
                 scope: scope,
+                sourceAddress: context.sourceAddress,
                 replacing: replacing,
                 validateAccount: { try self.validateRecovery(quoteIdentity) }
             )
         } catch BitcoinUtxoSelectionError.requiredInputUnavailable {
             // The replacement can no longer spend the earlier transfer's coins, so it could not
             // conflict with it. Stay blocked until the indexers show what spent them.
-            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: replacing?.txid ?? "")
+            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: replacing.first?.txid ?? "")
         } catch let error as BitcoinSendServiceError {
             await invalidateBalance(for: context)
             throw Self.transferError(for: error)
@@ -461,21 +480,20 @@ final class BitcoinTransferService: TransferServiceProtocol {
     func retryUnresolvedTransfer(hash: String) async throws -> String {
         try sendGate.requireTransfer(on: .bitcoin)
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
-        let scope = pendingScope
-        guard let record = pendingStore.pending(for: scope), record.txid == hash else {
+        guard let record = reportedTransfer(hash: hash) else {
             throw TransferServiceError.transferFailed(reason: "There is no unresolved Bitcoin transfer to retry")
         }
-        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+        let submission = context.submission
+        guard BitcoinSubmissionRegistry.shared.begin(submission) else {
             throw TransferServiceError.transferFailed(
-                reason: "Another Bitcoin transfer from this wallet is still being sent"
+                reason: "Another Bitcoin transfer from this account is still being sent"
             )
         }
-        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+        defer { BitcoinSubmissionRegistry.shared.end(submission) }
 
         do {
             let txid = try await sendService.rebroadcast(
                 record,
-                scope: scope,
                 network: context.network,
                 baseURL: context.baseURL
             )
@@ -488,13 +506,12 @@ final class BitcoinTransferService: TransferServiceProtocol {
     }
 
     func allowReplacingUnresolvedTransfer(hash: String) async -> Bool {
-        let scope = pendingScope
-        guard var record = pendingStore.pending(for: scope), record.txid == hash else {
+        guard var record = reportedTransfer(hash: hash) else {
             return false
         }
         record.replacementAllowedAt = Date()
         do {
-            try pendingStore.save(record, for: scope)
+            try pendingStore.save(record, for: record.scope)
             return true
         } catch {
             return false
@@ -505,32 +522,78 @@ final class BitcoinTransferService: TransferServiceProtocol {
         BitcoinPendingBroadcastScope(walletId: wallet.metaId, chainId: chain.chainId)
     }
 
-    /// Returns the unresolved transfer the user chose to replace, or `nil` when nothing is in
+    /// The transfers that hold the account: the one filed under this wallet, then the ones other
+    /// wallets with the same account filed.
+    private func heldTransfers(of account: BitcoinSendingAccount) -> [BitcoinPendingBroadcast] {
+        let own = pendingStore.pending(for: pendingScope).map { [$0] } ?? []
+        return own + pendingStore.pendingInOtherWallets(than: pendingScope).filter { account.ownership(of: $0) == .own }
+    }
+
+    /// The transfer a refused attempt named. Its transaction ID is all the answer needs.
+    private func reportedTransfer(hash: String) -> BitcoinPendingBroadcast? {
+        if let own = pendingStore.pending(for: pendingScope), own.txid == hash {
+            return own
+        }
+        return pendingStore.pendingInOtherWallets(than: pendingScope).first { $0.txid == hash }
+    }
+
+    private func sendingAccount(for context: BitcoinTransferContext) -> BitcoinSendingAccount {
+        BitcoinSendingAccount(
+            address: context.sourceAddress,
+            descriptor: descriptorProvider.descriptor(for: wallet, chain: chain)
+        )
+    }
+
+    private func sendingAccount(
+        for context: BitcoinTransferContext,
+        secret: UniversalWalletSecret
+    ) throws -> BitcoinSendingAccount {
+        let network = bitcoinKeyDerivationNetwork(for: context.network)
+        var native = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: network
+        )
+        let wrapped = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: network, purpose: .wrapped
+        )
+        native.recovery = .init(publicKey: wrapped.publicKey, chainCode: wrapped.chainCode)
+        return BitcoinSendingAccount(address: context.sourceAddress, descriptor: native)
+    }
+
+    /// Returns the unresolved transfers the user chose to replace, none when nothing is in
     /// flight. Throws when an earlier transfer was sent after all, or is unresolved and the
     /// user has not chosen what to do about it.
     private func requireNoTransferInFlight(
-        scope: BitcoinPendingBroadcastScope,
+        account: BitcoinSendingAccount,
         context: BitcoinTransferContext
-    ) async throws -> BitcoinPendingBroadcast? {
-        switch await sendService.checkPending(scope: scope, network: context.network, baseURL: context.baseURL) {
-        case .none:
-            return nil
-        case let .sent(txid):
-            await invalidateBalance(for: context)
-            throw TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)
-        case let .unresolved(record):
-            guard record.replacementAllowedAt != nil else {
-                throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: record.txid)
+    ) async throws -> [BitcoinPendingBroadcast] {
+        var unresolved: [BitcoinPendingBroadcast] = []
+        for record in heldTransfers(of: account) {
+            switch await sendService.checkPending(record, network: context.network, baseURL: context.baseURL) {
+            case .none:
+                continue
+            case let .sent(txid):
+                await invalidateBalance(for: context)
+                throw TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)
+            case let .unresolved(record):
+                unresolved.append(record)
             }
-            return record
         }
+        if let blocking = unresolved.first(where: { $0.replacementAllowedAt == nil }) {
+            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: blocking.txid)
+        }
+        return unresolved
     }
 
-    private func replacementOutpoints(for _: BitcoinTransferContext) -> [BitcoinOutpoint] {
-        guard let record = pendingStore.pending(for: pendingScope), record.replacementAllowedAt != nil else {
-            return []
-        }
-        return record.inputs.map(\.outpoint.normalized)
+    private func replacementOutpoints(for context: BitcoinTransferContext) -> [BitcoinOutpoint] {
+        let held = heldTransfers(of: sendingAccount(for: context))
+        return held.allSatisfy { $0.replacementAllowedAt != nil } ? Self.outpoints(of: held) : []
+    }
+
+    /// The coins of every replaced transfer, each once: a payment that spends them all excludes
+    /// each of those transfers.
+    private static func outpoints(of records: [BitcoinPendingBroadcast]) -> [BitcoinOutpoint] {
+        var seen = Set<BitcoinOutpoint>()
+        return records.flatMap { $0.inputs.map(\.outpoint.normalized) }.filter { seen.insert($0).inserted }
     }
 
     private func planQuote(
@@ -2596,6 +2659,11 @@ private struct BitcoinTransferContext {
     let sourceAddress: String
     let network: BitcoinIndexerNetwork
     let baseURL: String?
+
+    /// The account a submission is one at a time for.
+    var submission: BitcoinSubmissionRegistry.Account {
+        BitcoinSubmissionRegistry.Account(network: network, sourceAddress: sourceAddress)
+    }
 }
 
 private struct SolanaTransferContext {

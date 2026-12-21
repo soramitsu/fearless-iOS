@@ -1,9 +1,9 @@
 import Foundation
 
 /// A signed Bitcoin transaction the wallet handed to the network without learning whether the
-/// network took it. While one exists for a wallet, the wallet must not build another payment
-/// from different coins: if the first is still in flight, both would confirm and the user
-/// would pay twice. It holds the signed transaction (public data once broadcast) and never
+/// network took it. While one exists for an account, no wallet that has the account may build
+/// another payment from different coins: if the first is still in flight, both would confirm and
+/// the user would pay twice. It holds the signed transaction (public data once broadcast) and never
 /// any key material.
 struct BitcoinPendingBroadcast: Codable, Equatable {
     struct Input: Codable, Equatable {
@@ -33,6 +33,9 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
     let recipientAddress: String
     let inputs: [Input]
     let createdAt: Date
+    /// The first receive address of the account that pays, which names it in every wallet.
+    /// Missing on records of earlier versions; their input keys name the account then.
+    let sourceAddress: String?
     /// Set when the user chose to replace this transfer. The next payment must then spend
     /// every one of `inputs`, which makes it conflict with this transaction.
     var replacementAllowedAt: Date?
@@ -48,6 +51,7 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
         recipientAddress: String,
         inputs: [Input],
         createdAt: Date,
+        sourceAddress: String? = nil,
         replacementAllowedAt: Date? = nil,
         replaced: [Replaced] = []
     ) {
@@ -60,8 +64,14 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
         self.recipientAddress = recipientAddress
         self.inputs = inputs
         self.createdAt = createdAt
+        self.sourceAddress = sourceAddress
         self.replacementAllowedAt = replacementAllowedAt
         self.replaced = replaced
+    }
+
+    /// The wallet and network it is filed under.
+    var scope: BitcoinPendingBroadcastScope {
+        BitcoinPendingBroadcastScope(walletId: walletId, chainId: chainId)
     }
 
     var asReplaced: Replaced {
@@ -76,7 +86,8 @@ struct BitcoinPendingBroadcast: Codable, Equatable {
 }
 
 /// One wallet on one Bitcoin network. Chain aliases (`bitcoin:mainnet`, `bitcoin-mainnet`)
-/// resolve to the same scope so a record written under one is found under the other.
+/// resolve to the same scope so a record written under one is found under the other. It says
+/// where a record is filed; what the record holds is its account, in every wallet that has it.
 struct BitcoinPendingBroadcastScope: Hashable {
     let walletId: String
     let chainId: String
@@ -87,11 +98,133 @@ struct BitcoinPendingBroadcastScope: Hashable {
     }
 }
 
+/// The account that signs and pays, on one network, whichever wallet it is used from.
+struct BitcoinSendingAccount {
+    /// Its first receive address, `.../0/0` of BIP84.
+    let address: String
+    /// Its public descriptor, if the wallet has one. Without it only that first address is known.
+    let descriptor: BitcoinKeyDerivation.AccountDescriptor?
+
+    enum Ownership {
+        case own
+        case foreign
+        /// The record names no account this one can be compared with.
+        case unknown
+    }
+
+    func ownership(of record: BitcoinPendingBroadcast) -> Ownership {
+        if let source = record.sourceAddress {
+            return source.caseInsensitiveCompare(address) == .orderedSame ? .own : .foreign
+        }
+        let keys = Set(BitcoinSignedInputs.publicKeys(txHex: record.txHex))
+        guard !keys.isEmpty else {
+            return .unknown
+        }
+        let network: BitcoinKeyDerivation.Network =
+            record.scope.chainId == UniversalWalletRegistry.bitcoinTestnet.chainId ? .testnet : .mainnet
+        let addresses = keys.compactMap { try? BitcoinKeyDerivation.address(fromPublicKey: $0, network: network) }
+        if addresses.contains(address) {
+            return .own
+        }
+        guard let descriptor, descriptor.network == network else {
+            return .unknown
+        }
+        // One input key of the account is enough: a transaction is signed by one account.
+        let accounts = [descriptor, descriptor.wrappedDescriptor].compactMap { $0 }
+        if accounts.contains(where: { $0.derivesAny(of: keys, upTo: BitcoinReceiveDiscovery.defaultMaxLookahead) }) {
+            return .own
+        }
+        // Without the wrapped half, coins on the account's other addresses can't be told apart.
+        return accounts.count == 2 ? .foreign : .unknown
+    }
+}
+
+/// The public keys in the witnesses of a transaction this app signed: one per input.
+enum BitcoinSignedInputs {
+    static func publicKeys(txHex: String) -> [Data] {
+        guard let bytes = try? Data(hexStringSSF: txHex) else {
+            return []
+        }
+        var reader = Reader(bytes: Array(bytes))
+        return (try? reader.witnessKeys()) ?? []
+    }
+
+    private enum ReadError: Error { case malformed }
+
+    private struct Reader {
+        let bytes: [UInt8]
+        var offset = 0
+
+        mutating func witnessKeys() throws -> [Data] {
+            _ = try take(4)
+            guard try take(2) == [0, 1] else { throw ReadError.malformed }
+            let inputs = try count()
+            for _ in 0 ..< inputs {
+                _ = try take(36)
+                _ = try take(count())
+                _ = try take(4)
+            }
+            for _ in try 0 ..< count() {
+                _ = try take(8)
+                _ = try take(count())
+            }
+            var keys: [Data] = []
+            for _ in 0 ..< inputs {
+                // P2WPKH, native or wrapped: the signature, then the key.
+                let items = try (0 ..< count()).map { _ in try take(count()) }
+                guard items.count == 2, items[1].count == 33 else { throw ReadError.malformed }
+                keys.append(Data(items[1]))
+            }
+            return keys
+        }
+
+        private mutating func take(_ length: Int) throws -> [UInt8] {
+            guard length >= 0, length <= bytes.count - offset else { throw ReadError.malformed }
+            defer { offset += length }
+            return Array(bytes[offset ..< offset + length])
+        }
+
+        private mutating func count() throws -> Int {
+            let first = try take(1)[0]
+            let width = [0xFD: 2, 0xFE: 4][first] ?? 0
+            guard first != 0xFF else { throw ReadError.malformed }
+            return try width == 0 ? Int(first) : take(width).reversed().reduce(0) { $0 << 8 | Int($1) }
+        }
+    }
+}
+
+private extension BitcoinKeyDerivation.AccountDescriptor {
+    /// Whether any of `keys` is a receive or change key of the account, as far as the wallet ever
+    /// looks for coins.
+    func derivesAny(of keys: Set<Data>, upTo limit: Int) -> Bool {
+        let branches = (UInt32(0) ... 1).compactMap {
+            try? BitcoinKeyDerivation.publicChild(publicKey: publicKey, chainCode: chainCode, index: $0)
+        }
+        return (0 ... UInt32(limit)).contains { index in
+            branches.contains { branch in
+                let child = try? BitcoinKeyDerivation.publicChild(
+                    publicKey: branch.publicKey, chainCode: branch.chainCode, index: index
+                )
+                return child.map { keys.contains($0.publicKey) } ?? false
+            }
+        }
+    }
+}
+
 protocol BitcoinPendingBroadcastStoring: AnyObject {
     func pending(for scope: BitcoinPendingBroadcastScope) -> BitcoinPendingBroadcast?
+    /// The records other wallets filed on the scope's network, oldest first. Each stays where it
+    /// is; which of them hold an account is `BitcoinSendingAccount.ownership(of:)`.
+    func pendingInOtherWallets(than scope: BitcoinPendingBroadcastScope) -> [BitcoinPendingBroadcast]
     func save(_ record: BitcoinPendingBroadcast, for scope: BitcoinPendingBroadcastScope) throws
     /// Removes the record only if it is still the one for `txid`.
     func clear(txid: String, for scope: BitcoinPendingBroadcastScope)
+}
+
+extension BitcoinPendingBroadcastStoring {
+    func pendingInOtherWallets(than _: BitcoinPendingBroadcastScope) -> [BitcoinPendingBroadcast] {
+        []
+    }
 }
 
 enum BitcoinPendingBroadcastStoreError: Error, Equatable {
@@ -134,6 +267,24 @@ final class BitcoinPendingBroadcastStore: BitcoinPendingBroadcastStoring {
             logger?.error("Unreadable Bitcoin pending broadcast record was set aside: \(error)")
             return nil
         }
+    }
+
+    /// Read from the preferences themselves: a wallet that was removed still has its record. One
+    /// that can't be read holds no account; its own wallet sets it aside when it next looks.
+    func pendingInOtherWallets(than scope: BitcoinPendingBroadcastScope) -> [BitcoinPendingBroadcast] {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+
+        let prefix = Self.keyPrefix + ":", own = Self.key(for: scope)
+        return userDefaults.dictionaryRepresentation().compactMap { key, value -> BitcoinPendingBroadcast? in
+            guard key.hasPrefix(prefix), key != own, let data = value as? Data,
+                  let record = try? Self.decoder.decode(BitcoinPendingBroadcast.self, from: data),
+                  record.scope.chainId == scope.chainId, Self.key(for: record.scope) == key else {
+                return nil
+            }
+            return record
+        }
+        .sorted { ($0.createdAt, $0.txid) < ($1.createdAt, $1.txid) }
     }
 
     func save(_ record: BitcoinPendingBroadcast, for scope: BitcoinPendingBroadcastScope) throws {
