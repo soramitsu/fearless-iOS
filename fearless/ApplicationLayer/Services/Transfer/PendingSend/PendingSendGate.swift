@@ -131,7 +131,8 @@ enum EvmReceiptLookup: Equatable {
 enum EvmPriorSendDecision: Equatable {
     /// Nothing is recorded: the send takes the next pending nonce.
     case noPriorSend
-    /// The recorded send was mined and succeeded: it is reported once with its hash and cleared; this send stops.
+    /// The recorded send was mined and succeeded: this send stops and says so with its hash. The record stays until the
+    /// user has seen that.
     case priorSendSucceeded(hash: String)
     /// The recorded send was mined and reverted, so nothing moved: it is cleared and this send continues.
     case priorSendReverted
@@ -142,8 +143,8 @@ enum EvmPriorSendDecision: Equatable {
     case replace(nonce: UInt64)
     /// Still unresolved, and this send has another intent: refused; the record stays.
     case refuseUnresolved
-    /// A recorded cancel of the send was mined and succeeded, so the transfer was not made: it is reported once with
-    /// the cancel's hash and cleared; this send stops.
+    /// A recorded cancel of the send was mined and succeeded, so the transfer was not made: this send stops and says so
+    /// with the cancel's hash. The record stays until the user has seen that.
     case priorSendCancelled(hash: String)
     /// Still unresolved, and a cancel is recorded: refused whatever this send's intent, so the transfer the person
     /// cancelled is never signed again; the record stays.
@@ -151,12 +152,13 @@ enum EvmPriorSendDecision: Equatable {
     /// The nonce or a receipt could not be read: refused; the record stays.
     case refuseLookupFailed
 
-    /// The record is removed before anything else happens.
+    /// The record is removed before anything else happens: nothing it holds moved the funds, or can any more.
     var clearsRecord: Bool {
         switch self {
-        case .priorSendSucceeded, .priorSendReverted, .priorSendReplaced, .priorSendCancelled:
+        case .priorSendReverted, .priorSendReplaced:
             return true
-        case .noPriorSend, .replace, .refuseUnresolved, .refuseCancelPending, .refuseLookupFailed:
+        case .noPriorSend, .replace, .refuseUnresolved, .refuseCancelPending, .refuseLookupFailed,
+             .priorSendSucceeded, .priorSendCancelled:
             return false
         }
     }

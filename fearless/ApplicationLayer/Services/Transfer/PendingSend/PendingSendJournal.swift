@@ -1,6 +1,7 @@
 import Foundation
 
-/// Keeps, per sending account and chain, the one send whose outcome the wallet has not learned yet.
+/// Keeps, per sending account and chain, the one send whose outcome the wallet has not learned, or the user has not
+/// seen, yet.
 ///
 /// Like `ReviewedCrossChainSubmissionJournal` it writes to `UserDefaults`, so a send interrupted by a crash or a kill
 /// between the broadcast and the node's reply is still known on the next launch, and it holds public data only:
@@ -52,6 +53,19 @@ final class PendingSendJournal<Record: Codable & Equatable> {
             }
             records.removeValue(forKey: scope)
             try? storeLocked(records)
+        }
+    }
+
+    /// Removes the records `matching` accepts, whatever their scope.
+    func removeAll(now: Date = Date(), where matching: (Record) -> Bool) {
+        pendingSendJournalLock.withLock {
+            guard let records = try? loadLocked(now: now) else {
+                return
+            }
+            let kept = records.filter { !matching($0.value) }
+            if kept.count < records.count {
+                try? storeLocked(kept)
+            }
         }
     }
 
@@ -145,5 +159,24 @@ enum PendingSendJournals {
         }
         let address = sender.lowercased()
         return "evm:\(decimal):" + (address.hasPrefix("0x") ? address : "0x" + address)
+    }
+}
+
+/// What the user has seen about the extrinsics and EVM transactions the app sent.
+///
+/// The gates keep the record of a send that went through, or may have, until a screen has shown what became of it: the
+/// receipt, or the sheet that stops a later send. A result that no screen showed is told before the next send, which
+/// stops once; it is never followed by a silent second payment.
+enum PendingSendReceipts {
+    /// The user has seen the result of the send `hash`; its record goes. A hash no record holds changes nothing.
+    static func seen(
+        hash: String,
+        substrate: PendingSendJournal<SubstratePendingSendRecord> = PendingSendJournals.substrate,
+        evm: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm,
+        now: Date = Date()
+    ) {
+        let hash = hash.lowercased()
+        substrate.removeAll(now: now) { $0.hash.lowercased() == hash }
+        evm.removeAll(now: now) { $0.allHashes.contains { $0.lowercased() == hash } }
     }
 }

@@ -30,6 +30,7 @@ final class CovFSubstrateTransferTests: XCTestCase {
             XCTAssertEqual(fixture.extrinsic.builder.names, ["transfer"])
             XCTAssertEqual(fixture.extrinsic.builder.tip, tip)
             let hash = try await fixture.service.submit(transfer: transfer)
+            PendingSendReceipts.seen(hash: hash)
             XCTAssertEqual(hash, "0xsubmitted")
             XCTAssertEqual(fixture.extrinsic.builder.names, ["transfer"])
             XCTAssertEqual(fixture.extrinsic.builder.tip, tip)

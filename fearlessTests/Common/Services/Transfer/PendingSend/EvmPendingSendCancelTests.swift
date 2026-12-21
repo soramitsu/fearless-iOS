@@ -169,6 +169,8 @@ final class EvmPendingSendCancelTests: XCTestCase {
         let reported = await submit(EthereumTransferFixture.transfer(amount: 600))
         XCTAssertEqual(reported.error as? PendingSendError, .priorSendCancelled(hash: cancelHash))
         XCTAssertEqual(node.broadcasts.count, 2, "The report stops this send")
+        XCTAssertNotNil(try record(), "It stays until the user has seen the report")
+        PendingSendReceipts.seen(hash: cancelHash)
         XCTAssertNil(try record())
 
         let next = await submit(EthereumTransferFixture.transfer(amount: 600))
@@ -190,6 +192,8 @@ final class EvmPendingSendCancelTests: XCTestCase {
 
         XCTAssertEqual(next.error as? PendingSendError, .priorSendSucceeded(hash: original))
         XCTAssertEqual(node.landed.map(\.hash), [original])
+        XCTAssertNotNil(try record(), "It stays until the user has seen the report")
+        PendingSendReceipts.seen(hash: original)
         XCTAssertNil(try record())
     }
 
@@ -413,7 +417,7 @@ final class EvmCancelGateTests: XCTestCase {
             record: cancelled, intent: other, latestNonce: .value(8), receipt: .found(hash: "0xc7", succeeded: true)
         )
         XCTAssertEqual(mined, .priorSendCancelled(hash: "0xc7"))
-        XCTAssertTrue(mined.clearsRecord)
+        XCTAssertFalse(mined.clearsRecord, "It stays until the user has seen that the payment was cancelled")
         XCTAssertTrue(mined.stopsSend)
 
         // The transfer the person cancelled is not signed again, even as the same intent.

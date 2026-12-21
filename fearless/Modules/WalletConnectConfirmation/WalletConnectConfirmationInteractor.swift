@@ -13,19 +13,22 @@ final class WalletConnectConfirmationInteractor {
     private let signer: WalletConnectSigner
     private let authorizer: WalletConnectSigningAuthorizing
     private let isSigningAllowed: (Blockchain) -> Bool
+    private let markSent: (String) -> Void
 
     init(
         walletConnect: WalletConnectService,
         inputData: WalletConnectConfirmationInputData,
         signer: WalletConnectSigner,
         authorizer: WalletConnectSigningAuthorizing,
-        isSigningAllowed: @escaping (Blockchain) -> Bool = { WalletConnectSigningVeto.isSigningAllowed(on: $0) }
+        isSigningAllowed: @escaping (Blockchain) -> Bool = { WalletConnectSigningVeto.isSigningAllowed(on: $0) },
+        markSent: @escaping (String) -> Void = { PendingSendReceipts.seen(hash: $0) }
     ) {
         self.walletConnect = walletConnect
         self.inputData = inputData
         self.signer = signer
         self.authorizer = authorizer
         self.isSigningAllowed = isSigningAllowed
+        self.markSent = markSent
     }
 }
 
@@ -79,7 +82,11 @@ extension WalletConnectConfirmationInteractor: WalletConnectConfirmationInteract
         guard case .ethereumSendTransaction = signingRequest.method else {
             return nil
         }
-        return try? signature.get(String.self)
+        // The dApp that asked has the hash: its next transaction may follow. Until then the wallet keeps the record, so
+        // a request repeated after the app was closed in between is told that the first one went through.
+        let hash = try? signature.get(String.self)
+        hash.map(markSent)
+        return hash
     }
 
     func setup(with output: WalletConnectConfirmationInteractorOutput) {

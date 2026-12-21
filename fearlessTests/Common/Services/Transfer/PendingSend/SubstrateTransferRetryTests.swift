@@ -93,7 +93,7 @@ final class SubstrateTransferRetryTests: XCTestCase {
         XCTAssertEqual(relaunched.extrinsic.submitCalls, 0)
     }
 
-    func testRetryReportsTheEarlierTransferOnceWhenTheNonceMoved() async throws {
+    func testRetryReportsTheEarlierTransferUntilThatWasSeenWhenTheNonceMoved() async throws {
         let fixture = SubstrateTransferFixture()
         await timedOut(fixture)
         fixture.extrinsic.nextNonce = .success(13)
@@ -102,9 +102,13 @@ final class SubstrateTransferRetryTests: XCTestCase {
 
         assertError(first, .priorSendSucceeded(hash: fixture.extrinsic.draft.extrinsicHash))
         XCTAssertEqual(fixture.extrinsic.submitCalls, 1, "The retry was not sent")
-        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+        let again = await submit(fixture)
+        assertError(again, .priorSendSucceeded(hash: fixture.extrinsic.draft.extrinsicHash))
+        XCTAssertEqual(fixture.extrinsic.submitCalls, 1, "Nobody saw the first report")
 
-        // Reported once: the next transfer is sent.
+        // The user closed the sheet: the next transfer is sent.
+        PendingSendReceipts.seen(hash: fixture.extrinsic.draft.extrinsicHash)
+        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
         fixture.extrinsic.events = []
         let second = await submit(fixture)
         XCTAssertEqual(try second.get(), "0xreviewed-transfer")
@@ -121,7 +125,8 @@ final class SubstrateTransferRetryTests: XCTestCase {
 
         XCTAssertEqual(try result.get(), "0xreviewed-transfer")
         XCTAssertEqual(fixture.extrinsic.events, ["head", "nonce", "draft", "submit"])
-        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+        PendingSendReceipts.seen(hash: "0xreviewed-transfer")
+        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty, "Only the new transfer was recorded")
     }
 
     /// The timed-out transfer took the balance below the existential deposit: the chain removed the account, and the
@@ -140,10 +145,12 @@ final class SubstrateTransferRetryTests: XCTestCase {
             XCTAssertEqual(stopped.description, "PendingSendError.priorSendUnverified")
             XCTAssertEqual(stopped.hash, fixture.extrinsic.draft.extrinsicHash)
             XCTAssertEqual(fixture.extrinsic.submitCalls, 1, "The retry was not sent, nonce \(nonce)")
-            XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
 
+            PendingSendReceipts.seen(hash: fixture.extrinsic.draft.extrinsicHash)
+            XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
             let second = await submit(fixture)
-            XCTAssertEqual(try second.get(), "0xreviewed-transfer", "Reported once: the next transfer is sent")
+            XCTAssertEqual(try second.get(), "0xreviewed-transfer", "The user has seen it: the next transfer is sent")
+            SubstratePendingSendTestJournal.reset()
         }
     }
 
@@ -172,11 +179,10 @@ final class SubstrateTransferRetryTests: XCTestCase {
 
         XCTAssertEqual(try retry.get(), "0xreviewed-transfer")
         XCTAssertEqual(fixture.extrinsic.events, ["head", "nonce", "draft", "submit"])
-        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
     }
 
-    /// A finalized block included the transfer: reported once. The pool is not read (here it cannot be).
-    func testAFinalizedNonceAboveTheRecordedOneReportsTheTransferOnce() async throws {
+    /// A finalized block included the transfer: reported until that was seen. The pool is not read (here it cannot be).
+    func testAFinalizedNonceAboveTheRecordedOneReportsTheTransfer() async throws {
         let fixture = SubstrateTransferFixture()
         await timedOut(fixture)
         fixture.extrinsic.nextNonce = .failure(NSError(domain: "pool", code: 3))
@@ -186,8 +192,8 @@ final class SubstrateTransferRetryTests: XCTestCase {
 
         assertError(first, .priorSendSucceeded(hash: fixture.extrinsic.draft.extrinsicHash))
         XCTAssertEqual(fixture.extrinsic.nonceBlockHashes, [fixture.extrinsic.finalizedHeadHash])
-        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
 
+        PendingSendReceipts.seen(hash: fixture.extrinsic.draft.extrinsicHash)
         fixture.extrinsic.events = []
         let second = await submit(fixture)
         XCTAssertEqual(try second.get(), "0xreviewed-transfer")
@@ -320,12 +326,56 @@ final class SubstrateTransferRetryTests: XCTestCase {
         )
     }
 
-    func testASuccessfulTransferLeavesNoRecord() async throws {
+    // MARK: - A result nobody saw
+
+    /// The node took the transfer, and the app was closed before the receipt came up. The next confirm says that the
+    /// transfer went through, for as long as nobody has seen that, and sends nothing.
+    func testAHashNobodySawIsToldBeforeTheNextTransfer() async throws {
+        let fixture = SubstrateTransferFixture()
+        let sent = await submit(fixture)
+        let hash = try sent.get()
+
+        // Not final yet: the transfer waits.
+        fixture.extrinsic.finalizedHead = .success(100)
+        fixture.extrinsic.nextNonce = .success(12)
+        assertError(await submit(fixture), .priorSendUnresolved(canReplace: false))
+
+        // The chain moves on; the screen that tells it is gone again.
+        fixture.extrinsic.nextNonce = .success(13)
+        for _ in 0 ..< 2 {
+            assertError(await submit(fixture), .priorSendSucceeded(hash: hash))
+        }
+        XCTAssertEqual(fixture.extrinsic.submitCalls, 1, "The transfer was sent once")
+
+        PendingSendReceipts.seen(hash: hash)
+        let next = await submit(fixture)
+        XCTAssertNoThrow(try next.get())
+        XCTAssertEqual(fixture.extrinsic.submitCalls, 2)
+    }
+
+    /// It never landed and its era is over: nothing is told, and the next transfer goes.
+    func testAHashNobodySawIsForgottenOnceTheEraEndsUnincluded() async throws {
+        let fixture = SubstrateTransferFixture()
+        _ = try await submit(fixture).get()
+        fixture.extrinsic.finalizedHead = .success(165)
+        fixture.extrinsic.nextNonce = .success(12)
+
+        let next = await submit(fixture)
+
+        XCTAssertNoThrow(try next.get())
+        XCTAssertEqual(fixture.extrinsic.submitCalls, 2)
+    }
+
+    /// The receipt was on screen: the next transfer goes at once.
+    func testATransferWhoseReceiptWasSeenHoldsNothing() async throws {
         let fixture = SubstrateTransferFixture()
 
-        let result = await submit(fixture)
+        PendingSendReceipts.seen(hash: try await submit(fixture).get())
 
-        XCTAssertEqual(try result.get(), "0xreviewed-transfer")
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+        fixture.extrinsic.events = []
+        let next = await submit(fixture)
+        XCTAssertNoThrow(try next.get())
+        XCTAssertEqual(fixture.extrinsic.events, ["draft", "submit"], "Nothing was left to check")
     }
 }

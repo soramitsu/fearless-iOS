@@ -2,12 +2,22 @@ import Foundation
 
 /// A Substrate extrinsic the node may have accepted. It is written before the submission and holds public data only.
 struct SubstratePendingSendRecord: Codable, Equatable {
-    /// 0x-prefixed blake2b-256 of the encoded extrinsic, as the node reports it.
+    /// 0x-prefixed blake2b-256 of the encoded extrinsic, or the hash the node reported when its chain has another one.
     let hash: String
     let nonce: UInt32
     /// The first block that can no longer include the extrinsic (era birth plus period); nil for an immortal one.
     let mortalityEndBlock: UInt64?
     let recordedAt: Date
+
+    /// The same extrinsic under the hash the node reported.
+    func reported(as hash: String) -> SubstratePendingSendRecord {
+        SubstratePendingSendRecord(
+            hash: hash,
+            nonce: nonce,
+            mortalityEndBlock: mortalityEndBlock,
+            recordedAt: recordedAt
+        )
+    }
 }
 
 /// The account on the chain a pending extrinsic belongs to, and the key of its journal entry.
@@ -75,25 +85,28 @@ enum SubstratePriorSendDecision: Equatable {
     /// Nothing is recorded.
     case noPriorSend
     /// The account's nonce in the finalized head moved past the recorded one: a finalized block included the earlier
-    /// extrinsic, or another one at its nonce. It is reported once with its hash and cleared; this send stops.
+    /// extrinsic, or another one at its nonce. This send stops and says so with its hash; the record stays until the
+    /// user has seen that.
     case priorSendIncluded(hash: String)
     /// The nonce is still the recorded one and the finalized head is past the extrinsic's mortality, so no block
     /// included it and none can any more: cleared, and this send continues.
     case priorSendExpired
     /// The mortality is over, but the nonce does not say what happened. An account whose balance fell below the
     /// existential deposit is removed, and its nonce starts again at 0, whether or not the extrinsic that emptied it
-    /// was this one. It is reported once with its hash and cleared; this send stops.
+    /// was this one. This send stops and says so with its hash; the record stays until the user has seen that.
     case priorSendUnverified(hash: String)
     /// The earlier extrinsic can still be included: refused; the record stays.
     case refuseUnresolved
     /// The head or the nonce could not be read: refused; the record stays.
     case refuseLookupFailed
 
+    /// The record goes without a word: the extrinsic was never included. One that was included, or may have been, stays
+    /// until the user has seen the stop that says so.
     var clearsRecord: Bool {
         switch self {
-        case .priorSendIncluded, .priorSendExpired, .priorSendUnverified:
+        case .priorSendExpired:
             return true
-        case .noPriorSend, .refuseUnresolved, .refuseLookupFailed:
+        case .noPriorSend, .priorSendIncluded, .priorSendUnverified, .refuseUnresolved, .refuseLookupFailed:
             return false
         }
     }
@@ -153,8 +166,9 @@ enum SubstratePendingSendGate {
     /// that share the account recorded their sends under the keys of an earlier version.
     ///
     /// One entry that can still be included refuses the send. An included entry, or one that can't be told, comes
-    /// first, one per attempt and in nonce order, so every hash is reported once. An expired entry goes as soon as it is seen expired: its nonce is
-    /// free again, and a later extrinsic at that nonce must not be reported as this one.
+    /// first, one at a time and in nonce order: it stays until the user has seen its hash, so every hash is told. An
+    /// expired entry goes as soon as it is seen expired: its nonce is free again, and a later extrinsic at that nonce
+    /// must not be reported as this one.
     static func resolve(
         entries: [String: SubstratePendingSendRecord],
         finalizedHead: SubstrateHeadLookup,
@@ -174,10 +188,10 @@ enum SubstratePendingSendGate {
         if decided.contains(where: { $0.decision == .refuseLookupFailed }) {
             return SubstratePriorSendResolution(decision: .refuseLookupFailed, clearedKeys: [])
         }
-        for (key, decision) in decided {
+        for (_, decision) in decided {
             switch decision {
             case .priorSendIncluded, .priorSendUnverified:
-                return SubstratePriorSendResolution(decision: decision, clearedKeys: expired.union([key]))
+                return SubstratePriorSendResolution(decision: decision, clearedKeys: expired)
             case .noPriorSend, .priorSendExpired, .refuseUnresolved, .refuseLookupFailed:
                 continue
             }

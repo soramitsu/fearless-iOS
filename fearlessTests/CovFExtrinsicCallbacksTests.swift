@@ -58,6 +58,7 @@ final class CovFExtrinsicCallbacksTests: XCTestCase {
     func testSubmitDeliversTheHashOrTheNodesRefusalOnRequestedQueue() throws {
         let refusal = SSFUtils.JSONRPCError(message: "Invalid Transaction", code: 1010, data: "Inability to pay some fees")
         for answer in [TrackedOperationNode.Answer.hash, .refuse(refusal)] {
+            SubstratePendingSendTestJournal.reset()
             let node = try TrackedOperationNode.remarks(chainId: Self.chainId)
             node.answer = answer
             let done = expectation(description: "submit \(answer)")
@@ -76,6 +77,7 @@ final class CovFExtrinsicCallbacksTests: XCTestCase {
     func testSubmitAndWatchDeliversTheSubscriptionAndTheExtrinsicOrNothing() throws {
         let refusal = SSFUtils.JSONRPCError(message: "Invalid Transaction", code: 1010, data: "Inability to pay some fees")
         for answer in [TrackedOperationNode.Answer.hash, .refuse(refusal)] {
+            SubstratePendingSendTestJournal.reset()
             let node = try TrackedOperationNode.remarks(chainId: Self.chainId)
             node.answer = answer
             let done = expectation(description: "watch \(answer)")

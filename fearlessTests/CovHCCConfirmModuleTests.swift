@@ -117,6 +117,26 @@ final class CovHCCConfirmPresenterTests: XCTestCase {
         XCTAssertTrue(unloaded.router.errors.isEmpty)
     }
 
+    /// An earlier extrinsic of the account went through: the stop says so, and closing it lets the next transfer go.
+    func testAnEarlierExtrinsicThatWentThroughIsToldInTheSheetOfTheTransfers() throws {
+        SubstratePendingSendTestJournal.reset()
+        defer { SubstratePendingSendTestJournal.reset() }
+        try PendingSendJournals.substrate.save(
+            SubstratePendingSendRecord(hash: "0xearlier", nonce: 1, mortalityEndBlock: 64, recordedAt: Date()),
+            for: "substrate:chain:account"
+        )
+        let context = try makeContext()
+        context.presenter.didTransfer(result: .failure(PendingSendError.priorSendSucceeded(hash: "0xearlier")))
+        XCTAssertTrue(context.router.errors.isEmpty)
+        XCTAssertEqual(context.router.sheets.count, 1)
+        XCTAssertFalse(SubstratePendingSendTestJournal.isEmpty)
+
+        context.router.sheets.first?.dismissCompletion?()
+
+        XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+        XCTAssertEqual(context.router.dismissed, 0, "Nothing was sent: the screen stays")
+    }
+
     func testAnUnresolvedEarlierAttemptAsksBeforeSendingAgain() throws {
         let context = try makeContext()
         context.presenter.didFindUnresolvedSubmission([])

@@ -162,7 +162,7 @@ final class SubstrateTransferService: TransferServiceProtocol {
         )
         let extrinsicService = extrinsicService
         let signer = signer
-        return try await pendingSendGuard.send(scope: scope) { beforeSubmission in
+        return try await pendingSendGuard.send(scope: scope, shownHash: { $0 }) { beforeSubmission in
             try await withCheckedThrowingContinuation { continuation in
                 extrinsicService.submit(
                     closure,

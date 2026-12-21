@@ -114,7 +114,10 @@ final class ExtrinsicService {
                         runner: runner
                     )
                 )
-                result = .success(try await pendingSendGuard.send(scope: scope) { beforeSubmission in
+                result = .success(try await pendingSendGuard.send(
+                    scope: scope,
+                    shownHash: { method == .submit ? $0.reply : nil }
+                ) { beforeSubmission in
                     try await runner.run(factory.submissionOperation(
                         closure,
                         signer: signer,

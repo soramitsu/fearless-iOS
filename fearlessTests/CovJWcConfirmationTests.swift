@@ -419,15 +419,41 @@ final class CovJWcConfirmationInteractorTests: XCTestCase {
         service: CovJWcServiceStub,
         signer: CovJWcSignerStub = CovJWcSignerStub(),
         authorizer: CovJWcAuthorizerStub = CovJWcAuthorizerStub(),
-        allowed: @escaping (Blockchain) -> Bool = { _ in true }
+        allowed: @escaping (Blockchain) -> Bool = { _ in true },
+        markSent: @escaping (String) -> Void = { _ in }
     ) throws -> WalletConnectConfirmationInteractor {
         WalletConnectConfirmationInteractor(
             walletConnect: service,
             inputData: CovJWcFixture.inputData(try CovJWcFixture.signingRequest(method: method)),
             signer: signer,
             authorizer: authorizer,
-            isSigningAllowed: allowed
+            isSigningAllowed: allowed,
+            markSent: markSent
         )
+    }
+
+    /// The wallet keeps the record of a sent transaction until the dApp has its hash. When the reply fails, or the
+    /// dApp stopped waiting, the record stays: a repeated request is told that the first one went through.
+    func testATransactionIsSettledOnceTheDAppHasItsHash() async throws {
+        let sent = CovJWcCalls<String>()
+        let answered = try makeInteractor(
+            method: .ethereumSendTransaction, service: CovJWcServiceStub(), markSent: sent.append
+        )
+        _ = try await answered.approve()
+        XCTAssertEqual(sent.all, ["0xsigned"])
+
+        for failure in [CovJError() as Error, WalletConnectClient.ClientError.requestNotFound] {
+            let service = CovJWcServiceStub()
+            service.failure = failure
+            let lost = try makeInteractor(method: .ethereumSendTransaction, service: service, markSent: sent.append)
+            _ = try? await lost.approve()
+            XCTAssertEqual(service.signDecisions.count, 1)
+        }
+        let message = try makeInteractor(
+            method: .ethereumPersonalSign, service: CovJWcServiceStub(), markSent: sent.append
+        )
+        _ = try await message.approve()
+        XCTAssertEqual(sent.all, ["0xsigned"])
     }
 
     func testRejectSendsTheUserRejection() async throws {

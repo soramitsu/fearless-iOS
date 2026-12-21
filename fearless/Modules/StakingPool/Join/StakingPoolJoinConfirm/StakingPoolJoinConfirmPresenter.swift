@@ -186,7 +186,7 @@ extension StakingPoolJoinConfirmPresenter: StakingPoolJoinConfirmInteractorOutpu
         }
 
         switch extrinsicResult {
-        case .success:
+        case let .success(hash):
             submissionState = .completed
             view?.didStopLoading()
             guard submissionState == .completed else {
@@ -196,6 +196,7 @@ extension StakingPoolJoinConfirmPresenter: StakingPoolJoinConfirmInteractorOutpu
             let title = R.string.localizable
                 .commonTransactionSubmitted(preferredLanguages: selectedLocale.rLanguages)
 
+            PendingSendReceipts.seenBriefly(hash: hash, over: view)
             router.complete(on: view, title: title)
         case let .failure(error):
             submissionState = .handlingFailure

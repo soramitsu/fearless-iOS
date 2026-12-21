@@ -60,21 +60,26 @@ enum SubstrateSubmissionFailure {
 /// The gate every Substrate extrinsic the app makes for an account passes, per (chain, sender): transfers through
 /// `SubstrateTransferService`, everything else (swaps, liquidity, staking, claims) through `ExtrinsicService`.
 ///
-/// Before the extrinsic leaves the app it records its hash, nonce and mortality. A node refusal removes the record,
-/// a returned hash removes it, and any other failure keeps it and is reported as `outcomeUnknown` with the hash. The
-/// next extrinsic of any kind from the same sender on the same chain, from any wallet, first resolves what is
-/// recorded with `SubstratePendingSendGate`. Only a mortal extrinsic is tracked: without a mortality end nothing is
-/// recorded or submitted.
+/// Before the extrinsic leaves the app it records its hash, nonce and mortality. A node refusal removes the record; a
+/// returned hash keeps it until `PendingSendReceipts` hears that the user saw the result, and any other failure keeps
+/// it and is reported as `outcomeUnknown` with the hash. The next extrinsic of any kind from the same sender on the
+/// same chain, from any wallet, first resolves what is recorded with `SubstratePendingSendGate`. Only a mortal
+/// extrinsic is tracked: without a mortality end nothing is recorded or submitted.
 struct SubstratePendingSendGuard {
     let journal: PendingSendJournal<SubstratePendingSendRecord>
     let lookup: SubstratePendingSendLookup
     var now: () -> Date = Date.init
 
-    /// - Parameter submit: builds, signs and submits the extrinsic. It must call the closure it is given with the
-    ///   signed extrinsic's draft before the extrinsic leaves the app, and send nothing when that closure throws.
-    ///   What it returns proves that the node took the extrinsic.
+    /// - Parameters:
+    ///   - shownHash: the hash the receipt will show, as the node gave it; the record takes it when the chain hashes in
+    ///     another way than blake2b. Nil when the node answered something else, a subscription id: no receipt could
+    ///     name the extrinsic then, so its record goes as soon as the node took it.
+    ///   - submit: builds, signs and submits the extrinsic. It must call the closure it is given with the signed
+    ///     extrinsic's draft before the extrinsic leaves the app, and send nothing when that closure throws. What it
+    ///     returns proves that the node took the extrinsic.
     func send<Submission>(
         scope: SubstratePendingSendScope,
+        shownHash: (Submission) -> String?,
         submit: (@escaping ExtrinsicBeforeSubmissionClosure) async throws -> Submission
     ) async throws -> Submission {
         let key = scope.key
@@ -107,7 +112,13 @@ struct SubstratePendingSendGuard {
                 recorded.set(record)
             }
             if let record = recorded.record {
-                journal.remove(scope: key, now: now()) { $0.hash == record.hash }
+                if let hash = shownHash(submission) {
+                    if hash.lowercased() != record.hash.lowercased() {
+                        try? journal.save(record.reported(as: hash), for: key, now: now())
+                    }
+                } else {
+                    journal.remove(scope: key, now: now()) { $0.hash == record.hash }
+                }
             }
             return submission
         } catch {
@@ -126,7 +137,8 @@ struct SubstratePendingSendGuard {
         }
     }
 
-    /// Settles what is recorded for the account before a send; throws when the send must stop.
+    /// Settles what is recorded for the account before a send; throws when the send must stop. An earlier extrinsic
+    /// that was included, or may have been, keeps its record until the user has seen the stop that says so.
     private func resolve(scope: SubstratePendingSendScope) async throws {
         let entries: [String: SubstratePendingSendRecord]
         do {

@@ -37,6 +37,10 @@ final class PendingSendJournalTests: XCTestCase {
         XCTAssertEqual(try reopened.record(for: "evm:1:0xaa", now: now), record("ab"))
         XCTAssertEqual(try reopened.record(for: "evm:1:0xbb", now: now), record("cd"))
         XCTAssertNil(try reopened.record(for: "evm:2:0xaa", now: now))
+
+        reopened.removeAll(now: now) { $0.hash == record("ab").hash }
+        XCTAssertNil(try reopened.record(for: "evm:1:0xaa", now: now))
+        XCTAssertEqual(try reopened.record(for: "evm:1:0xbb", now: now), record("cd"))
     }
 
     func testRemoveLeavesANewerRecordOfTheScope() throws {

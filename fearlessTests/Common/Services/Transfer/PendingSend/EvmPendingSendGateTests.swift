@@ -19,12 +19,12 @@ final class EvmPendingSendGateTests: XCTestCase {
         XCTAssertFalse(decision.stopsSend)
     }
 
-    func testAReceiptThatSucceededIsReportedOnceAndStopsTheSend() {
+    func testAReceiptThatSucceededStopsTheSendAndKeepsTheRecordUntilThatWasSeen() {
         let decision = EvmPendingSendGate.decide(
             record: record, intent: intent, latestNonce: .value(8), receipt: .found(hash: earlier, succeeded: true)
         )
         XCTAssertEqual(decision, .priorSendSucceeded(hash: earlier))
-        XCTAssertTrue(decision.clearsRecord)
+        XCTAssertFalse(decision.clearsRecord)
         XCTAssertTrue(decision.stopsSend)
     }
 

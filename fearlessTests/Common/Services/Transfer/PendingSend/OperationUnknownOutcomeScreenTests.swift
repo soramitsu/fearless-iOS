@@ -83,26 +83,10 @@ final class OperationUnknownOutcomeScreenTests: XCTestCase {
     }
 
     func testJoiningAPool() throws {
-        let chainAsset = CovCPJFixtures.chainAsset()
-        let wallet = CovCPJFixtures.wallet()
         let interactor = CovCPJJoinConfirmInteractorDouble()
         let router = CovCPJJoinConfirmRouterDouble()
         let view = CovCPJJoinConfirmViewDouble()
-        let presenter = try StakingPoolJoinConfirmPresenter(
-            interactor: interactor,
-            router: router,
-            localizationManager: CovCPJFixtures.localizationManager(),
-            viewModelFactory: StakingPoolJoinConfirmViewModelFactory(
-                chainAsset: chainAsset, assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
-            ),
-            inputAmount: 4,
-            pool: CovCPJFixtures.pool(id: "5", name: "Alpha", points: 100, members: 3),
-            wallet: wallet,
-            chainAsset: chainAsset,
-            balanceViewModelFactory: CovCPJFixtures.balanceFactory(chainAsset: chainAsset, wallet: wallet),
-            logger: CovCPJLoggerDouble(),
-            submissionAuthorizer: CovCPJAuthorizerDouble()
-        )
+        let presenter = try OperationScreens.poolJoin(interactor: interactor, router: router)
         presenter.didLoad(view: view)
 
         try check(
@@ -146,22 +130,9 @@ final class OperationUnknownOutcomeScreenTests: XCTestCase {
     }
 
     func testChangingPoolRoles() throws {
-        let chainAsset = CovCPJFixtures.chainAsset()
-        let wallet = CovCPJFixtures.wallet()
         let router = CovCPJRolesRouterDouble()
         let view = CovCPJRolesViewDouble()
-        let presenter = try PoolRolesConfirmPresenter(
-            interactor: CovCPJRolesInteractorDouble(),
-            router: router,
-            balanceViewModelFactory: CovCPJFixtures.balanceFactory(chainAsset: chainAsset, wallet: wallet),
-            viewModelFactory: PoolRolesConfirmViewModelFactory(chainAsset: chainAsset),
-            localizationManager: CovCPJFixtures.localizationManager(),
-            roles: CovCPJFixtures.roles(),
-            chainAsset: chainAsset,
-            wallet: wallet,
-            logger: CovCPJLoggerDouble(),
-            submissionAuthorizer: CovCPJAuthorizerDouble()
-        )
+        let presenter = try OperationScreens.poolRoles(router: router)
         presenter.didLoad(view: view)
 
         try check(
@@ -172,22 +143,8 @@ final class OperationUnknownOutcomeScreenTests: XCTestCase {
     }
 
     func testChangingTheRewardDestination() throws {
-        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
-        let asset = ChainModelGenerator.generateAssetWithId("dot", symbol: "DOT", assetPresicion: 10)
-        let wallet = AccountGenerator.generateMetaAccount()
         let wireframe = CovCBPRDCWireframeDouble()
-        let presenter = StakingRewardDestConfirmPresenter(
-            interactor: CovCBPRDCInteractorDouble(),
-            wireframe: wireframe,
-            rewardDestination: .restake,
-            confirmModelFactory: StakingRewardDestConfirmVMFactory(iconGenerator: UniversalIconGenerator()),
-            balanceViewModelFactory: BalanceViewModelFactory(
-                targetAssetInfo: asset.displayInfo, selectedMetaAccount: wallet
-            ),
-            dataValidatingFactory: StakingDataValidatingFactory(presentable: wireframe),
-            chain: chain, asset: asset, wallet: wallet, logger: nil,
-            submissionAuthorizer: CovCBPRDCAuthorizerStub()
-        )
+        let presenter = OperationScreens.rewardDestination(wireframe: wireframe)
         let view = CovCBPRDCViewDouble()
         view.localizationManager = try CovCPJFixtures.localizationManager()
         presenter.view = view
@@ -200,22 +157,11 @@ final class OperationUnknownOutcomeScreenTests: XCTestCase {
     }
 
     func testChangingTheController() throws {
-        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
-        let asset = ChainModelGenerator.generateAssetWithId("dot", symbol: "DOT", assetPresicion: 10)
-        let wallet = AccountGenerator.generateMetaAccount()
         let wireframe = CovCABCACWireframe()
         let view = CovCABCACView()
         view.localizationManager = try CovCPJFixtures.localizationManager()
         let interactor = CovCABCACInteractor()
-        let presenter = try ControllerAccountConfirmationPresenter(
-            controllerAccountItem: XCTUnwrap(wallet.fetch(for: chain.accountRequest())),
-            chain: chain, asset: asset, selectedAccount: wallet, iconGenerator: UniversalIconGenerator(),
-            balanceViewModelFactory: BalanceViewModelFactory(
-                targetAssetInfo: asset.displayInfo, selectedMetaAccount: wallet
-            ),
-            dataValidatingFactory: StakingDataValidatingFactory(presentable: wireframe),
-            logger: Logger.shared, submissionAuthorizer: CovCABCACAuthorizer()
-        )
+        let presenter = try OperationScreens.controller(wireframe: wireframe)
         presenter.view = view
         presenter.wireframe = wireframe
         presenter.interactor = interactor
@@ -317,7 +263,11 @@ final class OperationUnknownOutcomeScreenTests: XCTestCase {
         unknown.dismissCompletion?()
         XCTAssertEqual(completed, 1)
         XCTAssertEqual(router.dismissCount, 1)
-        XCTAssertTrue(router.viewModels.dropFirst().allSatisfy { $0.dismissCompletion == nil }, "Nothing was sent")
+        for held in router.viewModels.dropFirst() {
+            held.dismissCompletion?()
+        }
+        XCTAssertEqual(completed, 1, "Nothing was sent: the flow stays")
+        XCTAssertEqual(router.dismissCount, 1)
     }
 
     // MARK: - Helpers
@@ -410,4 +360,81 @@ private final class SwapRouter: CovDRouterSpy, PolkaswapSwapConfirmationRouterIn
         chainAsset _: ChainAsset,
         completeClosure _: (() -> Void)?
     ) {}
+}
+
+/// The confirmations that have no fixture of their own, with stand-ins for everything but the presenter.
+@MainActor
+enum OperationScreens {
+    static func poolJoin(
+        interactor: CovCPJJoinConfirmInteractorDouble = .init(),
+        router: CovCPJJoinConfirmRouterDouble
+    ) throws -> StakingPoolJoinConfirmPresenter {
+        let chainAsset = CovCPJFixtures.chainAsset()
+        let wallet = CovCPJFixtures.wallet()
+        return try StakingPoolJoinConfirmPresenter(
+            interactor: interactor,
+            router: router,
+            localizationManager: CovCPJFixtures.localizationManager(),
+            viewModelFactory: StakingPoolJoinConfirmViewModelFactory(
+                chainAsset: chainAsset, assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
+            ),
+            inputAmount: 4,
+            pool: CovCPJFixtures.pool(id: "5", name: "Alpha", points: 100, members: 3),
+            wallet: wallet,
+            chainAsset: chainAsset,
+            balanceViewModelFactory: CovCPJFixtures.balanceFactory(chainAsset: chainAsset, wallet: wallet),
+            logger: CovCPJLoggerDouble(),
+            submissionAuthorizer: CovCPJAuthorizerDouble()
+        )
+    }
+
+    static func poolRoles(router: CovCPJRolesRouterDouble) throws -> PoolRolesConfirmPresenter {
+        let chainAsset = CovCPJFixtures.chainAsset()
+        let wallet = CovCPJFixtures.wallet()
+        return try PoolRolesConfirmPresenter(
+            interactor: CovCPJRolesInteractorDouble(),
+            router: router,
+            balanceViewModelFactory: CovCPJFixtures.balanceFactory(chainAsset: chainAsset, wallet: wallet),
+            viewModelFactory: PoolRolesConfirmViewModelFactory(chainAsset: chainAsset),
+            localizationManager: CovCPJFixtures.localizationManager(),
+            roles: CovCPJFixtures.roles(),
+            chainAsset: chainAsset,
+            wallet: wallet,
+            logger: CovCPJLoggerDouble(),
+            submissionAuthorizer: CovCPJAuthorizerDouble()
+        )
+    }
+
+    static func rewardDestination(wireframe: CovCBPRDCWireframeDouble) -> StakingRewardDestConfirmPresenter {
+        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let asset = ChainModelGenerator.generateAssetWithId("dot", symbol: "DOT", assetPresicion: 10)
+        let wallet = AccountGenerator.generateMetaAccount()
+        return StakingRewardDestConfirmPresenter(
+            interactor: CovCBPRDCInteractorDouble(),
+            wireframe: wireframe,
+            rewardDestination: .restake,
+            confirmModelFactory: StakingRewardDestConfirmVMFactory(iconGenerator: UniversalIconGenerator()),
+            balanceViewModelFactory: BalanceViewModelFactory(
+                targetAssetInfo: asset.displayInfo, selectedMetaAccount: wallet
+            ),
+            dataValidatingFactory: StakingDataValidatingFactory(presentable: wireframe),
+            chain: chain, asset: asset, wallet: wallet, logger: nil,
+            submissionAuthorizer: CovCBPRDCAuthorizerStub()
+        )
+    }
+
+    static func controller(wireframe: CovCABCACWireframe) throws -> ControllerAccountConfirmationPresenter {
+        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let asset = ChainModelGenerator.generateAssetWithId("dot", symbol: "DOT", assetPresicion: 10)
+        let wallet = AccountGenerator.generateMetaAccount()
+        return try ControllerAccountConfirmationPresenter(
+            controllerAccountItem: XCTUnwrap(wallet.fetch(for: chain.accountRequest())),
+            chain: chain, asset: asset, selectedAccount: wallet, iconGenerator: UniversalIconGenerator(),
+            balanceViewModelFactory: BalanceViewModelFactory(
+                targetAssetInfo: asset.displayInfo, selectedMetaAccount: wallet
+            ),
+            dataValidatingFactory: StakingDataValidatingFactory(presentable: wireframe),
+            logger: Logger.shared, submissionAuthorizer: CovCABCACAuthorizer()
+        )
+    }
 }

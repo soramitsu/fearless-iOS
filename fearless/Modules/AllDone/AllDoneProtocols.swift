@@ -10,11 +10,17 @@ protocol AllDoneViewInput: ControllerBackedProtocol {
 
 protocol AllDoneViewOutput: AnyObject {
     func didLoad(view: AllDoneViewInput)
+    /// The receipt was on screen with the app in front.
+    func receiptWasSeen()
     func dismiss()
     func didCopyTapped()
     func presentationControllerWillDismiss()
     func explorerButtonDidTapped()
     func shareButtonDidTapped()
+}
+
+extension AllDoneViewOutput {
+    func receiptWasSeen() {}
 }
 
 protocol AllDoneInteractorInput: AnyObject {

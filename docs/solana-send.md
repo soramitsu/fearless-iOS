@@ -335,7 +335,7 @@ seconds:
   lands or expires.
 
 What became of a payment that may have gone through counts as told only when the user has seen
-it: the receipt is on screen, with the app in front, or the sheet about it was closed
+it: the receipt is on screen, with the app in front and unlocked, or the sheet about it was closed
 (`acknowledgeSubmittedTransfer`). Only then is the record of a payment that landed or can't be
 verified released, or that of an accepted one marked as told. A result that comes when the
 user has pressed Home or gone back changes nothing in the record, and neither does ending the

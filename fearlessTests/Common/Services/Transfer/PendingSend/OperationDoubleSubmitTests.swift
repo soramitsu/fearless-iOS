@@ -248,6 +248,7 @@ final class OperationDoubleSubmitTests: XCTestCase {
         XCTAssertTrue(node.taken.isEmpty)
         node.finalizedNonce = transfers.extrinsic.draft.nonce + 1
         assertSettled(await submit(calls.unbond(amount: 5), on: node), transfers.extrinsic.draft.extrinsicHash)
+        PendingSendReceipts.seen(hash: transfers.extrinsic.draft.extrinsicHash)
 
         // The operation is lost: the transfer waits.
         assertUnknown(await submit(calls.unbond(amount: 5), on: node, answer: .lose), try node.hash(at: 0))
@@ -291,7 +292,7 @@ final class OperationDoubleSubmitTests: XCTestCase {
 
     // MARK: - Settling
 
-    func testAFinalizedNonceReportsTheLostOperationOnceAndTheNextOneGoes() async throws {
+    func testAFinalizedNonceReportsTheLostOperationUntilThatWasSeenAndTheNextOneGoes() async throws {
         let node = try TrackedOperationNode.staking()
         let calls = SubstrateCallFactoryDefault(runtimeService: node.runtime)
         _ = await submit(calls.bondExtra(amount: 5), on: node, answer: .lose)
@@ -300,11 +301,43 @@ final class OperationDoubleSubmitTests: XCTestCase {
         assertHeld(await submit(calls.bondExtra(amount: 5), on: node))
         node.finalizedNonce = TrackedOperationNode.firstNonce + 1
 
-        assertSettled(await submit(calls.bondExtra(amount: 5), on: node), try node.hash(at: 0))
-        XCTAssertEqual(node.taken.count, 1, "The attempt that reports it sends nothing")
+        for _ in 0 ..< 2 {
+            assertSettled(await submit(calls.bondExtra(amount: 5), on: node), try node.hash(at: 0))
+        }
+        XCTAssertEqual(node.taken.count, 1, "The attempts that report it send nothing")
+        PendingSendReceipts.seen(hash: try node.hash(at: 0))
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
         let next = await submit(calls.bondExtra(amount: 5), on: node)
         XCTAssertEqual(try next.get(), try node.hash(at: 1))
+    }
+
+    /// The node took the operation, and its sheet was pulled down before the answer. Nobody was told: the next
+    /// operation, of any kind, says so and sends nothing.
+    func testAnOperationWhoseResultNobodySawIsToldBeforeTheNextOne() async throws {
+        let node = try TrackedOperationNode.staking()
+        let calls = SubstrateCallFactoryDefault(runtimeService: node.runtime)
+        let hash = try await submit(calls.bondExtra(amount: 5), on: node).get()
+
+        assertHeld(await submit(calls.bondExtra(amount: 5), on: node))
+        node.finalizedNonce = TrackedOperationNode.firstNonce + 1
+        for call in [calls.bondExtra(amount: 5), calls.unbond(amount: 5)] {
+            assertSettled(await submit(call, on: node), hash)
+        }
+        XCTAssertEqual(node.taken.count, 1, "The bond was made once")
+
+        PendingSendReceipts.seen(hash: hash)
+        _ = try await submit(calls.bondExtra(amount: 5), on: node).get()
+        XCTAssertEqual(node.taken.count, 2)
+    }
+
+    /// A subscription id names no extrinsic, so no receipt could settle its record.
+    func testAWatchedSubmissionThatTheNodeTookHoldsNothing() async throws {
+        let node = try TrackedOperationNode.staking()
+        let calls = SubstrateCallFactoryDefault(runtimeService: node.runtime)
+
+        let subscription = try await submitAndWatch(calls.bondExtra(amount: 5), on: node).get()
+        XCTAssertEqual(subscription, "watch")
+
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
     }
 
@@ -336,7 +369,7 @@ final class OperationDoubleSubmitTests: XCTestCase {
         }
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
         let next = await submit(calls.bondExtra(amount: 5), on: node)
-        XCTAssertNoThrow(try next.get())
+        try PendingSendReceipts.seen(hash: next.get())
 
         // The node has seen a transaction with this nonce, perhaps this very one: that proves nothing.
         let stale = SSFUtils.JSONRPCError(message: "Invalid Transaction", code: 1010, data: "Transaction is outdated")
@@ -380,6 +413,7 @@ final class OperationDoubleSubmitTests: XCTestCase {
 
         node.finalizedNonce = TrackedOperationNode.firstNonce + 1
         assertSettled(await submit(calls.bondExtra(amount: 5), on: node), "0xlost")
+        PendingSendReceipts.seen(hash: "0xlost")
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
         let next = await submit(calls.bondExtra(amount: 5), on: node)
         XCTAssertNoThrow(try next.get())
@@ -407,7 +441,9 @@ final class OperationDoubleSubmitTests: XCTestCase {
         try saveLegacy("0xsecond", nonce: nonce + 1, end: 500, wallet: "wallet-b", node: node)
         node.finalizedNonce = nonce + 2
         assertSettled(await submit(calls.bondExtra(amount: 5), on: node), "0xfirst")
+        PendingSendReceipts.seen(hash: "0xfirst")
         assertSettled(await submit(calls.bondExtra(amount: 5), on: node), "0xsecond")
+        PendingSendReceipts.seen(hash: "0xsecond")
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
     }
 

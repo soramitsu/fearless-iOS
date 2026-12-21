@@ -114,9 +114,10 @@ the transfer was recorded. It first asks the indexers what happened, using only 
   before Confirm), and **Copy transaction ID**.
 
 The record of a transfer that reached the network, just now or earlier, is cleared when the user
-has seen that: the receipt is on screen, with the app in front, or the sheet about it was closed
-(`acknowledgeSubmittedTransfer`). If the app was closed before that, the next transfer tells it
-and stops once. While a transfer is being sent, the screen can't be swiped away.
+has seen that: the receipt is on screen, with the app in front and unlocked, or the sheet about
+it was closed (`acknowledgeSubmittedTransfer`). If the app was closed before that, or locked itself,
+which closes the receipt, the next transfer tells it and stops once. While a transfer is being sent,
+the screen can't be swiped away.
 
 A replacement spends every coin of the transfers it replaces, so it settles them when it
 lands. The reverse does not hold: a coin that kills the replacement may be one the replaced

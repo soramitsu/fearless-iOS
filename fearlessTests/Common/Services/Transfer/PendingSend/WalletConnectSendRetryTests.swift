@@ -73,9 +73,26 @@ final class WalletConnectSendRetryTests: XCTestCase {
             XCTAssertFalse(String(describing: pending).contains(firstHash), "Logs carry no hash")
         }
 
-        // Reported once: a new request is quoted at the next nonce.
+        // Once the user has seen the sheet, a new request is quoted at the next nonce.
+        PendingSendReceipts.seen(hash: firstHash)
         let next = try await prepare(value: "0x10")
         XCTAssertEqual(next.nonce, 8)
+    }
+
+    /// The app was closed after the node took the transaction and before the dApp heard of it. The dApp asks again.
+    func testARequestRepeatedBeforeTheDAppGotTheHashIsToldThatTheFirstWentThrough() async throws {
+        let error = try await send(await prepare(value: "0x10"))
+        XCTAssertNil(error)
+        let hash = try XCTUnwrap(node.broadcasts.first?.hash)
+        node.mineAll()
+
+        do {
+            _ = try await prepare(value: "0x10")
+            XCTFail("The first transaction went through")
+        } catch {
+            XCTAssertEqual(error as? PendingSendError, .priorSendSucceeded(hash: hash))
+        }
+        XCTAssertEqual(node.broadcasts.count, 1)
     }
 
     func testAQuoteForAnotherNonceCannotReplaceTheRecordedTransaction() async throws {

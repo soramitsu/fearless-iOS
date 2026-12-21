@@ -15,9 +15,11 @@ extension EvmSendIntent {
 enum EvmCancelDecision: Equatable {
     /// Nothing is recorded for the account on the chain: there is nothing to cancel, and nothing is signed.
     case noRecord
-    /// A copy of the transfer was mined and succeeded: reported as gone through and cleared; nothing is signed.
+    /// A copy of the transfer was mined and succeeded: reported as gone through, and cleared once the user has seen
+    /// that; nothing is signed.
     case priorSendSucceeded(hash: String)
-    /// A recorded cancel was mined and succeeded: reported as cancelled and cleared; nothing is signed.
+    /// A recorded cancel was mined and succeeded: reported as cancelled, and cleared once the user has seen that;
+    /// nothing is signed.
     case priorSendCancelled(hash: String)
     /// The recorded transaction reverted, or another transaction used the nonce: cleared; nothing is left to cancel.
     case nothingToCancel
@@ -28,9 +30,9 @@ enum EvmCancelDecision: Equatable {
 
     var clearsRecord: Bool {
         switch self {
-        case .priorSendSucceeded, .priorSendCancelled, .nothingToCancel:
+        case .nothingToCancel:
             return true
-        case .noRecord, .cancel, .refuseLookupFailed:
+        case .noRecord, .priorSendSucceeded, .priorSendCancelled, .cancel, .refuseLookupFailed:
             return false
         }
     }

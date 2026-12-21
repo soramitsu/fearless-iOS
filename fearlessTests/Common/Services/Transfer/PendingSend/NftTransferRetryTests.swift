@@ -78,12 +78,15 @@ final class NftTransferRetryTests: XCTestCase {
         XCTAssertEqual(node.broadcasts.count, 1)
     }
 
-    func testSuccessfulNftTransferLeavesNoRecord() async throws {
+    func testANftTransferIsHeldUntilItsReceiptWasSeen() async throws {
         let error = await submit(nft(.erc1155))
 
         XCTAssertNil(error)
         XCTAssertEqual(node.broadcasts.count, 1)
         let scope = PendingSendJournals.evmScope(chainId: "11155111", sender: key.address.hex(eip55: false))
+        let hash = try XCTUnwrap(node.broadcasts.first?.hash)
+        XCTAssertEqual(try PendingSendJournals.evm.record(for: scope)?.hash, hash)
+        PendingSendReceipts.seen(hash: hash)
         XCTAssertNil(try PendingSendJournals.evm.record(for: scope))
     }
 

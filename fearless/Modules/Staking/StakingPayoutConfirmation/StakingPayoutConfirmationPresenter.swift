@@ -168,6 +168,7 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
         FWTransferEvents.report(FWTransferEvents.payouts(txHashes), to: view)
         for txHash in txHashes {
             logger?.info("Did send payouts: \(txHash)")
+            PendingSendReceipts.seenBriefly(hash: txHash, over: view)
         }
 
         wireframe.complete(from: view)
@@ -179,6 +180,7 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
             guard let view = finishSubmission(ended: true) else { return }
             FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
             logger?.info("Did send payouts \(txHash)")
+            PendingSendReceipts.seenBriefly(hash: txHash, over: view)
             wireframe.complete(from: view)
         case let .failure(error):
             didFailPayout(error: error)

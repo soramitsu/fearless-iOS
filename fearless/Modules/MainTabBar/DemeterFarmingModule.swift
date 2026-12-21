@@ -1547,6 +1547,7 @@ final class DemeterPoolDetailViewController: UITableViewController {
                 let hash = try await service.submit(mutation)
                 await MainActor.run {
                     self?.onMutation()
+                    PendingSendReceipts.seenBriefly(hash: hash, over: self)
                     self?.presentMessage(title: "Submitted", message: "SORA extrinsic \(hash)")
                 }
             } catch {
@@ -1555,16 +1556,17 @@ final class DemeterPoolDetailViewController: UITableViewController {
                     let pending = error as? PendingSendError
                     self?.presentMessage(
                         title: pending?.title(locale: .current) ?? "Transaction failed",
-                        message: pending?.message(locale: .current) ?? error.localizedDescription
+                        message: pending?.message(locale: .current) ?? error.localizedDescription,
+                        onClose: { PendingSendReceipts.closedMessage(about: error) }
                     )
                 }
             }
         }
     }
 
-    private func presentMessage(title: String, message: String) {
+    private func presentMessage(title: String, message: String, onClose: (() -> Void)? = nil) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in onClose?() })
         present(alert, animated: true)
     }
 }

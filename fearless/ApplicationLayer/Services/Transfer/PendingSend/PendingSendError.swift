@@ -10,7 +10,7 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     /// An earlier send from the account went through, so this one was not sent.
     case priorSendSucceeded(hash: String)
     /// An earlier send from the account can't go through any more, but the chain no longer tells whether it did, so
-    /// this one was not sent. It is reported once: the next send goes.
+    /// this one was not sent. Once the user has seen that, the next send goes.
     case priorSendUnverified(hash: String)
     /// An earlier send from the account may still go through, so this one was not sent. With `canReplace`, sending
     /// exactly the earlier transfer again replaces it at its nonce.
@@ -68,6 +68,17 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             return hash
         case .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel, .cancelUnavailable,
              .cancelFeeRose, .mortalEraUnavailable:
+            return nil
+        }
+    }
+
+    /// The earlier send whose result this error tells. Its record stays until the user has seen it.
+    var settledHash: String? {
+        switch self {
+        case let .priorSendSucceeded(hash), let .priorSendUnverified(hash), let .priorSendCancelled(hash):
+            return hash
+        case .outcomeUnknown, .priorSendUnresolved, .priorSendCheckFailed, .recordUnavailable, .nothingToCancel,
+             .cancelUnavailable, .cancelFeeRose, .mortalEraUnavailable:
             return nil
         }
     }
@@ -237,12 +248,15 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     }
 
     /// The sheet the send screens show. A hash comes with an action that copies it; `leadingActions` come first.
+    /// Closing a sheet that tells the result of an earlier send settles that send; a sheet that something else
+    /// dismissed, the lock screen for one, comes again with the next send.
     func sheetViewModel(
         locale: Locale,
         pasteboard: PasteboardStringAccessing = UIPasteboard.general,
         leadingActions: [SheetAlertPresentableAction] = [],
         dismissCompletion: (() -> Void)? = nil,
-        externalDismissalCompletion: (() -> Void)? = nil
+        externalDismissalCompletion: (() -> Void)? = nil,
+        markSeen: @escaping (String) -> Void = { PendingSendReceipts.seen(hash: $0) }
     ) -> SheetAlertPresentableViewModel {
         let actions: [SheetAlertPresentableAction] = leadingActions + (hash.map { hash in
             [Self.copyHashAction(hash: hash, locale: locale, pasteboard: pasteboard)]
@@ -253,7 +267,12 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             message: message(locale: locale),
             actions: actions,
             closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
-            dismissCompletion: dismissCompletion,
+            dismissCompletion: settledHash.map { hash in
+                {
+                    markSeen(hash)
+                    dismissCompletion?()
+                }
+            } ?? dismissCompletion,
             externalDismissalCompletion: externalDismissalCompletion,
             icon: R.image.iconWarningBig()
         )
@@ -273,6 +292,21 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
 
     static func localized(_ key: String, _ fallback: String, _ locale: Locale) -> String {
         Bundle.localizationBundle(for: locale).localizedString(forKey: key, value: fallback, table: "Localizable")
+    }
+}
+
+extension PendingSendReceipts {
+    /// A message that goes by itself is about to say, where `view` is, that `hash` was sent. It counts as seen only
+    /// while `view` is still on screen with the app in front: it does not wait for a user who comes back later.
+    static func seenBriefly(hash: String, over view: ControllerBackedProtocol?) {
+        if VisibleReceipt.isOnScreen(view?.controller) {
+            seen(hash: hash)
+        }
+    }
+
+    /// The user closed a screen's own message about `error`, which may have told the result of an earlier send.
+    static func closedMessage(about error: Error) {
+        (error as? PendingSendError)?.settledHash.map { seen(hash: $0) }
     }
 }
 

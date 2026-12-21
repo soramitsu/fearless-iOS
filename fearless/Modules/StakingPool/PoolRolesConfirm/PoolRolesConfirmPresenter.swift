@@ -118,9 +118,10 @@ extension PoolRolesConfirmPresenter: PoolRolesConfirmInteractorOutput {
         view?.didStopLoading()
 
         switch extrinsicResult {
-        case .success:
+        case let .success(hash):
             let title = R.string.localizable
                 .commonTransactionSubmitted(preferredLanguages: selectedLocale.rLanguages)
+            PendingSendReceipts.seenBriefly(hash: hash, over: view)
             router.finish(view: view)
             router.complete(on: view, title: title)
         case let .failure(error):

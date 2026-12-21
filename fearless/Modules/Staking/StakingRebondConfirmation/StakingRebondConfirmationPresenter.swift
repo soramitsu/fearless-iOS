@@ -134,7 +134,8 @@ extension StakingRebondConfirmationPresenter: StakingRebondConfirmationInteracto
         FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
 
         switch result {
-        case .success:
+        case let .success(hash):
+            PendingSendReceipts.seenBriefly(hash: hash, over: view)
             wireframe.complete(from: view)
         case let .failure(error):
             let locale = view.localizationManager?.selectedLocale

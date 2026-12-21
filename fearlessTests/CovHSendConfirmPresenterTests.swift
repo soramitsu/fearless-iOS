@@ -132,18 +132,51 @@ final class CovHSendConfirmPresenterTests: XCTestCase {
         }
     }
 
-    /// A receipt that came up while the app was in the background is seen when the user is back.
-    func testAReceiptInTheBackgroundIsSeenOnceTheAppIsActive() {
-        let center = NotificationCenter()
+    /// A receipt that came up while the app was in the background, or on its way there, is seen when the user is back.
+    func testAReceiptIsSeenOnceTheAppIsActive() throws {
+        let center = NotificationCenter(), lock = ApplicationLockState(notificationCenter: center)
+        let receipt = UIViewController()
+        let window = try CovDFixtures.host(receipt)
+        defer { CovDFixtures.tearDown(window) }
         var seen = 0
-        VisibleReceipt.whenOnScreen(state: .active, center: center) { seen += 1 }
+        VisibleReceipt.whenOnScreen(receipt, state: { .active }, lock: lock, center: center) { seen += 1 }
         XCTAssertEqual(seen, 1)
 
-        VisibleReceipt.whenOnScreen(state: .background, center: center) { seen += 1 }
-        XCTAssertEqual(seen, 1)
-        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        XCTAssertEqual(seen, 2, "Once")
+        for (state, expected) in [(UIApplication.State.inactive, 2), (.background, 3)] {
+            VisibleReceipt.whenOnScreen(receipt, state: { state }, lock: lock, center: center) { seen += 1 }
+            XCTAssertEqual(seen, expected - 1, "The phone may be being locked")
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            XCTAssertEqual(seen, expected, "Once")
+        }
+    }
+
+    /// The user comes back to the app's own PIN. The receipt behind it is seen after the PIN; one that the lock closed
+    /// never is.
+    func testAReceiptBehindThePinIsSeenOnlyIfItIsStillThereAfterIt() throws {
+        for closed in [false, true] {
+            let center = NotificationCenter(), lock = ApplicationLockState(notificationCenter: center)
+            let receipt = UIViewController(), pin = UIViewController()
+            let window = try CovDFixtures.host(receipt)
+            defer { CovDFixtures.tearDown(window) }
+            var state = UIApplication.State.background, seen = 0
+            VisibleReceipt.whenOnScreen(receipt, state: { state }, lock: lock, center: center) { seen += 1 }
+
+            lock.markLockPending()
+            state = .active
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            XCTAssertEqual(seen, 0, "A lock is due")
+            lock.lock(with: pin)
+            if closed {
+                window.rootViewController = UIViewController()
+            }
+            XCTAssertEqual(seen, 0, "The PIN covers it")
+            lock.unlock()
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+
+            XCTAssertEqual(seen, closed ? 0 : 1)
+            withExtendedLifetime(pin) {}
+        }
     }
 
     func testTonSuccessWithoutPresentationCallbackCompletesDirectly() {

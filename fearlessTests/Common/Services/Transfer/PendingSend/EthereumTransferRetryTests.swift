@@ -80,8 +80,9 @@ final class EthereumTransferRetryTests: XCTestCase {
         XCTAssertEqual(known.error as? PendingSendError, try .outcomeUnknown(hash: XCTUnwrap(node.broadcasts.last?.hash)))
 
         node.mineAll()
-        // Reported once, then cleared.
-        _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+        // Reported until the user has seen it, then cleared.
+        let reported = await submit(EthereumTransferFixture.transfer(amount: 500))
+        try seen(reported)
         node.plan(.acceptAndAnswer(code: -32000, message: "nonce too low"))
         let low = await submit(EthereumTransferFixture.transfer(amount: 600))
         XCTAssertEqual(low.error as? PendingSendError, try .outcomeUnknown(hash: XCTUnwrap(node.broadcasts.last?.hash)))
@@ -104,7 +105,13 @@ final class EthereumTransferRetryTests: XCTestCase {
             "The nonce is read before the receipt"
         )
 
-        // Reported once: a deliberate new transfer goes out at the next nonce.
+        // Nobody saw that either: it is told again, and nothing is sent.
+        let again = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertEqual(again.error as? PendingSendError, .priorSendSucceeded(hash: firstHash))
+        XCTAssertEqual(node.broadcasts.count, 1)
+
+        // Seen: a deliberate new transfer goes out at the next nonce.
+        try seen(again)
         let next = await submit(EthereumTransferFixture.transfer(amount: 500))
         XCTAssertNotNil(next.hash)
         XCTAssertEqual(node.broadcasts.last?.nonce, 8)
@@ -119,7 +126,7 @@ final class EthereumTransferRetryTests: XCTestCase {
 
         XCTAssertNotNil(next.hash)
         XCTAssertEqual(node.broadcasts.last?.nonce, 8)
-        XCTAssertNil(try PendingSendJournals.evm.record(for: scope))
+        XCTAssertEqual(try PendingSendJournals.evm.record(for: scope)?.hash, next.hash)
     }
 
     func testEarlierSendWhoseNonceWasUsedElsewhereIsClearedAndThisSendContinues() async {
@@ -204,15 +211,51 @@ final class EthereumTransferRetryTests: XCTestCase {
         XCTAssertEqual(node.landed.count, 1)
     }
 
-    func testSuccessfulSendLeavesNoRecord() async throws {
+    /// The app was closed, or the screen was gone, before the receipt came up. The next confirm says that the payment
+    /// went through, for as long as nobody has seen that, and sends nothing.
+    func testAHashNobodySawIsToldBeforeTheNextSend() async throws {
         let sent = await submit(EthereumTransferFixture.transfer(amount: 500))
+        let hash = try XCTUnwrap(sent.hash)
+        XCTAssertEqual(hash, node.broadcasts.first?.hash)
 
-        XCTAssertEqual(sent.hash, node.broadcasts.first?.hash)
-        XCTAssertNil(try PendingSendJournals.evm.record(for: scope))
+        // Not mined yet: another payment waits.
+        let early = await submit(EthereumTransferFixture.transfer(amount: 600))
+        XCTAssertEqual(early.error as? PendingSendError, .priorSendUnresolved(canReplace: true))
+
+        node.mineAll()
+        for _ in 0 ..< 2 {
+            let told = await submit(EthereumTransferFixture.transfer(amount: 500))
+            XCTAssertEqual(told.error as? PendingSendError, .priorSendSucceeded(hash: hash))
+        }
+        XCTAssertEqual(node.landed.count, 1, "The payment was made once")
+
+        PendingSendReceipts.seen(hash: hash)
+        let next = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertNotNil(next.hash)
+        XCTAssertEqual(node.broadcasts.last?.nonce, 8)
+    }
+
+    /// The receipt was on screen: the next payment goes at once, mined or not.
+    func testASendWhoseReceiptWasSeenHoldsNothing() async throws {
+        let sent = await submit(EthereumTransferFixture.transfer(amount: 500))
         XCTAssertEqual(node.requests.filter { $0.hasPrefix("eth_getTransactionCount") }, ["eth_getTransactionCount:pending"])
+
+        try PendingSendReceipts.seen(hash: XCTUnwrap(sent.hash))
+        XCTAssertNil(try PendingSendJournals.evm.record(for: scope))
+        let next = await submit(EthereumTransferFixture.transfer(amount: 600))
+
+        XCTAssertNotNil(next.hash)
+        XCTAssertFalse(node.requests.contains("eth_getTransactionReceipt"), "Nothing was left to check")
+        XCTAssertEqual(node.broadcasts.count, 2)
     }
 
     // MARK: - Helpers
+
+    /// The sheet with this result was on screen and the user closed it.
+    private func seen(_ outcome: Outcome) throws {
+        let error = try XCTUnwrap(outcome.error as? PendingSendError)
+        PendingSendReceipts.seen(hash: try XCTUnwrap(error.hash))
+    }
 
     private var scope: String {
         PendingSendJournals.evmScope(chainId: "11155111", sender: key.address.hex(eip55: false))

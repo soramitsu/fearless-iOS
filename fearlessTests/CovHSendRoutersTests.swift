@@ -102,18 +102,28 @@ final class CovHSendRoutersTests: XCTestCase {
         XCTAssertEqual(origin.presented.count, 1)
         XCTAssertEqual(origin.presented.first?.modalPresentationStyle, .custom)
 
-        var completed = false
-        wireframe.completeAfterPresentation(on: host, title: "0xhash", chainAsset: chainAsset) { completed = true }
+        var completed = 0
+        wireframe.completeAfterPresentation(on: host, title: "0xhash", chainAsset: chainAsset) { completed += 1 }
         XCTAssertEqual(origin.presented.count, 2)
-        XCTAssertTrue(completed, "The receipt boundary is reached only after presentation")
+        XCTAssertEqual(completed, 0, "It was presented, but is in no window")
+
+        let window = try CovDFixtures.host(origin)
+        defer { CovDFixtures.tearDown(window) }
+        origin.showsPresented = true
+        wireframe.completeAfterPresentation(on: host, title: "0xhash", chainAsset: chainAsset) { completed += 1 }
+        XCTAssertEqual(completed, 1, "The receipt boundary is reached once it can be read")
     }
 }
 
 final class CovHSendHostController: UIViewController, ControllerBackedProtocol {
     var presented: [UIViewController] = []
+    var showsPresented = false
 
     override func present(_ viewControllerToPresent: UIViewController, animated _: Bool, completion: (() -> Void)? = nil) {
         presented.append(viewControllerToPresent)
+        if showsPresented {
+            view.addSubview(viewControllerToPresent.view)
+        }
         completion?()
     }
 }

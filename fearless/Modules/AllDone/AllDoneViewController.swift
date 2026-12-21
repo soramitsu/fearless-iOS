@@ -50,6 +50,7 @@ final class AllDoneViewController: UIViewController, ViewHolder, UIAdaptivePrese
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        VisibleReceipt.whenOnScreen(self) { [weak output] in output?.receiptWasSeen() }
         // An accepted transfer: the send sound and touch, with the solar geometry igniting around the mark.
         guard celebration == .send, !celebrated else { return }
         celebrated = true
@@ -109,27 +110,49 @@ extension AllDoneViewController: Localizable {
     }
 }
 
-/// Tells when a receipt that was presented can really be seen.
+/// Tells when a screen that shows what became of a send can really be read.
 enum VisibleReceipt {
-    /// Runs `work` now, or, when the app is in the background, once the user is back in it. An app
-    /// that is closed before that never runs it: nobody saw the receipt.
-    static func whenOnScreen(
+    /// Whether the user can read `screen` now: it is in a window, and the app is in front and unlocked. An inactive app
+    /// may be on its way out, with the phone being locked or a call coming in.
+    static func isOnScreen(
+        _ screen: UIViewController?,
         state: UIApplication.State = UIApplication.shared.applicationState,
+        isLocked: Bool = ApplicationLockState.shared.isLocked
+    ) -> Bool {
+        state == .active && !isLocked && screen?.viewIfLoaded?.window != nil
+    }
+
+    /// Runs `work` now, or once the user is back in the app and past its PIN with `screen` still there. The lock closes
+    /// the screens that are open over the app: a receipt that is gone by then, or an app that was closed, never runs
+    /// it, because nobody saw the receipt.
+    static func whenOnScreen(
+        _ screen: UIViewController,
+        state: @escaping () -> UIApplication.State = { UIApplication.shared.applicationState },
+        lock: ApplicationLockState = .shared,
         center: NotificationCenter = .default,
         _ work: @escaping () -> Void
     ) {
-        guard state == .background else {
+        guard !isOnScreen(screen, state: state(), isLocked: lock.isLocked) else {
             work()
             return
         }
-        var observer: NSObjectProtocol?
-        observer = center.addObserver(
-            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { _ in
-            guard let current = observer else { return }
-            center.removeObserver(current)
-            observer = nil
-            work()
+        var observers: [NSObjectProtocol] = []
+        let look: (UIApplication.State) -> Void = { [weak screen] state in
+            let isSeen = isOnScreen(screen, state: state, isLocked: lock.isLocked)
+            guard !observers.isEmpty, isSeen || screen?.viewIfLoaded?.window == nil else { return }
+            observers.forEach { center.removeObserver($0) }
+            observers = []
+            if isSeen {
+                work()
+            }
         }
+        observers = [
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+                look(.active)
+            },
+            center.addObserver(forName: ApplicationLockState.didChangeNotification, object: lock, queue: .main) { _ in
+                look(state())
+            }
+        ]
     }
 }

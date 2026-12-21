@@ -1190,11 +1190,9 @@ extension WalletSendConfirmPresenter {
             title: hash,
             chainAsset: chainAsset
         ) {
-            VisibleReceipt.whenOnScreen {
-                interactor.acknowledgeSubmittedTransfer(hash: hash, recoveredIdentity: nil) { acknowledged in
-                    if !acknowledged {
-                        logger?.error("The receipt was shown but not acknowledged; tombstone retained")
-                    }
+            interactor.acknowledgeSubmittedTransfer(hash: hash, recoveredIdentity: nil) { acknowledged in
+                if !acknowledged {
+                    logger?.error("The receipt was shown but not acknowledged; tombstone retained")
                 }
             }
         }

@@ -166,6 +166,7 @@ final class WalletConnectSessionPresenter {
             actions: [],
             closeAction: nil
         ) { [weak self] in
+            PendingSendReceipts.closedMessage(about: error)
             self?.router.dismiss(view: self?.view)
         }
         router.present(viewModel: viewModel, from: view)

@@ -118,8 +118,9 @@ final class PendingSendScopeRegistry {
 /// The one gate every EVM send of the wallet passes: transfers, NFT transfers and WalletConnect transactions.
 ///
 /// Before broadcasting it records the signed transaction for the (chain, sender) pair. A node refusal removes the
-/// record, a returned hash removes it, and any other failure keeps it and is reported as `outcomeUnknown` with the
-/// hash. The next send from the same sender on the same chain first resolves the record with `EvmPendingSendGate`.
+/// record; a returned hash keeps it until `PendingSendReceipts` hears that the user saw the result, or the dApp got it,
+/// and any other failure keeps it and is reported as `outcomeUnknown` with the hash. The next send from the same sender
+/// on the same chain first resolves the record with `EvmPendingSendGate`.
 struct EvmPendingSendGuard {
     let journal: PendingSendJournal<EvmPendingSendRecord>
     let lookup: EvmPendingSendLookup
@@ -170,9 +171,7 @@ struct EvmPendingSendGuard {
         }
 
         do {
-            let result = try await broadcast(signed)
-            journal.remove(scope: scope, now: now()) { $0.hash == record.hash }
-            return result
+            return try await broadcast(signed)
         } catch {
             guard EvmBroadcastFailure.isDefiniteRefusal(error) else {
                 throw PendingSendError.outcomeUnknown(hash: hash)

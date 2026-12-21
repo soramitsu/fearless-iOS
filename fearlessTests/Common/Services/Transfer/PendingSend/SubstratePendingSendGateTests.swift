@@ -27,7 +27,7 @@ final class SubstratePendingSendGateTests: XCTestCase {
     func testAMovedNonceReportsTheEarlierExtrinsicAndStops() {
         let decision = decide(record, head: .value(100), nonce: .value(13))
         XCTAssertEqual(decision, .priorSendIncluded(hash: record.hash))
-        XCTAssertTrue(decision.clearsRecord)
+        XCTAssertFalse(decision.clearsRecord, "It stays until the user has seen the stop")
         XCTAssertTrue(decision.stopsSend)
         // A moved nonce wins even after the mortality: the earlier extrinsic used it.
         XCTAssertEqual(decide(record, head: .value(500), nonce: .value(20)), .priorSendIncluded(hash: record.hash))
@@ -47,7 +47,7 @@ final class SubstratePendingSendGateTests: XCTestCase {
             let earlier = entry("0xa", nonce: recorded, end: 164), what = "recorded \(recorded), now \(nonce)"
             let decision = decide(earlier, head: .value(165), nonce: .value(nonce))
             XCTAssertEqual(decision, .priorSendUnverified(hash: "0xa"), what)
-            XCTAssertTrue(decision.clearsRecord, what)
+            XCTAssertFalse(decision.clearsRecord, what)
             XCTAssertTrue(decision.stopsSend, what)
             XCTAssertEqual(decide(earlier, head: .value(164), nonce: .value(nonce)), .refuseUnresolved, what)
         }
@@ -181,22 +181,22 @@ final class SubstratePendingSendGateTests: XCTestCase {
         )
     }
 
-    /// Every hash is reported, one per attempt and in nonce order, before the next send goes.
+    /// Every hash is reported in nonce order, each until the user has seen it, before the next send goes.
     func testEachIncludedEntryIsReportedOnce() {
         let first = entry("0xb", nonce: 12, end: 164)
         let second = entry("0xa", nonce: 13, end: 164)
 
         XCTAssertEqual(
             resolve(["a": second, "b": first], head: .value(100), nonce: .value(14)),
-            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: ["b"])
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: [])
         )
         XCTAssertEqual(
             resolve(["a": second], head: .value(100), nonce: .value(14)),
-            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xa"), clearedKeys: ["a"])
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xa"), clearedKeys: [])
         )
         XCTAssertEqual(
             resolve(["a": second, "b": first], head: .value(100), nonce: .value(13)),
-            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: ["b"]),
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: []),
             "The later one can still be included and keeps its entry"
         )
     }
@@ -206,15 +206,15 @@ final class SubstratePendingSendGateTests: XCTestCase {
 
         XCTAssertEqual(
             resolve(["a": second, "b": first], head: .value(165), nonce: .value(5)),
-            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: ["b"])
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: [])
         )
         XCTAssertEqual(
             resolve(["a": second], head: .value(165), nonce: .value(5)),
-            SubstratePriorSendResolution(decision: .priorSendUnverified(hash: "0xa"), clearedKeys: ["a"])
+            SubstratePriorSendResolution(decision: .priorSendUnverified(hash: "0xa"), clearedKeys: [])
         )
         XCTAssertEqual(
             resolve(["a": second, "b": first], head: .value(165), nonce: .value(0)),
-            SubstratePriorSendResolution(decision: .priorSendUnverified(hash: "0xb"), clearedKeys: ["b"])
+            SubstratePriorSendResolution(decision: .priorSendUnverified(hash: "0xb"), clearedKeys: [])
         )
     }
 

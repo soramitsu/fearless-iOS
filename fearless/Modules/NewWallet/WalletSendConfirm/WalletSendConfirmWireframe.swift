@@ -24,7 +24,7 @@ final class WalletSendConfirmWireframe: WalletSendConfirmWireframeProtocol {
             on: view,
             title: title,
             chainAsset: chainAsset,
-            presentationCompletion: nil
+            whenSeen: nil
         )
     }
 
@@ -32,7 +32,7 @@ final class WalletSendConfirmWireframe: WalletSendConfirmWireframeProtocol {
         on view: ControllerBackedProtocol?,
         title: String,
         chainAsset: ChainAsset,
-        presentationCompletion: (() -> Void)?
+        whenSeen: (() -> Void)?
     ) {
         let presenter = view?.controller.navigationController?.presentingViewController
 
@@ -51,11 +51,9 @@ final class WalletSendConfirmWireframe: WalletSendConfirmWireframeProtocol {
         view?.controller.navigationController?.dismiss(animated: true) {
             if let presenter = presenter as? ControllerBackedProtocol,
                let controller = controller {
-                presenter.controller.present(
-                    controller,
-                    animated: true,
-                    completion: presentationCompletion
-                )
+                presenter.controller.present(controller, animated: true) {
+                    whenSeen.map { VisibleReceipt.whenOnScreen(controller, $0) }
+                }
             }
         }
     }
@@ -72,7 +70,7 @@ extension WalletSendConfirmWireframe: WalletSendConfirmCompletionPresenting {
             on: view,
             title: title,
             chainAsset: chainAsset,
-            presentationCompletion: completion
+            whenSeen: completion
         )
     }
 }

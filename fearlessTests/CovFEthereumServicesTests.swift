@@ -83,6 +83,7 @@ final class CovFEthereumServicesTests: XCTestCase {
             fixture.provider.failedMethods = modern ? [] : ["eth_maxPriorityFeePerGas"]
             for type in [EthereumAssetType.normal, .erc20, .bep20] {
                 let hash = try await fixture.service.submit(transfer: fixture.transfer(type: type))
+                EvmPendingSendTestJournal.reset()
                 XCTAssertEqual(hash, CovFEthereumProvider.hash)
                 let request = try XCTUnwrap(fixture.provider.requests.last)
                 XCTAssertEqual(request["method"] as? String, "eth_sendRawTransaction")
@@ -156,6 +157,7 @@ final class CovFEthereumNftTransferTests: XCTestCase {
             let legacy = try await service.estimateFee(for: transfer)
             let modern = try await service.estimateFee(for: transfer, baseFeePerGas: EthereumQuantity(quantity: 10))
             let hash = try await service.submit(transfer: transfer)
+            EvmPendingSendTestJournal.reset()
             XCTAssertEqual(legacy, 63000)
             XCTAssertEqual(modern, 252000)
             XCTAssertEqual(hash, CovFEthereumProvider.hash)

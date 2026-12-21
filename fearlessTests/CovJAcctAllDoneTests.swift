@@ -38,8 +38,10 @@ final class CovJAcctAllDoneOutputSpy: AllDoneViewOutput {
     var willDismiss = 0
     var explorerTaps = 0
     var shareTaps = 0
+    var seen = 0
 
     func didLoad(view _: AllDoneViewInput) { loads += 1 }
+    func receiptWasSeen() { seen += 1 }
     func dismiss() { dismissals += 1 }
     func didCopyTapped() { copies += 1 }
     func presentationControllerWillDismiss() { willDismiss += 1 }
@@ -108,6 +110,23 @@ final class CovJAcctAllDonePresenterTests: XCTestCase {
         XCTAssertEqual(view.viewModels.count, 2)
     }
 
+    func testTheReceiptSettlesTheSendItNames() {
+        var seen: [String] = []
+        for hash in ["0xabc", nil] {
+            let presenter = AllDonePresenter(
+                chainAsset: nil, hashString: hash, interactor: CovJAcctAllDoneInteractorStub(),
+                router: CovJAcctAllDoneRouterStub(), viewModelFactory: AllDoneViewModelFactory(), closure: nil,
+                isWalletConnectResult: false, localizationManager: LocalizationManager.shared,
+                markSeen: { seen.append($0) }
+            )
+            let view = CovJAcctAllDoneViewStub(), before = seen
+            presenter.didLoad(view: view)
+            XCTAssertEqual(seen, before, "Loaded, but not shown")
+            presenter.receiptWasSeen()
+        }
+        XCTAssertEqual(seen, ["0xabc"])
+    }
+
     func testExplorerShareDismissCopyAndClosure() throws {
         var closed = 0
         let (presenter, _, _, router) = make(title: "Sent", closure: { closed += 1 })
@@ -168,7 +187,9 @@ final class CovJAcctAllDoneViewTests: XCTestCase {
         let root = controller.rootView
         XCTAssertEqual(output.loads, 1)
 
+        let seen = output.seen
         controller.viewDidAppear(false)
+        XCTAssertEqual(output.seen, seen + 1)
         controller.viewDidAppear(false)
         XCTAssertEqual(feedback.patterns.filter { $0 == .send }.count, 1)
         XCTAssertFalse(root.solarGeometryView.isHidden)
