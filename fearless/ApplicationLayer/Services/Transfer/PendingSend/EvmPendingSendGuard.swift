@@ -99,7 +99,7 @@ enum EvmBroadcastFailure {
     ]
 }
 
-/// Lets only one send per sender and chain (and, for Substrate, wallet) run in this process at a time.
+/// Lets only one send per sender and chain run in this process at a time.
 final class PendingSendScopeRegistry {
     static let shared = PendingSendScopeRegistry()
 

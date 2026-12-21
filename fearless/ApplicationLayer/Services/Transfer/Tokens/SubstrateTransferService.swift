@@ -9,26 +9,21 @@ final class SubstrateTransferService: TransferServiceProtocol {
     private let extrinsicService: SSFExtrinsicKit.ExtrinsicServiceProtocol
     private let callFactory: SubstrateCallFactoryProtocol
     private let signer: TransactionSignerProtocol
-    private let walletId: String?
     private let chainId: ChainModel.Id?
     private let pendingSends: PendingSendJournal<SubstratePendingSendRecord>
 
-    /// - Parameters:
-    ///   - walletId: the wallet the sender belongs to.
-    ///   - chainId: the chain the extrinsic service signs for. With the wallet and the sender it scopes the record of
-    ///     a transfer whose outcome is unknown; a `Transfer` names its chain itself, a `XorlessTransfer` does not.
+    /// - Parameter chainId: the chain the extrinsic service signs for. With the sender it scopes the record of a
+    ///   transfer whose outcome is unknown; a `Transfer` names its chain itself, a `XorlessTransfer` does not.
     init(
         extrinsicService: SSFExtrinsicKit.ExtrinsicServiceProtocol,
         callFactory: SubstrateCallFactoryProtocol,
         signer: TransactionSignerProtocol,
-        walletId: String? = nil,
         chainId: ChainModel.Id? = nil,
         pendingSends: PendingSendJournal<SubstratePendingSendRecord> = PendingSendJournals.substrate
     ) {
         self.extrinsicService = extrinsicService
         self.callFactory = callFactory
         self.signer = signer
-        self.walletId = walletId
         self.chainId = chainId
         self.pendingSends = pendingSends
     }
@@ -148,22 +143,23 @@ final class SubstrateTransferService: TransferServiceProtocol {
 
     func unsubscribe() {}
 
-    /// Submits through the pending-send gate: an earlier transfer from the sender whose outcome is unknown is
-    /// resolved first, and this one is recorded before it leaves the app. `author_submitExtrinsic` gives up after
-    /// ten seconds, so a transfer the node accepted can end in a timeout; it is then reported with its hash instead
-    /// of as a failure, and the next transfer waits until the chain shows what became of it.
+    /// Submits through the pending-send gate: an earlier extrinsic of the sender whose outcome is unknown, a transfer
+    /// or any other the app made, is resolved first, and this one is recorded before it leaves the app.
+    /// `author_submitExtrinsic` gives up after ten seconds, so a transfer the node accepted can end in a timeout; it
+    /// is then reported with its hash instead of as a failure, and the sender's next extrinsic waits until the chain
+    /// shows what became of it.
     private func submitTracked(
         _ closure: @escaping ExtrinsicBuilderClosure,
         chainId: ChainModel.Id
     ) async throws -> String {
-        guard let sender = extrinsicService.senderAccountId else {
+        guard let sender = extrinsicService.senderAccountId,
+              let scope = SubstratePendingSendScope(chainId: chainId, sender: sender) else {
             throw ExtrinsicSubmissionTrackingError.unsupported
         }
         let pendingSendGuard = SubstratePendingSendGuard(
             journal: pendingSends,
             lookup: SubstrateExtrinsicPendingSendLookup(service: extrinsicService)
         )
-        let scope = PendingSendJournals.substrateScope(walletId: walletId, chainId: chainId, sender: sender)
         let extrinsicService = extrinsicService
         let signer = signer
         return try await pendingSendGuard.send(scope: scope) { beforeSubmission in

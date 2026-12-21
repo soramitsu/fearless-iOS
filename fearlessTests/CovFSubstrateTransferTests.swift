@@ -98,7 +98,9 @@ private final class CovFSubstrateFixture {
     let extrinsic = CovFExtrinsic()
     let factory: CovFTransferCallFactory
     let signer = CovFTransferSigner()
-    lazy var service = SubstrateTransferService(extrinsicService: extrinsic, callFactory: factory, signer: signer)
+    lazy var service = SubstrateTransferService(
+        extrinsicService: extrinsic, callFactory: factory, signer: signer, chainId: CovFFixtures.asset().chain.chainId
+    )
 
     init() throws {
         let runtime = try CovFFixtures.runtime(path: .activeEra, type: "u32", definitions: #"{"types":{}}"#)

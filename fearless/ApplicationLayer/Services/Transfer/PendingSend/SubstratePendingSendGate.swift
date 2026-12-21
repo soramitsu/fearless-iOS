@@ -10,6 +10,54 @@ struct SubstratePendingSendRecord: Codable, Equatable {
     let recordedAt: Date
 }
 
+/// The account on the chain a pending extrinsic belongs to, and the key of its journal entry.
+///
+/// One key signs for the account in every wallet it was imported into, and every extrinsic of the account takes a
+/// nonce from the same sequence, so the wallet is no part of it: a transfer, a stake and a swap of one account on
+/// one chain hold each other, whichever wallet sends them.
+struct SubstratePendingSendScope: Hashable {
+    static let prefix = "substrate"
+
+    /// The chain's genesis hash, lowercased, without `0x`.
+    let chainId: String
+    /// The sender's account id, 0x-prefixed lowercased hex.
+    let sender: String
+
+    /// Nil without a chain or a sender: such a send could not be told from another account's.
+    init?(chainId: String, sender: String) {
+        let chain = Self.normalized(chainId)
+        let account = Self.normalized(sender)
+        guard !chain.isEmpty, !account.isEmpty else {
+            return nil
+        }
+        self.chainId = chain
+        self.sender = "0x" + account
+    }
+
+    var key: String {
+        [Self.prefix, chainId, sender].joined(separator: ":")
+    }
+
+    /// Whether the journal entry at `key` records an extrinsic of this account on this chain.
+    ///
+    /// Earlier versions wrote `substrate:<wallet>:<chain>:<sender>`. Those entries are not rewritten: each keeps its
+    /// own key, still holds the account, and is settled on its own, so two wallets' records of one account are both
+    /// kept and no hash is lost.
+    func owns(key: String) -> Bool {
+        let parts = key.components(separatedBy: ":")
+        guard parts.count >= 3, parts[0] == Self.prefix else {
+            return false
+        }
+        return Self.normalized(parts[parts.count - 2]) == chainId
+            && "0x" + Self.normalized(parts[parts.count - 1]) == sender
+    }
+
+    private static func normalized(_ hex: String) -> String {
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.hasPrefix("0x") ? String(trimmed.dropFirst(2)) : trimmed
+    }
+}
+
 /// The number of the chain's finalized head.
 enum SubstrateHeadLookup: Equatable {
     case value(UInt64)
@@ -56,6 +104,13 @@ enum SubstratePriorSendDecision: Equatable {
     }
 }
 
+/// What a new send does about every extrinsic recorded for its account, and which entries go.
+struct SubstratePriorSendResolution: Equatable {
+    let decision: SubstratePriorSendDecision
+    /// The journal keys to remove before the send stops or goes on. Every other entry stays.
+    let clearedKeys: Set<String>
+}
+
 enum SubstratePendingSendGate {
     /// Whether a signed extrinsic may be recorded and submitted: only one with a known mortality end. An immortal one
     /// never expires, so a submission whose outcome is unknown would hold its account until the nonce moved.
@@ -87,5 +142,44 @@ enum SubstratePendingSendGate {
             return .priorSendExpired
         }
         return .refuseUnresolved
+    }
+
+    /// Settles all of an account's entries with one reading of the chain. There is more than one only when wallets
+    /// that share the account recorded their sends under the keys of an earlier version.
+    ///
+    /// One entry that can still be included refuses the send. An included entry comes first, one per attempt and in
+    /// nonce order, so every hash is reported once. An expired entry goes as soon as it is seen expired: its nonce is
+    /// free again, and a later extrinsic at that nonce must not be reported as this one.
+    static func resolve(
+        entries: [String: SubstratePendingSendRecord],
+        finalizedHead: SubstrateHeadLookup,
+        accountNonce: SubstrateNonceLookup
+    ) -> SubstratePriorSendResolution {
+        let decided = entries
+            .sorted { ($0.value.nonce, $0.value.hash, $0.key) < ($1.value.nonce, $1.value.hash, $1.key) }
+            .map { entry in
+                (key: entry.key, decision: decide(
+                    record: entry.value,
+                    finalizedHead: finalizedHead,
+                    accountNonce: accountNonce
+                ))
+            }
+        let expired = Set(decided.filter { $0.decision == .priorSendExpired }.map(\.key))
+
+        if decided.contains(where: { $0.decision == .refuseLookupFailed }) {
+            return SubstratePriorSendResolution(decision: .refuseLookupFailed, clearedKeys: [])
+        }
+        for (key, decision) in decided {
+            if case .priorSendIncluded = decision {
+                return SubstratePriorSendResolution(decision: decision, clearedKeys: expired.union([key]))
+            }
+        }
+        if decided.contains(where: { $0.decision == .refuseUnresolved }) {
+            return SubstratePriorSendResolution(decision: .refuseUnresolved, clearedKeys: expired)
+        }
+        return SubstratePriorSendResolution(
+            decision: expired.isEmpty ? .noPriorSend : .priorSendExpired,
+            clearedKeys: expired
+        )
     }
 }

@@ -27,6 +27,13 @@ final class PendingSendJournal<Record: Codable & Equatable> {
         }
     }
 
+    /// Every record whose scope `matching` accepts, by scope. Throws like `record(for:)`.
+    func records(now: Date = Date(), where matching: (String) -> Bool) throws -> [String: Record] {
+        try pendingSendJournalLock.withLock {
+            try loadLocked(now: now).filter { matching($0.key) }
+        }
+    }
+
     /// Writes the scope's record and reads it back. Nothing may be broadcast unless this returns.
     func save(_ record: Record, for scope: String, now: Date = Date()) throws {
         try pendingSendJournalLock.withLock {

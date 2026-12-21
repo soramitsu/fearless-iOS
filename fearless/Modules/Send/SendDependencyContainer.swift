@@ -373,7 +373,6 @@ final class SendDepencyContainer: SendDependencyPreparing {
                 extrinsicService: extrinsicService,
                 callFactory: callFactory,
                 signer: signer,
-                walletId: accountResponse.walletId,
                 chainId: chainAsset.chain.chainId
             )
         }

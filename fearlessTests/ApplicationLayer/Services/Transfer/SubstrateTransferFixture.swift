@@ -196,7 +196,7 @@ struct SubstrateTransferFixture {
     let service: SubstrateTransferService
 
     init() {
-        service = SubstrateTransferService(extrinsicService: extrinsic, callFactory: SubstrateCallFactoryDefault(runtimeService: DummyRuntimeProvider()), signer: signer)
+        service = SubstrateTransferService(extrinsicService: extrinsic, callFactory: SubstrateCallFactoryDefault(runtimeService: DummyRuntimeProvider()), signer: signer, chainId: asset.chain.chainId)
     }
 
     func transfer(receiver: String? = nil, tip: BigUInt? = nil) throws -> Transfer {

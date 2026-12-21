@@ -75,23 +75,137 @@ final class SubstratePendingSendGateTests: XCTestCase {
         }
     }
 
-    func testTheScopeSeparatesWalletsChainsAndSenders() {
-        let sender = Data(repeating: 0x51, count: 32)
-        let other = Data(repeating: 0x52, count: 32)
-        let scope = { (wallet: String?, chain: String, account: Data) in
-            PendingSendJournals.substrateScope(walletId: wallet, chainId: chain, sender: account)
+    // MARK: - The account a record holds
+
+    private let sender = Data(repeating: 0x51, count: 32)
+    private let senderHex = "0x" + String(repeating: "51", count: 32)
+
+    func testTheScopeIsTheChainAndTheSenderAndNoWallet() throws {
+        let scope = try XCTUnwrap(SubstratePendingSendScope(chainId: "0xABCD", sender: sender))
+        XCTAssertEqual(scope.key, "substrate:abcd:" + senderHex)
+        // The same chain and account, however they are written.
+        XCTAssertEqual(SubstratePendingSendScope(chainId: "abcd", sender: senderHex.uppercased()), scope)
+        XCTAssertNotEqual(SubstratePendingSendScope(chainId: "abce", sender: sender), scope)
+        XCTAssertNotEqual(SubstratePendingSendScope(chainId: "abcd", sender: Data(repeating: 0x52, count: 32)), scope)
+        XCTAssertNil(SubstratePendingSendScope(chainId: "", sender: sender))
+        XCTAssertNil(SubstratePendingSendScope(chainId: "0x", sender: sender))
+        XCTAssertNil(SubstratePendingSendScope(chainId: "abcd", sender: Data()))
+    }
+
+    /// The keys earlier versions wrote, `substrate:<wallet>:<chain>:<sender>`, still name their account.
+    func testAnEntryOfAnEarlierVersionBelongsToItsAccountInEveryWallet() throws {
+        let scope = try XCTUnwrap(SubstratePendingSendScope(chainId: "abcd", sender: sender))
+        for key in [
+            scope.key,
+            "substrate:wallet-a:abcd:" + senderHex,
+            "substrate:wallet-b:0xabcd:" + senderHex,
+            "substrate:-:abcd:" + senderHex,
+            "substrate:a:wallet:with:colons:abcd:" + senderHex
+        ] {
+            XCTAssertTrue(scope.owns(key: key), key)
         }
-        let expected = "substrate:wallet-a:0xabcd:0x" + String(repeating: "51", count: 32)
-        XCTAssertEqual(scope("wallet-a", "0xABCD", sender), expected)
-        XCTAssertNotEqual(scope("wallet-a", "0xabcd", sender), scope("wallet-b", "0xabcd", sender))
-        XCTAssertNotEqual(scope("wallet-a", "0xabcd", sender), scope("wallet-a", "0xabce", sender))
-        XCTAssertNotEqual(scope("wallet-a", "0xabcd", sender), scope("wallet-a", "0xabcd", other))
-        XCTAssertEqual(scope(nil, "c", sender), scope("", "c", sender))
+        for key in [
+            "substrate:wallet-a:abce:" + senderHex,
+            "substrate:wallet-a:abcd:0x" + String(repeating: "52", count: 32),
+            "evm:abcd:" + senderHex,
+            "abcd:" + senderHex,
+            "substrate:" + senderHex,
+            "substrate:abcd",
+            ""
+        ] {
+            XCTAssertFalse(scope.owns(key: key), key)
+        }
+    }
+
+    // MARK: - Several entries of one account
+
+    private func entry(_ hash: String, nonce: UInt32, end: UInt64?) -> SubstratePendingSendRecord {
+        SubstratePendingSendRecord(hash: hash, nonce: nonce, mortalityEndBlock: end, recordedAt: record.recordedAt)
+    }
+
+    private func resolve(
+        _ entries: [String: SubstratePendingSendRecord],
+        head: SubstrateHeadLookup,
+        nonce: SubstrateNonceLookup
+    ) -> SubstratePriorSendResolution {
+        SubstratePendingSendGate.resolve(entries: entries, finalizedHead: head, accountNonce: nonce)
+    }
+
+    func testOneEntryIsSettledAsItsRecordIs() {
+        let lookups: [(SubstrateHeadLookup, SubstrateNonceLookup)] = [
+            (.failed, .failed), (.value(500), .failed), (.failed, .value(13)),
+            (.value(100), .value(12)), (.value(164), .value(12)), (.value(165), .value(12)), (.value(100), .value(13))
+        ]
+        for (head, nonce) in lookups {
+            let decision = decide(record, head: head, nonce: nonce)
+            XCTAssertEqual(
+                resolve(["a": record], head: head, nonce: nonce),
+                SubstratePriorSendResolution(decision: decision, clearedKeys: decision.clearsRecord ? ["a"] : [])
+            )
+        }
+        XCTAssertEqual(
+            resolve([:], head: .failed, nonce: .failed),
+            SubstratePriorSendResolution(decision: .noPriorSend, clearedKeys: [])
+        )
+    }
+
+    /// Two wallets with one account each recorded a send: the account waits for the one that blocks longer.
+    func testTheAccountIsHeldWhileAnyEntryIs() {
+        let entries = ["a": entry("0xa", nonce: 12, end: 164), "b": entry("0xb", nonce: 12, end: 228)]
+
+        XCTAssertEqual(
+            resolve(entries, head: .value(164), nonce: .value(12)),
+            SubstratePriorSendResolution(decision: .refuseUnresolved, clearedKeys: [])
+        )
+        XCTAssertEqual(
+            resolve(entries, head: .value(200), nonce: .value(12)),
+            SubstratePriorSendResolution(decision: .refuseUnresolved, clearedKeys: ["a"]),
+            "The expired one goes; the other still holds"
+        )
+        XCTAssertEqual(
+            resolve(entries, head: .value(229), nonce: .value(12)),
+            SubstratePriorSendResolution(decision: .priorSendExpired, clearedKeys: ["a", "b"])
+        )
+    }
+
+    /// Every hash is reported, one per attempt and in nonce order, before the next send goes.
+    func testEachIncludedEntryIsReportedOnce() {
+        let first = entry("0xb", nonce: 12, end: 164)
+        let second = entry("0xa", nonce: 13, end: 164)
+
+        XCTAssertEqual(
+            resolve(["a": second, "b": first], head: .value(100), nonce: .value(14)),
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: ["b"])
+        )
+        XCTAssertEqual(
+            resolve(["a": second], head: .value(100), nonce: .value(14)),
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xa"), clearedKeys: ["a"])
+        )
+        XCTAssertEqual(
+            resolve(["a": second, "b": first], head: .value(100), nonce: .value(13)),
+            SubstratePriorSendResolution(decision: .priorSendIncluded(hash: "0xb"), clearedKeys: ["b"]),
+            "The later one can still be included and keeps its entry"
+        )
+    }
+
+    func testAFailedLookupKeepsEveryEntry() {
+        let entries = ["a": entry("0xa", nonce: 12, end: 1), "b": entry("0xb", nonce: 12, end: 228)]
+        for (head, nonce) in [
+            (SubstrateHeadLookup.failed, SubstrateNonceLookup.value(13)),
+            (.value(500), .failed),
+            (.failed, .failed)
+        ] {
+            XCTAssertEqual(
+                resolve(entries, head: head, nonce: nonce),
+                SubstratePriorSendResolution(decision: .refuseLookupFailed, clearedKeys: [])
+            )
+        }
     }
 
     func testOnlyNodeRefusalsAreDefinite() {
         let definite: [Error] = [
             JSONRPCEngineError.requestNotSent,
+            MutationAuthorizationError.denied,
             SSFUtils.JSONRPCError(message: "Invalid Transaction", code: 1010, data: "Inability to pay some fees"),
             SSFUtils.JSONRPCError(message: "Invalid Transaction", code: 1010, data: "Transaction has a bad signature"),
             SSFUtils.JSONRPCError(message: "Unknown Transaction", code: 1011, data: nil),
