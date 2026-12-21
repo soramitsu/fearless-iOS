@@ -127,7 +127,9 @@ extension StakingUnbondConfirmPresenter: StakingUnbondConfirmModelStateListener 
         }
         switch result {
         case .success: submissionState = .closed
-        case .failure: submissionState = .idle
+        case let .failure(error):
+            // An unknown outcome ends the screen; a held or refused operation may be tried again.
+            submissionState = FWTransferEvents.failure(error) == .outcomeUnknown ? .closed : .idle
         }
         let attempt = validationAttempt
         let completedState = submissionState
@@ -137,8 +139,11 @@ extension StakingUnbondConfirmPresenter: StakingUnbondConfirmModelStateListener 
         switch result {
         case let .success(result):
             wireframe.complete(on: view, hash: result, chainAsset: chainAsset)
-        case .failure:
-            wireframe.presentExtrinsicFailed(from: view, locale: view.localizationManager?.selectedLocale)
+        case let .failure(error):
+            let locale = view.localizationManager?.selectedLocale
+            if !wireframe.presentPendingSend(error, from: view, locale: locale) {
+                wireframe.presentExtrinsicFailed(from: view, locale: locale)
+            }
         }
     }
 

@@ -198,8 +198,11 @@ extension StakingRewardDestConfirmPresenter: StakingRewardDestConfirmInteractorO
         switch result {
         case .success:
             wireframe.complete(from: view)
-        case .failure:
-            wireframe.presentExtrinsicFailed(from: view, locale: view.localizationManager?.selectedLocale)
+        case let .failure(error):
+            let locale = view.localizationManager?.selectedLocale
+            if !wireframe.presentPendingSend(error, from: view, locale: locale) {
+                wireframe.presentExtrinsicFailed(from: view, locale: locale)
+            }
         }
     }
 }

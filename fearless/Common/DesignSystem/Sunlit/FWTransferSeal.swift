@@ -50,12 +50,18 @@ enum FWTransferEvents {
         }
     }
 
-    /// Polkaswap swap, staking operations: a returned hash is acceptance; a failure is shown as the extrinsic failing.
+    /// Polkaswap swap, staking operations: a returned hash is acceptance; a failure is shown as the extrinsic failing,
+    /// unless its outcome is unknown.
     static func extrinsic(_ result: Result<String, Error>) -> FWTransferEvent {
         switch result {
         case .success: return .accepted
-        case .failure: return .definiteFailure
+        case let .failure(error): return failure(error)
         }
+    }
+
+    /// A submission that ended without the node's answer may still go through; any other failure is definite.
+    static func failure(_ error: Error) -> FWTransferEvent {
+        (error as? PendingSendError)?.provesNothingWasSent == false ? .outcomeUnknown : .definiteFailure
     }
 
     /// Payouts may come back as several hashes: acceptance once they all have; none is no acceptance.

@@ -52,6 +52,12 @@ final class RedeemConfirmationPresentationInput: StakingRedeemConfirmationIntera
 }
 
 final class RedeemConfirmationPresentationView: UIViewController, StakingRedeemConfirmationViewProtocol {
+    var presentedControllers: [UIViewController] = []
+    override func present(_ controller: UIViewController, animated _: Bool, completion: (() -> Void)? = nil) {
+        presentedControllers.append(controller)
+        completion?()
+    }
+
     var confirmations: [StakingRedeemConfirmationViewModel] = []
     var assets: [AssetBalanceViewModelProtocol] = []
     var fees: [BalanceViewModelProtocol?] = []

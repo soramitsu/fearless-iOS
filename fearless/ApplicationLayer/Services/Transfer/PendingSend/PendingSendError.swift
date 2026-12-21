@@ -220,7 +220,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
         locale: Locale,
         pasteboard: PasteboardStringAccessing = UIPasteboard.general,
         leadingActions: [SheetAlertPresentableAction] = [],
-        dismissCompletion: (() -> Void)? = nil
+        dismissCompletion: (() -> Void)? = nil,
+        externalDismissalCompletion: (() -> Void)? = nil
     ) -> SheetAlertPresentableViewModel {
         let actions: [SheetAlertPresentableAction] = leadingActions + (hash.map { hash in
             [Self.copyHashAction(hash: hash, locale: locale, pasteboard: pasteboard)]
@@ -232,6 +233,7 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
             actions: actions,
             closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
             dismissCompletion: dismissCompletion,
+            externalDismissalCompletion: externalDismissalCompletion,
             icon: R.image.iconWarningBig()
         )
     }
@@ -250,5 +252,66 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
 
     static func localized(_ key: String, _ fallback: String, _ locale: Locale) -> String {
         Bundle.localizationBundle(for: locale).localizedString(forKey: key, value: fallback, table: "Localizable")
+    }
+}
+
+/// How every screen that submits an extrinsic of the app's own, a swap, a liquidity change or a staking operation,
+/// shows what the pending-send gate says about it: with the sheets the transfers use.
+extension SheetAlertPresentable {
+    /// Shows the sheet of a `PendingSendError`; returns false, and shows nothing, for any other error.
+    ///
+    /// An unknown outcome ends the confirmation: when the sheet goes, `leave` takes the person out of it, so that no
+    /// idle confirm button invites the same operation again. Every other case sent nothing and leaves the screen as
+    /// it is; a new attempt passes the same gate.
+    /// - Parameter leave: takes the person out of a pushed confirmation. It must not dismiss anything: it also runs
+    ///   when the lock screen has dismissed the sheet and is about to be presented. By default the modal flow is
+    ///   dismissed, and a pushed one goes back to the root of its stack.
+    @discardableResult
+    func presentPendingSend(
+        _ error: Error,
+        from view: ControllerBackedProtocol?,
+        locale: Locale?,
+        leave: (() -> Void)? = nil
+    ) -> Bool {
+        guard let error = error as? PendingSendError else {
+            return false
+        }
+        var dismissCompletion: (() -> Void)?
+        var externalDismissalCompletion: (() -> Void)?
+        if !error.provesNothingWasSent {
+            dismissCompletion = leave ?? { [weak view] in view?.leaveConfirmation() }
+            externalDismissalCompletion = leave ?? { [weak view] in view?.popConfirmation(animated: false) }
+        }
+        present(
+            viewModel: error.sheetViewModel(
+                locale: locale ?? Locale.current,
+                dismissCompletion: dismissCompletion,
+                externalDismissalCompletion: externalDismissalCompletion
+            ),
+            from: view
+        )
+        return true
+    }
+}
+
+extension ControllerBackedProtocol {
+    /// Leaves a confirmation: the modal flow it belongs to is dismissed, a pushed one goes back to the root of its
+    /// stack.
+    func leaveConfirmation() {
+        guard let navigationController = controller.navigationController,
+              navigationController.presentingViewController == nil else {
+            (controller.navigationController ?? controller).dismiss(animated: true)
+            return
+        }
+        popConfirmation(animated: true)
+    }
+
+    /// Only the stack changes: whatever dismissed the sheet, such as the lock screen, also dismissed a modal flow.
+    fileprivate func popConfirmation(animated: Bool) {
+        guard let navigationController = controller.navigationController,
+              navigationController.presentingViewController == nil else {
+            return
+        }
+        navigationController.popToRootViewController(animated: animated)
     }
 }

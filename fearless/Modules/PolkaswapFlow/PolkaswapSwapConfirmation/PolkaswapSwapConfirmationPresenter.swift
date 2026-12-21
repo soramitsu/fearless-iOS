@@ -93,6 +93,15 @@ extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationInteracto
                 return
             }
 
+            // The quote was used: whatever became of the swap, the next one starts from a new quote.
+            let leave = { [weak self] in
+                guard let self else { return }
+                completeClosure?()
+                router.dismiss(view: self.view)
+            }
+            if router.presentPendingSend(error, from: view, locale: selectedLocale, leave: leave) {
+                return
+            }
             if !router.present(error: error, from: view, locale: selectedLocale) {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }

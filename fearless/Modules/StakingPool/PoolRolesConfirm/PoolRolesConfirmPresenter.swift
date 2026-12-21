@@ -128,6 +128,9 @@ extension PoolRolesConfirmPresenter: PoolRolesConfirmInteractorOutput {
                 return
             }
 
+            if router.presentPendingSend(error, from: view, locale: selectedLocale) {
+                return
+            }
             if !router.present(error: error, from: view, locale: selectedLocale) {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }

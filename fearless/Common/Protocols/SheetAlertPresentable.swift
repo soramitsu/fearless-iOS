@@ -90,6 +90,8 @@ struct SheetAlertPresentableViewModel {
     let isInfo: Bool
     let closeAction: String?
     let dismissCompletion: (() -> Void)?
+    /// Runs instead of `dismissCompletion` when something else dismisses the sheet, for example the PIN screen.
+    let externalDismissalCompletion: (() -> Void)?
     let icon: UIImage?
     let actionAxis: NSLayoutConstraint.Axis
     let scrollableContent: Bool
@@ -105,6 +107,7 @@ struct SheetAlertPresentableViewModel {
         isInfo: Bool = false,
         closeAction: String?,
         dismissCompletion: (() -> Void)? = nil,
+        externalDismissalCompletion: (() -> Void)? = nil,
         icon: UIImage? = R.image.iconWarning(),
         actionAxis: NSLayoutConstraint.Axis = .vertical,
         scrollableContent: Bool = false,
@@ -119,6 +122,7 @@ struct SheetAlertPresentableViewModel {
         self.isInfo = isInfo
         self.closeAction = closeAction
         self.dismissCompletion = dismissCompletion
+        self.externalDismissalCompletion = externalDismissalCompletion
         self.icon = icon
         self.actionAxis = actionAxis
         self.scrollableContent = scrollableContent
@@ -153,7 +157,11 @@ extension SheetAlertPresentable {
         viewModel: SheetAlertPresentableViewModel,
         from view: ControllerBackedProtocol?
     ) {
-        presentSheet(viewModel: viewModel, externalDismissalCompletion: nil, from: view)
+        presentSheet(
+            viewModel: viewModel,
+            externalDismissalCompletion: viewModel.externalDismissalCompletion,
+            from: view
+        )
     }
 
     /// `externalDismissalCompletion` runs instead of the view model's `dismissCompletion` when

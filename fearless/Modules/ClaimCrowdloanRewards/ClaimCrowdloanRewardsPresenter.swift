@@ -173,6 +173,9 @@ extension ClaimCrowdloanRewardsPresenter: ClaimCrowdloanRewardsInteractorOutput 
     }
 
     func didReceiveTxError(_ error: Error) {
+        if router.presentPendingSend(error, from: view, locale: selectedLocale) {
+            return
+        }
         router.present(error: error, from: view, locale: selectedLocale)
     }
 

@@ -643,7 +643,12 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
 
     func didReceiveSubmitError(error: Error) {
         resetLoadingState()
-        router.present(error: error, from: setupView, locale: selectedLocale)
+        // The submission comes from the confirmation, whose presenter has no setup view.
+        let view: ControllerBackedProtocol? = confirmView ?? setupView
+        if router.presentPendingSend(error, from: view, locale: selectedLocale) {
+            return
+        }
+        router.present(error: error, from: view, locale: selectedLocale)
     }
 
     func didReceiveTotalIssuance(totalIssuance: BigUInt?) {

@@ -210,6 +210,14 @@ extension StakingPoolJoinConfirmPresenter: StakingPoolJoinConfirmInteractorOutpu
                 return
             }
 
+            if router.presentPendingSend(error, from: view, locale: selectedLocale) {
+                // An unknown outcome ends the screen; a held or refused join may be tried again.
+                if FWTransferEvents.failure(error) == .outcomeUnknown {
+                    submissionState = .completed
+                }
+                return
+            }
+
             if !router.present(error: error, from: view, locale: selectedLocale),
                submissionState == .handlingFailure {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)

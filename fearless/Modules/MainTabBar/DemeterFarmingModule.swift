@@ -1551,7 +1551,12 @@ final class DemeterPoolDetailViewController: UITableViewController {
                 }
             } catch {
                 await MainActor.run {
-                    self?.presentMessage(title: "Transaction failed", message: error.localizedDescription)
+                    // A lost answer or a held operation is not a failed one.
+                    let pending = error as? PendingSendError
+                    self?.presentMessage(
+                        title: pending?.title(locale: .current) ?? "Transaction failed",
+                        message: pending?.message(locale: .current) ?? error.localizedDescription
+                    )
                 }
             }
         }

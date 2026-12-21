@@ -126,8 +126,9 @@ extension StakingRedeemConfirmationPresenter: StakingRedeemConfirmationInteracto
         switch result {
         case .success:
             submissionState = .closed
-        case .failure:
-            submissionState = .idle
+        case let .failure(error):
+            // An unknown outcome ends the screen; a held or refused operation may be tried again.
+            submissionState = FWTransferEvents.failure(error) == .outcomeUnknown ? .closed : .idle
         }
         let attempt = validationAttempt
         let completedState = submissionState
@@ -138,8 +139,11 @@ extension StakingRedeemConfirmationPresenter: StakingRedeemConfirmationInteracto
         switch result {
         case .success:
             wireframe.complete(from: view)
-        case .failure:
-            wireframe.presentExtrinsicFailed(from: view, locale: view.localizationManager?.selectedLocale)
+        case let .failure(error):
+            let locale = view.localizationManager?.selectedLocale
+            if !wireframe.presentPendingSend(error, from: view, locale: locale) {
+                wireframe.presentExtrinsicFailed(from: view, locale: locale)
+            }
         }
     }
 }

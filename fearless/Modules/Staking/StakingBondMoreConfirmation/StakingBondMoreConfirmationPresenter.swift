@@ -128,7 +128,9 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationOutpu
         let completedState: SubmissionState
         switch result {
         case .success: completedState = .closed
-        case .failure: completedState = .idle
+        case let .failure(error):
+            // An unknown outcome ends the screen; a held or refused operation may be tried again.
+            completedState = FWTransferEvents.failure(error) == .outcomeUnknown ? .closed : .idle
         }
         submissionState = completedState
         view.didStopLoading()
@@ -138,8 +140,11 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationOutpu
         switch result {
         case let .success(hash):
             wireframe.complete(from: view, chainAsset: chainAsset, extrinsicHash: hash)
-        case .failure:
-            wireframe.presentExtrinsicFailed(from: view, locale: view.localizationManager?.selectedLocale)
+        case let .failure(error):
+            let locale = view.localizationManager?.selectedLocale
+            if !wireframe.presentPendingSend(error, from: view, locale: locale) {
+                wireframe.presentExtrinsicFailed(from: view, locale: locale)
+            }
         }
     }
 }

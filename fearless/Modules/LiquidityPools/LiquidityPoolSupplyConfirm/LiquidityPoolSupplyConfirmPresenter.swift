@@ -418,8 +418,12 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInterac
 
     func didReceiveSubmitError(error: Error) {
         guard submissionState == .submitting else { return }
-        submissionState = .idle
+        // An unknown outcome ends the screen; a held or refused deposit may be tried again.
+        submissionState = FWTransferEvents.failure(error) == .outcomeUnknown ? .completed : .idle
         changeViewLoadingState(false)
+        if router.presentPendingSend(error, from: view, locale: selectedLocale) {
+            return
+        }
         router.present(error: error, from: view, locale: selectedLocale)
     }
 }

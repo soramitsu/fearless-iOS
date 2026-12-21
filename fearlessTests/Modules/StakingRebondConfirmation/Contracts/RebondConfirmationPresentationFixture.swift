@@ -52,6 +52,12 @@ final class RebondConfirmationPresentationInput: StakingRebondConfirmationIntera
 }
 
 final class RebondConfirmationPresentationView: UIViewController, StakingRebondConfirmationViewProtocol {
+    var presentedControllers: [UIViewController] = []
+    override func present(_ controller: UIViewController, animated _: Bool, completion: (() -> Void)? = nil) {
+        presentedControllers.append(controller)
+        completion?()
+    }
+
     var confirmations: [StakingRebondConfirmationViewModel] = []
     var assets: [AssetBalanceViewModelProtocol] = []
     var fees: [BalanceViewModelProtocol?] = []

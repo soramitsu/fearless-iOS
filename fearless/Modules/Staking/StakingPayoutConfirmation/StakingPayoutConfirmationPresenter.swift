@@ -50,7 +50,7 @@ final class StakingPayoutConfirmationPresenter {
 
     // MARK: - Private functions
 
-    private func finishSubmission(succeeded: Bool) -> StakingPayoutConfirmationViewProtocol? {
+    private func finishSubmission(ended: Bool) -> StakingPayoutConfirmationViewProtocol? {
         guard submissionState == .submitting else { return nil }
         let originalView = submittingView
         submittingView = nil
@@ -60,7 +60,7 @@ final class StakingPayoutConfirmationPresenter {
             return nil
         }
         let completedAttempt = validationAttempt
-        let completedState: SubmissionState = succeeded ? .closed : .idle
+        let completedState: SubmissionState = ended ? .closed : .idle
         submissionState = completedState
         view.didStopLoading()
         guard self.view === view,
@@ -72,6 +72,9 @@ final class StakingPayoutConfirmationPresenter {
     private func handle(error: Error, from view: StakingPayoutConfirmationViewProtocol) {
         let locale = view.localizationManager?.selectedLocale
 
+        if wireframe.presentPendingSend(error, from: view, locale: locale) {
+            return
+        }
         if !wireframe.present(error: error, from: view, locale: locale) {
             _ = wireframe.present(error: CommonError.undefined, from: view, locale: locale)
             logger?.error("Did receive error: \(error)")
@@ -161,7 +164,7 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
     }
 
     func didCompletePayout(txHashes: [String]) {
-        guard let view = finishSubmission(succeeded: true) else { return }
+        guard let view = finishSubmission(ended: true) else { return }
         FWTransferEvents.report(FWTransferEvents.payouts(txHashes), to: view)
         for txHash in txHashes {
             logger?.info("Did send payouts: \(txHash)")
@@ -173,7 +176,7 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
     func didCompletePayout(result: SubmitExtrinsicResult) {
         switch result {
         case let .success(txHash):
-            guard let view = finishSubmission(succeeded: true) else { return }
+            guard let view = finishSubmission(ended: true) else { return }
             FWTransferEvents.report(FWTransferEvents.extrinsic(result), to: view)
             logger?.info("Did send payouts \(txHash)")
             wireframe.complete(from: view)
@@ -183,8 +186,10 @@ extension StakingPayoutConfirmationPresenter: StakingPayoutConfirmationModelStat
     }
 
     func didFailPayout(error: Error) {
-        guard let view = finishSubmission(succeeded: false) else { return }
-        FWTransferEvents.report(.definiteFailure, to: view)
+        let event = FWTransferEvents.failure(error)
+        // An unknown outcome ends the screen; a held or refused payout may be tried again.
+        guard let view = finishSubmission(ended: event == .outcomeUnknown) else { return }
+        FWTransferEvents.report(event, to: view)
         handle(error: error, from: view)
     }
 

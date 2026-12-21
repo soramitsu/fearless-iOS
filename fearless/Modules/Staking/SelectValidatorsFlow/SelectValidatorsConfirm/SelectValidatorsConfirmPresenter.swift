@@ -76,7 +76,8 @@ final class SelectValidatorsConfirmPresenter {
             case .extrinsicFailed:
                 wireframe.presentExtrinsicFailed(from: view, locale: locale)
             }
-        } else if !wireframe.present(error: error, from: view, locale: locale) {
+        } else if !wireframe.presentPendingSend(error, from: view, locale: locale),
+                  !wireframe.present(error: error, from: view, locale: locale) {
             logger?.error("Did receive error: \(error)")
         }
     }
@@ -254,7 +255,7 @@ extension SelectValidatorsConfirmPresenter: SelectValidatorsConfirmModelStateLis
     }
 
     func didCompleteNomination(txHash: String) {
-        finishNomination(succeeded: true) { owner in
+        finishNomination(ended: true) { owner in
             logger?.info("Did send nomination: \(txHash)")
             FWTransferEvents.report(.accepted, to: owner)
             wireframe.complete(chainAsset: chainAsset, txHash: txHash, from: owner)
@@ -262,20 +263,22 @@ extension SelectValidatorsConfirmPresenter: SelectValidatorsConfirmModelStateLis
     }
 
     func didFailNomination(error: Error) {
-        finishNomination(succeeded: false) { owner in
-            FWTransferEvents.report(.definiteFailure, to: owner)
+        let event = FWTransferEvents.failure(error)
+        // An unknown outcome ends the screen; a held or refused nomination may be tried again.
+        finishNomination(ended: event == .outcomeUnknown) { owner in
+            FWTransferEvents.report(event, to: owner)
             handle(error: error)
         }
     }
 
-    private func finishNomination(succeeded: Bool, _ completion: (SelectValidatorsConfirmViewProtocol) -> Void) {
+    private func finishNomination(ended: Bool, _ completion: (SelectValidatorsConfirmViewProtocol) -> Void) {
         guard nominationPhase == .awaitingStart || nominationPhase == .loading else {
             return
         }
         let owner = nominationView
         nominationView = nil
         nominationPhase = .finishing
-        defer { nominationPhase = succeeded ? .completed : .idle }
+        defer { nominationPhase = ended ? .completed : .idle }
         guard let owner = owner, view === owner else {
             return
         }
