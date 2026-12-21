@@ -292,56 +292,144 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     // MARK: - Expiry needs two hosts and a recent record
 
     /// One node's backend may lack the slot's history and answer nothing for a transaction that
-    /// landed. An expiry that only one host proved releases the record without saying nothing
-    /// left the wallet.
-    func testExpiry_whenOneHostProvesIt_thenTheTransferIsUnverifiedAndTheRecordIsReleased() async throws {
+    /// landed. The payment one host calls expired had gone out: the record holds the next send
+    /// until a node that knows it answers, so the recipient is paid once.
+    func testExpiry_whenOneHostProvesItButTheTransferLanded_thenItIsNotPaidAgain() async throws {
         let rpc = ScriptedSolanaRpc()
-        rpc.sendResults = [.failure(URLError(.networkConnectionLost))]
+        rpc.sendResults = [.failure(URLError(.timedOut))]
         rpc.blockhashValid = false
         let store = Self.isolatedStore()
-        let signed = try Self.signedTransfer()
+        let service = try makeService(rpc: rpc, balances: ScriptedSolanaBalances(nativeLamports: 2_000_000_000), store: store)
+        let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
 
-        let outcome = try await makeBroadcaster(rpc: rpc, store: store).broadcast(
-            signed, lastValidBlockHeight: 1000, blockhashContextSlot: 1, scope: Self.scope,
-            options: SolanaBroadcastOptions(), rpcURL: nil
-        )
+        await assertStillPending(try await service.submit(transfer: transfer), "the transfer itself")
+        let first = try XCTUnwrap(store.pending(for: Self.scope), "One host's word does not release the record")
+        for _ in 0 ..< 2 {
+            await assertStillPending(try await service.submit(transfer: transfer), "the next transfer")
+        }
+        XCTAssertEqual(rpc.sentTransactions.count, 1, "Nothing new was signed or sent")
+        XCTAssertEqual(store.pending(for: Self.scope), first, "The record is as it was")
 
-        XCTAssertEqual(outcome, .unverified(signature: signed.signatureBase58), "Not \"not sent\"")
-        XCTAssertNil(store.pending(for: Self.scope), "Released, so the wallet is never blocked for good")
+        rpc.statuses = [Self.confirmed]
+        do {
+            _ = try await service.submit(transfer: transfer)
+            XCTFail("Expected to hear that the earlier transfer was sent")
+        } catch let TransferServiceError.solanaPriorTransferConfirmed(signature) {
+            XCTAssertEqual(signature, first.signature)
+        }
+        XCTAssertEqual(rpc.sentTransactions, [first.transactionBase64], "Paid once")
+        XCTAssertNil(store.pending(for: Self.scope))
     }
 
-    /// An earlier record whose expiry only one host proved stops the new transfer once, with
-    /// the neutral message, and is released; confirming again sends the new transfer.
-    func testPriorRecord_whenOneHostProvesItsExpiry_thenTheNextSendStopsOnceAndThenGoesAhead() async throws {
+    /// A node took the transfer, then one host calls it expired: neither "sent" nor "not sent".
+    func testExpiry_whenANodeTookTheTransferAndOneHostProvesIt_thenItIsNotReportedAsSent() async throws {
+        let rpc = ScriptedSolanaRpc()
+        rpc.blockhashValid = false
+        let store = Self.isolatedStore()
+        let service = try makeService(rpc: rpc, balances: ScriptedSolanaBalances(nativeLamports: 2_000_000_000), store: store)
+        let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+
+        await assertStillPending(try await service.submit(transfer: transfer), "the transfer itself")
+
+        XCTAssertEqual(store.pending(for: Self.scope)?.reportedAsSent, false)
+    }
+
+    /// The second host's proof settles a record that one host's left in place, and the next
+    /// transfer goes ahead at once.
+    func testPriorRecord_whenASecondHostProvesItsExpiry_thenTheNextTransferGoesAhead() async throws {
+        let rpc = ScriptedSolanaRpc()
+        rpc.sendResults = [.failure(URLError(.timedOut))]
+        rpc.blockhashValid = false
+        rpc.expiryWitnesses = [try XCTUnwrap(Self.twoHosts.first)]
+        let store = Self.isolatedStore()
+        let service = try makeService(rpc: rpc, balances: ScriptedSolanaBalances(nativeLamports: 2_000_000_000), store: store)
+        let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+        await assertStillPending(try await service.submit(transfer: transfer), "the transfer itself")
+        let first = try XCTUnwrap(store.pending(for: Self.scope)).signature
+
+        rpc.expiryWitnesses = Self.twoHosts
+        var second: String?
+        do {
+            second = try await service.submit(transfer: Self.transfer(amount: 11_000_000, receiver: transfer.receiver))
+        } catch let TransferServiceError.solanaTransferNotSent(.expired(signature)) {
+            // Its own blockhash is as invalid on this scripted node: it was signed and sent.
+            second = signature
+        }
+
+        XCTAssertNotEqual(try XCTUnwrap(second), first)
+        XCTAssertEqual(rpc.sentTransactions.count, 2)
+    }
+
+    /// Expired bytes can't land, so "Retry sending" asks the chain and sends nothing.
+    func testRetry_whenOneHostProvesTheExpiry_thenNothingIsSentAgainAndTheRecordStays() async throws {
         let rpc = ScriptedSolanaRpc()
         rpc.sendResults = [.failure(URLError(.timedOut))]
         let store = Self.isolatedStore()
         let service = try makeService(rpc: rpc, balances: ScriptedSolanaBalances(nativeLamports: 2_000_000_000), store: store)
         let transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
-        let first: String
         do {
             _ = try await service.submit(transfer: transfer)
             XCTFail("Expected an unknown outcome")
-            return
-        } catch let TransferServiceError.solanaBroadcastOutcomeUnknown(signature) {
-            first = signature
-        }
+        } catch TransferServiceError.solanaBroadcastOutcomeUnknown {}
+        let record = try XCTUnwrap(store.pending(for: Self.scope))
 
         rpc.blockhashValid = false
-        do {
-            _ = try await service.submit(transfer: transfer)
-            XCTFail("Expected the new transfer to stop")
-        } catch let TransferServiceError.solanaPriorTransferUnverified(signature) {
-            XCTAssertEqual(signature, first)
-        }
-        XCTAssertEqual(rpc.sentTransactions.count, 1, "Nothing new was signed or sent")
-        XCTAssertNil(store.pending(for: Self.scope), "The earlier record is released")
+        await assertStillPending(try await service.retryUnresolvedTransfer(hash: record.signature), "the retry")
 
-        rpc.blockhashValid = true
-        rpc.statuses = [Self.confirmed]
-        let second = try await service.submit(transfer: Self.transfer(amount: 11_000_000, receiver: transfer.receiver))
-        XCTAssertNotEqual(second, first)
-        XCTAssertEqual(rpc.sentTransactions.count, 2, "Confirming again sends the new transfer")
+        XCTAssertEqual(rpc.sentTransactions, [record.transactionBase64], "Not sent again")
+        XCTAssertEqual(store.pending(for: Self.scope), record)
+    }
+
+    /// Past six hours a second host can no longer prove anything: the record goes, with the
+    /// warning to check the balance, so the wallet is never blocked for good.
+    func testPriorRecord_whenOneHostProvesItsExpiry_thenOnlyAnOldRecordIsReleased() async throws {
+        for (age, released) in [(5 * 3600.0, false), (6 * 3600.0, true), (-3600.0, true)] {
+            let rpc = ScriptedSolanaRpc()
+            rpc.sendResults = [.failure(URLError(.timedOut))]
+            let clock = TestClock()
+            let store = Self.isolatedStore()
+            let broadcaster = SolanaTransactionBroadcaster(
+                rpcClient: rpc, expectedPayer: Self.referenceWallet, store: store, policy: Self.fastPolicy,
+                now: clock.now, sleep: { clock.advance($0) }
+            )
+            let signed = try Self.signedTransfer()
+            _ = try await broadcaster.broadcast(
+                signed, lastValidBlockHeight: 1000, blockhashContextSlot: 1, scope: Self.scope,
+                options: SolanaBroadcastOptions(), rpcURL: nil
+            )
+
+            clock.advance(age)
+            rpc.blockhashValid = false
+            let state = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
+
+            XCTAssertNotEqual(state, .clear, "\(age)")
+            XCTAssertEqual(state == .unverified(signature: signed.signatureBase58), released, "\(age)")
+            XCTAssertEqual(store.pending(for: Self.scope) == nil, released, "\(age)")
+        }
+    }
+
+    /// The outcome is open: neither sent, nor not sent, nor released with a warning, which are
+    /// the answers after which the same payment may be made again.
+    private func assertStillPending(
+        _ submission: @autoclosure () async throws -> String,
+        _ what: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        do {
+            let signature = try await submission()
+            XCTFail("Reported \(what) as sent: \(signature)", file: file, line: line)
+        } catch let error as TransferServiceError {
+            switch error {
+            case .solanaTransferNotSent, .solanaTransferUnverified, .solanaPriorTransferUnverified,
+                 .solanaPriorTransferNotSent:
+                XCTFail("Released \(what): \(error)", file: file, line: line)
+            default:
+                break
+            }
+        } catch {
+            XCTFail("Unexpected error for \(what): \(error)", file: file, line: line)
+        }
     }
 
     /// Two distinct hosts prove "not sent" only for a record signed less than six hours ago:

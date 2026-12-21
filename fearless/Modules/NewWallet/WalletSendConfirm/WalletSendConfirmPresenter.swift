@@ -931,6 +931,22 @@ extension WalletSendConfirmPresenter {
             messageFallback = "Fearless is still checking whether your earlier Solana transfer was sent, so this " +
                 "one was not sent. A Solana transfer completes or expires within about two minutes. Try again " +
                 "then.\n%@"
+        case let .solanaExpiryUnconfirmed(value):
+            signature = value
+            titleKey = "transfer.pending.unknown.title"
+            titleFallback = "Transfer status is unknown"
+            messageKey = "transfer.pending.unknown.message"
+            messageFallback = "The network may have accepted this transfer. Don't send it again from another app or " +
+                "wallet: Fearless checks it before your next transfer from this account.\n%@"
+        case let .solanaPriorExpiryUnconfirmed(value):
+            // The usual sheet for an earlier transfer promises an end within two minutes; this one
+            // waits for a second host.
+            signature = value
+            titleKey = "transfer.pending.prior_unresolved.title"
+            titleFallback = "An earlier transfer is unresolved"
+            messageKey = "transfer.pending.prior_unresolved.message"
+            messageFallback = "An earlier transfer from this account may still go through, so this one was not sent. " +
+                "Wait a few minutes, then try again."
         case let .solanaPriorTransferConfirmed(value):
             signature = value
             titleKey = "solana.transfer.prior_sent.title"

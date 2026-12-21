@@ -1072,7 +1072,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
     func testUnreachableBroadcast_whenTheBlockhashExpires_thenTheNextTransferIsTheOnlyPayment() async throws {
         let validator = try LocalSolanaValidator(rpcURL: localEndpoint("FEARLESS_E2E_SOLANA_RPC_URL"))
         let proxy = try LocalSolanaProxy(baseURL: localEndpoint("FEARLESS_E2E_SOLANA_PROXY_URL"))
-        let context = try await makeContext(nodes: proxy.nodes, funding: 1_000_000_000, validator: validator)
+        let context = try await makeContext(nodes: proxy.nodesOnTwoHosts, funding: 1_000_000_000, validator: validator)
         let recipient = try Self.freshAddress()
         let transfer = Self.transfer(lamports: 40_000_000, recipient: recipient, chain: context.chain)
         _ = try await context.service.estimateFee(for: transfer)
@@ -1080,23 +1080,17 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let first = try await assertUnknownOutcome { try await context.service.submit(transfer: transfer) }
 
         var second: String?
-        var unverified: [String] = []
         // On a busy machine the validator can take several minutes to finalize past the first
         // transfer's last valid block height. The loop ends as soon as the next transfer goes.
         let deadline = Date().addingTimeInterval(600)
         while second == nil, Date() < deadline {
             do {
                 second = try await context.service.submit(transfer: transfer)
-            } catch TransferServiceError.solanaPriorTransferUnresolved {
+            } catch TransferServiceError.solanaPriorTransferUnresolved, TransferServiceError.solanaPriorExpiryUnconfirmed {
                 try await Task.sleep(nanoseconds: 5_000_000_000)
-            } catch let TransferServiceError.solanaPriorTransferUnverified(signature) {
-                // Both proxy nodes are one host, 127.0.0.1: one witness cannot say nothing left
-                // the wallet. The record is released and the user confirms again.
-                unverified.append(signature)
             }
         }
         let paid = try XCTUnwrap(second, "The first transfer never expired")
-        XCTAssertEqual(unverified, [first], "Unverified once, then confirming again sends")
         XCTAssertNotEqual(paid, first)
         try await validator.waitUntilConfirmed(paid)
 
@@ -1403,7 +1397,10 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let chain = Self.chain(nodes: nodes, extraAssets: extraAssets)
         let definition = try validator.capturedNetwork()
         let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: definition, providerURL: nil)
-        XCTAssertTrue(endpoints.allSatisfy { URL(string: $0)?.host == "127.0.0.1" }, "Private fixture cannot use public endpoints")
+        XCTAssertTrue(
+            endpoints.allSatisfy { ["127.0.0.1", "localhost"].contains(URL(string: $0)?.host) },
+            "Private fixture cannot use public endpoints"
+        )
         let client = try SolanaFailoverRpcClient(endpoints: endpoints, health: UniversalWalletEndpointHealth(),
                                                 expectedGenesisHash: definition.genesisHash)
         let suite = "SolanaLocalChainE2ETests.\(UUID().uuidString)"
@@ -2212,6 +2209,15 @@ private struct LocalSolanaProxy {
 
     var nodes: [URL] {
         [baseURL.appendingPathComponent("svc/a-primary"), baseURL.appendingPathComponent("svc/b-secondary")]
+    }
+
+    /// The same nodes under two names of this machine: an expiry needs the word of two hosts.
+    var nodesOnTwoHosts: [URL] {
+        nodes.enumerated().map { index, node in
+            guard index > 0, var components = URLComponents(url: node, resolvingAgainstBaseURL: false) else { return node }
+            components.host = components.host == "localhost" ? "127.0.0.1" : "localhost"
+            return components.url ?? node
+        }
     }
 
     func fault(service: String, method: String, mode: String, count: Int = 1) async throws {

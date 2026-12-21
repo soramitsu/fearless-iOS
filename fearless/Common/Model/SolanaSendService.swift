@@ -669,9 +669,12 @@ enum SolanaTransferOutcome: Equatable {
     case notSent(SolanaTransferNotSentReason)
     /// It may be with the cluster; the record stays until it lands or expires.
     case unknown(signature: String)
-    /// Its blockhash expired, but too few nodes could prove it never landed
-    /// (`SolanaTransactionBroadcaster.provesNotSent`). The record is released so the wallet
-    /// can send again; the user checks the balance and the transaction first.
+    /// Only one host proved its expiry, which that host's missing history can feign. The record
+    /// stays until a second host proves it, one sees it land, or the record is too old to check.
+    case expiryUnconfirmed(signature: String)
+    /// Its blockhash expired, but the record is too old for any node to prove it never landed
+    /// (`SolanaExpiryVerdict`). The record is released so the wallet can send again; the user
+    /// checks the balance and the transaction first.
     case unverified(signature: String)
     /// The retained payment has no matching original cluster binding; no lookup or retry occurred.
     case recoveryUnavailable(signature: String)
@@ -698,11 +701,45 @@ enum SolanaPriorTransferState: Equatable {
     case sentAfterAll(signature: String)
     /// The user was told it was sent, but it expired without landing or failed on chain.
     case notSentAfterAll(signature: String)
-    /// Its blockhash expired, but too few nodes could prove it never landed. The record is
-    /// released; the new transfer stops so the user checks the balance and confirms again.
+    /// Its blockhash expired, but the record is too old for any node to prove it never landed.
+    /// The record is released; the new transfer stops so the user checks the balance and
+    /// confirms again.
     case unverified(signature: String)
     /// It could still land.
     case unresolved(signature: String)
+    /// Only one host proved its expiry. The record stays: it may have landed.
+    case expiryUnconfirmed(signature: String)
+}
+
+/// What an expiry says about a retained transfer, by how many distinct hosts proved it and how
+/// long ago it was signed.
+enum SolanaExpiryVerdict: Equatable {
+    /// Two distinct hosts proved it: nothing left the wallet. The record goes.
+    case expired
+    /// One host proved it, and its "no trace" can come from a backend that lacks the history.
+    /// The nodes still hold that history, so a second host can prove it: the record stays. The
+    /// transfer is not sent again, because expired bytes can't land.
+    case unconfirmed
+    /// Nodes may have pruned the slot, or the signing time is unusable: no number of hosts can
+    /// prove it any more. The record goes, so sending is never blocked for good, with a warning.
+    case unverified
+
+    /// Distinct hosts whose expiry proof can say a transfer was not sent.
+    static let requiredHosts = 2
+    /// Nodes keep hours to days of history (about 9 h on api.mainnet-beta.solana.com): an older
+    /// transfer can look absent on a node that has pruned its slot.
+    static let maxRecordAge: TimeInterval = 6 * 60 * 60
+
+    /// - Parameter hosts: distinct hosts, not endpoints (`SolanaRpcEndpoints.expiryWitnessHost`).
+    /// - Parameter recordAge: seconds since the transfer was signed. A signing time in the future
+    ///   is unusable.
+    init(provingHosts hosts: Int, recordAge: TimeInterval) {
+        guard recordAge >= 0, recordAge < Self.maxRecordAge else {
+            self = .unverified
+            return
+        }
+        self = hosts >= Self.requiredHosts ? .expired : .unconfirmed
+    }
 }
 
 /// Hands a signed transaction to the cluster and finds out what became of it. While an
@@ -775,10 +812,7 @@ final class SolanaTransactionBroadcaster {
         guard isBound(record, to: scope) else { return .unresolved(signature: record.signature) }
         let resolution: SolanaSignatureResolution
         do {
-            resolution = try await rpcClient.resolveSignature(
-                record.signature, transaction: record.validatedTransaction(for: scope),
-                blockhashContextSlot: record.blockhashContextSlot, rpcURL: rpcURL
-            )
+            resolution = try await self.resolution(of: record, scope: scope, rpcURL: rpcURL)
         } catch { return .unresolved(signature: record.signature) }
         switch resolution {
         case let .landed(status):
@@ -788,26 +822,22 @@ final class SolanaTransactionBroadcaster {
             }
             return record.reportedAsSent ? .clear : .sentAfterAll(signature: record.signature)
         case let .expired(hosts):
-            guard store.clear(snapshot, for: scope) else { return retainedAfterRejectedClear(scope: scope) }
-            guard provesNotSent(expiryProvedBy: hosts, for: record) else {
+            switch verdict(expiryProvedBy: hosts, for: record) {
+            case .unconfirmed:
+                return .expiryUnconfirmed(signature: record.signature)
+            case .expired:
+                guard store.clear(snapshot, for: scope) else { return retainedAfterRejectedClear(scope: scope) }
+                return record.reportedAsSent ? .notSentAfterAll(signature: record.signature) : .clear
+            case .unverified:
+                guard store.clear(snapshot, for: scope) else { return retainedAfterRejectedClear(scope: scope) }
                 return .unverified(signature: record.signature)
             }
-            return record.reportedAsSent ? .notSentAfterAll(signature: record.signature) : .clear
         case .pending: return .unresolved(signature: record.signature)
         }
     }
 
-    /// Distinct hosts whose expiry proof can say a transfer was not sent.
-    static let notSentWitnessCount = 2
-    /// Nodes keep hours to days of history (about 9 h on api.mainnet-beta.solana.com): an older
-    /// transfer can look absent on a node that has pruned its slot.
-    static let notSentMaxRecordAge: TimeInterval = 6 * 60 * 60
-
-    /// Whether an expiry proves nothing left the wallet: two distinct hosts proved it, and the
-    /// record was signed less than six hours ago. A signing time in the future counts as older.
-    private func provesNotSent(expiryProvedBy hosts: Set<String>, for record: SolanaPendingBroadcast) -> Bool {
-        let age = now().timeIntervalSince(record.createdAt)
-        return hosts.count >= Self.notSentWitnessCount && age >= 0 && age < Self.notSentMaxRecordAge
+    private func verdict(expiryProvedBy hosts: Set<String>, for record: SolanaPendingBroadcast) -> SolanaExpiryVerdict {
+        SolanaExpiryVerdict(provingHosts: hosts.count, recordAge: now().timeIntervalSince(record.createdAt))
     }
 
     private func retainedAfterRejectedClear(scope: SolanaPendingBroadcastScope) -> SolanaPriorTransferState {
@@ -850,7 +880,8 @@ final class SolanaTransactionBroadcaster {
         return await send(snapshot, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: true)
     }
 
-    /// Re-sends only the retained bytes and cannot overlap another attempt for this scope.
+    /// Re-sends only the retained bytes and cannot overlap another attempt for this scope. Bytes
+    /// that a host already proved expired are not sent again: they can't land.
     func retry(
         signature: String,
         scope: SolanaPendingBroadcastScope,
@@ -875,7 +906,23 @@ final class SolanaTransactionBroadcaster {
                 SolanaTransferOutcome.recoveryUnavailable(signature: record.signature)
             }
         }
+        if case .expired? = try? await resolution(of: record, scope: scope, rpcURL: rpcURL) {
+            return await settle(snapshot, scope: scope, rpcURL: rpcURL, acceptedByNode: false)
+        }
         return await send(snapshot, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)
+    }
+
+    private func resolution(
+        of record: SolanaPendingBroadcast,
+        scope: SolanaPendingBroadcastScope,
+        rpcURL: String?
+    ) async throws -> SolanaSignatureResolution {
+        try await rpcClient.resolveSignature(
+            record.signature,
+            transaction: record.validatedTransaction(for: scope),
+            blockhashContextSlot: record.blockhashContextSlot,
+            rpcURL: rpcURL
+        )
     }
 
     private func recoverySnapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
@@ -940,14 +987,10 @@ final class SolanaTransactionBroadcaster {
     ) async -> SolanaTransferOutcome {
         let record = snapshot.record
         let deadline = now().addingTimeInterval(policy.timeout)
+        var expiryUnconfirmed = false
 
         repeat {
-            if let resolution = try? await rpcClient.resolveSignature(
-                record.signature,
-                transaction: record.validatedTransaction(for: scope),
-                blockhashContextSlot: record.blockhashContextSlot,
-                rpcURL: rpcURL
-            ) {
+            if let resolution = try? await resolution(of: record, scope: scope, rpcURL: rpcURL) {
                 switch resolution {
                 case let .landed(status):
                     guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
@@ -955,8 +998,14 @@ final class SolanaTransactionBroadcaster {
                         ? .sent(signature: record.signature, confirmed: true)
                         : .failedOnChain(signature: record.signature)
                 case let .expired(hosts):
+                    let verdict = verdict(expiryProvedBy: hosts, for: record)
+                    if verdict == .unconfirmed {
+                        // A second host may prove it, or one may see it land, before the wait ends.
+                        expiryUnconfirmed = true
+                        break
+                    }
                     guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
-                    return provesNotSent(expiryProvedBy: hosts, for: record)
+                    return verdict == .expired
                         ? .notSent(.expired(signature: record.signature))
                         : .unverified(signature: record.signature)
                 case .pending:
@@ -974,6 +1023,10 @@ final class SolanaTransactionBroadcaster {
             }
         } while now() < deadline
 
+        // Whatever a node accepted, a host now says it can no longer land: that is not "sent".
+        if expiryUnconfirmed {
+            return .expiryUnconfirmed(signature: record.signature)
+        }
         // A node accepted it after simulating it; it is on its way. The record stays so the
         // next transfer checks that it really landed. Never mark an unaccepted payment.
         guard acceptedByNode, (try? store.markReported(snapshot, for: scope)) == true else {

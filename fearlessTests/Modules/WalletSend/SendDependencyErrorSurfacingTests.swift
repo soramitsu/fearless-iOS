@@ -843,6 +843,31 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         }
     }
 
+    /// Only one host proved the expiry, so the transfer may have landed: the sheets say its
+    /// status is open, never that it expired, and offer neither a retry nor a new payment.
+    func testSolanaExpiryOnlyOneHostProvedReadsAsStillPending() throws {
+        for (error, title) in [
+            (TransferServiceError.solanaExpiryUnconfirmed(signature: Self.solanaSignature), "Transfer status is unknown"),
+            (.solanaPriorExpiryUnconfirmed(signature: Self.solanaSignature), "An earlier transfer is unresolved")
+        ] {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(error))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first, "\(error)")
+            XCTAssertEqual(sheet.title, title)
+            XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction ID"])
+            let message = sheet.message?.lowercased() ?? ""
+            XCTAssertFalse(message.isEmpty)
+            for phrase in ["expired", "nothing left", "send it again.", "two minutes", "solscan"] {
+                XCTAssertFalse(message.contains(phrase), "\(phrase): \(message)")
+            }
+            sheet.dismissCompletion?()
+            XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "\(error)")
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        }
+    }
+
     func testSolanaTransferNotSentSaysSoForEveryReason() throws {
         for reason in [SolanaTransferNotSentReason.noConnection, .rejectedByNetwork, .expired(signature: Self.solanaSignature)] {
             let context = makeSolanaConfirmPresenter()

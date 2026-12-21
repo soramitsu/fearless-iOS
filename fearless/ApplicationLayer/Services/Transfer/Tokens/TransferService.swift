@@ -61,11 +61,17 @@ enum TransferServiceError: Error {
     case solanaPriorTransferNotSent(signature: String)
     /// Nothing left the wallet for this Solana transfer, and the reason is known.
     case solanaTransferNotSent(SolanaTransferNotSentReason)
-    /// This Solana transfer's blockhash expired, but too few nodes could prove it never
+    /// Only one host proved that this Solana transfer's blockhash expired, so it may have
+    /// landed. The wallet keeps it and sends nothing new until that is settled.
+    case solanaExpiryUnconfirmed(signature: String)
+    /// Only one host proved the expiry of an earlier Solana transfer, so this one was not signed
+    /// or sent. The earlier one stays recorded.
+    case solanaPriorExpiryUnconfirmed(signature: String)
+    /// This Solana transfer's blockhash expired, but it is too old for any node to prove it never
     /// landed. Nothing more is retried; the user checks the balance and the transaction.
     case solanaTransferUnverified(signature: String)
-    /// An earlier Solana transfer's blockhash expired, but too few nodes could prove it never
-    /// landed, so this one was not signed or sent. Confirming again sends it.
+    /// An earlier Solana transfer's blockhash expired, but it is too old for any node to prove it
+    /// never landed, so this one was not signed or sent. Confirming again sends it.
     case solanaPriorTransferUnverified(signature: String)
     /// The cluster processed the transfer and it failed: the amount did not move; the network
     /// fee was paid.
@@ -1546,6 +1552,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaPriorTransferUnverified(signature: signature)
         case let .unresolved(signature):
             throw TransferServiceError.solanaPriorTransferUnresolved(signature: signature)
+        case let .expiryUnconfirmed(signature):
+            throw TransferServiceError.solanaPriorExpiryUnconfirmed(signature: signature)
         }
     }
 
@@ -1677,6 +1685,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaTransferNotSent(reason)
         case let .unknown(signature):
             throw TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)
+        case let .expiryUnconfirmed(signature):
+            throw TransferServiceError.solanaExpiryUnconfirmed(signature: signature)
         case let .unverified(signature):
             throw TransferServiceError.solanaTransferUnverified(signature: signature)
         case let .recoveryUnavailable(signature):
