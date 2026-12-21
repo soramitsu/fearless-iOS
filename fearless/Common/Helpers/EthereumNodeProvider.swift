@@ -26,6 +26,10 @@ enum EthereumNodeError: LocalizedError, Equatable {
 /// (`eth_chainId`, asked once). A node serving another network fails every request with
 /// `EthereumNodeError.wrongNetwork`, so its balances, fees and nonces are never taken for this network's.
 /// Requests made while the node is being asked wait for its answer.
+///
+/// Every request is answered once. `Web3WebSocketProvider` answers a request twice when its socket write fails: with
+/// that error, and again when it reconnects or at the request's timeout. The callers resume a continuation with the
+/// answer, and a second resume stops the app.
 class EthereumNodeProvider: Web3Provider {
     let url: URL
 
@@ -51,6 +55,7 @@ class EthereumNodeProvider: Web3Provider {
     }
 
     func send<Params, Result>(request: RPCRequest<Params>, response: @escaping Web3ResponseCompletion<Result>) {
+        let response = Self.once(response)
         whenNetworkConfirmed { [transport] error in
             if let error {
                 response(Web3Response(error: error))
@@ -85,6 +90,21 @@ class EthereumNodeProvider: Web3Provider {
             waiting.append(body)
             lock.unlock()
             askChainId(number: number, expected: expectedChainId)
+        }
+    }
+
+    /// `answer` for its first call only.
+    fileprivate static func once<Answer>(_ answer: @escaping (Answer) -> Void) -> (Answer) -> Void {
+        let lock = NSLock()
+        var isAnswered = false
+        return { value in
+            lock.lock()
+            let isFirst = !isAnswered
+            isAnswered = true
+            lock.unlock()
+            if isFirst {
+                answer(value)
+            }
         }
     }
 
@@ -132,7 +152,7 @@ class EthereumNodeProvider: Web3Provider {
         }
 
         lock.lock()
-        // A transport may answer one request twice (a failed socket write, then its timeout).
+        // The transport may answer this request twice too.
         guard case .asking = check, number == askNumber else {
             lock.unlock()
             return
@@ -160,6 +180,7 @@ final class EthereumBidirectionalNodeProvider: EthereumNodeProvider, Web3Bidirec
         response: @escaping Web3ResponseCompletion<String>,
         onEvent: @escaping Web3ResponseCompletion<Result>
     ) {
+        let response = Self.once(response)
         whenNetworkConfirmed { [socket] error in
             if let error {
                 response(Web3Response(error: error))
@@ -170,7 +191,7 @@ final class EthereumBidirectionalNodeProvider: EthereumNodeProvider, Web3Bidirec
     }
 
     func unsubscribe(subscriptionId: String, completion: @escaping (_ success: Bool) -> Void) {
-        socket.unsubscribe(subscriptionId: subscriptionId, completion: completion)
+        socket.unsubscribe(subscriptionId: subscriptionId, completion: Self.once(completion))
     }
 }
 
