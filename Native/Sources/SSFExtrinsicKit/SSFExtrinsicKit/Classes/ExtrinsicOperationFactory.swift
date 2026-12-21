@@ -487,18 +487,11 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             }
             let nonce = try built.nonce.extractNoCancellableResultData()
             let era = try built.era.extractNoCancellableResultData()
-            let mortalityEnd: UInt64
-            switch era.extrinsicEra {
-            case .immortal:
-                throw ExtrinsicSubmissionTrackingError.mortalEraUnavailable
-            case let .mortal(period, _):
-                mortalityEnd = UInt64(era.blockNumber) + period
-            }
-            let hash = try extrinsic.blake2b32().toHex(includePrefix: true)
             try beforeSubmission(ExtrinsicSubmissionDraft(
-                extrinsicHash: hash,
+                extrinsic: extrinsic,
                 nonce: nonce,
-                mortalityEndBlock: mortalityEnd
+                era: era.extrinsicEra,
+                eraBlock: UInt64(era.blockNumber)
             ))
             return extrinsic
         }
@@ -522,61 +515,10 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
     }
 
     func finalizedHeadOperation() -> CompoundOperationWrapper<ExtrinsicFinalizedHead> {
-        let hashOperation = JSONRPCListOperation<String>(engine: engine, method: RPCMethod.getFinalizedBlockHash)
-        let headerOperation = JSONRPCListOperation<Block.Header>(engine: engine, method: RPCMethod.getBlockHeader)
-        headerOperation.configurationBlock = {
-            do {
-                let hash = try hashOperation.extractNoCancellableResultData()
-                headerOperation.parameters = [hash]
-            } catch {
-                headerOperation.result = .failure(error)
-            }
-        }
-        headerOperation.addDependency(hashOperation)
-
-        let headOperation = ClosureOperation<ExtrinsicFinalizedHead> {
-            let hash = try hashOperation.extractNoCancellableResultData()
-            let number = try headerOperation.extractNoCancellableResultData().number
-            let digits = number.hasPrefix("0x") ? String(number.dropFirst(2)) : number
-            guard !digits.isEmpty, let value = UInt64(digits, radix: 16) else {
-                throw ExtrinsicSubmissionTrackingError.unreadableHeader
-            }
-            return ExtrinsicFinalizedHead(blockHash: hash, number: value)
-        }
-        headOperation.addDependency(headerOperation)
-
-        return CompoundOperationWrapper(
-            targetOperation: headOperation,
-            dependencies: [hashOperation, headerOperation]
-        )
+        ExtrinsicSettlementReader(engine: engine).finalizedHeadOperation()
     }
 
-    /// `AccountNonceApi_account_nonce` in the state of `blockHash`. `system_accountNextIndex` would also count the
-    /// sender's extrinsics in the pool, and an extrinsic only in the pool can still expire without being included.
     func senderNonceOperation(atBlockHash blockHash: String) -> CompoundOperationWrapper<UInt32> {
-        let callOperation = JSONRPCListOperation<String>(
-            engine: engine,
-            method: RPCMethod.stateCall,
-            parameters: ["AccountNonceApi_account_nonce", accountId.toHex(includePrefix: true), blockHash]
-        )
-        let nonceOperation = ClosureOperation<UInt32> {
-            let bytes = try Data(hexStringSSF: callOperation.extractNoCancellableResultData())
-            guard let nonce = Self.decodeNonce(bytes) else {
-                throw ExtrinsicSubmissionTrackingError.unreadableNonce
-            }
-            return nonce
-        }
-        nonceOperation.addDependency(callOperation)
-
-        return CompoundOperationWrapper(targetOperation: nonceOperation, dependencies: [callOperation])
-    }
-
-    /// A SCALE u32, or a u64 that fits one: the runtime's account index type.
-    static func decodeNonce(_ bytes: Data) -> UInt32? {
-        guard bytes.count == 4 || bytes.count == 8 else {
-            return nil
-        }
-        let value = bytes.reversed().reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
-        return UInt32(exactly: value)
+        ExtrinsicSettlementReader(engine: engine).nonceOperation(of: accountId, atBlockHash: blockHash)
     }
 }
