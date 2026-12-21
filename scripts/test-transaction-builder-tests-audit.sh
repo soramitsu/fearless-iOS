@@ -415,8 +415,8 @@ write_valid_fixture() {
     "    on: view," \
     "    title: hash," \
     "    chainAsset: chainAsset" \
-    "  ) { [weak self] in" \
-    "    self?.interactor.acknowledgeSubmittedTransfer(hash: hash)" \
+    "  ) {" \
+    "    interactor.acknowledgeSubmittedTransfer(hash: hash)" \
     "  }" \
     "}" \
     "if case let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) = error {}" \
@@ -444,7 +444,7 @@ write_valid_fixture() {
     "      on: view," \
     "      title: title," \
     "      chainAsset: chainAsset," \
-    "      presentationCompletion: completion" \
+    "      whenSeen: completion" \
     "    )" \
     "  }" \
     "}"
@@ -1124,12 +1124,12 @@ expect_failure "missing TON receipt completion protocol" "$missing_ton_receipt_c
 
 dropped_ton_wireframe_presentation_callback="$tmp_dir/dropped-ton-wireframe-presentation-callback"
 write_valid_fixture "$dropped_ton_wireframe_presentation_callback"
-perl -0pi -e 's/presentationCompletion: completion/presentationCompletion: nil/' "$dropped_ton_wireframe_presentation_callback/fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmWireframe.swift"
+perl -0pi -e 's/whenSeen: completion/whenSeen: nil/' "$dropped_ton_wireframe_presentation_callback/fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmWireframe.swift"
 expect_failure "dropped TON wireframe presentation callback" "$dropped_ton_wireframe_presentation_callback" "TON production presentation callback propagation"
 
 missing_ton_receipt_callback_ack="$tmp_dir/missing-ton-receipt-callback-ack"
 write_valid_fixture "$missing_ton_receipt_callback_ack"
-perl -0pi -e 's/self\?\.interactor\.acknowledgeSubmittedTransfer/self?.interactor.logSubmittedTransfer/' "$missing_ton_receipt_callback_ack/fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmPresenter.swift"
+perl -0pi -e 's/  interactor\.acknowledgeSubmittedTransfer/  interactor.logSubmittedTransfer/' "$missing_ton_receipt_callback_ack/fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmPresenter.swift"
 expect_failure "missing TON receipt callback acknowledgement" "$missing_ton_receipt_callback_ack" "TON success receipt callback-before-acknowledgement ordering"
 
 premature_ton_ack_without_receipt_callback="$tmp_dir/premature-ton-ack-without-receipt-callback"

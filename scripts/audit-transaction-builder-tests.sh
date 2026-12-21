@@ -332,7 +332,7 @@ require_pattern "$send_confirm_presenter" 'key: "ton\.transfer\.prior_confirmed\
 require_multiline_pattern "$send_confirm_presenter" 'chainAsset\.chain\.isTonCompatibilityChain[[:space:]]*\?[[:space:]]*\.exactCrypto\(fractionDigits: Int\(utilityAsset\.asset\.precision\)\)[[:space:]]*:[[:space:]]*\.detailsCrypto' "TON exact precision fee rendering"
 require_multiline_pattern "$send_confirm_presenter" 'guard let completionWireframe = wireframe as\? WalletSendConfirmCompletionPresenting else \{[^}]*wireframe\.complete\([\s\S]{0,260}return[[:space:]]*\}' "TON no-callback success path retains confirmed tombstone"
 reject_multiline_pattern "$send_confirm_presenter" 'guard let completionWireframe = wireframe as\? WalletSendConfirmCompletionPresenting else \{[^}]*acknowledgeSubmittedTransfer' "TON no-callback success path premature acknowledgement"
-require_multiline_pattern "$send_confirm_presenter" 'completionWireframe\.completeAfterPresentation\([\s\S]{0,400}\) \{ \[weak self\] in[\s\S]{0,260}self\?\.interactor\.acknowledgeSubmittedTransfer' "TON success receipt callback-before-acknowledgement ordering"
+require_multiline_pattern "$send_confirm_presenter" 'completionWireframe\.completeAfterPresentation\([\s\S]{0,400}\) \{[[:space:]]*interactor\.acknowledgeSubmittedTransfer' "TON success receipt callback-before-acknowledgement ordering"
 
 require_file "$send_confirm_tests" "TON unknown-outcome recovery presenter tests"
 require_pattern "$send_confirm_tests" 'testTonUnknownOutcomeRecoveryAcceptsExactLowercaseHash' "TON unknown-outcome exact-hash recovery test"
@@ -346,7 +346,7 @@ require_pattern "$send_confirm_protocols" 'func completeAfterPresentation\(' "TO
 
 require_file "$send_confirm_wireframe" "TON visible-receipt completion wireframe"
 require_pattern "$send_confirm_wireframe" 'extension WalletSendConfirmWireframe: WalletSendConfirmCompletionPresenting' "TON production visible-receipt wireframe capability"
-require_multiline_pattern "$send_confirm_wireframe" 'func completeAfterPresentation\([\s\S]{0,500}presentationCompletion: completion' "TON production presentation callback propagation"
+require_multiline_pattern "$send_confirm_wireframe" 'func completeAfterPresentation\([\s\S]{0,500}whenSeen: completion' "TON production presentation callback propagation"
 
 require_file "$number_formatter" "TON exact crypto number formatter"
 require_pattern "$number_formatter" 'case exactCrypto\(fractionDigits: Int\)' "TON exact crypto formatter usage case"
