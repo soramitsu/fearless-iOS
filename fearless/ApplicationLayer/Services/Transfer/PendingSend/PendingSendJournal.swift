@@ -179,4 +179,11 @@ enum PendingSendReceipts {
         substrate.removeAll(now: now) { $0.hash.lowercased() == hash }
         evm.removeAll(now: now) { $0.allHashes.contains { $0.lowercased() == hash } }
     }
+
+    /// A finalized block holds the extrinsic `hash`, and its runtime rejected it. It moved nothing and can never be
+    /// included again, so its record goes whether or not a screen shows the failure: the next send must not hear that
+    /// it went through.
+    static func failedOnChain(hash: String) {
+        seen(hash: hash)
+    }
 }

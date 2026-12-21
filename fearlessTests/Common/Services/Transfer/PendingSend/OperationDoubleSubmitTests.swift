@@ -1,4 +1,5 @@
 import BigInt
+import IrohaCrypto
 import RobinHood
 import SSFExtrinsicKit
 import SSFModels
@@ -330,15 +331,56 @@ final class OperationDoubleSubmitTests: XCTestCase {
         XCTAssertEqual(node.taken.count, 2)
     }
 
-    /// A subscription id names no extrinsic, so no receipt could settle its record.
-    func testAWatchedSubmissionThatTheNodeTookHoldsNothing() async throws {
-        let node = try TrackedOperationNode.staking()
-        let calls = SubstrateCallFactoryDefault(runtimeService: node.runtime)
+    // MARK: - Cross-chain transfers
 
-        let subscription = try await submitAndWatch(calls.bondExtra(amount: 5), on: node).get()
-        XCTAssertEqual(subscription, "watch")
+    /// The node answers a watched extrinsic with a subscription id. A transfer it took, whose receipt never appeared,
+    /// was forgotten: a transfer of another amount, or a stake, went out without a word about it.
+    func testACrossChainTransferNobodySawIsToldBeforeTheNextOne() async throws {
+        let node = try TrackedOperationNode.remarks(chainId: String(repeating: "ab", count: 32))
+        let bridge = try CrossChainScreen(node: node, account: account, test: self)
 
+        let first = try await bridge.send(amount: 5, outcome: .unknown)
+        let hash = try node.hash(at: 0)
+        XCTAssertEqual(try first.get(), .unconfirmed(extrinsicHash: hash))
+
+        assert(try await bridge.send(amount: 6, outcome: .unknown), .priorSendUnresolved(canReplace: false))
+        node.finalizedNonce = TrackedOperationNode.firstNonce + 1
+        assertSettled(await submit(try TrackedOperationNode.remark(), on: node), hash)
+        let stopped = try await bridge.send(amount: 6, outcome: .unknown)
+        assert(stopped, .priorSendSucceeded(hash: hash))
+        XCTAssertEqual(node.taken.count, 1, "The burn was made once")
+        XCTAssertTrue(try bridge.unresolved(amount: 6).isEmpty, "The stopped transfer left no record of its own")
+
+        guard case let .failure(error) = stopped else { return }
+        await MainActor.run {
+            (error as? PendingSendError)?.sheetViewModel(locale: Locale(identifier: "en")).dismissCompletion?()
+        }
+        _ = try await bridge.send(amount: 6, outcome: .unknown).get()
+        XCTAssertEqual(node.taken.count, 2)
+    }
+
+    /// The receipt names the hash of the record, so a transfer whose receipt was seen stops nothing. One that failed
+    /// on the chain moved nothing: whether or not somebody saw that, nobody is told that it went through.
+    func testACrossChainTransferWhoseEndIsKnownHoldsNobody() async throws {
+        let node = try TrackedOperationNode.remarks(chainId: String(repeating: "ab", count: 32))
+        let bridge = try CrossChainScreen(node: node, account: account, test: self)
+
+        let included = try await bridge.send(amount: 5, outcome: .succeeded(blockHash: "0xblock")).get()
+        XCTAssertEqual(included, .awaitingBridge(extrinsicHash: try node.hash(at: 0)))
+        XCTAssertEqual(try PendingSendJournals.substrate.onlyRecord()?.hash, try node.hash(at: 0))
+        try PendingSendReceipts.seen(hash: node.hash(at: 0))
+
+        let failed = try await bridge.send(amount: 6, outcome: .failed(blockHash: "0xblock"))
+        XCTAssertThrowsError(try failed.get()) { error in
+            XCTAssertEqual(
+                error as? ReviewedCrossChainDispatchError, .extrinsicFailed(extrinsicHash: try? node.hash(at: 1))
+            )
+        }
         XCTAssertTrue(SubstratePendingSendTestJournal.isEmpty)
+
+        node.finalizedNonce = TrackedOperationNode.firstNonce + 2
+        _ = try await bridge.send(amount: 6, outcome: .unknown).get()
+        XCTAssertEqual(node.taken.count, 3)
     }
 
     func testTheEndOfTheMortalEraReleasesTheAccount() async throws {
@@ -585,9 +627,9 @@ final class OperationDoubleSubmitTests: XCTestCase {
         assert(result, .priorSendSucceeded(hash: (try? hash()) ?? "no hash"), file: file, line: line)
     }
 
-    private func assert(
-        _ result: Result<String, Error>, _ expected: PendingSendError,
-        file: StaticString, line: UInt
+    private func assert<Value>(
+        _ result: Result<Value, Error>, _ expected: PendingSendError,
+        file: StaticString = #filePath, line: UInt = #line
     ) {
         guard case let .failure(error) = result else {
             return XCTFail("Expected \(expected), got \(result)", file: file, line: line)
@@ -671,6 +713,79 @@ private final class RelayUnbond {
     @MainActor
     func confirm() {
         strategy.submit(builderClosure: state.builderClosure)
+    }
+}
+
+/// The confirmation of a cross-chain transfer, with its real executor; `System.remark` stands for the burn.
+private final class CrossChainScreen {
+    private let node: TrackedOperationNode
+    private let account: AccountId
+    private let journal: ReviewedCrossChainSubmissionJournal
+    private let test: XCTestCase
+
+    init(node: TrackedOperationNode, account: AccountId, test: XCTestCase) throws {
+        self.node = node
+        self.account = account
+        self.test = test
+        let suite = "cross-chain-\(UUID().uuidString)"
+        journal = ReviewedCrossChainSubmissionJournal(
+            userDefaults: try XCTUnwrap(UserDefaults(suiteName: suite)), logger: nil
+        )
+        test.addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    }
+
+    /// Confirms the transfer. The node takes it, and `outcome` is what the wallet sees of it on the chain.
+    func send(
+        amount: Int,
+        outcome: ReviewedCrossChainDispatchOutcome
+    ) async throws -> Result<ReviewedCrossChainSubmissionResult, Error> {
+        let interactor = CrossChainConfirmationInteractor(
+            teleportData: try CovHCCConfirmFixture.confirmationData(),
+            submissionAuthorizer: CovHCCConfirmFixedAuthorizer(
+                submission: ReviewedCrossChainAuthorizedSubmission(
+                    builder: { try $0.adding(call: TrackedOperationNode.remark()) },
+                    executor: ReviewedCrossChainExtrinsicExecutor(
+                        service: node.makeService(account: account),
+                        signer: try AuthorizedSigner(),
+                        dispatchWatcher: CovHCCConfirmWatcher(result: outcome)
+                    ),
+                    finalGuard: {},
+                    transferKey: "transfer of \(amount)",
+                    intentSha256: AuthorizedSigner.intent
+                )
+            ),
+            journal: journal,
+            operationQueue: OperationQueue(),
+            logger: Logger.shared,
+            mutationsEnabled: { true }
+        )
+        let output = CovHCCConfirmInteractorOutputSpy()
+        interactor.setup(with: output)
+        interactor.submit(confirmingRepeat: false)
+        await test.eventually("the transfer of \(amount) ends") { output.results.count == 1 }
+        return try await MainActor.run { try XCTUnwrap(output.results.first) }
+    }
+
+    func unresolved(amount: Int) throws -> [ReviewedCrossChainSubmissionRecord] {
+        try journal.unresolved(for: "transfer of \(amount)", now: Date())
+    }
+}
+
+/// Carries the authorization a cross-chain transfer needs, for one signature.
+private final class AuthorizedSigner: SigningWrapperProtocol {
+    static let intent = String(repeating: "a", count: 64)
+    let mutationAuthorization: MutationOperationAuthorization?
+
+    init() throws {
+        mutationAuthorization = try MutationOperationAuthorization(
+            intentSha256: Self.intent, validateContext: {}, boundary: { try $0() }
+        )
+    }
+
+    func sign(_ originalData: Data) throws -> IRSignatureProtocol {
+        let authorization = try XCTUnwrap(mutationAuthorization)
+        try authorization.withKeyAccess {}
+        return try authorization.withSignature { try DummySigner(cryptoType: .sr25519).sign(originalData) }
     }
 }
 

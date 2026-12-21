@@ -111,6 +111,7 @@ final class CrossChainConfirmationInteractor {
             // The runtime rejected this attempt in a finalized block: it burned nothing and cannot be included again.
             // Earlier attempts keep their records.
             journal.remove(record)
+            receipt.extrinsicHash.map(PendingSendReceipts.failedOnChain(hash:))
             throw ReviewedCrossChainDispatchError.extrinsicFailed(extrinsicHash: receipt.extrinsicHash)
         case let .succeeded(blockHash):
             record.status = .awaitingBridge

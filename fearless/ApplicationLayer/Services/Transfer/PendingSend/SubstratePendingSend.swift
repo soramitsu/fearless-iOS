@@ -72,8 +72,8 @@ struct SubstratePendingSendGuard {
 
     /// - Parameters:
     ///   - shownHash: the hash the receipt will show, as the node gave it; the record takes it when the chain hashes in
-    ///     another way than blake2b. Nil when the node answered something else, a subscription id: no receipt could
-    ///     name the extrinsic then, so its record goes as soon as the node took it.
+    ///     another way than blake2b. Nil when the node gave none, as for a watched extrinsic, which it answers with a
+    ///     subscription id: the receipt then shows the record's own hash.
     ///   - submit: builds, signs and submits the extrinsic. It must call the closure it is given with the signed
     ///     extrinsic's draft before the extrinsic leaves the app, and send nothing when that closure throws. What it
     ///     returns proves that the node took the extrinsic.
@@ -111,14 +111,9 @@ struct SubstratePendingSendGuard {
                 }
                 recorded.set(record)
             }
-            if let record = recorded.record {
-                if let hash = shownHash(submission) {
-                    if hash.lowercased() != record.hash.lowercased() {
-                        try? journal.save(record.reported(as: hash), for: key, now: now())
-                    }
-                } else {
-                    journal.remove(scope: key, now: now()) { $0.hash == record.hash }
-                }
+            if let record = recorded.record, let hash = shownHash(submission),
+               hash.lowercased() != record.hash.lowercased() {
+                try? journal.save(record.reported(as: hash), for: key, now: now())
             }
             return submission
         } catch {

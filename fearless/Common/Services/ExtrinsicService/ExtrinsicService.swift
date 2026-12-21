@@ -116,6 +116,7 @@ final class ExtrinsicService {
                 )
                 result = .success(try await pendingSendGuard.send(
                     scope: scope,
+                    // A watched extrinsic is answered with a subscription id, which no receipt shows.
                     shownHash: { method == .submit ? $0.reply : nil }
                 ) { beforeSubmission in
                     try await runner.run(factory.submissionOperation(
