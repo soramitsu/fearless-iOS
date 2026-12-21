@@ -322,7 +322,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             // log in to it as the user. The application hears why instead of waiting.
             let refused = try JSONSerialization.data(withJSONObject: [
                 "event": "connect_error", "id": UInt64(Date().timeIntervalSince1970),
-                "payload": ["code": 3, "message": "The manifest url is not on the host that serves the manifest"]
+                "payload": ["code": 3, "message": LegacyTonConnectApplicationReply.unverifiedApplication]
             ])
             if connectionType == "http" {
                 try? await transport.send(refused, session: session, bridge: context.bridgeURL, topic: "connect")

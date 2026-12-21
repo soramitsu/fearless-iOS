@@ -682,8 +682,10 @@ private final class TonConnectFakeTransport: LegacyTonConnectBridgeTransporting 
         set { sentLock.lock(); sentValues = newValue; sentLock.unlock() }
     }
     var manifestValue: LegacyTonConnectManifest?
+    var manifestError: Error?
     func manifest(at url: URL) async throws -> LegacyTonConnectManifest {
         manifestCalls += 1
+        if let manifestError { throw manifestError }
         return manifestValue ?? .init(url: url, name: "Fixture", iconUrl: nil)
     }
     var failSends = false
@@ -1514,6 +1516,76 @@ final class LegacyTonConnectViewTests: XCTestCase {
     func testRealWebKitBridgePublishesReleasedProviderAndHandlesStructuredReplies() async throws {
         let coordinator = LegacyTonConnectCoordinator(store: TonConnectFakeSessionStore(values: []), transport: TonConnectFakeTransport(),
                                                        replies: .init(keystore: TonConnectFixtureKeychain()), selectedWallet: { nil })
+        try await withBrowserPage(coordinator) { webView in
+            let info = try await webView.evaluateJavaScript("JSON.stringify({ version: window.Fearless.tonconnect.protocolVersion, max: window.Fearless.tonconnect.deviceInfo.features[0].maxMessages, appName: window.Fearless.tonconnect.deviceInfo.appName, browser: window.Fearless.tonconnect.isWalletBrowser })")
+            let json = try XCTUnwrap((info as? String).flatMap { $0.data(using: .utf8) })
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
+            XCTAssertEqual(object["version"] as? Int, 2)
+            XCTAssertEqual(object["max"] as? Int, 4)
+            XCTAssertEqual(object["appName"] as? String, "Fearless")
+            XCTAssertEqual(object["browser"] as? Bool, true)
+            // Exercise the actual injected JS Promise/listener surface without a
+            // transaction or external application. Native calls are captured here.
+            let answer = try await webView.__callAsyncJavaScript("""
+            let captured;
+            window.webkit.messageHandlers.legacyTonConnect.postMessage = value => { captured = JSON.parse(value); };
+            const result = window.Fearless.tonconnect.send({ id: 'rpc1', method: 'sendTransaction', params: ['{}'] });
+            window.Fearless.tonconnect._complete(captured.id, true, JSON.stringify({ id: 'rpc1', result: 'fixture-boc' }));
+            return JSON.stringify(await result);
+            """, arguments: [:], inFrame: nil, in: .page)
+            let reply = try XCTUnwrap(answer as? String)
+            XCTAssertTrue(reply.contains("fixture-boc"))
+        }
+    }
+
+    /// The page gets fixed text. An unexpected error's own text can hold the address and key of the user's node, or a
+    /// path on the device.
+    @MainActor
+    func testThePageHearsNothingOfAnUnexpectedErrorAndTheReplyOfAnExpectedOne() async throws {
+        let node = "https://node.example.org/v2/private-key"
+        let detail = "Could not reach \(node) for /var/mobile/Containers/Data/wallet.sqlite"
+        let raw = NSError(domain: node, code: 7, userInfo: [NSLocalizedDescriptionKey: detail])
+        let cases: [(Error, String)] = [
+            (raw, "Internal error"),
+            (LegacyTonConnectUnfinishedRemoval(underlying: raw), "Internal error"),
+            (
+                LegacyTonConnectError.unverifiedApplication(claimedHost: "claimed.example.org", sourceHost: "node.example.org"),
+                "The manifest url is not on the host that serves the manifest"
+            ),
+            (LegacyTonConnectError.busy, "Finish the current TonConnect approval before opening another request."),
+            (LegacyTonConnectError.transportFailed, "The TonConnect bridge could not be reached. Try again."),
+            (LegacyTonConnectError.unsupportedRequest, "This TonConnect request is not supported.")
+        ]
+        let keys = TonConnectFixtureKeychain()
+        let wallet = try tonConnectTestWallet(keys)
+        let transport = TonConnectFakeTransport()
+        let coordinator = LegacyTonConnectCoordinator(
+            store: TonConnectFakeSessionStore(values: []), transport: transport, replies: .init(keystore: keys), keystore: keys,
+            selectedWallet: { wallet }, approval: { _, _ in false }, walletLoader: { _ in wallet }, isEnabled: { true }
+        )
+        await coordinator.activate()
+        defer { coordinator.throttle() }
+        try await withBrowserPage(coordinator) { webView in
+            for (error, expected) in cases {
+                transport.manifestError = error
+                let heard = try await webView.__callAsyncJavaScript("""
+                const connected = window.Fearless.tonconnect.connect(2, {
+                  manifestUrl: 'https://example.org/manifest.json', items: [{ name: 'ton_addr' }]
+                }).then(() => 'connected', error => error.message);
+                const silence = new Promise(resolve => setTimeout(() => resolve('no answer'), 10000));
+                return await Promise.race([connected, silence]);
+                """, arguments: [:], inFrame: nil, in: .page)
+                XCTAssertEqual(heard as? String, expected, "\(error)")
+            }
+        }
+        XCTAssertEqual(transport.manifestCalls, cases.count)
+    }
+
+    /// The shipped browser, on screen, with a page of https://example.org loaded.
+    @MainActor
+    private func withBrowserPage(
+        _ coordinator: LegacyTonConnectCoordinator, body: (WKWebView) async throws -> Void
+    ) async throws {
         // A non-origin start URL avoids starting and cancelling an unrelated
         // network navigation before the synthetic page; the shipped WebView
         // configuration and document-start provider injection are unchanged.
@@ -1564,24 +1636,7 @@ final class LegacyTonConnectViewTests: XCTestCase {
         )
         XCTAssertEqual(documentState as? String, "ton-connect-test-fixture|complete|visible")
         guard documentState as? String == "ton-connect-test-fixture|complete|visible" else { return }
-        let info = try await controller.webView.evaluateJavaScript("JSON.stringify({ version: window.Fearless.tonconnect.protocolVersion, max: window.Fearless.tonconnect.deviceInfo.features[0].maxMessages, appName: window.Fearless.tonconnect.deviceInfo.appName, browser: window.Fearless.tonconnect.isWalletBrowser })")
-        let json = try XCTUnwrap((info as? String).flatMap { $0.data(using: .utf8) })
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
-        XCTAssertEqual(object["version"] as? Int, 2)
-        XCTAssertEqual(object["max"] as? Int, 4)
-        XCTAssertEqual(object["appName"] as? String, "Fearless")
-        XCTAssertEqual(object["browser"] as? Bool, true)
-        // Exercise the actual injected JS Promise/listener surface without a
-        // transaction or external application. Native calls are captured here.
-        let answer = try await controller.webView.__callAsyncJavaScript("""
-        let captured;
-        window.webkit.messageHandlers.legacyTonConnect.postMessage = value => { captured = JSON.parse(value); };
-        const result = window.Fearless.tonconnect.send({ id: 'rpc1', method: 'sendTransaction', params: ['{}'] });
-        window.Fearless.tonconnect._complete(captured.id, true, JSON.stringify({ id: 'rpc1', result: 'fixture-boc' }));
-        return JSON.stringify(await result);
-        """, arguments: [:], inFrame: nil, in: .page)
-        let reply = try XCTUnwrap(answer as? String)
-        XCTAssertTrue(reply.contains("fixture-boc"))
+        try await body(controller.webView)
     }
 }
 

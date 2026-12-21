@@ -83,6 +83,10 @@ enum CovJWcSessionFixture {
     }
 }
 
+private struct CovJWcDetailedError: LocalizedError {
+    let errorDescription: String?
+}
+
 final class CovJWcSessionPresenterTests: XCTestCase {
     private var languages: [String]? { CovJWcFixture.languages }
 
@@ -196,8 +200,8 @@ final class CovJWcSessionPresenterTests: XCTestCase {
 
     func testPreparationFailuresAreShownAndRejectedWithTheirCodes() throws {
         let cases: [(Error, String, String, Int)] = [
-            (FearlessWalletConnect.JSONRPCError(code: -32602, message: "Bad params"), "-32602", "Bad params", -32602),
-            (NSError(domain: "covj", code: 7, userInfo: [NSLocalizedDescriptionKey: "Broken node"]), "7", "Broken node", 7),
+            (FearlessWalletConnect.JSONRPCError(code: -32602, message: "Bad params"), "-32602", "Bad params", -32603),
+            (NSError(domain: "covj", code: 7, userInfo: [NSLocalizedDescriptionKey: "Broken node"]), "7", "Broken node", -32603),
             (
                 WalletConnectRequestError.feeUnavailable,
                 R.string.localizable.walletConnectRequestRejectedTitle(preferredLanguages: languages),
@@ -227,6 +231,77 @@ final class CovJWcSessionPresenterTests: XCTestCase {
             presenter.didReceiveBalance(result: .success([:]))
             XCTAssertTrue(view.models.isEmpty, "A declined request shows nothing")
         }
+    }
+
+    /// The user's alert keeps the details of an error nobody expected; the dApp must not see them: they can hold the
+    /// address and key of the user's node, or a path on the device.
+    func testAnUnexpectedErrorTellsTheDAppNothing() throws {
+        let node = "https://node.example.org/v2/private-key"
+        let path = "/var/mobile/Containers/Data/wallet.sqlite"
+        let detail = "Could not reach \(node) for \(path)"
+        let errors: [Error] = [
+            NSError(domain: node, code: 7, userInfo: [
+                NSLocalizedDescriptionKey: detail,
+                NSURLErrorFailingURLStringErrorKey: node,
+                NSFilePathErrorKey: path
+            ]),
+            CovJWcDetailedError(errorDescription: detail),
+            // What a node answered names whatever the node or a proxy in front of it chose to write.
+            FearlessWalletConnect.JSONRPCError(code: -32000, message: detail),
+            FearlessWalletConnect.JSONRPCError(code: -32603, message: "Internal error", data: AnyCodable(detail))
+        ]
+        for error in errors {
+            let (rejection, sheet) = try rejection(after: error)
+            XCTAssertEqual(rejection.error, FearlessWalletConnect.JSONRPCError(code: -32603, message: "Internal error"), "\(error)")
+            XCTAssertNil(rejection.error.data, "\(error)")
+            XCTAssertFalse("\(rejection.error)".contains("node.example.org"), "\(error)")
+            XCTAssertFalse("\(rejection.error)".contains("wallet.sqlite"), "\(error)")
+            XCTAssertFalse(sheet.message?.isEmpty ?? true, "The user is still told")
+        }
+        XCTAssertEqual(try rejection(after: errors[0]).sheet.message, detail)
+    }
+
+    func testAnExpectedErrorKeepsItsOwnReply() throws {
+        let cases: [(Error, Int, String)] = [
+            (WalletConnectRequestError.accountNotApproved, 4100, "The requested account was not approved for this session"),
+            (WalletConnectRequestError.networkMismatch, -32602, "The request does not match the network"),
+            (WalletConnectRequestError.runtimeMismatch(chainName: "Polkadot"), -32602, "The request does not match the network"),
+            (WalletConnectRequestError.unsupported, -32602, "The request cannot be displayed"),
+            (WalletConnectRequestError.feeUnavailable, -32603, "The network fee could not be calculated"),
+            (FearlessWalletConnect.JSONRPCError.userRejected, 4001, "User rejected request"),
+            (FearlessWalletConnect.JSONRPCError.invalidParams, -32602, "Invalid params"),
+            (FearlessWalletConnect.JSONRPCError.methodNotFound, -32601, "Method not found")
+        ]
+        for (error, code, message) in cases {
+            XCTAssertEqual(
+                try rejection(after: error).rejection.error,
+                FearlessWalletConnect.JSONRPCError(code: code, message: message),
+                "\(error)"
+            )
+        }
+    }
+
+    /// What the dApp and the user hear when the request cannot be prepared.
+    private func rejection(after error: Error) throws -> (
+        rejection: (id: Int64, error: FearlessWalletConnect.JSONRPCError),
+        sheet: SheetAlertPresentableViewModel
+    ) {
+        let interactor = CovJWcSessionInteractorStub()
+        let router = CovJWcSessionRouterSpy()
+        let (presenter, request) = try makePresenter(
+            session: CovJWcFixture.session(),
+            preparer: CovJWcPreparerStub(outcome: .failure(error)),
+            interactor: interactor,
+            router: router,
+            verification: .unverified
+        )
+        presenter.didLoad(view: CovJWcSessionViewSpy())
+        presenter.didReceive(walletsResult: .success([AccountGenerator.generateMetaAccount()]))
+        presenter.didReceive(chainsResult: .success([CovJWcFixture.evmChain()]))
+        XCTAssertTrue(CovJWait.until(timeout: 5) { router.sheets.count == 1 && interactor.signDecisions.count == 1 }, "\(error)")
+        let rejection = try XCTUnwrap(CovJWcSessionFixture.rejection(interactor.signDecisions.all.first))
+        XCTAssertEqual(rejection.id, request.id)
+        return (rejection, try XCTUnwrap(router.sheets.first))
     }
 
     func testRequestsStoppedByAnEarlierTransactionRejectTheDAppWithTextThatNamesNothing() throws {

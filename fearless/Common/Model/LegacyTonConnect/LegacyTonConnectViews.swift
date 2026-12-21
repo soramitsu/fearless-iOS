@@ -556,7 +556,7 @@ final class LegacyTonConnectBrowserViewController: UIViewController, WKScriptMes
                 result = try await invoke(invocation, origin: originURL)
                 success = true
             } catch {
-                result = Data(error.localizedDescription.utf8)
+                result = Data(LegacyTonConnectApplicationReply.text(for: error).utf8)
                 success = false
             }
             guard let currentURL = webView.url, LegacyTonConnectProtocol.origin(currentURL) == origin else { return }

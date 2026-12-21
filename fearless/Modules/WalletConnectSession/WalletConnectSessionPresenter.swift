@@ -173,20 +173,8 @@ final class WalletConnectSessionPresenter {
         guard let request = request else {
             return
         }
-        if let error = error as? WalletConnectRequestError {
-            sumbitReject(request: request, error: error.rpcError)
-        } else if let error = error as? PendingSendError {
-            // Fixed text: the dApp learns that an earlier transaction blocks this one, never which or for how much.
-            sumbitReject(request: request, error: error.walletConnectError)
-        } else if let error = error as? JSONRPCError {
-            sumbitReject(request: request, error: error)
-        } else {
-            let error = JSONRPCError(
-                code: error._code,
-                message: error.localizedDescription
-            )
-            sumbitReject(request: request, error: error)
-        }
+        // The sheet above keeps the details; the dApp gets fixed text.
+        sumbitReject(request: request, error: .dAppReply(to: error))
     }
 }
 

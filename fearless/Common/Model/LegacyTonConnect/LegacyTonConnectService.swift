@@ -224,7 +224,11 @@ actor LegacyTonConnectService {
             default: throw error
             }
             outcome = LegacyTonConnectRPCOutcome(
-                response: try LegacyTonConnectProtocol.response(id: request.id, errorCode: code, message: error.localizedDescription),
+                response: try LegacyTonConnectProtocol.response(
+                    id: request.id,
+                    errorCode: code,
+                    message: LegacyTonConnectApplicationReply.text(for: error)
+                ),
                 messageHashHex: nil
             )
         }

@@ -46,6 +46,26 @@ enum LegacyTonConnectError: LocalizedError {
     }
 }
 
+/// What an application hears when its request fails: fixed text only.
+///
+/// An error's own text can hold the address and key of the user's node, a file path or another application's request,
+/// so only a `LegacyTonConnectError` keeps it, and only where it names nothing. The user's alerts keep the details.
+enum LegacyTonConnectApplicationReply {
+    static let internalError = "Internal error"
+    static let unverifiedApplication = "The manifest url is not on the host that serves the manifest"
+
+    static func text(for error: Error) -> String {
+        guard let error = error as? LegacyTonConnectError else {
+            return internalError
+        }
+        if case .unverifiedApplication = error {
+            // The person's text names both hosts.
+            return unverifiedApplication
+        }
+        return error.errorDescription ?? internalError
+    }
+}
+
 struct LegacyTonConnectSession: Equatable {
     let identifier: String
     let walletId: String
