@@ -102,8 +102,8 @@ Each broadcast attempt is classified:
 While a record exists, `submit` builds and signs nothing for that account, in whichever wallet
 the transfer was recorded. It first asks the indexers what happened, using only lookups:
 
-- the transaction (or one it replaced) is known → the record is cleared and the user is told
-  the earlier transfer was sent; nothing new is sent;
+- the transaction (or one it replaced) is known → the user is told the earlier transfer was
+  sent, and nothing new is sent;
 - one of its coins was spent by another confirmed transaction → it can never confirm; the
   record is cleared and the new transfer proceeds, unless a transfer it replaced can still
   confirm (below);
@@ -112,6 +112,11 @@ the transfer was recorded. It first asks the indexers what happened, using only 
   **Replace it with this transfer** (the new transaction must spend every coin of the
   earlier one, so the network can confirm at most one of them; its fee is quoted again
   before Confirm), and **Copy transaction ID**.
+
+The record of a transfer that reached the network, just now or earlier, is cleared when the user
+has seen that: the receipt is on screen, with the app in front, or the sheet about it was closed
+(`acknowledgeSubmittedTransfer`). If the app was closed before that, the next transfer tells it
+and stops once. While a transfer is being sent, the screen can't be swiped away.
 
 A replacement spends every coin of the transfers it replaces, so it settles them when it
 lands. The reverse does not hold: a coin that kills the replacement may be one the replaced
@@ -131,7 +136,8 @@ block the wallet. One transfer per account and network is in flight at a time.
 
 Tests: `BitcoinBroadcastAmbiguityTests` (including the audit's case
 `testReplyLostAfterTheNodeAcceptedIt_thenASecondConfirmNeverSpendsOtherCoins` and
-`testReplacement_whenItDiesByACoinTheReplacedTransferDidNotSpend_thenTheNextPaymentExcludesThatTransfer`),
+`testReplacement_whenItDiesByACoinTheReplacedTransferDidNotSpend_thenTheNextPaymentExcludesThatTransfer`,
+and `testSentTransfer_whenItsReceiptNeverAppears_thenTheNextConfirmSaysSoAndSendsNothing`),
 `BitcoinReplacedTransferRecordTests`,
 `SendDependencyErrorSurfacingTests.testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry`
 and the other Bitcoin sheet tests, and on regtest

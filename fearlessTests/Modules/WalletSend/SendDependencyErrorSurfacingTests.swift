@@ -535,7 +535,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
 
         let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
         XCTAssertEqual(sheet.title, "Your earlier transfer was sent")
+        XCTAssertEqual(context.interactor.acknowledgedHashes, [])
         sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.acknowledgedHashes, [txid])
         XCTAssertEqual(context.interactor.refreshFeeCount, 1)
         XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
         XCTAssertTrue(context.interactor.replacementRequests.isEmpty)
@@ -817,8 +819,16 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             XCTAssertEqual(sheet.title, title)
             XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true, "\(error)")
             XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction ID"])
+            XCTAssertEqual(context.interactor.acknowledgedHashes, [], "\(error)")
             sheet.dismissCompletion?()
             XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(error)")
+            // A transfer that may still land, or whose record is gone already, has no result to have seen.
+            switch error {
+            case .solanaPriorTransferUnresolved, .solanaTransferFailed:
+                XCTAssertEqual(context.interactor.acknowledgedHashes, [], "\(error)")
+            default:
+                XCTAssertEqual(context.interactor.acknowledgedHashes, [Self.solanaSignature], "\(error)")
+            }
             XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "\(error)")
             XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
         }
@@ -1518,11 +1528,14 @@ private final class WalletSendConfirmInteractorStub: WalletSendConfirmInteractor
         completion(true)
     }
 
+    private(set) var acknowledgedHashes: [String] = []
+
     func acknowledgeSubmittedTransfer(
-        hash _: String,
+        hash: String,
         recoveredIdentity _: TonTransferIntentIdentity?,
         completion: @escaping (Bool) -> Void
     ) {
+        acknowledgedHashes.append(hash)
         completion(true)
     }
 
@@ -1545,7 +1558,7 @@ private final class WalletSendConfirmInteractorStub: WalletSendConfirmInteractor
     }
 }
 
-private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframeProtocol {
+private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframeProtocol, WalletSendConfirmCompletionPresenting {
     private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []
     private(set) var receiveChainAssets: [ChainAsset] = []
     private(set) var finishCount = 0
@@ -1577,6 +1590,13 @@ private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframePro
     }
 
     func complete(on _: ControllerBackedProtocol?, title: String, chainAsset _: ChainAsset) { completedHashes.append(title) }
+
+    func completeAfterPresentation(
+        on view: ControllerBackedProtocol?, title: String, chainAsset: ChainAsset, completion: @escaping () -> Void
+    ) {
+        complete(on: view, title: title, chainAsset: chainAsset)
+        completion()
+    }
 
     func presentSuccessNotification(
         _: String,
@@ -1703,6 +1723,7 @@ extension SendDependencyErrorSurfacingTests {
         await context.transport.gate.open()
         await task.value
         XCTAssertEqual(context.store.pending(for: context.scope)?.transactionBase64, original.transactionBase64)
+        XCTAssertEqual(context.store.pending(for: context.scope)?.reportedAsSent, false, "Nobody has seen that it was sent")
         XCTAssertEqual(context.transport.sent.count, 1)
         XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "Acknowledged output stays durable, without taking over the old screen")
         XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
@@ -1730,10 +1751,9 @@ extension SendDependencyErrorSurfacingTests {
         let context = try makeSolanaPipeline(hold: .none)
         context.interactor.submitExtrinsic()
         try await XCTUnwrap(context.interactor.transferTask).value
-        let record = try XCTUnwrap(context.store.pending(for: context.scope))
+        let record = try await seenRecord(context)
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.sent, [record.transactionBase64])
-        XCTAssertTrue(record.reportedAsSent)
         XCTAssertEqual(context.wireframe.completedHashes, [record.signature])
         XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
     }
@@ -1753,7 +1773,18 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(context.transport.sent, [record.transactionBase64, record.transactionBase64])
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.wireframe.completedHashes, [record.signature])
-        XCTAssertTrue(try XCTUnwrap(context.store.pending(for: context.scope)).reportedAsSent)
+        _ = try await seenRecord(context)
+    }
+
+    /// The payment's record once the receipt was seen: the screen acknowledges it in a task of its own.
+    @MainActor
+    private func seenRecord(_ context: SolanaPipelineContext) async throws -> SolanaPendingBroadcast {
+        for _ in 0 ..< 500 where context.store.pending(for: context.scope)?.reportedAsSent != true {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let record = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertTrue(record.reportedAsSent, "The receipt was shown")
+        return record
     }
 
     private struct SolanaPipelineContext {
@@ -2153,7 +2184,7 @@ extension SendDependencyErrorSurfacingTests {
         await task.value
         let retained = try XCTUnwrap(store.pending(for: scope))
         XCTAssertEqual(retained.transactionBase64, original.transactionBase64)
-        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertFalse(retained.reportedAsSent, "Its screen is gone")
         XCTAssertEqual(transport.sent, [original.transactionBase64])
         XCTAssertTrue(wireframe.completedHashes.isEmpty)
         XCTAssertTrue(wireframe.presentedSheets.isEmpty)
@@ -2350,7 +2381,7 @@ extension SendDependencyErrorSurfacingTests {
         let retained = try XCTUnwrap(context.store.pending(for: context.scope))
         XCTAssertEqual(retained.transactionBase64, pending.transactionBase64)
         XCTAssertEqual(retained.signature, pending.signature)
-        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertFalse(retained.reportedAsSent, "The other wallet's screen says nothing about it")
         XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "Selection suppresses obsolete UI, never erases already admitted output")
@@ -2386,10 +2417,9 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(selection.settings.value?.metaId, selection.original.metaId)
         await context.transport.gate.open()
         await task.value
-        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        let pending = try await seenRecord(context)
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
-        XCTAssertTrue(pending.reportedAsSent)
         XCTAssertEqual(context.wireframe.completedHashes, [pending.signature])
     }
 
@@ -2401,10 +2431,9 @@ extension SendDependencyErrorSurfacingTests {
         let context = try makeSolanaPipeline(hold: .none, selectedWallet: XCTUnwrap(selection.settings.value), selectionSettings: selection.settings)
         context.interactor.submitExtrinsic()
         try await XCTUnwrap(context.interactor.transferTask).value
-        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        let pending = try await seenRecord(context)
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
-        XCTAssertTrue(pending.reportedAsSent)
         XCTAssertEqual(context.wireframe.completedHashes, [pending.signature])
     }
 
@@ -2625,7 +2654,7 @@ extension SendDependencyErrorSurfacingTests {
         try await XCTUnwrap(context.interactor.transferTask).value
         let retained = try XCTUnwrap(context.store.pending(for: context.scope))
         XCTAssertEqual(retained.transactionBase64, pending.transactionBase64)
-        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertFalse(retained.reportedAsSent)
         XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
     }
 
@@ -3319,10 +3348,9 @@ extension SendDependencyErrorSurfacingTests {
             selectionSettings: selection.settings, originatingSelection: lease)
         pipeline.interactor.submitExtrinsic()
         try await XCTUnwrap(pipeline.interactor.transferTask).value
-        let record = try XCTUnwrap(pipeline.store.pending(for: pipeline.scope))
+        let record = try await seenRecord(pipeline)
         XCTAssertEqual(pipeline.keys.reads, 1)
         XCTAssertEqual(pipeline.transport.sent, [record.transactionBase64])
-        XCTAssertTrue(record.reportedAsSent)
         XCTAssertEqual(pipeline.wireframe.completedHashes, [record.signature])
     }
 }

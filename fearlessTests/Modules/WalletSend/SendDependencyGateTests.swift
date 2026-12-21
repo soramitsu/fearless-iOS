@@ -133,12 +133,16 @@ final class SendDependencyGateTests: XCTestCase {
         let wallet = try Self.walletWithBitcoinAccount()
         let chain = Self.chain(chainId: UniversalWalletRegistry.bitcoinMainnet.chainId, asset: Self.btcAsset)
         let client = BitcoinIndexerClientSpy()
+        let suite = "SendDependencyGateTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let service = BitcoinTransferService(
             wallet: wallet,
             chain: chain,
             client: client,
             mnemonicProvider: CountingMnemonicProvider(mnemonic: Self.mnemonic),
-            sendGate: UniversalSendGate(policy: .production, remoteConfig: { .defaultConfig })
+            sendGate: UniversalSendGate(policy: .production, remoteConfig: { .defaultConfig }),
+            pendingStore: BitcoinPendingBroadcastStore(userDefaults: defaults, logger: nil)
         )
         let transfer = Self.bitcoinTransfer(chain: chain)
 
@@ -500,6 +504,7 @@ final class SendLocalChainE2ETests: XCTestCase {
 
         let quotedFee = try await service.estimateFee(for: transfer)
         let txid = try await service.submit(transfer: transfer)
+        _ = await service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
 
         let mempool = try await esplora.mempool()
         XCTAssertTrue(mempool.contains(txid))
@@ -561,6 +566,7 @@ final class SendLocalChainE2ETests: XCTestCase {
         let quotedFee = try await service.estimateFee(for: transfer)
         let signature = try await service.submit(transfer: transfer)
         try await validator.waitUntilConfirmed(signature)
+        _ = await service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
 
         let senderAfter = try await validator.balance(of: sender.address)
         let recipientAfter = try await validator.balance(of: recipient.address)
@@ -789,6 +795,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let quotedFee = try await context.service.estimateFee(for: transfer)
         let signature = try await context.service.submit(transfer: transfer)
         try await validator.waitUntilConfirmed(signature)
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
 
         // 5,000 lamports per signature plus ceil(2,000 units x 1,000 micro-lamports) = 2.
         XCTAssertEqual(quotedFee, BigUInt(5002))
@@ -887,6 +894,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let firstFee = quote.fee
         let firstSignature = try await context.service.submit(transfer: first)
         try await validator.waitUntilConfirmed(firstSignature)
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: firstSignature, transfer: first)
 
         // Network fee, ceil(100,000 units x 1,000 micro-lamports) = 100, and the new account's rent.
         XCTAssertEqual(firstFee, BigUInt(UInt64(5000 + 100 + rent)))
@@ -899,6 +907,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let secondFee = try await context.service.estimateFee(for: second)
         let secondSignature = try await context.service.submit(transfer: second)
         try await validator.waitUntilConfirmed(secondSignature)
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: secondSignature, transfer: second)
 
         XCTAssertEqual(secondFee, BigUInt(5000 + 40), "The account exists now: no rent, a smaller budget")
         let recipientAfterSecond = try await validator.tokenBalance(of: recipientTokenAccount)
@@ -979,6 +988,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
             let before = try await validator.balance(of: context.address)
             let signature = try await context.service.submit(transfer: split)
             try await validator.waitUntilConfirmed(signature)
+            _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: split)
             signatures.insert(signature, at: 0)
             let after = try await validator.balance(of: context.address)
             XCTAssertEqual(before - after, expected)
@@ -1027,6 +1037,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         XCTAssertEqual(received, 20_000_000)
         XCTAssertEqual(remaining, 1_000_000_000 - 20_000_000 - 5002)
         XCTAssertEqual(signatures, 2, "The airdrop and one transfer")
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
         XCTAssertNil(context.store.pending(for: context.scope))
     }
 
@@ -1064,6 +1075,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let signatures = try await validator.signatureCount(for: context.address)
         XCTAssertEqual(received, 30_000_000)
         XCTAssertEqual(signatures, 2, "The airdrop and one transfer")
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
         XCTAssertNil(context.store.pending(for: context.scope))
     }
 
@@ -1625,6 +1637,8 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         await assertTransferError(.bitcoinPriorTransferConfirmed(txid: txid)) {
             _ = try await context.service.submit(transfer: transfer)
         }
+        let isAcknowledged = await context.service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
+        XCTAssertTrue(isAcknowledged)
         XCTAssertNil(context.store.pending(for: context.scope))
 
         _ = try await esplora.mine(blocks: 1)
@@ -1664,6 +1678,8 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         XCTAssertEqual(retriedTxid, txid)
         let mempoolAfterRetry = try await esplora.mempool()
         XCTAssertEqual(mempoolAfterRetry, [txid])
+        let isAcknowledged = await context.service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
+        XCTAssertTrue(isAcknowledged)
         XCTAssertNil(context.store.pending(for: context.scope))
         _ = try await esplora.mine(blocks: 1)
         let transaction = try await esplora.transaction(txid)
@@ -1707,6 +1723,8 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         XCTAssertTrue(confirmed.status.confirmed)
         let firstKnown = await esplora.isKnown(firstTxid)
         XCTAssertFalse(firstKnown, "The earlier transfer can never confirm")
+        let isAcknowledged = await context.service.acknowledgeSubmittedTransfer(hash: replacementTxid, transfer: replacement)
+        XCTAssertTrue(isAcknowledged)
         XCTAssertNil(context.store.pending(for: context.scope))
     }
 
@@ -1749,6 +1767,7 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
 
             let fee = try await context.service.estimateFee(for: transfer)
             let txid = try await context.service.submit(transfer: transfer)
+            _ = await context.service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
             _ = try await esplora.mine(blocks: 1)
 
             let transaction = try await esplora.transaction(txid)

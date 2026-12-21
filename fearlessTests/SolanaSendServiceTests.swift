@@ -1678,6 +1678,8 @@ extension SolanaSendServiceTests {
         // One host proved the expiry of a record signed long ago: it is released, but nothing
         // says the payment did not go out.
         XCTAssertEqual(state, .unverified(signature: record.signature))
+        XCTAssertNotNil(fixture.store.pending(for: scope), "Not before the user has seen it")
+        XCTAssertTrue(broadcaster.acknowledge(signature: record.signature, scope: scope))
         XCTAssertNil(fixture.store.pending(for: scope))
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
@@ -2259,6 +2261,7 @@ extension SolanaSendServiceTests {
         let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store)
         let result = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sentAfterAll(signature: record.signature))
+        XCTAssertTrue(broadcaster.acknowledge(signature: record.signature, scope: scope))
         XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)))
         XCTAssertEqual(fixture.keys.reads, 0)
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
@@ -2695,6 +2698,8 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
         XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, false)
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, true)
     }
 
@@ -2996,24 +3001,28 @@ extension SolanaSendServiceTests {
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         let reopened = durabilityStore(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)), directory: f.directory)
         XCTAssertEqual(reopened.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
         XCTAssertEqual(reopened.pending(for: f.scope)?.reportedAsSent, true)
     }
 
-    func testDurabilityFailedAcknowledgementUpdateDoesNotReturnNormalSent() async throws {
+    /// The screen says that it was sent, and that is true. What can't be stored is that it said so: the
+    /// next transfer tells it once more.
+    func testDurabilityFailedAcknowledgementUpdateLeavesThePaymentUntold() async throws {
         let f = try durabilityFixture()
         let signed = try admissionSigned(amount: 1)
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
         f.transport.beforeSend = { _ in f.defaults.allowWrites = false }
         let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
+        XCTAssertFalse(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, false)
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
     }
 
-    func testDurabilityFailedConfirmedRemovalDoesNotReturnNormalCompletion() async throws {
+    func testDurabilityFailedConfirmedRemovalKeepsThePaymentUntold() async throws {
         let f = try durabilityFixture()
         let signed = try admissionSigned(amount: 1)
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
@@ -3021,7 +3030,8 @@ extension SolanaSendServiceTests {
         f.defaults.allowRemoval = false
         let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: true))
+        XCTAssertFalse(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
     }
@@ -3046,6 +3056,8 @@ extension SolanaSendServiceTests {
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, false)
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, true)
     }
 
@@ -3057,7 +3069,10 @@ extension SolanaSendServiceTests {
         let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: true))
+        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+        XCTAssertFalse(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope), "Once")
         XCTAssertEqual(f.transport.sent.count, 1)
     }
 
@@ -3264,7 +3279,8 @@ extension SolanaSendServiceTests {
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
         let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(outcome, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(outcome, .sent(signature: signed.signatureBase58, confirmed: false))
+        XCTAssertFalse(broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(store.readState(for: f.scope), .unreadable)
         let recovered = durabilityStore(defaults: f.defaults, directory: f.directory)
         XCTAssertEqual(recovered.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)

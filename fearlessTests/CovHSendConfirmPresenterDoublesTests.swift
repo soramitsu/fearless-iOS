@@ -141,7 +141,8 @@ final class CovHSendConfirmCompletingWireframe: CovHSendConfirmWireframeSpy, Wal
     }
 }
 
-final class CovHSendConfirmViewSpy: UIViewController, WalletSendConfirmViewProtocol, FWTransferSealShowing {
+final class CovHSendConfirmViewSpy: UIViewController, WalletSendConfirmViewProtocol, WalletSendConfirmScreenHolding, FWTransferSealShowing {
+    var isHeld = false
     var states: [WalletSendConfirmViewState] = []
     var loadingFlags: [Bool] = []
     var starts = 0
@@ -157,6 +158,7 @@ final class CovHSendConfirmViewSpy: UIViewController, WalletSendConfirmViewProto
     func didReceive(isLoading: Bool) { loadingFlags.append(isLoading) }
     func didReachTransferStage(_ stage: FWSealStage) { stages.append(stage) }
     func didBreakTransfer() { breaks += 1 }
+    func holdScreen(_ isHeld: Bool) { self.isHeld = isHeld }
 }
 
 final class CovHSendConfirmViewModelFactorySpy: WalletSendConfirmViewModelFactoryProtocol {

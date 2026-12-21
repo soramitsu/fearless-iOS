@@ -1,4 +1,5 @@
 import BigInt
+import SoraFoundation
 @testable import fearless
 import SSFModels
 import XCTest
@@ -265,6 +266,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         XCTAssertEqual(outcome, .sent(signature: signed.signatureBase58, confirmed: true))
         XCTAssertEqual(rpc.sentTransactions, [signed.signedTransactionBase64], "Sent once, never re-signed")
+        await userReads(signed.signatureBase58, in: store)
         XCTAssertNil(store.pending(for: Self.scope))
     }
 
@@ -318,6 +320,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             XCTAssertEqual(signature, first.signature)
         }
         XCTAssertEqual(rpc.sentTransactions, [first.transactionBase64], "Paid once")
+        await userReads(first.signature, in: store)
         XCTAssertNil(store.pending(for: Self.scope))
     }
 
@@ -404,6 +407,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
             XCTAssertNotEqual(state, .clear, "\(age)")
             XCTAssertEqual(state == .unverified(signature: signed.signatureBase58), released, "\(age)")
+            await userReads(signed.signatureBase58, in: store)
             XCTAssertEqual(store.pending(for: Self.scope) == nil, released, "\(age)")
         }
     }
@@ -434,6 +438,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             let payment = try earlierPayment(hours: hours, answers: [.pruned, .proves, .proves])
             let state = await payment.broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
             XCTAssertEqual(state, hours < 6 ? .clear : .unverified(signature: payment.record.signature), "\(hours) h")
+            await userReads(payment.record.signature, in: payment.store)
             XCTAssertNil(payment.store.pending(for: Self.scope), "\(hours) h")
         }
     }
@@ -481,6 +486,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
                 return signature == payment.record.signature
             }
             XCTAssertEqual(payment.rpc.sentTransactions, [], what)
+            await userReads(payment.record.signature, in: payment.store)
             XCTAssertNil(payment.store.pending(for: Self.scope), what)
         }
     }
@@ -564,6 +570,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             return signature == payment.record.signature
         }
         XCTAssertEqual(payment.rpc.sentTransactions, [], "This send stops: \(what)", file: file, line: line)
+        await userReads(payment.record.signature, in: payment.store)
         XCTAssertNil(payment.store.pending(for: Self.scope), what, file: file, line: line)
 
         payment.nodes.answerAll(.seen("confirmed"))
@@ -607,6 +614,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             guard case let .solanaPriorTransferConfirmed(signature) = $0 else { return false }
             return signature == record.signature
         }
+        await userReads(record.signature, in: store)
         XCTAssertNil(store.pending(for: Self.scope), "Settled for both wallets")
         XCTAssertEqual(rpc.sentTransactions.count, 1)
         _ = try await sibling.submit(transfer: transfer)
@@ -690,6 +698,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         XCTAssertEqual(signature, record.signature)
         XCTAssertEqual(rpc.sentTransactions, [record.transactionBase64, record.transactionBase64])
+        await userReads(signature, in: store)
         XCTAssertNil(store.pending(for: Self.scope))
     }
 
@@ -781,6 +790,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
                 expected == "clear" ? .clear : .unverified(signature: signed.signatureBase58),
                 "record signed \(age) s before the lookup"
             )
+            await userReads(signed.signatureBase58, in: store)
             XCTAssertNil(store.pending(for: Self.scope), "\(age)")
         }
     }
@@ -841,6 +851,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         XCTAssertEqual(retried, .sent(signature: signed.signatureBase58, confirmed: true))
         XCTAssertEqual(rpc.sentTransactions, [signed.signedTransactionBase64, signed.signedTransactionBase64])
+        await userReads(signed.signatureBase58, in: store)
         XCTAssertNil(store.pending(for: Self.scope))
         let nothingLeft = await broadcaster.retry(
             signature: signed.signatureBase58,
@@ -974,6 +985,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1000, blockhashContextSlot: 1,
             scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
         XCTAssertEqual(outcome, .sent(signature: signed.signatureBase58, confirmed: false))
+        await userReads(signed.signatureBase58, in: store)
         XCTAssertEqual(store.pending(for: Self.scope)?.reportedAsSent, true)
 
         let stillPending = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
@@ -983,6 +995,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         rpc.expiryWitnesses = Self.twoHosts
         let expired = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
         XCTAssertEqual(expired, .notSentAfterAll(signature: signed.signatureBase58), "The user is told it did not go through")
+        await userReads(signed.signatureBase58, in: store)
         let cleared = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
         XCTAssertEqual(cleared, .clear)
     }
@@ -999,6 +1012,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let state = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
 
         XCTAssertEqual(state, .sentAfterAll(signature: signed.signatureBase58))
+        await userReads(signed.signatureBase58, in: store)
         XCTAssertNil(store.pending(for: Self.scope))
     }
 
@@ -1031,6 +1045,209 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         XCTAssertEqual(state, .unresolved(signature: signed.signatureBase58), "No answer is never taken as \"not sent\"")
         XCTAssertNotNil(store.pending(for: Self.scope))
+    }
+
+    // MARK: - A result that nobody saw
+
+    /// The transfer was accepted and the app still waited for its confirmation when the user pressed
+    /// Home or went Back. Nobody heard that it was sent, and it landed: the next confirm says so, once.
+    @MainActor
+    func testSentTransfer_whenTheScreenIsLeftWhileItWaits_thenTheNextConfirmSaysSoAndSendsNothing() async throws {
+        for leaving in ["Home", "Back"] {
+            let rpc = ScriptedSolanaRpc(), store = Self.isolatedStore()
+            var screen = try sendScreen(rpc: rpc, store: store)
+            let sent = expectation(description: "\(leaving): with the node")
+            rpc.beforeFirstSend = { sent.fulfill() }
+            screen.confirm()
+            await fulfillment(of: [sent], timeout: 30)
+            let waiting = try XCTUnwrap(screen.interactor.transferTask)
+            leaving == "Home" ? screen.presenter.suspendSendReview() : screen.presenter.didTapBackButton()
+            await waiting.value
+            XCTAssertEqual(screen.router.hashes, [], "\(leaving): the result went nowhere")
+
+            rpc.statuses = [Self.confirmed]
+            var told: SheetAlertPresentableViewModel?
+            // The first time the app is closed before the user could read it, so it is told again.
+            for attempt in 0 ..< 2 {
+                if leaving == "Home", attempt == 0 {
+                    screen.presenter.resumeSendReview()
+                } else {
+                    screen = try sendScreen(rpc: rpc, store: store)
+                }
+                screen.confirm()
+                await screen.interactor.transferTask?.value
+
+                XCTAssertEqual(rpc.sentTransactions.count, 1, "\(leaving): paid twice")
+                XCTAssertEqual(screen.router.hashes, [], leaving)
+                told = try XCTUnwrap(screen.router.sheets.last, leaving)
+                XCTAssertEqual(told?.title, "Your earlier transfer was sent", leaving)
+            }
+            let sheet = try XCTUnwrap(told)
+            XCTAssertTrue(sheet.message?.contains(try ScriptedSolanaRpc.firstSignature(rpc.sentTransactions[0])) == true, leaving)
+
+            // The user closes the sheet and means it: a second payment.
+            sheet.dismissCompletion?()
+            try await waitUntil("\(leaving): the sheet was seen") { store.pending(for: Self.scope) == nil }
+            let next = try sendScreen(rpc: rpc, store: store)
+            next.confirm()
+            await next.interactor.transferTask?.value
+            XCTAssertEqual(rpc.sentTransactions.count, 2, "\(leaving): the one after sends")
+            XCTAssertEqual(next.router.sheets.count, 0, leaving)
+        }
+    }
+
+    /// The confirmation came in while the user was leaving: the record must not go with the result.
+    @MainActor
+    func testLandedTransfer_whenItsReceiptNeverAppears_thenTheNextConfirmSaysSoAndSendsNothing() async throws {
+        let rpc = ScriptedSolanaRpc(), store = Self.isolatedStore()
+        rpc.statuses = [Self.confirmed]
+        let screen = try sendScreen(rpc: rpc, store: store)
+        screen.router.showsReceipts = false
+        screen.confirm()
+        await screen.interactor.transferTask?.value
+        XCTAssertEqual(rpc.sentTransactions.count, 1)
+
+        let next = try sendScreen(rpc: rpc, store: store)
+        next.confirm()
+        await next.interactor.transferTask?.value
+
+        XCTAssertEqual(rpc.sentTransactions.count, 1, "Paid twice")
+        XCTAssertEqual(next.router.sheets.map(\.title), ["Your earlier transfer was sent"])
+    }
+
+    /// What the user has seen is not told again, whether or not it had been confirmed by then.
+    @MainActor
+    func testSeenTransfer_whenItLands_thenTheNextOneIsNotStopped() async throws {
+        for isConfirmed in [true, false] {
+            let rpc = ScriptedSolanaRpc(), store = Self.isolatedStore()
+            rpc.statuses = [isConfirmed ? Self.confirmed : nil]
+            let screen = try sendScreen(rpc: rpc, store: store, policy: Self.fastPolicy)
+            screen.confirm()
+            await screen.interactor.transferTask?.value
+            XCTAssertEqual(screen.router.hashes.count, 1)
+            try await waitUntil("the receipt was seen, confirmed \(isConfirmed)") {
+                store.pending(for: Self.scope)?.reportedAsSent ?? true
+            }
+
+            rpc.statuses = [Self.confirmed]
+            let next = try sendScreen(rpc: rpc, store: store)
+            next.confirm()
+            await next.interactor.transferTask?.value
+
+            XCTAssertEqual(rpc.sentTransactions.count, 2, "confirmed \(isConfirmed)")
+            XCTAssertEqual(next.router.sheets.count, 0, "confirmed \(isConfirmed)")
+        }
+    }
+
+    /// The app was closed before the sheet about the earlier transfer came up. It is told again.
+    func testPriorTransfer_whenItsSheetWasNotSeen_thenItIsToldAgainAndNothingIsSent() async throws {
+        for (answers, title) in [
+            ([.seen("finalized"), .pruned, .pruned], "landed"), ([.pruned, .pruned, .pruned], "past any proof")
+        ] as [([ExpiryNodes.Node], String)] {
+            let payment = try earlierPayment(hours: 96, answers: answers)
+            for _ in 0 ..< 2 {
+                await assertRefused(try await payment.service.submit(transfer: payment.next), title) {
+                    switch $0 {
+                    case let .solanaPriorTransferConfirmed(signature), let .solanaPriorTransferUnverified(signature):
+                        return signature == payment.record.signature
+                    default:
+                        return false
+                    }
+                }
+            }
+            XCTAssertEqual(payment.rpc.sentTransactions, [], title)
+
+            await userReads(payment.record.signature, in: payment.store)
+            payment.nodes.answerAll(.seen("confirmed"))
+            _ = try? await payment.service.submit(transfer: payment.next)
+            XCTAssertEqual(payment.rpc.sentTransactions.count, 1, "\(title): the next confirm sends")
+        }
+    }
+
+    /// Only a result can be seen: for a transfer that may still land there is none.
+    func testAcknowledgement_whenTheOutcomeIsUnknown_thenTheRecordStaysAsItIs() async throws {
+        let payment = try earlierPayment(hours: 1, answers: [.stillValid, .stillValid, .stillValid])
+        _ = try? await payment.service.submit(transfer: payment.next)
+
+        await userReads(payment.record.signature, in: payment.store)
+
+        XCTAssertEqual(payment.store.pending(for: Self.scope), payment.record)
+    }
+
+    /// The send screen as it stands after the review: the real presenter, interactor and service, with
+    /// a router that shows what it is given.
+    @MainActor
+    private struct SendScreen {
+        let presenter: WalletSendConfirmPresenter
+        let interactor: WalletSendConfirmInteractor
+        let router: ReceiptRouter
+        let view: SendConfirmationViewProbe
+        let asset: ChainAsset
+
+        func confirm() {
+            presenter.setup()
+            presenter.didReceiveMinimumBalance(result: .success(.zero))
+            presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: asset)
+            presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+            presenter.didTapConfirmButton()
+        }
+    }
+
+    @MainActor
+    private func sendScreen(
+        rpc: ScriptedSolanaRpc,
+        store: SolanaPendingBroadcastStore,
+        policy: SolanaConfirmationPolicy = SolanaConfirmationPolicy(timeout: 30, pollInterval: 0.02)
+    ) throws -> SendScreen {
+        let wallet = Self.wallet, transfer = Self.transfer(amount: 10_000_000, receiver: try Self.address(index: 16))
+        let service = try SolanaTransferService(
+            wallet: wallet, chain: Self.chain, rpcClient: rpc, balanceSync: Self.balances,
+            mnemonicProvider: StaticSolanaMnemonicProvider(mnemonic: Self.mnemonic), sendGate: .production,
+            pendingStore: store, confirmationPolicy: policy, providerRPCURL: nil
+        )
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        settings.applySetupResult(.success(wallet))
+        let balance = ConfirmRemoteBalance()
+        balance.result = .success(AccountInfo(ethBalance: 2_000_000_000))
+        let quoted = QuotedSolanaService(base: service)
+        let interactor = WalletSendConfirmInteractor(
+            selectedMetaAccount: wallet, chainAsset: transfer.chainAsset, call: .transfer(transfer),
+            accountInfoSubscriptionAdapter: SendSubscriptionsProbe(),
+            dependencyContainer: SendDepencyContainer(wallet: wallet, operationManager: OperationManagerFacade.sharedManager),
+            wallet: wallet, accountInfoRemoteService: balance, prepareTransferService: { _ in quoted },
+            selectedWalletSettings: settings
+        )
+        let router = ReceiptRouter(), view = SendConfirmationViewProbe()
+        let presenter = WalletSendConfirmPresenter(
+            interactor: interactor, wireframe: router, accountViewModelFactory: SendConfirmationAccountFactory(),
+            dataValidatingFactory: SendDataValidatingFactory(presentable: router),
+            walletSendConfirmViewModelFactory: WalletSendConfirmViewModelFactory(
+                amountFormatterFactory: AssetBalanceFormatterFactory(), assetInfo: transfer.chainAsset.asset.displayInfo
+            ),
+            logger: nil, chainAsset: transfer.chainAsset, wallet: wallet, call: .transfer(transfer), scamInfo: nil, feeViewModel: nil,
+            localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")),
+            submissionAuthorizer: CovDSubmissionAuthorizerStub()
+        )
+        presenter.view = view
+        interactor.presenter = presenter
+        return SendScreen(presenter: presenter, interactor: interactor, router: router, view: view, asset: transfer.chainAsset)
+    }
+
+    private func waitUntil(_ what: String, _ condition: @escaping () -> Bool) async throws {
+        for _ in 0 ..< 1000 where !condition() {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(condition(), "Timed out: \(what)")
+    }
+
+    /// The screen that showed the result of `signature` acknowledges it. Earlier versions of the app
+    /// had settled it by then.
+    private func userReads(_ signature: String, in store: SolanaPendingBroadcastStoring) async {
+        guard let service = try? makeService(rpc: ScriptedSolanaRpc(), balances: Self.balances, store: store) else {
+            return XCTFail("No service")
+        }
+        let transfer = Self.transfer(amount: 1, receiver: Self.referenceWallet)
+        _ = await service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
     }
 
     // MARK: - Pending broadcast record
@@ -1525,6 +1742,52 @@ struct StaticSolanaMnemonicProvider: UniversalWalletMnemonicProviding {
     func mnemonic(for _: MetaAccountModel, chain _: ChainModel) throws -> String? {
         mnemonic
     }
+}
+
+/// The real service with a fee that needs no node, so that the screen's quotes stay out of the script.
+private final class QuotedSolanaService: TransferServiceProtocol {
+    private let base: SolanaTransferService
+
+    init(base: SolanaTransferService) {
+        self.base = base
+    }
+
+    func estimateFee(for _: Transfer) async throws -> BigUInt { 5000 }
+    func subscribeForFee(transfer _: Transfer, listener: TransferFeeEstimationListener) {
+        listener.didReceiveFee(fee: 5000)
+    }
+
+    func unsubscribe() {}
+    func submit(transfer: Transfer) async throws -> String { try await base.submit(transfer: transfer) }
+    func acknowledgeSubmittedTransfer(hash: String, transfer: Transfer) async -> Bool {
+        await base.acknowledgeSubmittedTransfer(hash: hash, transfer: transfer)
+    }
+}
+
+/// Shows the receipt of a sent transfer, unless the screen it belongs to is gone.
+private final class ReceiptRouter: WalletSendConfirmWireframeProtocol, WalletSendConfirmCompletionPresenting {
+    var showsReceipts = true
+    private(set) var hashes: [String] = []
+    private(set) var sheets: [SheetAlertPresentableViewModel] = []
+
+    func complete(on _: ControllerBackedProtocol?, title: String, chainAsset _: ChainAsset) {
+        hashes.append(title)
+    }
+
+    func completeAfterPresentation(
+        on view: ControllerBackedProtocol?, title: String, chainAsset: ChainAsset, completion: @escaping () -> Void
+    ) {
+        guard showsReceipts else { return }
+        complete(on: view, title: title, chainAsset: chainAsset)
+        completion()
+    }
+
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        sheets.append(viewModel)
+    }
+
+    func close(view _: ControllerBackedProtocol?) {}
+    func finish(view _: ControllerBackedProtocol?) {}
 }
 
 /// Time for a broadcaster: waiting moves it, and a test can move it hours ahead.

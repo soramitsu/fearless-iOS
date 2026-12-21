@@ -47,6 +47,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         // One plan for the submit; the lost reply was resolved by a status lookup, not a new plan.
         XCTAssertEqual(ledger.utxoRequests.count, utxoReadsBeforeSubmit + 1)
         XCTAssertEqual(ledger.statusRequests, [sent.txid])
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
     }
 
@@ -67,6 +68,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         let txid = try await service.submit(transfer: transfer)
 
         XCTAssertEqual(txid, try ParsedBitcoinTransaction(hex: XCTUnwrap(ledger.broadcasts.first)).txid)
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
     }
 
@@ -106,7 +108,8 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
 
         XCTAssertEqual(recordedBeforeBroadcast?.txid, txid)
         XCTAssertEqual(recordedBeforeBroadcast?.txHex, ledger.broadcasts.first)
-        XCTAssertNil(store.pending(for: scope), "A transfer the node accepted is no longer pending")
+        await userReads(txid, from: service)
+        XCTAssertNil(store.pending(for: scope), "A sent transfer is no longer pending once the user has seen it")
     }
 
     func testInterruptedBroadcast_whenAppRestarts_thenTheNextConfirmIsRefusedWithoutPlanning() async throws {
@@ -193,6 +196,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         XCTAssertEqual(spent, [firstCoin])
         XCTAssertTrue(ledger.unspent(BitcoinTestWallet.address).map(\.outpoint).contains(otherCoin))
         XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 50000)
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
     }
 
@@ -211,6 +215,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         await assertTransferError(.bitcoinPriorTransferConfirmed(txid: txid)) {
             _ = try await service.submit(transfer: transfer)
         }
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
 
         // The user has been told. A deliberate second payment is now an ordinary transfer.
@@ -239,7 +244,54 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
 
         XCTAssertEqual(ledger.broadcasts.count, 2)
         XCTAssertEqual(try ParsedBitcoinTransaction(hex: ledger.broadcasts[1]).txid, txid)
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
+    }
+
+    // MARK: - A result that nobody saw
+
+    /// The node took the transfer, and the user left or the app was closed before the receipt came
+    /// up. However often that happens, the next confirm says that it was sent and sends nothing, until
+    /// the user has seen it.
+    func testSentTransfer_whenItsReceiptNeverAppears_thenTheNextConfirmSaysSoAndSendsNothing() async throws {
+        ledger.fund(BitcoinTestWallet.address, sats: 100_000)
+        ledger.fund(BitcoinTestWallet.address, sats: 80000)
+        let transfer = BitcoinTestWallet.transfer(sats: 50000)
+        let firstLaunch = makeService()
+        _ = try await firstLaunch.estimateFee(for: transfer)
+        let txid = try await firstLaunch.submit(transfer: transfer)
+
+        for isConfirmed in [false, true] {
+            if isConfirmed { ledger.confirmAll() }
+            let nextLaunch = makeService(
+                store: BitcoinPendingBroadcastStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), logger: nil)
+            )
+            _ = try await nextLaunch.estimateFee(for: transfer)
+            await assertTransferError(.bitcoinPriorTransferConfirmed(txid: txid)) {
+                _ = try await nextLaunch.submit(transfer: transfer)
+            }
+            XCTAssertEqual(ledger.broadcasts.count, 1, "Paid twice")
+        }
+
+        let service = makeService()
+        await userReads(txid, from: service)
+        _ = try await service.estimateFee(for: transfer)
+        _ = try await service.submit(transfer: transfer)
+        XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 100_000, "Told, then meant")
+    }
+
+    func testSentTransfer_whenItsReceiptWasSeen_thenTheNextOneIsNotStopped() async throws {
+        ledger.fund(BitcoinTestWallet.address, sats: 100_000)
+        ledger.fund(BitcoinTestWallet.address, sats: 80000)
+        let service = makeService()
+        let transfer = BitcoinTestWallet.transfer(sats: 50000)
+
+        for _ in 0 ..< 2 {
+            _ = try await service.estimateFee(for: transfer)
+            await userReads(try await service.submit(transfer: transfer), from: service)
+        }
+
+        XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 100_000)
     }
 
     // MARK: - Retry and replace
@@ -259,6 +311,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         XCTAssertEqual(ledger.broadcasts.count, 2)
         XCTAssertEqual(ledger.broadcasts[0], ledger.broadcasts[1])
         XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 50000)
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
     }
 
@@ -277,6 +330,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
 
         XCTAssertEqual(retriedTxid, txid)
         XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 50000)
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
     }
 
@@ -336,6 +390,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         XCTAssertEqual(Set(sent.inputs), [stuckCoin, bigCoin])
         XCTAssertEqual(sent.inputs.first, stuckCoin, "The required coin is selected first")
         XCTAssertEqual(ledger.fee(of: sent), Int64(fee))
+        await userReads(txid, from: service)
         XCTAssertNil(store.pending(for: scope))
 
         // The stuck transaction can no longer be accepted by any node that has the new one.
@@ -468,6 +523,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         await assertTransferError(.bitcoinPriorTransferConfirmed(txid: pair.first.txid)) {
             _ = try await pair.service.submit(transfer: next)
         }
+        await userReads(pair.first.txid, from: pair.service)
         XCTAssertNil(store.pending(for: scope))
         XCTAssertEqual(store.pending(for: pair.otherScope)?.txid, pair.second.txid, "It holds the account where it was filed")
 
@@ -493,6 +549,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         await assertTransferError(.bitcoinPriorTransferConfirmed(txid: replacementTxid)) {
             _ = try await pair.service.submit(transfer: next)
         }
+        await userReads(replacementTxid, from: pair.service)
         XCTAssertNil(store.pending(for: scope))
         XCTAssertNil(store.pending(for: pair.otherScope))
         _ = try await pair.service.estimateFee(for: next)
@@ -531,9 +588,10 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
                 ledger.spendElsewhere(stuckCoin, confirmed: true)
             }
             _ = try await service.estimateFee(for: next)
-            _ = try await service.submit(transfer: next)
+            let sent = try await service.submit(transfer: next)
 
             XCTAssertEqual(ledger.broadcasts.count, 3)
+            await userReads(sent, from: service)
             XCTAssertNil(store.pending(for: scope))
             XCTAssertThrowsError(try ledger.accept(txHex: ledger.broadcasts[0]), "Both would have been paid")
         }
@@ -627,6 +685,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         await assertTransferError(.bitcoinPriorTransferConfirmed(txid: txid)) {
             _ = try await sibling.submit(transfer: transfer)
         }
+        await userReads(txid, from: sibling)
         XCTAssertNil(store.pending(for: scope), "Settled for both wallets")
         XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 50000)
     }
@@ -847,6 +906,7 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
         await assertTransferError(.bitcoinPriorTransferConfirmed(txid: firstTxid)) {
             _ = try await service.submit(transfer: replacement)
         }
+        await userReads(firstTxid, from: service)
         XCTAssertNil(store.pending(for: scope))
         XCTAssertEqual(ledger.received(by: BitcoinTestWallet.recipient), 50000, "Exactly one of the two payments")
     }
@@ -1205,6 +1265,12 @@ final class BitcoinBroadcastAmbiguityTests: XCTestCase {
             pendingStore: store ?? self.store,
             statusPolling: .once
         )
+    }
+
+    /// The screen that showed that `txid` was sent acknowledges it. Earlier versions of the app had
+    /// forgotten the transfer by then.
+    private func userReads(_ txid: String, from service: BitcoinTransferService) async {
+        _ = await service.acknowledgeSubmittedTransfer(hash: txid, transfer: BitcoinTestWallet.transfer(sats: 1))
     }
 
     /// Runs a submit that must end as "outcome unknown" and returns the transaction ID it names.

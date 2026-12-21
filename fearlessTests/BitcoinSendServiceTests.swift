@@ -506,6 +506,10 @@ final class BitcoinReplacedTransferRecordTests: XCTestCase {
         let result = await check(last, in: store)
 
         XCTAssertEqual(result, .sent(txid: landed.txid))
+        XCTAssertEqual(store.pending(for: first), last, "Nobody has seen that yet")
+        let service = BitcoinSendService(client: ledger, pendingStore: store, statusPolling: .once)
+        XCTAssertFalse(service.acknowledge(txid: String(repeating: "7a", count: 32), among: [last]))
+        XCTAssertTrue(service.acknowledge(txid: landed.txid, among: [last]))
         XCTAssertNil(store.pending(for: first))
         XCTAssertEqual(store.pending(for: second), apart)
         XCTAssertNil(store.pending(for: scope("third")))

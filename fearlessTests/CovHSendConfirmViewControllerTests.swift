@@ -38,6 +38,22 @@ final class CovHSendConfirmViewControllerTests: XCTestCase {
         XCTAssertTrue(controller.isViewLoaded)
     }
 
+    func testAHeldScreenCanNeitherBePulledDownNorSwipedBack() {
+        let controller = WalletSendConfirmViewController(
+            presenter: CovHSendConfirmPresenterSpy(), localizationManager: LocalizationManager.shared
+        )
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        navigation.loadViewIfNeeded()
+        navigation.pushViewController(controller, animated: false)
+
+        for isHeld in [true, false] {
+            controller.holdScreen(isHeld)
+            XCTAssertEqual(controller.isModalInPresentation, isHeld)
+            XCTAssertEqual(navigation.isModalInPresentation, isHeld)
+            XCTAssertEqual(navigation.interactivePopGestureRecognizer?.isEnabled, !isHeld)
+        }
+    }
+
     func testSoraCodesStartALockedSendFlow() {
         let info = SoraQRInfo(address: "sora", rawPublicKey: Data(), username: "", assetId: "0x1", amount: nil)
         let data = SendFlowInitialData(qrInfoType: .sora(info))

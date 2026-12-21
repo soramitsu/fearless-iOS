@@ -14,7 +14,7 @@ struct SolanaPendingBroadcast: Codable, Equatable {
     let transactionBase64: String
     let lastValidBlockHeight: Int64
     let createdAt: Date
-    /// The user was told the transfer was sent (a node accepted it) before it was confirmed.
+    /// The user has seen that the transfer was sent (a node accepted it) before it was confirmed.
     var reportedAsSent: Bool
     /// Missing on historical records. Never infer it from the currently selected endpoint.
     let genesisHash: String?
@@ -446,6 +446,34 @@ struct SolanaSendingAccount: Hashable {
     init(chainId: String, address: String) {
         self.chainId = SolanaPendingBroadcastScope(walletId: "", chainId: chainId).chainId
         self.address = address
+    }
+}
+
+/// What this run of the app learned about payments and has told a screen, but not yet seen the user
+/// told. It is kept in memory only: after a restart the next transfer looks the payment up again.
+final class SolanaUnseenResults {
+    enum Result {
+        /// It landed, or no node can show any more whether it did. Nothing further will be learned.
+        case settled
+        /// A node accepted it and it is on its way.
+        case accepted
+    }
+
+    static let shared = SolanaUnseenResults()
+
+    private let lock = NSLock()
+    private var results: [String: Result] = [:]
+
+    func note(_ result: Result, for signature: String) {
+        lock.withLock { results[signature] = result }
+    }
+
+    func result(for signature: String) -> Result? {
+        lock.withLock { results[signature] }
+    }
+
+    func forget(_ signature: String) {
+        lock.withLock { results[signature] = nil }
     }
 }
 

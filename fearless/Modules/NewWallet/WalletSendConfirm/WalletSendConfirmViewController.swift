@@ -237,6 +237,15 @@ extension BaseNavigationBar {
     }
 }
 
+extension WalletSendConfirmViewController: WalletSendConfirmScreenHolding {
+    /// Neither pulling the sheet down nor swiping back leaves it.
+    func holdScreen(_ isHeld: Bool) {
+        isModalInPresentation = isHeld
+        navigationController?.isModalInPresentation = isHeld
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = !isHeld
+    }
+}
+
 // MARK: - The seal (kit v4)
 
 extension WalletSendConfirmViewController: FWTransferSealShowing {

@@ -87,6 +87,65 @@ final class CovHSendConfirmPresenterTests: XCTestCase {
         XCTAssertTrue(wireframe.completed.isEmpty)
     }
 
+    /// Bitcoin and Solana keep the record of a sent transfer as TON does, until the receipt is on
+    /// screen; the send screen itself is closed by then.
+    func testBitcoinAndSolanaSuccessAcknowledgeTheReceiptOnlyAfterPresentation() throws {
+        for asset in [try CovHSendFixtures.bitcoin(), try CovHSendFixtures.solana()] {
+            var fixture: CovHSendConfirmPresenterFixture? = CovHSendConfirmPresenterFixture(chainAsset: asset)
+            let wireframe = try XCTUnwrap(fixture?.wireframe as? CovHSendConfirmCompletingWireframe)
+            let interactor = try XCTUnwrap(fixture?.interactor)
+            fixture?.presenter.didTransfer(result: .success("sent-hash"))
+            XCTAssertEqual(wireframe.presentedCompletions, ["sent-hash"], asset.chain.name)
+            XCTAssertTrue(wireframe.completed.isEmpty, asset.chain.name)
+            XCTAssertTrue(interactor.acknowledgements.isEmpty, "\(asset.chain.name): not on screen yet")
+
+            fixture = nil
+            wireframe.completion?()
+
+            XCTAssertEqual(interactor.acknowledgements.map(\.hash), ["sent-hash"], asset.chain.name)
+            XCTAssertEqual(interactor.acknowledgements.map(\.recovered), [false], asset.chain.name)
+        }
+    }
+
+    /// The send of any other chain is not this screen's to acknowledge.
+    func testOtherChainsCompleteWithoutAnAcknowledgement() {
+        let fixture = CovHSendConfirmPresenterFixture(chainAsset: CovHSendFixtures.chainAsset(chainName: "Covh EVM", assetUtility: true))
+        fixture.presenter.didTransfer(result: .success("0xhash"))
+        XCTAssertEqual(fixture.wireframe.completed, ["0xhash"])
+        XCTAssertTrue(fixture.interactor.acknowledgements.isEmpty)
+    }
+
+    /// The sheet can't be swiped away between Confirm and the answer, whatever the answer is.
+    func testTheScreenIsHeldWhileATransferIsSent() throws {
+        let answers: [Result<String, Error>] = [.success("0xhash"), .failure(CovHSendError.failed)]
+        for answer in answers {
+            let chainAsset = CovHSendFixtures.chainAsset(chainName: "Covh Sora", assetUtility: true)
+            let fixture = CovHSendConfirmPresenterFixture(chainAsset: chainAsset, call: .xorlessTransfer(CovHSendFixtures.xorless()))
+            XCTAssertFalse(fixture.view.isHeld)
+
+            fixture.presenter.didTapConfirmButton()
+            XCTAssertEqual(fixture.interactor.submitCount, 1)
+            XCTAssertTrue(fixture.view.isHeld)
+
+            fixture.presenter.didTransfer(result: answer)
+            XCTAssertFalse(fixture.view.isHeld)
+        }
+    }
+
+    /// A receipt that came up while the app was in the background is seen when the user is back.
+    func testAReceiptInTheBackgroundIsSeenOnceTheAppIsActive() {
+        let center = NotificationCenter()
+        var seen = 0
+        VisibleReceipt.whenOnScreen(state: .active, center: center) { seen += 1 }
+        XCTAssertEqual(seen, 1)
+
+        VisibleReceipt.whenOnScreen(state: .background, center: center) { seen += 1 }
+        XCTAssertEqual(seen, 1)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(seen, 2, "Once")
+    }
+
     func testTonSuccessWithoutPresentationCallbackCompletesDirectly() {
         let fixture = CovHSendConfirmPresenterFixture(chainAsset: tonNative(), completing: false)
         fixture.presenter.didTransfer(result: .success("ton-hash"))

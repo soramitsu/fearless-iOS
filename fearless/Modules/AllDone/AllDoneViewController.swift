@@ -108,3 +108,28 @@ extension AllDoneViewController: Localizable {
         rootView.locale = selectedLocale
     }
 }
+
+/// Tells when a receipt that was presented can really be seen.
+enum VisibleReceipt {
+    /// Runs `work` now, or, when the app is in the background, once the user is back in it. An app
+    /// that is closed before that never runs it: nobody saw the receipt.
+    static func whenOnScreen(
+        state: UIApplication.State = UIApplication.shared.applicationState,
+        center: NotificationCenter = .default,
+        _ work: @escaping () -> Void
+    ) {
+        guard state == .background else {
+            work()
+            return
+        }
+        var observer: NSObjectProtocol?
+        observer = center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            guard let current = observer else { return }
+            center.removeObserver(current)
+            observer = nil
+            work()
+        }
+    }
+}

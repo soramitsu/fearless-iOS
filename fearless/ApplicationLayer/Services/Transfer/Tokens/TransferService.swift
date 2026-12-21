@@ -102,6 +102,9 @@ protocol TransferServiceProtocol {
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener)
     func unsubscribe()
     func confirmFeePresentation(id: String, fee: BigUInt) async -> Bool
+    /// The user has seen that `hash` was sent, now or earlier. TON, Solana and Bitcoin keep the
+    /// record of a transfer that may have gone through until then: a result that no screen showed is
+    /// told before the next transfer, which stops once.
     func acknowledgeSubmittedTransfer(hash: String, transfer: Transfer) async -> Bool
     func acknowledgeRecoveredTransfer(
         hash: String,
@@ -503,6 +506,12 @@ final class BitcoinTransferService: TransferServiceProtocol {
             await invalidateBalance(for: context)
             throw Self.transferError(for: error)
         }
+    }
+
+    func acknowledgeSubmittedTransfer(hash: String, transfer _: Transfer) async -> Bool {
+        let held = [pendingStore.pending(for: pendingScope)].compactMap { $0 } +
+            pendingStore.pendingInOtherWallets(than: pendingScope)
+        return sendService.acknowledge(txid: hash, among: held)
     }
 
     func allowReplacingUnresolvedTransfer(hash: String) async -> Bool {
@@ -1589,6 +1598,10 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.transferFailed(reason: "There is no unresolved Solana transfer to retry")
         }
         return try Self.signature(from: outcome)
+    }
+
+    func acknowledgeSubmittedTransfer(hash: String, transfer _: Transfer) async -> Bool {
+        broadcaster.acknowledge(signature: hash, scope: pendingScope)
     }
 
     private func requireNoTransferInFlight(

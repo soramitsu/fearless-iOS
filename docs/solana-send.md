@@ -322,8 +322,9 @@ seconds:
   answers nothing for a transaction that landed, so one host cannot prove that nothing left
   the wallet; a second host can, as long as it keeps the history;
 - expired, for a record that is six hours old or older, or whose signing time is unusable →
-  "This transfer could not be verified": the record is released, nothing is sent, and the user
-  is asked to check the balance and look the transaction up on Solscan before sending again.
+  "This transfer could not be verified": nothing is sent, and the user is asked to check the
+  balance and look the transaction up on Solscan before sending again. The record is released
+  once the user has seen that (below).
   Nodes keep only hours to days of history (about 9 h on mainnet-beta, 22 h on Vibe Station,
   50 h or more on publicnode), so no number of hosts can prove an old record's expiry. One node
   that has no trace and calls the blockhash invalid is enough here, whether or not it can show
@@ -333,19 +334,29 @@ seconds:
   accepted it but has not confirmed it yet is reported as sent, and the record stays until it
   lands or expires.
 
+What became of a payment that may have gone through counts as told only when the user has seen
+it: the receipt is on screen, with the app in front, or the sheet about it was closed
+(`acknowledgeSubmittedTransfer`). Only then is the record of a payment that landed or can't be
+verified released, or that of an accepted one marked as told. A result that comes when the
+user has pressed Home or gone back changes nothing in the record, and neither does ending the
+wait early: the next transfer tells it and stops once. An acknowledgement that is lost costs one
+more such stop, never a second payment. A payment that never left, was refused or failed on the
+chain needs no acknowledgement: nothing is paid twice when it is forgotten. While a transfer is
+being sent, the screen can't be swiped away.
+
 While a record exists, `submit` signs nothing new for that account, in whichever wallet the
 payment was recorded: a phrase imported twice gives two wallets with one account. It first
 asks the nodes what happened:
 
-- landed → the user is told the earlier transfer was sent (if they were told its outcome was
-  unknown) and nothing new is sent;
+- landed → the user is told the earlier transfer was sent (unless they had seen that already)
+  and nothing new is sent;
 - expired, proved by two hosts within six hours → the record is cleared and the new transfer
   goes ahead (or, if the user had been told it was sent, they are told it did not go through);
 - proved by one host within six hours → the new transfer stops and the earlier one is still
   pending;
-- expired and six hours old or older → the record is released, the new transfer stops with
-  "Your earlier transfer could not be verified" (check the balance and Solscan), and confirming
-  again sends it;
+- expired and six hours old or older → the new transfer stops with "Your earlier transfer could
+  not be verified" (check the balance and Solscan), and once that was seen, confirming again
+  sends it;
 - otherwise "An earlier transfer is still in progress".
 
 A Solana transaction can only land until its blockhash expires (about 150 blocks, roughly a
@@ -392,6 +403,10 @@ Tests: `SolanaRecipientSafetyTests` (`testAmbiguousBroadcastResolvedBySignatureS
 `testRecordThatCannotBeWritten_thenNothingIsBroadcast`,
 `testAcceptedButUnconfirmed_thenReportedSentAndCheckedBeforeTheNextTransfer`,
 `testUnknownOutcomeThatLandedLater_thenUserIsTold`,
+`testSentTransfer_whenTheScreenIsLeftWhileItWaits_thenTheNextConfirmSaysSoAndSendsNothing`,
+`testLandedTransfer_whenItsReceiptNeverAppears_thenTheNextConfirmSaysSoAndSendsNothing`,
+`testSeenTransfer_whenItLands_thenTheNextOneIsNotStopped`,
+`testPriorTransfer_whenItsSheetWasNotSeen_thenItIsToldAgainAndNothingIsSent`,
 `testLandedButFailedOnChain_thenReportedAsFailedNotSent`,
 `testLookupFailure_thenPriorTransferStaysUnresolved`, the pending-record tests), the Solana
 sheet tests in `SendDependencyErrorSurfacingTests`, and on the local validator

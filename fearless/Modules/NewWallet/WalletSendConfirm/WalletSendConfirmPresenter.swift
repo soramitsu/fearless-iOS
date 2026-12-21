@@ -106,11 +106,17 @@ final class WalletSendConfirmPresenter {
     }
 
     private var solanaReceiptsAllowed = true
-    private var solanaAttemptInProgress = false
+    private var solanaAttemptInProgress = false {
+        didSet { holdScreenWhileSending() }
+    }
+
     private var solanaSuccessDelivered = false
     private var solanaReviewGeneration = UUID()
     private var solanaRecoveryReceipt: UUID?
-    private var isSubmitting = false
+    private var isSubmitting = false {
+        didSet { holdScreenWhileSending() }
+    }
+
     private var hasSubmitted = false
     private var pendingAuthorization: UUID?
 
@@ -503,6 +509,11 @@ extension WalletSendConfirmPresenter {
         wireframe.present(viewModel: viewModel, from: view)
     }
 
+    /// A swipe must not close the screen that is about to tell what became of the transfer.
+    private func holdScreenWhileSending() {
+        (view as? WalletSendConfirmScreenHolding)?.holdScreen(isSubmitting || solanaAttemptInProgress)
+    }
+
     private func startEarlierPaymentCancel() {
         guard let flow = earlierPaymentCancelFlow, !isSubmitting, !hasSubmitted else { return }
         flow.start(locale: selectedLocale, presentation: EvmEarlierPaymentCancelFlow.Presentation(
@@ -786,7 +797,7 @@ extension WalletSendConfirmPresenter {
             actions: [bitcoinCopyAction(recovery)],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
-                self?.requoteBitcoinTransfer()
+                self?.requoteBitcoinTransfer(afterSeeing: recovery.txid)
             },
             icon: R.image.iconWarningBig()
         )
@@ -912,6 +923,8 @@ extension WalletSendConfirmPresenter {
         let messageFallback: String
         let signature: String
         var unavailableIdentity = false
+        // Whether the sheet tells what became of a transfer whose record waits for that.
+        var tellsResult = false
 
         switch error {
         case let .solanaRecoveryUnavailable(value):
@@ -948,6 +961,7 @@ extension WalletSendConfirmPresenter {
             messageFallback = "An earlier transfer from this account may still go through, so this one was not sent. " +
                 "Wait a few minutes, then try again."
         case let .solanaPriorTransferConfirmed(value):
+            tellsResult = true
             signature = value
             titleKey = "solana.transfer.prior_sent.title"
             titleFallback = "Your earlier transfer was sent"
@@ -955,6 +969,7 @@ extension WalletSendConfirmPresenter {
             messageFallback = "Your earlier Solana transfer reached the network, so this one was not sent. Check " +
                 "the balance and fee before you send again.\n%@"
         case let .solanaPriorTransferNotSent(value):
+            tellsResult = true
             signature = value
             titleKey = "solana.transfer.prior_not_sent.title"
             titleFallback = "Your earlier transfer didn't go through"
@@ -962,6 +977,7 @@ extension WalletSendConfirmPresenter {
             messageFallback = "Your earlier Solana transfer was not confirmed by the network, so nothing left your " +
                 "wallet for it. This transfer was not sent either. Review it and send again.\n%@"
         case let .solanaTransferUnverified(value):
+            tellsResult = true
             signature = value
             titleKey = "solana.transfer.unverified.title"
             titleFallback = "This transfer could not be verified"
@@ -969,6 +985,7 @@ extension WalletSendConfirmPresenter {
             messageFallback = "Fearless could not confirm whether this Solana transfer reached the network. Check " +
                 "your balance and look up the transaction on Solscan before you send again.\n%@"
         case let .solanaPriorTransferUnverified(value):
+            tellsResult = true
             signature = value
             titleKey = "solana.transfer.prior_unverified.title"
             titleFallback = "Your earlier transfer could not be verified"
@@ -1004,8 +1021,13 @@ extension WalletSendConfirmPresenter {
             )],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
-                guard let self, self.consumeSolanaRecovery(receipt) else { return }
-                self.requoteBitcoinTransfer()
+                guard let self else { return }
+                if self.consumeSolanaRecovery(receipt) {
+                    self.requoteBitcoinTransfer(afterSeeing: tellsResult ? signature : nil)
+                } else if tellsResult {
+                    // The review was left meanwhile, but the user has read the sheet.
+                    self.interactor.acknowledgeSubmittedTransfer(hash: signature, recoveredIdentity: nil) { _ in }
+                }
             },
             icon: R.image.iconWarningBig(),
             scrollableContent: unavailableIdentity
@@ -1084,6 +1106,7 @@ extension WalletSendConfirmPresenter {
     }
 
     private func retryUnresolvedBitcoinTransfer(_ recovery: BitcoinUnresolvedTransferModel) {
+        isSubmitting = true
         view?.didStartLoading()
         interactor.retryUnresolvedTransfer(hash: recovery.txid)
     }
@@ -1105,14 +1128,22 @@ extension WalletSendConfirmPresenter {
 
     /// A Bitcoin fee quote is good for one attempt. After any attempt the fee and the
     /// spendable balance are read again, so the next Confirm is quoted on the current coins.
-    /// Solana does the same after an attempt, because the balance it was quoted on changed.
-    private func requoteBitcoinTransfer() {
+    /// Solana does the same after an attempt, because the balance it was quoted on changed. `hash`
+    /// is an earlier transfer that a sheet has just told the user about; its record goes first,
+    /// because it decides which coins the next one spends.
+    private func requoteBitcoinTransfer(afterSeeing hash: String? = nil) {
         guard isBitcoinTransfer || isSolanaTransfer else {
             return
         }
         isAwaitingBitcoinRequote = true
         view?.didStartLoading()
-        interactor.refreshFee()
+        guard let hash else {
+            interactor.refreshFee()
+            return
+        }
+        interactor.acknowledgeSubmittedTransfer(hash: hash, recoveredIdentity: nil) { [weak self] _ in
+            self?.interactor.refreshFee()
+        }
     }
 
     private func finishBitcoinRequote() {
@@ -1138,8 +1169,10 @@ extension WalletSendConfirmPresenter {
         return true
     }
 
+    /// TON, Solana and Bitcoin keep the record of the transfer until the receipt is on screen: one
+    /// that nobody saw is told before the next transfer.
     private func completeTransferAfterVisibleReceipt(hash: String) {
-        guard chainAsset.chain.isTonCompatibilityChain else {
+        guard chainAsset.chain.isTonCompatibilityChain || isSolanaTransfer || isBitcoinTransfer else {
             wireframe.complete(on: view, title: hash, chainAsset: chainAsset)
             return
         }
@@ -1149,17 +1182,19 @@ extension WalletSendConfirmPresenter {
             wireframe.complete(on: view, title: hash, chainAsset: chainAsset)
             return
         }
+        // This screen is closed before the receipt appears: hold on to what the acknowledgement needs.
+        let interactor = interactor
+        let logger = logger
         completionWireframe.completeAfterPresentation(
             on: view,
             title: hash,
             chainAsset: chainAsset
-        ) { [weak self] in
-            self?.interactor.acknowledgeSubmittedTransfer(
-                hash: hash,
-                recoveredIdentity: nil
-            ) { [weak self] acknowledged in
-                if !acknowledged {
-                    self?.logger?.error("TON confirmed receipt acknowledgement failed; tombstone retained")
+        ) {
+            VisibleReceipt.whenOnScreen {
+                interactor.acknowledgeSubmittedTransfer(hash: hash, recoveredIdentity: nil) { acknowledged in
+                    if !acknowledged {
+                        logger?.error("The receipt was shown but not acknowledged; tombstone retained")
+                    }
                 }
             }
         }

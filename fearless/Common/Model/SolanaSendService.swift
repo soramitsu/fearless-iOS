@@ -673,8 +673,8 @@ enum SolanaTransferOutcome: Equatable {
     /// stays until a second host proves it, one sees it land, or the record is too old to check.
     case expiryUnconfirmed(signature: String)
     /// Its blockhash expired, but the record is too old for any node to prove it never landed
-    /// (`SolanaExpiryVerdict`). The record is released so the wallet can send again; the user
-    /// checks the balance and the transaction first.
+    /// (`SolanaExpiryVerdict`). The record is released once the user has seen this, so the wallet can
+    /// send again; the user checks the balance and the transaction first.
     case unverified(signature: String)
     /// The retained payment has no matching original cluster binding, and it is recent enough that it
     /// could still land on its own cluster; no lookup or retry occurred.
@@ -703,8 +703,8 @@ enum SolanaPriorTransferState: Equatable {
     /// The user was told it was sent, but it expired without landing or failed on chain.
     case notSentAfterAll(signature: String)
     /// Its blockhash expired, but the record is too old for any node to prove it never landed.
-    /// The record is released; the new transfer stops so the user checks the balance and
-    /// confirms again.
+    /// The new transfer stops so the user checks the balance and confirms again; the record is
+    /// released once the user has seen why.
     case unverified(signature: String)
     /// It could still land.
     case unresolved(signature: String)
@@ -748,11 +748,16 @@ enum SolanaExpiryVerdict: Equatable {
 /// earlier transaction for the same account and network could still land, it signs and sends
 /// nothing new, whichever wallet sent that one; retrying only ever re-sends the same bytes,
 /// which carry the same signature and can land at most once.
+///
+/// What became of a payment that may have gone through is told by a screen, and the screen can be
+/// gone by the time it is known. Such a payment keeps its record as it is until `acknowledge` says
+/// that the user has seen the result: an unseen one is told before the next transfer instead.
 final class SolanaTransactionBroadcaster {
     private let rpcClient: SolanaRpcClientProtocol
     private let store: SolanaPendingBroadcastStoring
     private let expectedPayer: String
     private let policy: SolanaConfirmationPolicy
+    private let unseenResults: SolanaUnseenResults
     private let now: () -> Date
     private let sleep: (TimeInterval) async throws -> Void
 
@@ -761,6 +766,7 @@ final class SolanaTransactionBroadcaster {
         expectedPayer: String,
         store: SolanaPendingBroadcastStoring = SolanaPendingBroadcastStore.shared,
         policy: SolanaConfirmationPolicy = .standard,
+        unseenResults: SolanaUnseenResults = .shared,
         now: @escaping () -> Date = Date.init,
         sleep: @escaping (TimeInterval) async throws -> Void = { seconds in
             try await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
@@ -770,6 +776,7 @@ final class SolanaTransactionBroadcaster {
         self.store = store
         self.expectedPayer = expectedPayer
         self.policy = policy
+        self.unseenResults = unseenResults
         self.now = now
         self.sleep = sleep
     }
@@ -829,7 +836,7 @@ final class SolanaTransactionBroadcaster {
         let record = snapshot.record
         guard isBound(record) else {
             guard isUnboundAndOutdated(record) else { return .unresolved(signature: record.signature) }
-            return releaseUnverified(snapshot, scope: scope)
+            return unverified(record)
         }
         let resolution: SolanaSignatureResolution
         do {
@@ -837,32 +844,58 @@ final class SolanaTransactionBroadcaster {
         } catch { return .unresolved(signature: record.signature) }
         switch resolution {
         case let .landed(status):
-            guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
-            if status.errorJSON != nil {
-                return record.reportedAsSent ? .notSentAfterAll(signature: record.signature) : .clear
+            // Told as sent and it landed, or never told and it moved nothing: there is nothing to say.
+            let failed = status.errorJSON != nil
+            guard failed == record.reportedAsSent else {
+                return clear(snapshot) ? .clear : retainedAfterRejectedClear(scope: scope)
             }
-            return record.reportedAsSent ? .clear : .sentAfterAll(signature: record.signature)
+            unseenResults.note(.settled, for: record.signature)
+            return failed ? .notSentAfterAll(signature: record.signature) : .sentAfterAll(signature: record.signature)
         case let .expired(hosts):
             switch verdict(expiryProvedBy: hosts, for: record) {
             case .unconfirmed:
                 return .expiryUnconfirmed(signature: record.signature)
             case .expired:
-                guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
-                return record.reportedAsSent ? .notSentAfterAll(signature: record.signature) : .clear
+                guard record.reportedAsSent else {
+                    return clear(snapshot) ? .clear : retainedAfterRejectedClear(scope: scope)
+                }
+                unseenResults.note(.settled, for: record.signature)
+                return .notSentAfterAll(signature: record.signature)
             case .unverified:
-                return releaseUnverified(snapshot, scope: scope)
+                return unverified(record)
             }
         case .unprovable where isPastProof(record):
-            return releaseUnverified(snapshot, scope: scope)
+            return unverified(record)
         case .pending, .unprovable: return .unresolved(signature: record.signature)
         }
     }
 
-    private func releaseUnverified(
-        _ snapshot: SolanaPendingBroadcastSnapshot, scope: SolanaPendingBroadcastScope
-    ) -> SolanaPriorTransferState {
-        guard clear(snapshot) else { return retainedAfterRejectedClear(scope: scope) }
-        return .unverified(signature: snapshot.record.signature)
+    private func unverified(_ record: SolanaPendingBroadcast) -> SolanaPriorTransferState {
+        unseenResults.note(.settled, for: record.signature)
+        return .unverified(signature: record.signature)
+    }
+
+    /// The user has seen what became of `signature`. A settled payment is let go; one that a node
+    /// accepted but that has not landed yet is marked as told, and the next transfer still checks
+    /// that it did. Returns false, and changes nothing, when there was no such result to see. Without
+    /// this call the next transfer tells the user what is known by then, and stops once.
+    @discardableResult
+    func acknowledge(signature: String, scope: SolanaPendingBroadcastScope) -> Bool {
+        guard let result = unseenResults.result(for: signature),
+              let snapshot = (try? heldPayments(for: scope))?.first(where: { $0.record.signature == signature }) else {
+            return false
+        }
+        let isDone: Bool
+        switch result {
+        case .settled:
+            isDone = clear(snapshot)
+        case .accepted:
+            isDone = (try? store.markReported(snapshot, for: snapshot.record.scope)) == true
+        }
+        if isDone {
+            unseenResults.forget(signature)
+        }
+        return isDone
     }
 
     /// Where a payment is filed, whichever wallet asks.
@@ -953,7 +986,7 @@ final class SolanaTransactionBroadcaster {
                 guard isUnboundAndOutdated(record) else {
                     return SolanaTransferOutcome.recoveryUnavailable(signature: record.signature)
                 }
-                return clear(snapshot) ? .unverified(signature: record.signature) : .unknown(signature: record.signature)
+                return unverifiedOutcome(of: record)
             }
         }
         switch try? await resolution(of: record, rpcURL: rpcURL) {
@@ -1029,6 +1062,13 @@ final class SolanaTransactionBroadcaster {
         return await settle(snapshot, rpcURL: rpcURL, acceptedByNode: false)
     }
 
+    private func unverifiedOutcome(of record: SolanaPendingBroadcast) -> SolanaTransferOutcome {
+        unseenResults.note(.settled, for: record.signature)
+        return .unverified(signature: record.signature)
+    }
+
+    /// Ends early when the attempt is cancelled, because its screen is gone. Only a payment that did
+    /// not go through is let go here; the others wait for `acknowledge`.
     private func settle(
         _ snapshot: SolanaPendingBroadcastSnapshot,
         rpcURL: String?,
@@ -1042,10 +1082,12 @@ final class SolanaTransactionBroadcaster {
             if let resolution = try? await resolution(of: record, rpcURL: rpcURL) {
                 switch resolution {
                 case let .landed(status):
+                    guard status.errorJSON != nil else {
+                        unseenResults.note(.settled, for: record.signature)
+                        return .sent(signature: record.signature, confirmed: true)
+                    }
                     guard clear(snapshot) else { return .unknown(signature: record.signature) }
-                    return status.errorJSON == nil
-                        ? .sent(signature: record.signature, confirmed: true)
-                        : .failedOnChain(signature: record.signature)
+                    return .failedOnChain(signature: record.signature)
                 case let .expired(hosts):
                     let verdict = verdict(expiryProvedBy: hosts, for: record)
                     if verdict == .unconfirmed {
@@ -1053,13 +1095,13 @@ final class SolanaTransactionBroadcaster {
                         expiryUnconfirmed = true
                         break
                     }
+                    guard verdict == .expired else {
+                        return unverifiedOutcome(of: record)
+                    }
                     guard clear(snapshot) else { return .unknown(signature: record.signature) }
-                    return verdict == .expired
-                        ? .notSent(.expired(signature: record.signature))
-                        : .unverified(signature: record.signature)
+                    return .notSent(.expired(signature: record.signature))
                 case .unprovable where isPastProof(record):
-                    guard clear(snapshot) else { return .unknown(signature: record.signature) }
-                    return .unverified(signature: record.signature)
+                    return unverifiedOutcome(of: record)
                 case .pending, .unprovable:
                     break
                 }
@@ -1080,10 +1122,11 @@ final class SolanaTransactionBroadcaster {
             return .expiryUnconfirmed(signature: record.signature)
         }
         // A node accepted it after simulating it; it is on its way. The record stays so the
-        // next transfer checks that it really landed. Never mark an unaccepted payment.
-        guard acceptedByNode, (try? store.markReported(snapshot, for: record.scope)) == true else {
+        // next transfer checks that it really landed. Never report an unaccepted payment as sent.
+        guard acceptedByNode else {
             return .unknown(signature: record.signature)
         }
+        unseenResults.note(.accepted, for: record.signature)
         return .sent(signature: record.signature, confirmed: false)
     }
 }
