@@ -11,6 +11,7 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
     private let privateKey: EthereumPrivateKey
     private let senderAddress: String
     private let pendingSends: PendingSendJournal<EvmPendingSendRecord>
+    private let receiptReads: EvmReceiptReads
     private let feeLock = NSRecursiveLock()
     private var feeGeneration: UUID?
     private var feeSubscriptionId: String?
@@ -22,11 +23,13 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
         ws connection: Web3.Eth,
         privateKey: EthereumPrivateKey,
         senderAddress: String,
-        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm
+        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm,
+        receiptReads: EvmReceiptReads = .standard
     ) {
         self.privateKey = privateKey
         self.senderAddress = senderAddress
         self.pendingSends = pendingSends
+        self.receiptReads = receiptReads
 
         super.init(ws: connection)
     }
@@ -199,7 +202,7 @@ final class EthereumTransferService: BaseEthereumService, TransferServiceProtoco
     }
 
     private var pendingSendGuard: EvmPendingSendGuard {
-        EvmPendingSendGuard(journal: pendingSends, lookup: self)
+        EvmPendingSendGuard(journal: pendingSends, lookup: self, receiptReads: receiptReads)
     }
 
     /// Prices and signs `call` from the captured account at `requiredNonce`, or else at the next pending nonce.
@@ -438,7 +441,8 @@ extension EthereumTransferService: EvmPendingSendCancelling {
             service: self,
             privateKey: privateKey,
             senderAddress: senderAddress,
-            journal: pendingSends
+            journal: pendingSends,
+            receiptReads: receiptReads
         )
     }
 }

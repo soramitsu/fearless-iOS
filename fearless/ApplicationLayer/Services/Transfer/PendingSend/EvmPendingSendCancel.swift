@@ -273,6 +273,7 @@ struct EvmPendingSendCanceller {
     let privateKey: EthereumPrivateKey
     let senderAddress: String
     let journal: PendingSendJournal<EvmPendingSendRecord>
+    let receiptReads: EvmReceiptReads
 
     func quote(chainId: String) async throws -> EvmCancelQuote {
         try await pendingSendGuard.quoteCancel(chainId: chainId, sender: sender(), pricing: service)
@@ -328,7 +329,7 @@ struct EvmPendingSendCanceller {
     }
 
     private var pendingSendGuard: EvmPendingSendGuard {
-        EvmPendingSendGuard(journal: journal, lookup: service)
+        EvmPendingSendGuard(journal: journal, lookup: service, receiptReads: receiptReads)
     }
 }
 

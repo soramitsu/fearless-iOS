@@ -69,6 +69,7 @@ protocol WalletConnectEthereumRequestPreparing {
 final class WalletConnectEthereumRequestPreparer: WalletConnectEthereumRequestPreparing {
     private let quotingFactory: (ChainModel) throws -> WalletConnectEthereumQuoting
     private let pendingSends: PendingSendJournal<EvmPendingSendRecord>
+    private let receiptReads: EvmReceiptReads
 
     init(
         quotingFactory: @escaping (ChainModel) throws -> WalletConnectEthereumQuoting = { chain in
@@ -77,10 +78,12 @@ final class WalletConnectEthereumRequestPreparer: WalletConnectEthereumRequestPr
             }
             return WalletConnectEthereumQuoteService(ws: connection)
         },
-        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm
+        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm,
+        receiptReads: EvmReceiptReads = .standard
     ) {
         self.quotingFactory = quotingFactory
         self.pendingSends = pendingSends
+        self.receiptReads = receiptReads
     }
 
     func prepareTransaction(
@@ -172,7 +175,8 @@ final class WalletConnectEthereumRequestPreparer: WalletConnectEthereumRequestPr
             value: transaction.value.description,
             data: transaction.data.toHex(includePrefix: true)
         )
-        let requiredNonce = try await EvmPendingSendGuard(journal: pendingSends, lookup: quoting).requiredNonce(
+        let pendingSendGuard = EvmPendingSendGuard(journal: pendingSends, lookup: quoting, receiptReads: receiptReads)
+        let requiredNonce = try await pendingSendGuard.requiredNonce(
             chainId: chain.chainId,
             sender: sender,
             intent: intent

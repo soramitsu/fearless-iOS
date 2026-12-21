@@ -136,12 +136,14 @@ final class EthereumTransferRetryTests: XCTestCase {
         _ = await submit(EthereumTransferFixture.transfer(amount: 500))
         let firstHash = try XCTUnwrap(node.broadcasts.first?.hash)
         node.mineAll()
-        node.hidesReceipts = true
+        node.missingReceiptAnswers = .max
 
         for _ in 0 ..< 2 {
             let retry = await submit(EthereumTransferFixture.transfer(amount: 500))
             XCTAssertEqual(retry.error as? PendingSendError, .priorSendUnverified(hash: firstHash))
         }
+        XCTAssertEqual(node.requests.filter { $0 == "eth_getTransactionReceipt" }.count, 8, "Four reads each time")
+        XCTAssertEqual(node.receiptWaits, [2, 2, 2, 2, 2, 2])
         XCTAssertEqual(node.broadcasts.count, 1, "Nothing was signed")
         XCTAssertEqual(try PendingSendJournals.evm.record(for: scope)?.hash, firstHash)
 
@@ -152,16 +154,79 @@ final class EthereumTransferRetryTests: XCTestCase {
         XCTAssertEqual(node.broadcasts.map(\.nonce), [7, 8])
     }
 
-    /// The first answer had no receipt and nobody saw the sheet; the next attempt finds it.
+    /// The node asked first was a block behind. The receipts are read again, so the same confirm tells the truth.
+    func testAReceiptThatIsMissingAtFirstIsToldAsSentInTheSameConfirm() async throws {
+        node.plan(.acceptAndLoseReply)
+        _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+        let hash = try XCTUnwrap(node.broadcasts.first?.hash)
+        node.mineAll()
+
+        for missing in 1 ... 3 {
+            node.missingReceiptAnswers = missing
+            let waitsBefore = node.receiptWaits.count
+            let told = await submit(EthereumTransferFixture.transfer(amount: 500))
+            XCTAssertEqual(told.error as? PendingSendError, .priorSendSucceeded(hash: hash), "\(missing)")
+            XCTAssertEqual(node.receiptWaits.count - waitsBefore, missing)
+        }
+        XCTAssertEqual(node.broadcasts.count, 1)
+    }
+
+    /// A transfer that reverted is found the same way: nothing moved, so this one goes.
+    func testARevertedReceiptThatIsMissingAtFirstLetsTheNextSendGo() async {
+        node.plan(.acceptAndLoseReply)
+        _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+        node.mineAll(succeeded: false)
+        node.missingReceiptAnswers = 1
+
+        let next = await submit(EthereumTransferFixture.transfer(amount: 600))
+
+        XCTAssertNotNil(next.hash)
+        XCTAssertEqual(node.broadcasts.last?.nonce, 8)
+    }
+
+    func testAReadThatFailsOrIsCancelledAfterAMissingReceiptIsAFailedCheck() async throws {
+        node.plan(.acceptAndLoseReply)
+        _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+        let hash = try XCTUnwrap(node.broadcasts.first?.hash)
+        node.mineAll()
+
+        node.missingReceiptAnswers = 1
+        node.duringReceiptWait = { self.node.failReceiptLookup = true }
+        let failed = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertEqual(failed.error as? PendingSendError, .priorSendCheckFailed)
+
+        node.failReceiptLookup = false
+        node.missingReceiptAnswers = 1
+        node.duringReceiptWait = { throw CancellationError() }
+        let cancelled = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertEqual(cancelled.error as? PendingSendError, .priorSendCheckFailed)
+
+        XCTAssertEqual(node.broadcasts.count, 1)
+        XCTAssertEqual(try PendingSendJournals.evm.record(for: scope)?.hash, hash)
+    }
+
+    /// While the nonce is unused a missing receipt is expected: there is nothing to wait for.
+    func testAMissingReceiptOfAnUnusedNonceIsReadOnce() async {
+        node.plan(.acceptAndLoseReply)
+        _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+
+        let other = await submit(EthereumTransferFixture.transfer(amount: 600))
+
+        XCTAssertEqual(other.error as? PendingSendError, .priorSendUnresolved(canReplace: true))
+        XCTAssertEqual(node.requests.filter { $0 == "eth_getTransactionReceipt" }.count, 1)
+        XCTAssertEqual(node.receiptWaits, [])
+    }
+
+    /// The first answers had no receipt and nobody saw the sheet; the next attempt finds it.
     func testAReceiptThatShowsLaterIsToldAsSent() async throws {
         let sent = await submit(EthereumTransferFixture.transfer(amount: 500))
         let hash = try XCTUnwrap(sent.hash)
         node.mineAll()
-        node.hidesReceipts = true
+        node.missingReceiptAnswers = .max
         let unverified = await submit(EthereumTransferFixture.transfer(amount: 500))
         XCTAssertEqual(unverified.error as? PendingSendError, .priorSendUnverified(hash: hash))
 
-        node.hidesReceipts = false
+        node.missingReceiptAnswers = 0
         let told = await submit(EthereumTransferFixture.transfer(amount: 500))
 
         XCTAssertEqual(told.error as? PendingSendError, .priorSendSucceeded(hash: hash))
@@ -316,7 +381,8 @@ final class EthereumTransferRetryTests: XCTestCase {
         let service = EthereumTransferService(
             ws: Web3(provider: node).eth,
             privateKey: key,
-            senderAddress: key.address.hex(eip55: false)
+            senderAddress: key.address.hex(eip55: false),
+            receiptReads: node.receiptReads
         )
         do {
             return try Outcome(hash: await service.submit(transfer: transfer), error: nil)

@@ -211,6 +211,33 @@ final class PendingSendSheetTests: XCTestCase {
         withExtendedLifetime(view) {}
     }
 
+    /// The sheet that stops a dApp's request names the earlier transaction in full, and its hash can be copied.
+    func testTheSheetOfAStoppedDAppRequestOffersTheHash() async throws {
+        let hash = "0x" + String(repeating: "5a", count: 32)
+        let pasteboard = CovHSendPasteboard()
+        let router = CovJWcSessionRouterSpy()
+        let view = CovJWcSessionViewSpy()
+        let session = CovJWcFixture.session()
+        let presenter = try WalletConnectSessionPresenter(
+            request: CovJWcFixture.request(), session: session, verification: .verified,
+            viewModelFactory: CovJWcSessionFixture.factory(session: session, verification: .verified),
+            preparer: CovJWcPreparerStub(outcome: .failure(PendingSendError.priorSendUnverified(hash: hash))),
+            logger: Logger.shared, interactor: CovJWcSessionInteractorStub(), router: router,
+            localizationManager: CovJWcFixture.localization(), pasteboard: pasteboard
+        )
+        presenter.didLoad(view: view)
+        presenter.didReceive(chainsResult: .success([CovJWcFixture.evmChain()]))
+        presenter.didReceive(walletsResult: .success([AccountGenerator.generateMetaAccount()]))
+        await eventually("the request is stopped") { router.sheets.count == 1 }
+
+        let sheet = try XCTUnwrap(router.sheets.first)
+        XCTAssertTrue(sheet.message?.contains(hash) == true)
+        XCTAssertEqual(sheet.actions.count, 1)
+        sheet.actions.first?.handler?()
+        XCTAssertEqual(pasteboard.string, hash)
+        withExtendedLifetime(view) {}
+    }
+
     /// These screens tell a success with a message that goes by itself. It settles the operation only while its screen
     /// is there: pulled down before the answer, nobody was told.
     func testAShortSuccessMessageSettlesTheOperationOnlyWhileItsScreenIsThere() throws {

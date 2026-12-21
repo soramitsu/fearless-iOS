@@ -50,6 +50,21 @@ final class NftTransferRetryTests: XCTestCase {
         XCTAssertEqual(node.broadcasts.count, 1)
     }
 
+    func testAUsedNonceWithoutAReceiptStopsTheSecondCopy() async throws {
+        node.plan(.acceptAndLoseReply)
+        _ = await submit(nft(.erc1155))
+        let firstHash = try XCTUnwrap(node.broadcasts.first?.hash)
+        node.mineAll()
+
+        node.missingReceiptAnswers = 4
+        let unverified = await submit(nft(.erc1155))
+        XCTAssertEqual(unverified as? PendingSendError, .priorSendUnverified(hash: firstHash))
+        node.missingReceiptAnswers = 3
+        let told = await submit(nft(.erc1155))
+        XCTAssertEqual(told as? PendingSendError, .priorSendSucceeded(hash: firstHash))
+        XCTAssertEqual(node.broadcasts.count, 1)
+    }
+
     func testAnotherNftWhileTheEarlierIsUnresolvedIsRefused() async {
         node.plan(.acceptAndLoseReply)
         _ = await submit(nft(.erc721, token: "0x01"))
@@ -107,7 +122,8 @@ final class NftTransferRetryTests: XCTestCase {
             ws: Web3(provider: node).eth,
             privateKey: key,
             senderAddress: key.address.hex(eip55: false),
-            logger: nil
+            logger: nil,
+            receiptReads: node.receiptReads
         )
         do {
             _ = try await service.submit(transfer: transfer)

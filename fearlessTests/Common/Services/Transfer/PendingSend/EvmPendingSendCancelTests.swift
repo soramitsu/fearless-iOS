@@ -204,7 +204,7 @@ final class EvmPendingSendCancelTests: XCTestCase {
         node.gasEstimate = "0x5208"
         let quote = try await quoteCancel().get()
         node.mineAll()
-        node.hidesReceipts = true
+        node.missingReceiptAnswers = .max
 
         let quoted = await quoteCancel()
         XCTAssertEqual(quoted.error as? PendingSendError, .priorSendUnverified(hash: original))
@@ -214,15 +214,33 @@ final class EvmPendingSendCancelTests: XCTestCase {
         XCTAssertNotNil(try record(), "It stays until the user has seen that")
 
         // Nobody saw it, and now the receipt is there.
-        node.hidesReceipts = false
+        node.missingReceiptAnswers = 0
         let next = await submit(EthereumTransferFixture.transfer(amount: 500))
         XCTAssertEqual(next.error as? PendingSendError, .priorSendSucceeded(hash: original))
         XCTAssertEqual(node.landed.map(\.hash), [original])
 
-        node.hidesReceipts = true
+        node.missingReceiptAnswers = .max
         PendingSendReceipts.seen(hash: original)
         let nothingLeft = await quoteCancel()
         XCTAssertEqual(nothingLeft.error as? PendingSendError, .nothingToCancel)
+    }
+
+    /// The cancel and its quote read a missing receipt again, too.
+    func testACancelOfASendWhoseReceiptIsMissingAtFirstSaysThatItWentThrough() async throws {
+        let original = try await unresolvedTransfer()
+        node.gasEstimate = "0x5208"
+        let quote = try await quoteCancel().get()
+        node.mineAll()
+
+        node.missingReceiptAnswers = 3
+        let quoted = await quoteCancel()
+        XCTAssertEqual(quoted.error as? PendingSendError, .priorSendSucceeded(hash: original))
+        node.missingReceiptAnswers = 3
+        let cancelAttempt = await cancel(confirmed: quote.maximumFee)
+        XCTAssertEqual(cancelAttempt.error as? PendingSendError, .priorSendSucceeded(hash: original))
+
+        XCTAssertEqual(node.receiptWaits, [2, 2, 2, 2, 2, 2])
+        XCTAssertEqual(node.broadcasts.count, 1, "No cancel was signed")
     }
 
     /// Which of the two was mined is as unknown as whether one of them was.
@@ -232,7 +250,7 @@ final class EvmPendingSendCancelTests: XCTestCase {
         let quote = try await quoteCancel().get()
         _ = try await cancel(confirmed: quote.maximumFee).get()
         node.mine(hash: original)
-        node.hidesReceipts = true
+        node.missingReceiptAnswers = .max
 
         let next = await submit(EthereumTransferFixture.transfer(amount: 500))
 
@@ -348,7 +366,8 @@ final class EvmPendingSendCancelTests: XCTestCase {
         EthereumTransferService(
             ws: Web3(provider: node).eth,
             privateKey: key,
-            senderAddress: key.address.hex(eip55: false)
+            senderAddress: key.address.hex(eip55: false),
+            receiptReads: node.receiptReads
         )
     }
 

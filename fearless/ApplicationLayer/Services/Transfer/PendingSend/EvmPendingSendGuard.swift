@@ -115,6 +115,19 @@ final class PendingSendScopeRegistry {
     }
 }
 
+/// How the receipts are read when the nonce is used and none shows. Public endpoints spread requests over several
+/// nodes, and one that is a block behind the node that gave the nonce has the receipt a moment later.
+struct EvmReceiptReads {
+    /// Reads in all, the first included.
+    var count = 4
+    var interval: TimeInterval = 2
+    var sleep: (TimeInterval) async throws -> Void = { seconds in
+        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    static let standard = EvmReceiptReads()
+}
+
 /// The one gate every EVM send of the wallet passes: transfers, NFT transfers and WalletConnect transactions.
 ///
 /// Before broadcasting it records the signed transaction for the (chain, sender) pair. A node refusal removes the
@@ -124,6 +137,7 @@ final class PendingSendScopeRegistry {
 struct EvmPendingSendGuard {
     let journal: PendingSendJournal<EvmPendingSendRecord>
     let lookup: EvmPendingSendLookup
+    var receiptReads: EvmReceiptReads = .standard
     var now: () -> Date = Date.init
 
     /// - Parameters:
@@ -255,7 +269,8 @@ struct EvmPendingSendGuard {
     }
 
     /// The latest nonce, then the receipts of every recorded transaction, cancels included. A nonce that cannot be
-    /// read stops the lookup.
+    /// read stops the lookup. A used nonce without a receipt is no answer yet: the receipts are read again a few times
+    /// before nobody can tell. A read that fails, or a wait that is cancelled, is a failed lookup.
     func settlement(
         of record: EvmPendingSendRecord,
         sender: EthereumAddress
@@ -267,19 +282,34 @@ struct EvmPendingSendGuard {
             return (.failed, .failed)
         }
 
-        var receipt = EvmReceiptLookup.notFound
+        var receipt = await firstReceipt(of: record)
+        guard case let .value(mined) = latestNonce, mined > record.nonce else {
+            return (latestNonce, receipt)
+        }
+        var reads = 1
+        while receipt == .notFound, reads < receiptReads.count {
+            do {
+                try await receiptReads.sleep(receiptReads.interval)
+            } catch {
+                return (latestNonce, .failed)
+            }
+            receipt = await firstReceipt(of: record)
+            reads += 1
+        }
+        return (latestNonce, receipt)
+    }
+
+    private func firstReceipt(of record: EvmPendingSendRecord) async -> EvmReceiptLookup {
         for hash in record.allHashes {
             do {
                 if let succeeded = try await lookup.receiptStatus(of: hash) {
-                    receipt = .found(hash: hash, succeeded: succeeded)
-                    break
+                    return .found(hash: hash, succeeded: succeeded)
                 }
             } catch {
-                receipt = .failed
-                break
+                return .failed
             }
         }
-        return (latestNonce, receipt)
+        return .notFound
     }
 
     static func intent(of transaction: EthereumSignedTransaction) -> EvmSendIntent {

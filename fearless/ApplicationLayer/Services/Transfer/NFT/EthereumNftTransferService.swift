@@ -14,6 +14,7 @@ final class EthereumNftTransferService: BaseEthereumService, NftTransferService 
     private var feeSubscriptionId: String?
     private let logger: LoggerProtocol?
     private let pendingSends: PendingSendJournal<EvmPendingSendRecord>
+    private let receiptReads: EvmReceiptReads
 
     /// - Parameter pendingSends: the sends from this account whose outcome is not known yet, shared with token
     ///   transfers and WalletConnect; see `EvmPendingSendGuard`.
@@ -22,12 +23,14 @@ final class EthereumNftTransferService: BaseEthereumService, NftTransferService 
         privateKey: EthereumPrivateKey,
         senderAddress: String,
         logger: LoggerProtocol?,
-        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm
+        pendingSends: PendingSendJournal<EvmPendingSendRecord> = PendingSendJournals.evm,
+        receiptReads: EvmReceiptReads = .standard
     ) {
         self.privateKey = privateKey
         self.senderAddress = senderAddress
         self.logger = logger
         self.pendingSends = pendingSends
+        self.receiptReads = receiptReads
 
         super.init(ws: ws)
     }
@@ -146,7 +149,7 @@ final class EthereumNftTransferService: BaseEthereumService, NftTransferService 
 
         // The same gate as token transfers: a retry after an unknown outcome is signed again at the recorded nonce,
         // so an ERC-1155 holder of several copies cannot send one more.
-        let guardian = EvmPendingSendGuard(journal: pendingSends, lookup: self)
+        let guardian = EvmPendingSendGuard(journal: pendingSends, lookup: self, receiptReads: receiptReads)
         let result = try await guardian.send(
             chainId: transfer.nft.chain.chainId,
             sender: senderAddress,
@@ -251,7 +254,8 @@ extension EthereumNftTransferService: EvmPendingSendCancelling {
             service: self,
             privateKey: privateKey,
             senderAddress: senderAddress,
-            journal: pendingSends
+            journal: pendingSends,
+            receiptReads: receiptReads
         )
     }
 }

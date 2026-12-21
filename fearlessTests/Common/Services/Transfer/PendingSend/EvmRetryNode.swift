@@ -62,8 +62,12 @@ final class EvmRetryNode: Web3Provider {
     private var currentGasPrice = EvmRetryNode.gasPrice
     var failNonceLookup = false
     var failReceiptLookup = false
-    /// The receipt is asked of a node behind the one that counts the mined transactions, or one that pruned it.
-    var hidesReceipts = false
+    /// So many of the next receipts are asked of a node behind the one that counts the mined transactions, or of one
+    /// that pruned them: they come back empty.
+    var missingReceiptAnswers = 0
+    /// Runs in place of each wait between two reads of the receipts.
+    var duringReceiptWait: (() throws -> Void)?
+    private(set) var receiptWaits: [TimeInterval] = []
     /// False on a chain without EIP-1559 fees: `eth_maxPriorityFeePerGas` fails.
     var supportsPriorityFee = true
     /// What `eth_estimateGas` answers.
@@ -88,6 +92,16 @@ final class EvmRetryNode: Web3Provider {
     /// The methods asked for, with the block tag of each transaction count.
     var requests: [String] {
         lock.withLock { methods }
+    }
+
+    /// The app's reads of a missing receipt, without the time between them.
+    var receiptReads: EvmReceiptReads {
+        var reads = EvmReceiptReads.standard
+        reads.sleep = { seconds in
+            self.lock.withLock { self.receiptWaits.append(seconds) }
+            try self.duringReceiptWait?()
+        }
+        return reads
     }
 
     func plan(_ broadcasts: Broadcast...) {
@@ -201,7 +215,11 @@ final class EvmRetryNode: Web3Provider {
             if failReceiptLookup {
                 return .failure(Failure.lookupFailed)
             }
-            guard !hidesReceipts, let hash = (params.first as? String)?.lowercased(), let status = receipts[hash] else {
+            guard missingReceiptAnswers == 0 else {
+                missingReceiptAnswers -= 1
+                return .success(NSNull())
+            }
+            guard let hash = (params.first as? String)?.lowercased(), let status = receipts[hash] else {
                 return .success(NSNull())
             }
             return .success(Self.receipt(hash: hash, status: status))

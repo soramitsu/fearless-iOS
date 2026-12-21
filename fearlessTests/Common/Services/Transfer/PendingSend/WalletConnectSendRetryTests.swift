@@ -103,7 +103,7 @@ final class WalletConnectSendRetryTests: XCTestCase {
         _ = await send(first)
         let firstHash = try XCTUnwrap(node.broadcasts.first?.hash)
         node.mineAll()
-        node.hidesReceipts = true
+        node.missingReceiptAnswers = .max
 
         do {
             _ = try await prepare(value: "0x10")
@@ -122,6 +122,22 @@ final class WalletConnectSendRetryTests: XCTestCase {
         PendingSendReceipts.seen(hash: firstHash)
         let next = try await prepare(value: "0x10")
         XCTAssertEqual(next.nonce, 8)
+    }
+
+    func testARequestWhoseEarlierReceiptIsMissingAtFirstIsToldThatItWentThrough() async throws {
+        node.plan(.acceptAndLoseReply)
+        _ = try await send(await prepare(value: "0x10"))
+        let firstHash = try XCTUnwrap(node.broadcasts.first?.hash)
+        node.mineAll()
+        node.missingReceiptAnswers = 3
+
+        do {
+            _ = try await prepare(value: "0x10")
+            XCTFail("The first transaction went through")
+        } catch {
+            XCTAssertEqual(error as? PendingSendError, .priorSendSucceeded(hash: firstHash))
+        }
+        XCTAssertEqual(node.receiptWaits, [2, 2, 2])
     }
 
     func testAQuoteForAnotherNonceCannotReplaceTheRecordedTransaction() async throws {
@@ -153,7 +169,7 @@ final class WalletConnectSendRetryTests: XCTestCase {
         let preparer = WalletConnectRequestPreparer(
             ethereumPreparer: WalletConnectEthereumRequestPreparer(quotingFactory: { _ in
                 WalletConnectEthereumQuoteService(ws: Web3(provider: node).eth)
-            }),
+            }, receiptReads: node.receiptReads),
             polkadotPreparer: WalletConnectPolkadotRequestPreparer(runtime: WalletConnectRuntimeStub())
         )
         let signingRequest = try await preparer.prepare(
@@ -173,7 +189,8 @@ final class WalletConnectSendRetryTests: XCTestCase {
         let service = EthereumTransferService(
             ws: Web3(provider: node).eth,
             privateKey: wallet.privateKey,
-            senderAddress: wallet.addressHex
+            senderAddress: wallet.addressHex,
+            receiptReads: node.receiptReads
         )
         do {
             _ = try await service.send(quote: quote)

@@ -2,6 +2,7 @@ import Foundation
 import FearlessWalletConnect
 import SoraFoundation
 import SSFModels
+import UIKit
 
 protocol WalletConnectSessionViewInput: ControllerBackedProtocol, LoadableViewProtocol {
     func didReceive(viewModel: WalletConnectSessionViewModel)
@@ -27,6 +28,7 @@ final class WalletConnectSessionPresenter {
     private let router: WalletConnectSessionRouterInput
     private let interactor: WalletConnectSessionInteractorInput
     private let logger: LoggerProtocol
+    private let pasteboard: PasteboardStringAccessing
 
     private let request: Request
     private let session: Session?
@@ -51,7 +53,8 @@ final class WalletConnectSessionPresenter {
         logger: LoggerProtocol,
         interactor: WalletConnectSessionInteractorInput,
         router: WalletConnectSessionRouterInput,
-        localizationManager: LocalizationManagerProtocol
+        localizationManager: LocalizationManagerProtocol,
+        pasteboard: PasteboardStringAccessing = UIPasteboard.general
     ) {
         self.request = request
         self.session = session
@@ -61,6 +64,7 @@ final class WalletConnectSessionPresenter {
         self.interactor = interactor
         self.logger = logger
         self.router = router
+        self.pasteboard = pasteboard
         self.localizationManager = localizationManager
     }
 
@@ -160,10 +164,14 @@ final class WalletConnectSessionPresenter {
             message = error.localizedDescription
         }
 
+        // The hash of an earlier transaction can be looked up in an explorer.
+        let copyHash = (error as? PendingSendError)?.hash.map { hash in
+            PendingSendError.copyHashAction(hash: hash, locale: selectedLocale, pasteboard: pasteboard)
+        }
         let viewModel = SheetAlertPresentableViewModel(
             title: title,
             message: message,
-            actions: [],
+            actions: [copyHash].compactMap { $0 },
             closeAction: nil
         ) { [weak self] in
             PendingSendReceipts.closedMessage(about: error)
