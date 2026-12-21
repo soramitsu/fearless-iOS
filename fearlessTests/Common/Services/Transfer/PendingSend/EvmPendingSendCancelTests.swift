@@ -197,6 +197,50 @@ final class EvmPendingSendCancelTests: XCTestCase {
         XCTAssertNil(try record())
     }
 
+    /// The payment was mined, but the node asked for its receipt does not have it: it is too late to cancel, and the
+    /// person hears that nobody can tell what became of the payment, not that there is nothing to cancel.
+    func testACancelOfASendWhoseNonceIsUsedWithoutAReceiptSaysTheOutcomeIsUnverified() async throws {
+        let original = try await unresolvedTransfer()
+        node.gasEstimate = "0x5208"
+        let quote = try await quoteCancel().get()
+        node.mineAll()
+        node.hidesReceipts = true
+
+        let quoted = await quoteCancel()
+        XCTAssertEqual(quoted.error as? PendingSendError, .priorSendUnverified(hash: original))
+        let cancelAttempt = await cancel(confirmed: quote.maximumFee)
+        XCTAssertEqual(cancelAttempt.error as? PendingSendError, .priorSendUnverified(hash: original))
+        XCTAssertEqual(node.broadcasts.count, 1, "No cancel was signed")
+        XCTAssertNotNil(try record(), "It stays until the user has seen that")
+
+        // Nobody saw it, and now the receipt is there.
+        node.hidesReceipts = false
+        let next = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertEqual(next.error as? PendingSendError, .priorSendSucceeded(hash: original))
+        XCTAssertEqual(node.landed.map(\.hash), [original])
+
+        node.hidesReceipts = true
+        PendingSendReceipts.seen(hash: original)
+        let nothingLeft = await quoteCancel()
+        XCTAssertEqual(nothingLeft.error as? PendingSendError, .nothingToCancel)
+    }
+
+    /// Which of the two was mined is as unknown as whether one of them was.
+    func testAUsedNonceAfterACancelWithoutAReceiptStopsTheNextSend() async throws {
+        let original = try await unresolvedTransfer()
+        node.gasEstimate = "0x5208"
+        let quote = try await quoteCancel().get()
+        _ = try await cancel(confirmed: quote.maximumFee).get()
+        node.mine(hash: original)
+        node.hidesReceipts = true
+
+        let next = await submit(EthereumTransferFixture.transfer(amount: 500))
+
+        XCTAssertEqual(next.error as? PendingSendError, .priorSendUnverified(hash: original))
+        XCTAssertEqual(node.broadcasts.count, 2, "The transfer and its cancel")
+        XCTAssertEqual(node.landed.map(\.hash), [original])
+    }
+
     func testUnknownCancelBroadcastKeepsBoth() async throws {
         let original = try await unresolvedTransfer()
         node.gasEstimate = "0x5208"
@@ -377,10 +421,9 @@ final class EvmCancelGateTests: XCTestCase {
             .cancel(nonce: 7),
             "A recorded cancel can be priced again"
         )
-        XCTAssertEqual(
-            EvmPendingSendGate.decideCancel(record: record(), latestNonce: .value(8), receipt: .notFound),
-            .nothingToCancel
-        )
+        let unverified = EvmPendingSendGate.decideCancel(record: record(), latestNonce: .value(8), receipt: .notFound)
+        XCTAssertEqual(unverified, .priorSendUnverified(hash: "0xh7"))
+        XCTAssertFalse(unverified.clearsRecord, "It stays until the user has seen that")
         XCTAssertEqual(
             EvmPendingSendGate.decideCancel(
                 record: record(), latestNonce: .value(8), receipt: .found(hash: "0xe7", succeeded: true)
@@ -438,7 +481,7 @@ final class EvmCancelGateTests: XCTestCase {
         )
         XCTAssertEqual(
             EvmPendingSendGate.decide(record: cancelled, intent: other, latestNonce: .value(8), receipt: .notFound),
-            .priorSendReplaced
+            .priorSendUnverified(hash: "0xh7")
         )
         XCTAssertEqual(cancelled.allHashes, ["0xh7", "0xe7", "0xc7"])
     }

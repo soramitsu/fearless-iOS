@@ -95,6 +95,35 @@ final class WalletConnectSendRetryTests: XCTestCase {
         XCTAssertEqual(node.broadcasts.count, 1)
     }
 
+    /// The nonce of the first transaction is used, but the node asked has no receipt of it: a dApp's request sent again
+    /// must not be quoted at the next nonce, where both would be mined.
+    func testARequestAfterAUsedNonceWithoutAReceiptIsStoppedUntilThatWasSeen() async throws {
+        node.plan(.acceptAndLoseReply)
+        let first = try await prepare(value: "0x10")
+        _ = await send(first)
+        let firstHash = try XCTUnwrap(node.broadcasts.first?.hash)
+        node.mineAll()
+        node.hidesReceipts = true
+
+        do {
+            _ = try await prepare(value: "0x10")
+            XCTFail("Whether the first transaction went through is unknown")
+        } catch {
+            let pending = try XCTUnwrap(error as? PendingSendError)
+            XCTAssertEqual(pending, .priorSendUnverified(hash: firstHash))
+            XCTAssertEqual(pending.walletConnectError.code, -32003)
+            XCTAssertFalse(pending.walletConnectError.message.contains("0x"), "The dApp learns no hash")
+        }
+        // A request quoted before that passes the same gate when it is signed.
+        let quotedEarlier = await send(first)
+        XCTAssertEqual(quotedEarlier as? PendingSendError, .priorSendUnverified(hash: firstHash))
+        XCTAssertEqual(node.broadcasts.count, 1)
+
+        PendingSendReceipts.seen(hash: firstHash)
+        let next = try await prepare(value: "0x10")
+        XCTAssertEqual(next.nonce, 8)
+    }
+
     func testAQuoteForAnotherNonceCannotReplaceTheRecordedTransaction() async throws {
         node.plan(.acceptAndLoseReply)
         let first = try await prepare(value: "0x10")

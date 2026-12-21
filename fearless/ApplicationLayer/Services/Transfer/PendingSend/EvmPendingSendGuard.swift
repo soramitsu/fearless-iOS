@@ -221,19 +221,21 @@ struct EvmPendingSendGuard {
         switch decision {
         case let .priorSendSucceeded(hash):
             throw PendingSendError.priorSendSucceeded(hash: hash)
+        case let .priorSendUnverified(hash):
+            throw PendingSendError.priorSendUnverified(hash: hash)
         case let .priorSendCancelled(hash):
             throw PendingSendError.priorSendCancelled(hash: hash)
         case .refuseUnresolved:
             throw PendingSendError.priorSendUnresolved(canReplace: true)
         case .refuseCancelPending:
             // The person cancelled the transfer: it is never signed again, and nothing else goes until one of the
-            // recorded transactions is mined or the nonce moves on.
+            // recorded transactions is mined, or the nonce was used and the person has seen that.
             throw PendingSendError.priorSendUnresolved(canReplace: false)
         case .refuseLookupFailed:
             throw PendingSendError.priorSendCheckFailed
         case .replace:
             return previous
-        case .noPriorSend, .priorSendReverted, .priorSendReplaced:
+        case .noPriorSend, .priorSendReverted:
             return nil
         }
     }

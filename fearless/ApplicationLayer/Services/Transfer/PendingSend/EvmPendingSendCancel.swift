@@ -201,6 +201,8 @@ extension EvmPendingSendGuard {
             throw PendingSendError.priorSendSucceeded(hash: hash)
         case let .priorSendCancelled(hash):
             throw PendingSendError.priorSendCancelled(hash: hash)
+        case let .priorSendUnverified(hash):
+            throw PendingSendError.priorSendUnverified(hash: hash)
         case .refuseLookupFailed:
             throw PendingSendError.priorSendCheckFailed
         case let .cancel(nonce):

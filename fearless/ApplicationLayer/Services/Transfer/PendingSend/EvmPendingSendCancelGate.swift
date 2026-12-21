@@ -21,7 +21,11 @@ enum EvmCancelDecision: Equatable {
     /// A recorded cancel was mined and succeeded: reported as cancelled, and cleared once the user has seen that;
     /// nothing is signed.
     case priorSendCancelled(hash: String)
-    /// The recorded transaction reverted, or another transaction used the nonce: cleared; nothing is left to cancel.
+    /// The nonce is used and no recorded transaction shows a receipt: it is too late to cancel, and whether the
+    /// transfer or a recorded cancel was mined is unknown. Reported with the transfer's hash, and cleared once the user
+    /// has seen that; nothing is signed.
+    case priorSendUnverified(hash: String)
+    /// The recorded transaction reverted: cleared; nothing is left to cancel.
     case nothingToCancel
     /// Still unresolved: a cancel is priced and, once the person confirms its fee, signed at `nonce`.
     case cancel(nonce: UInt64)
@@ -32,7 +36,7 @@ enum EvmCancelDecision: Equatable {
         switch self {
         case .nothingToCancel:
             return true
-        case .noRecord, .priorSendSucceeded, .priorSendCancelled, .cancel, .refuseLookupFailed:
+        case .noRecord, .priorSendSucceeded, .priorSendCancelled, .priorSendUnverified, .cancel, .refuseLookupFailed:
             return false
         }
     }
@@ -65,7 +69,7 @@ extension EvmPendingSendGate {
             }
             return .priorSendSucceeded(hash: hash)
         case .notFound:
-            return mined > record.nonce ? .nothingToCancel : .cancel(nonce: record.nonce)
+            return mined > record.nonce ? .priorSendUnverified(hash: record.hash) : .cancel(nonce: record.nonce)
         }
     }
 }

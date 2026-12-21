@@ -62,6 +62,8 @@ final class EvmRetryNode: Web3Provider {
     private var currentGasPrice = EvmRetryNode.gasPrice
     var failNonceLookup = false
     var failReceiptLookup = false
+    /// The receipt is asked of a node behind the one that counts the mined transactions, or one that pruned it.
+    var hidesReceipts = false
     /// False on a chain without EIP-1559 fees: `eth_maxPriorityFeePerGas` fails.
     var supportsPriorityFee = true
     /// What `eth_estimateGas` answers.
@@ -199,7 +201,7 @@ final class EvmRetryNode: Web3Provider {
             if failReceiptLookup {
                 return .failure(Failure.lookupFailed)
             }
-            guard let hash = (params.first as? String)?.lowercased(), let status = receipts[hash] else {
+            guard !hidesReceipts, let hash = (params.first as? String)?.lowercased(), let status = receipts[hash] else {
                 return .success(NSNull())
             }
             return .success(Self.receipt(hash: hash, status: status))

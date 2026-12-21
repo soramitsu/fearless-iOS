@@ -129,13 +129,58 @@ final class EthereumTransferRetryTests: XCTestCase {
         XCTAssertEqual(try PendingSendJournals.evm.record(for: scope)?.hash, next.hash)
     }
 
-    func testEarlierSendWhoseNonceWasUsedElsewhereIsClearedAndThisSendContinues() async {
+    /// Public endpoints spread requests over several nodes: one counted the payment, the next has no receipt of it yet.
+    /// The payment was made, so confirming it again must not pay twice.
+    func testAUsedNonceWithoutAReceiptStopsTheSamePaymentUntilThatWasSeen() async throws {
         node.plan(.acceptAndLoseReply)
         _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+        let firstHash = try XCTUnwrap(node.broadcasts.first?.hash)
+        node.mineAll()
+        node.hidesReceipts = true
+
+        for _ in 0 ..< 2 {
+            let retry = await submit(EthereumTransferFixture.transfer(amount: 500))
+            XCTAssertEqual(retry.error as? PendingSendError, .priorSendUnverified(hash: firstHash))
+        }
+        XCTAssertEqual(node.broadcasts.count, 1, "Nothing was signed")
+        XCTAssertEqual(try PendingSendJournals.evm.record(for: scope)?.hash, firstHash)
+
+        // The user closed the sheet and confirmed again: that is a new payment, at the next nonce.
+        PendingSendReceipts.seen(hash: firstHash)
+        let next = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertNotNil(next.hash)
+        XCTAssertEqual(node.broadcasts.map(\.nonce), [7, 8])
+    }
+
+    /// The first answer had no receipt and nobody saw the sheet; the next attempt finds it.
+    func testAReceiptThatShowsLaterIsToldAsSent() async throws {
+        let sent = await submit(EthereumTransferFixture.transfer(amount: 500))
+        let hash = try XCTUnwrap(sent.hash)
+        node.mineAll()
+        node.hidesReceipts = true
+        let unverified = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertEqual(unverified.error as? PendingSendError, .priorSendUnverified(hash: hash))
+
+        node.hidesReceipts = false
+        let told = await submit(EthereumTransferFixture.transfer(amount: 500))
+
+        XCTAssertEqual(told.error as? PendingSendError, .priorSendSucceeded(hash: hash))
+        XCTAssertEqual(node.broadcasts.count, 1)
+    }
+
+    /// Another wallet with the same key used the nonce. This one can't tell that from a missing receipt.
+    func testEarlierSendWhoseNonceWasUsedElsewhereStopsThisSendOnce() async throws {
+        node.plan(.acceptAndLoseReply)
+        _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+        let firstHash = try XCTUnwrap(node.broadcasts.first?.hash)
         node.useNextNonceElsewhere()
 
-        let next = await submit(EthereumTransferFixture.transfer(amount: 600))
+        let stopped = await submit(EthereumTransferFixture.transfer(amount: 600))
+        XCTAssertEqual(stopped.error as? PendingSendError, .priorSendUnverified(hash: firstHash))
+        XCTAssertEqual(node.broadcasts.count, 1)
 
+        try seen(stopped)
+        let next = await submit(EthereumTransferFixture.transfer(amount: 600))
         XCTAssertNotNil(next.hash)
         XCTAssertEqual(node.broadcasts.last?.nonce, 8)
     }

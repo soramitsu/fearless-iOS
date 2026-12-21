@@ -37,11 +37,16 @@ final class EvmPendingSendGateTests: XCTestCase {
         XCTAssertFalse(decision.stopsSend)
     }
 
-    func testANonceUsedByAnotherTransactionClearsAndContinues() {
-        let decision = EvmPendingSendGate.decide(record: record, intent: other, latestNonce: .value(8), receipt: .notFound)
-        XCTAssertEqual(decision, .priorSendReplaced)
-        XCTAssertTrue(decision.clearsRecord)
-        XCTAssertFalse(decision.stopsSend)
+    /// A used nonce alone does not tell which transaction used it: the receipt may be on a node that was not asked.
+    func testAUsedNonceWithoutAReceiptStopsTheSendAndKeepsTheRecordUntilThatWasSeen() {
+        for candidate in [intent, other] {
+            let decision = EvmPendingSendGate.decide(
+                record: record, intent: candidate, latestNonce: .value(8), receipt: .notFound
+            )
+            XCTAssertEqual(decision, .priorSendUnverified(hash: recordedHash))
+            XCTAssertFalse(decision.clearsRecord)
+            XCTAssertTrue(decision.stopsSend)
+        }
     }
 
     func testTheSameIntentStillUnresolvedIsSignedAgainAtTheRecordedNonce() {

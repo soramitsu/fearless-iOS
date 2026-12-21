@@ -9,8 +9,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
     case outcomeUnknown(hash: String)
     /// An earlier send from the account went through, so this one was not sent.
     case priorSendSucceeded(hash: String)
-    /// An earlier send from the account can't go through any more, but the chain no longer tells whether it did, so
-    /// this one was not sent. Once the user has seen that, the next send goes.
+    /// An earlier send from the account can't go through any more, but what the network answers does not tell whether
+    /// it did, so this one was not sent. Once the user has seen that, the next send goes.
     case priorSendUnverified(hash: String)
     /// An earlier send from the account may still go through, so this one was not sent. With `canReplace`, sending
     /// exactly the earlier transfer again replaces it at its nonce.

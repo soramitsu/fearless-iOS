@@ -136,8 +136,11 @@ enum EvmPriorSendDecision: Equatable {
     case priorSendSucceeded(hash: String)
     /// The recorded send was mined and reverted, so nothing moved: it is cleared and this send continues.
     case priorSendReverted
-    /// No recorded transaction was mined, but another transaction used the nonce: cleared, and this send continues.
-    case priorSendReplaced
+    /// The nonce is used and no recorded transaction shows a receipt. Another transaction may have used it, but the
+    /// node asked for the receipt may also be behind the one that gave the nonce, or may have pruned it: whether the
+    /// funds moved is unknown. This send stops and says so with the recorded hash. The record stays until the user has
+    /// seen that.
+    case priorSendUnverified(hash: String)
     /// Still unresolved, and this send has the same intent: it is signed again at the recorded nonce, so at most one
     /// of the two can be mined.
     case replace(nonce: UInt64)
@@ -155,10 +158,10 @@ enum EvmPriorSendDecision: Equatable {
     /// The record is removed before anything else happens: nothing it holds moved the funds, or can any more.
     var clearsRecord: Bool {
         switch self {
-        case .priorSendReverted, .priorSendReplaced:
+        case .priorSendReverted:
             return true
         case .noPriorSend, .replace, .refuseUnresolved, .refuseCancelPending, .refuseLookupFailed,
-             .priorSendSucceeded, .priorSendCancelled:
+             .priorSendSucceeded, .priorSendUnverified, .priorSendCancelled:
             return false
         }
     }
@@ -166,9 +169,10 @@ enum EvmPriorSendDecision: Equatable {
     /// Nothing is signed or broadcast for this send.
     var stopsSend: Bool {
         switch self {
-        case .priorSendSucceeded, .priorSendCancelled, .refuseUnresolved, .refuseCancelPending, .refuseLookupFailed:
+        case .priorSendSucceeded, .priorSendUnverified, .priorSendCancelled, .refuseUnresolved, .refuseCancelPending,
+             .refuseLookupFailed:
             return true
-        case .noPriorSend, .priorSendReverted, .priorSendReplaced, .replace:
+        case .noPriorSend, .priorSendReverted, .replace:
             return false
         }
     }
@@ -178,7 +182,7 @@ enum EvmPendingSendGate {
     /// Decides what a new send from the record's sender on the record's chain may do.
     ///
     /// The nonce must be read before the receipts. Read the other way round, a transaction mined between the two reads
-    /// would show no receipt and a used nonce, and would be taken for one that was replaced.
+    /// would show no receipt and a used nonce, and its outcome would be told as unknown.
     static func decide(
         record: EvmPendingSendRecord?,
         intent: EvmSendIntent,
@@ -205,7 +209,7 @@ enum EvmPendingSendGate {
             return .priorSendSucceeded(hash: hash)
         case .notFound:
             if mined > record.nonce {
-                return .priorSendReplaced
+                return .priorSendUnverified(hash: record.hash)
             }
             if !record.cancelHashes.isEmpty {
                 return .refuseCancelPending
