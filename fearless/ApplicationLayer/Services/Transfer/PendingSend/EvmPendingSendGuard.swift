@@ -265,7 +265,13 @@ struct EvmPendingSendGuard {
         }
 
         let (latestNonce, receipt) = await settlement(of: previous, sender: sender)
-        return EvmPendingSendGate.decide(record: previous, intent: intent, latestNonce: latestNonce, receipt: receipt)
+        return EvmPendingSendGate.decide(
+            record: previous,
+            intent: intent,
+            latestNonce: latestNonce,
+            receipt: receipt,
+            now: now()
+        )
     }
 
     /// The latest nonce, then the receipts of every recorded transaction, cancels included. A nonce that cannot be

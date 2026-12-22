@@ -71,6 +71,45 @@ final class EvmPendingSendGateTests: XCTestCase {
         )
     }
 
+    func testASendBehindAnUnusedNonceIsHeldForADay() {
+        let record = record
+        let day = EvmPendingSendGate.nonceGapHold
+        XCTAssertEqual(day, 24 * 60 * 60)
+        // Before a day has passed, also when the clock was set back a little.
+        for age in [0, day - 1, -(day - 1)] {
+            let now = record.recordedAt.addingTimeInterval(age)
+            XCTAssertEqual(
+                EvmPendingSendGate.decide(record: record, intent: other, latestNonce: .value(6), receipt: .notFound, now: now),
+                .refuseUnresolved, "\(age)"
+            )
+            XCTAssertEqual(
+                EvmPendingSendGate.decide(record: record, intent: intent, latestNonce: .value(6), receipt: .notFound, now: now),
+                .replace(nonce: 7), "\(age)"
+            )
+        }
+        // After it. A clock set back by a day or more can't tell how much is left.
+        for age in [day, 400 * day, -day] {
+            let now = record.recordedAt.addingTimeInterval(age)
+            for candidate in [intent, other] {
+                let decision = EvmPendingSendGate.decide(
+                    record: record, intent: candidate, latestNonce: .value(6), receipt: .notFound, now: now
+                )
+                XCTAssertEqual(decision, .priorSendUnverified(hash: recordedHash), "\(age)")
+                XCTAssertFalse(decision.clearsRecord)
+                XCTAssertTrue(decision.stopsSend)
+            }
+            // The next nonce of the account can be mined at any time, so age settles nothing there.
+            XCTAssertEqual(
+                EvmPendingSendGate.decide(record: record, intent: other, latestNonce: .value(7), receipt: .notFound, now: now),
+                .refuseUnresolved, "\(age)"
+            )
+            XCTAssertEqual(
+                EvmPendingSendGate.decide(record: record, intent: other, latestNonce: .value(6), receipt: .failed, now: now),
+                .refuseLookupFailed, "\(age)"
+            )
+        }
+    }
+
     func testAFailedLookupRefusesAndKeepsTheRecord() {
         for (nonce, receipt) in [
             (EvmNonceLookup.failed, EvmReceiptLookup.notFound),
