@@ -505,13 +505,56 @@ final class TonRecordedMessageTests: XCTestCase {
         XCTAssertEqual(wallet.server.executed.count, 2)
     }
 
-    func testWebsitesMessageHoldsTheAccountForMinutesHoweverLongItCouldLand() async throws {
-        for validUntil in [1_700_000_000 + 10 * 365 * 86400, UInt64(UInt32.max)] as [UInt64] {
+    /// The website keeps the signed message. A TON account that another wallet app deleted counts from 0 again, so a
+    /// message that lasted longer could be handed in once more and pay the website a second time.
+    func testWebsitesMessageExpiresWithinMinutesWhateverItAskedFor() async throws {
+        let start: UInt64 = 1_700_000_000
+        for asked in [60, 299, 300, 301, 86400, UInt64(UInt32.max) - start] {
+            for sequenceNumber in [0, 7] as [UInt64] {
+                let wallet = try TonHeldWallet(start: start)
+                wallet.server.executesAtOnce = false
+                wallet.server.shownSequenceNumber = sequenceNumber
+                let request = try wallet.websiteRequest(validUntil: start + asked)
+                _ = try await wallet.lose(request)
+                let boc = try XCTUnwrap(wallet.record()).message.boc
+                let signed = try TonTransferTransactionBuilder.inspectSignedMessage(boc, tonConnect: request)
+                XCTAssertEqual(signed.validUntil, start + min(asked, 300), "asked for \(asked) s")
+                XCTAssertEqual(signed.sequenceNumber, sequenceNumber)
+            }
+        }
+    }
+
+    func testNothingIsSignedForAWebsiteThatLastsLonger() throws {
+        let wallet = try TonHeldWallet(), key = try LegacyNativeTonFixture.privateKey().prefix(32)
+        let connect = try wallet.websiteRequest(validUntil: UInt64(UInt32.max))
+        func sign(lifetime: UInt64) throws -> TonSignedExternalMessage {
+            try TonTransferTransactionBuilder.buildAndSign(
+                request: TonTransferTransactionRequest(
+                    asset: .tonConnect, senderAddress: connect.senderAddress,
+                    recipientAddress: connect.messages[0].recipientAddress, amountNanotons: connect.amountNanotons,
+                    sequenceNumber: 7, validUntil: wallet.start + lifetime, bounce: connect.messages[0].bounce,
+                    comment: nil, tonConnect: connect
+                ),
+                privateKeySeed: key, now: wallet.start
+            )
+        }
+        XCTAssertEqual(try sign(lifetime: 300).validUntil, wallet.start + 300)
+        XCTAssertThrowsError(try sign(lifetime: 301)) {
+            XCTAssertEqual($0 as? TonTransferTransactionBuilderError, .invalidExpiration)
+        }
+    }
+
+    func testWebsitesMessageHoldsTheAccountForMinutesHoweverLongItCanLand() async throws {
+        let years: UInt64 = 1_700_000_000 + 10 * 365 * 86400
+        for (validUntil, isOfAnEarlierVersion) in [(years, false), (years, true), (UInt64(UInt32.max), true)] {
             let wallet = try TonHeldWallet()
             wallet.server.executesAtOnce = false
             let request = try wallet.websiteRequest(validUntil: validUntil)
-            let hash = try await wallet.lose(request)
-            XCTAssertEqual(try wallet.record()?.message.validUntil, validUntil, "What the website asked for is signed")
+            var hash = try await wallet.lose(request)
+            if isOfAnEarlierVersion {
+                hash = try wallet.rewriteRecordWithTheWebsitesExpiry()
+                XCTAssertEqual(try wallet.record()?.message.validUntil, validUntil)
+            }
             wallet.now = wallet.start + 360
             var answer = try await wallet.confirm(wallet.payment())
             XCTAssertEqual(answer, .unknown(hash))
@@ -552,7 +595,10 @@ final class TonRecordedMessageTests: XCTestCase {
             for isFoundation17Order in [false, true] {
                 let wallet = try TonHeldWallet()
                 wallet.server.executesAtOnce = false
-                let hash = try await wallet.lose(request(wallet))
+                var hash = try await wallet.lose(request(wallet))
+                if kind == "website" {
+                    hash = try wallet.rewriteRecordWithTheWebsitesExpiry()
+                }
                 if isFoundation17Order {
                     try wallet.rewriteRecordInFoundation17Order()
                 }
@@ -777,6 +823,41 @@ final class TonHeldWallet: @unchecked Sendable {
         }
     }
 
+    /// Versions before 4.2.5 signed the expiry that a website asked for. Turns the record into the one they wrote, as if
+    /// the server had got that message, and returns its hash.
+    func rewriteRecordWithTheWebsitesExpiry() throws -> String {
+        let pending = try XCTUnwrap(record()), quote = try XCTUnwrap(pending.feeQuote)
+        let connect = try XCTUnwrap(pending.identity.tonConnect), current = quote.transactionRequest
+        let transaction = TonTransferTransactionRequest(
+            asset: current.asset, network: current.network, senderAddress: current.senderAddress,
+            recipientAddress: current.recipientAddress, amountNanotons: current.amountNanotons,
+            sequenceNumber: current.sequenceNumber, includeStateInit: current.includeStateInit,
+            validUntil: connect.validUntil, bounce: current.bounce, comment: current.comment, tonConnect: connect
+        )
+        let unsigned = try TonTransferTransactionBuilder.buildForFeeEstimation(
+            request: transaction, publicKey: account.publicKey, now: quote.templateCreatedAt
+        )
+        let signature = try Curve25519.Signing.PrivateKey(rawRepresentation: privateKey.prefix(32))
+            .signature(for: XCTUnwrap(Data(hex: unsigned.signingPayloadHashHex)))
+        let message = try TonTransferTransactionBuilder.rebuildSignedMessage(
+            request: transaction, publicKey: account.publicKey, signature: signature, now: quote.templateCreatedAt
+        )
+        let released = try TonTransferFeeQuote(
+            templateCreatedAt: quote.templateCreatedAt, issuedAt: quote.issuedAt, expiresAt: quote.expiresAt,
+            endpointOrigin: quote.endpointOrigin, publicKey: quote.publicKey, identity: quote.identity,
+            intent: quote.intent, transactionRequest: transaction, walletState: quote.walletState,
+            unsignedMessage: unsigned, feeNanotons: quote.feeNanotons, executionEffects: quote.executionEffects
+        )
+        keystore.keys = [:]
+        try TonKeychainPendingIntentJournal(keystore: keystore).save(TonPendingSignedIntent(
+            identity: pending.identity, intent: pending.intent, message: message, walletState: pending.walletState,
+            feeQuote: released, emulation: pending.emulation, confirmed: pending.confirmed
+        ))
+        server.got(message, insteadOf: pending.message)
+        restart()
+        return message.messageHashHex
+    }
+
     private func senderRaw() throws -> String {
         try TonSwift.Address.parse(account.address).toRaw()
     }
@@ -828,6 +909,12 @@ final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
             sequenceNumber += 1
         }
         waiting = []
+    }
+
+    func got(_ message: TonSignedExternalMessage, insteadOf other: TonSignedExternalMessage) {
+        waiting = waiting.map { $0 == other ? message : $0 }
+        broadcasts = broadcasts.map { $0 == other.messageHashHex ? message.messageHashHex : $0 }
+        signedHashes = signedHashes.map { $0 == other.messageHashHex ? message.messageHashHex : $0 }
     }
 
     /// The waiting messages are never executed.

@@ -45,6 +45,11 @@ enum TonTransferTransactionBuilder {
                 jetton: request.jetton,
                 tonConnect: request.tonConnect
             )
+            if let connect = request.tonConnect {
+                guard request.validUntil <= tonConnectExpiration(requested: connect.validUntil, now: now) else {
+                    throw TonTransferTransactionBuilderError.invalidExpiration
+                }
+            }
             let privateKey = try validatedPrivateKey(seed: privateKeySeed)
             let publicKey = privateKey.publicKey.rawRepresentation
             guard publicKey.count == publicKeyLength else {
@@ -813,6 +818,15 @@ extension TonTransferTransactionBuilder {
 }
 
 extension TonTransferTransactionBuilder {
+    /// When a message signed at `now` for a website expires: when the website asked for, but never later than a payment
+    /// of the wallet. The website keeps the signed message, and a TON account that was deleted counts from 0 again, so a
+    /// message that lasts longer could pay the website a second time.
+    static func tonConnectExpiration(requested: UInt64, now: UInt64) -> UInt64 {
+        requested <= now ? requested : now + min(requested - now, maximumLifetimeSeconds)
+    }
+
+    /// `transaction` may expire before the website asked, see `tonConnectExpiration`. Records of versions that signed
+    /// the website's own expiry are rebuilt here too, so only `buildAndSign` refuses a longer one.
     private static func buildTonConnect(
         _ connect: TonConnectTransferRequest, transaction: TonTransferTransactionRequest,
         publicKey: Data, signer: WalletTransferSigner, now: UInt64
@@ -824,10 +838,10 @@ extension TonTransferTransactionBuilder {
               transaction.recipientAddress == connect.messages[0].recipientAddress,
               transaction.amountNanotons == connect.amountNanotons,
               transaction.bounce == connect.messages[0].bounce,
-              transaction.validUntil == connect.validUntil,
+              transaction.validUntil <= connect.validUntil,
               publicKey == connect.publicKey else { throw TonTransferTransactionBuilderError.senderKeyMismatch }
         try validateSequenceNumber(transaction.sequenceNumber)
-        guard connect.validUntil > now, connect.validUntil - now >= minimumLifetimeSeconds else {
+        guard transaction.validUntil > now, transaction.validUntil - now >= minimumLifetimeSeconds else {
             throw TonTransferTransactionBuilderError.invalidExpiration
         }
         let includeState = transaction.includeStateInit ?? (transaction.sequenceNumber == 0)
@@ -853,7 +867,7 @@ extension TonTransferTransactionBuilder {
         }
         let transfer = try wallet.createTransfer(args: WalletTransferData(
             seqno: transaction.sequenceNumber, messages: messages, sendMode: .walletDefault(),
-            timeout: connect.validUntil
+            timeout: transaction.validUntil
         ))
         let capturing = TonCapturingTransferSigner(base: signer)
         let signed = try transfer.signMessage(signer: capturing)
@@ -868,7 +882,7 @@ extension TonTransferTransactionBuilder {
             boc: boc, bocBase64: boc.base64EncodedString(), messageHashHex: root.hash().tonHexString,
             signingPayloadHashHex: hash.tonHexString, publicKey: publicKey,
             walletAddress: address.toString(urlSafe: true, testOnly: connect.network == .testnet, bounceable: false),
-            sequenceNumber: transaction.sequenceNumber, validUntil: connect.validUntil, includesStateInit: includeState
+            sequenceNumber: transaction.sequenceNumber, validUntil: transaction.validUntil, includesStateInit: includeState
         )
     }
 }

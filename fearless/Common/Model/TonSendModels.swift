@@ -271,8 +271,8 @@ enum TonRecordedMessageSettlement: Equatable, Sendable {
     /// It may land any moment, or the chain gave no usable answer. The record stays and nothing is sent.
     case unresolved
 
-    /// How long after its signing a message holds the account at most. A website chooses how long its message can
-    /// land, years if it likes.
+    /// How long after its signing a message holds the account at most. No message that this version signs lasts longer.
+    /// Versions before 4.2.5 signed whatever expiry a website asked for, years if it liked.
     static let maximumHoldSeconds = TonTransferTransactionBuilder.maximumLifetimeSeconds
     /// How far the phone's clock may be ahead of the chain's, which is the one that ends a message's time.
     static let clockAllowanceSeconds: UInt64 = 60
