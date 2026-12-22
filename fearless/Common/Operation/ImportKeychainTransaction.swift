@@ -37,11 +37,15 @@ final class ImportKeychainTransaction: KeystoreProtocol {
     private struct Entry {
         let store: KeystoreProtocol // Retains injected store identity until outstanding revisions settle.
         let original: Data?
-        var visible: Data?
+        /// What the imports may have left in the item: the desired bytes alone, or, after a call that
+        /// threw, every value it may hold now. Anything else was written by somebody else.
+        var possible: [Data?]
         var revisions: [Revision]
         var desired: Data? {
             revisions.last(where: { $0.state != .rolledBack })?.value ?? original
         }
+
+        var isSettled: Bool { possible == [desired] }
     }
 
     /// These identities follow the actual KeystoreTagV2 namespace. Metadata, network
@@ -74,15 +78,55 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         self.keystore = keystore
         // SoraKeystore.Keychain instances address the same application-tag namespace.
         domain = keystore is Keychain ? .system : .object(ObjectIdentifier(keystore))
+        Self.settleOwed(in: domain)
     }
 
     private func value(for name: String) throws -> Data? {
-        do { return try keystore.fetchKey(for: name) }
+        try Self.value(for: name, in: keystore)
+    }
+
+    private static func value(for name: String, in store: KeystoreProtocol) throws -> Data? {
+        do { return try store.fetchKey(for: name) }
         catch KeystoreError.noKeyFound { return nil }
     }
 
+    /// A Keychain that did not answer, on a locked device for example, leaves a rollback unfinished
+    /// after the import that owed it is gone. The next import finishes it before it reads anything, so
+    /// the keys of an import that was never saved do not stay behind.
+    private static func settleOwed(in domain: Domain) {
+        lock.lock(); defer { lock.unlock() }
+        for (tag, entry) in entries where tag.domain == domain && !entry.isSettled {
+            do { try settle(tag) }
+            catch { Logger.shared.error("Import key rollback is still owed: \(error.localizedDescription)") }
+        }
+    }
+
+    /// Puts back the bytes of the newest revision that still counts, or those from before the imports.
+    /// When this throws, the entry stays for another try; do not call failed cleanup success.
+    private static func settle(_ tag: Tag) throws {
+        guard var entry = entries[tag] else { return }
+        let observed = try value(for: tag.name, in: entry.store)
+        guard entry.possible.contains(observed) else {
+            // A different observed write owns the current bytes.
+            entries.removeValue(forKey: tag)
+            return
+        }
+        let desired = entry.desired
+        if observed != desired {
+            entry.possible = [observed, desired]
+            entries[tag] = entry
+            if let desired {
+                try entry.store.saveKey(desired, with: tag.name)
+            } else {
+                try entry.store.deleteKeyIfExists(for: tag.name)
+            }
+        }
+        entry.possible = [desired]
+        retainOrFinish(entry, for: tag)
+    }
+
     private static func retainOrFinish(_ entry: Entry, for tag: Tag) {
-        if !entry.revisions.contains(where: { $0.state == .pending }), entry.visible == entry.desired {
+        if !entry.revisions.contains(where: { $0.state == .pending }), entry.isSettled {
             entries.removeValue(forKey: tag)
         } else {
             entries[tag] = entry
@@ -100,33 +144,22 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         }
         // A nonparticipant changed the item: retain its current value as the new baseline.
         // Never restore an old snapshot over a different observed owner.
-        var entry = Self.entries[tag].flatMap { $0.visible == prior ? $0 : nil }
-            ?? Entry(store: keystore, original: prior, visible: prior, revisions: [])
-        entry.revisions.append(Revision(owner: owner, value: value, state: .pending))
-        entry.visible = value
+        var entry = Self.entries[tag].flatMap { $0.possible.contains(prior) ? $0 : nil }
+            ?? Entry(store: keystore, original: prior, possible: [prior], revisions: [])
+        // A backend may throw after mutation. Such a write never counts, but the item may hold its
+        // bytes, and the rollback of the import it ended has to recognize them.
+        entry.possible = [prior, value]
         touched.insert(tag)
         written.insert(tag)
         Self.entries[tag] = entry
-        do {
-            if updating {
-                try keystore.updateKey(value, with: name)
-            } else {
-                try keystore.addKey(value, with: name)
-            }
-        } catch {
-            // A backend may throw after mutation. Keep that attempted revision so
-            // rollback owns it. If it provably did not write, discard only this attempt.
-            if let observed = try? self.value(for: name), observed != value {
-                if observed == prior {
-                    entry.revisions.removeLast()
-                    entry.visible = prior
-                    Self.retainOrFinish(entry, for: tag)
-                } else {
-                    Self.entries.removeValue(forKey: tag)
-                }
-            }
-            throw error
+        if updating {
+            try keystore.updateKey(value, with: name)
+        } else {
+            try keystore.addKey(value, with: name)
         }
+        entry.revisions.append(Revision(owner: owner, value: value, state: .pending))
+        entry.possible = [value]
+        Self.entries[tag] = entry
     }
 
     /// Keep the exact model's still-provisional keys alive while a newer import uses it.
@@ -147,9 +180,10 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         }
         for name in Self.secretTags(for: wallet) {
             let tag = Tag(domain: domain, name: name)
-            guard var entry = Self.entries[tag], let observed = try value(for: name),
-                  observed == entry.visible else { continue }
-            entry.revisions.append(Revision(owner: owner, value: observed, state: .pending))
+            // Never build on bytes that a write or a rollback left behind when it threw.
+            try Self.settle(tag)
+            guard var entry = Self.entries[tag], let desired = entry.desired else { continue }
+            entry.revisions.append(Revision(owner: owner, value: desired, state: .pending))
             touched.insert(tag)
             Self.entries[tag] = entry
         }
@@ -274,30 +308,15 @@ final class ImportKeychainTransaction: KeystoreProtocol {
     private func rollback(_ tags: Set<Tag>) throws {
         var firstError: Error?
         for tag in tags.sorted(by: { $0.name < $1.name }) {
-            guard var entry = Self.entries[tag], entry.revisions.contains(where: { $0.owner == owner }) else { continue }
+            guard var entry = Self.entries[tag],
+                  !entry.isSettled || entry.revisions.contains(where: { $0.owner == owner }) else { continue }
             for index in entry.revisions.indices where entry.revisions[index].owner == owner {
                 entry.revisions[index].state = .rolledBack
             }
             Self.entries[tag] = entry
             do {
-                let observed = try value(for: tag.name)
-                let desired = entry.desired
-                guard observed == entry.visible || observed == desired else {
-                    // A different observed write owns the current bytes.
-                    Self.entries.removeValue(forKey: tag)
-                    continue
-                }
-                if observed != desired {
-                    if let desired {
-                        try keystore.saveKey(desired, with: tag.name)
-                    } else {
-                        try keystore.deleteKeyIfExists(for: tag.name)
-                    }
-                }
-                entry.visible = desired
-                Self.retainOrFinish(entry, for: tag)
+                try Self.settle(tag)
             } catch {
-                // Retain the revision for an explicit retry; do not call failed cleanup success.
                 if firstError == nil {
                     firstError = error
                 }

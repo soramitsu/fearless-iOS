@@ -2956,6 +2956,78 @@ extension AccountImportTests {
         XCTAssertEqual(keys.snapshot, ["unrelated": Data([7])])
     }
 
+    /// The Keychain of a locked device answers nothing, not even when the abandoned import goes away.
+    func testRollbackThatFailed_whenItsOwnerIsGone_thenTheNextImportFinishesIt() throws {
+        let keys = GenericImportFaultKeychain()
+        try keys.addKey(Data([7]), with: "existing")
+        var transaction: ImportKeychainTransaction? = ImportKeychainTransaction(keystore: keys)
+        try transaction?.saveKey(Data([1]), with: "new-public-key")
+        try transaction?.saveKey(Data([2]), with: "existing")
+        keys.failDelete = true
+        keys.failRead = true
+        XCTAssertThrowsError(try transaction?.rollback())
+        transaction = nil
+        XCTAssertEqual(keys.snapshot, ["new-public-key": Data([1]), "existing": Data([2])])
+
+        keys.failDelete = false
+        keys.failRead = false
+        let next = ImportKeychainTransaction(keystore: keys)
+
+        XCTAssertEqual(keys.snapshot, ["existing": Data([7])])
+        withExtendedLifetime(next) {}
+    }
+
+    /// The restore of the second import's bytes reaches the Keychain and then throws. A third import
+    /// must still know the first one's bytes for what they are: provisional.
+    func testRestoreThatThrewAfterWriting_whenEveryImportIsRolledBack_thenNothingIsLeft() throws {
+        let keys = GenericImportFaultKeychain()
+        let imports = (0 ..< 3).map { _ in ImportKeychainTransaction(keystore: keys) }
+        try imports[0].saveKey(Data([1]), with: "public-key")
+        try imports[1].saveKey(Data([2]), with: "public-key")
+        keys.resetFault(at: 1, afterMutation: true)
+        XCTAssertThrowsError(try imports[1].rollback())
+        XCTAssertEqual(keys.snapshot, ["public-key": Data([1])])
+        keys.resetFault(at: nil)
+
+        try imports[2].saveKey(Data([3]), with: "public-key")
+        try imports[0].rollback()
+        try imports[2].rollback()
+        XCTAssertEqual(keys.snapshot, [:])
+    }
+
+    /// The same restore, and then the import whose bytes it put back is rolled back as well.
+    func testRestoreThatThrewAfterWriting_whenTheOlderImportIsRolledBackNext_thenNothingIsLeft() throws {
+        let keys = GenericImportFaultKeychain()
+        let older = ImportKeychainTransaction(keystore: keys), newer = ImportKeychainTransaction(keystore: keys)
+        try older.saveKey(Data([1]), with: "public-key")
+        try newer.saveKey(Data([2]), with: "public-key")
+        keys.resetFault(at: 1, afterMutation: true)
+        XCTAssertThrowsError(try newer.rollback())
+        XCTAssertEqual(keys.snapshot, ["public-key": Data([1])])
+        keys.resetFault(at: nil)
+
+        try older.rollback()
+        XCTAssertEqual(keys.snapshot, [:])
+    }
+
+    /// A write reaches the Keychain, throws, and cannot be undone yet. What a third import then stores
+    /// stands on the saved key below it, not on the bytes of the write that failed.
+    func testWriteThatThrewAfterWriting_whenAnotherImportWritesNext_thenItsBytesNeverComeBack() throws {
+        let keys = GenericImportFaultKeychain()
+        try keys.addKey(Data([7]), with: "public-key")
+        let failing = ImportKeychainTransaction(keystore: keys), next = ImportKeychainTransaction(keystore: keys)
+        keys.resetFault(at: 1, afterMutation: true)
+        XCTAssertThrowsError(try failing.saveKey(Data([1]), with: "public-key"))
+        keys.failRead = true
+        XCTAssertThrowsError(try failing.rollback())
+        keys.failRead = false
+        keys.resetFault(at: nil)
+
+        try next.saveKey(Data([2]), with: "public-key")
+        try next.rollback()
+        XCTAssertEqual(keys.snapshot, ["public-key": Data([7])])
+    }
+
     func testGenericUnreadablePriorValueCannotBeOverwritten() throws {
         let keys = GenericImportFaultKeychain()
         try keys.addKey(Data([7]), with: "existing")
