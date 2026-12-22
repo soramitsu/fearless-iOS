@@ -393,7 +393,11 @@ private extension MetaAccountOperationFactory {
             guard let privateKey = try? SECPrivateKey(rawData: keystore.secretKeyData) else {
                 throw AccountOperationFactoryError.decryption
             }
-            publicKey = try SECKeyFactory().derive(fromPrivateKey: privateKey).publicKey().rawData()
+            // Not every 32 bytes are a key: zero, and the numbers from the curve's order on, open no account.
+            guard let keypair = try? SECKeyFactory().derive(fromPrivateKey: privateKey) else {
+                throw AccountOperationFactoryError.invalidKeystore
+            }
+            publicKey = keypair.publicKey().rawData()
         } else {
             publicKey = keystore.publicKeyData
         }
