@@ -69,6 +69,7 @@ struct MainView: View {
                 if let model = app.polkaswap {
                     PolkaswapView(
                         model: model,
+                        chain: app.portfolio.chain(.soraMainnet),
                         availableInput: app.portfolio.balances[model.input.assetID]?.balance?.transferable,
                         openExplorer: app.openExplorer
                     )

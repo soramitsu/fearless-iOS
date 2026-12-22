@@ -52,11 +52,21 @@ struct SendProgressView: View {
                     if let reason = model.failureReason {
                         InlineMessage(reason, kind: .error, boxed: true)
                     } else if model.isOutcomeUnknown, let reason = model.unknownOutcomeReason {
-                        InlineMessage(
-                            reason + " It may still go through. Check the explorer or Activity before you send again.",
-                            kind: .warning,
-                            boxed: true
-                        )
+                        VStack(alignment: .leading, spacing: 6) {
+                            InlineMessage(
+                                reason + " It may still go through. Check the explorer or Activity before you send again.",
+                                kind: .warning,
+                                boxed: true
+                            )
+                            if let hash = model.transactionHash {
+                                Text(verbatim: hash)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .lineLimit(2)
+                                    .accessibilityLabel("Transaction hash")
+                                    .accessibilityValue(hash)
+                            }
+                        }
                     } else if let hash = model.transactionHash {
                         HStack(spacing: 8) {
                             Text("Transaction").foregroundStyle(.secondary)
@@ -76,6 +86,11 @@ struct SendProgressView: View {
                 }
                 .frame(minHeight: 44)
                 .padding(.horizontal, 20)
+                .background {
+                    if let receipt = model.sentReceipt {
+                        Color.clear.onRead(receipt) { Task { await model.acknowledge([receipt]) } }
+                    }
+                }
             }
             .frame(maxWidth: .infinity)
             Spacer(minLength: 0)

@@ -1,5 +1,6 @@
 import DesignSystem
 import SwiftUI
+import WalletCore
 
 extension AppModel {
     var websiteServices: [WebsiteService] {
@@ -28,6 +29,12 @@ extension AppModel {
             return service == .iroha
         }
         return iroha.hasPendingLink || iroha.phase != .idle || iroha.notice != nil || iroha.failure != nil
+    }
+
+    var hasWebsiteTransferMessages: Bool {
+        connections?.earlierTransfer != nil || connections?.submitted.receipts.isEmpty == false
+            || tonWebsites?.earlierTransfer != nil || tonWebsites?.submitted.receipts.isEmpty == false
+            || iroha?.earlierTransfer != nil
     }
 
     var websiteReviews: [WebsiteService] {
@@ -68,46 +75,50 @@ struct WebsiteConnectionsView: View {
         } else {
             .service(current)
         }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if reviews.count > 1 {
-                    Label("\(reviews.count) requests to review", systemImage: "tray.full")
-                        .font(.callout.weight(.medium)).foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            // Outside the scrolled content: a transaction's hash and a stopped request must be seen.
+            if app.route == .main, app.hasWebsiteTransferMessages { WebsiteTransferMessages(app: app) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if reviews.count > 1 {
+                        Label("\(reviews.count) requests to review", systemImage: "tray.full")
+                            .font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                    switch current {
+                    case .walletConnect:
+                        if let model = app.connections {
+                            WalletConnectView(app: app, model: model)
+                        }
+                    case .ton:
+                        if let model = app.tonWebsites {
+                            TonWebsitesView(app: app, model: model)
+                        }
+                    case .iroha:
+                        if let model = app.iroha {
+                            IrohaWebsitesView(app: app, model: model)
+                        }
+                    case nil:
+                        WebsitePairingForm(app: app)
+                            .id(app.isUnlocked)
+                        status
+                        if app.route == .main {
+                            ConnectedWebsites(app: app)
+                        } else {
+                            HStack {
+                                Label("Unlock or finish setting up Fearless to review connections.", systemImage: "lock")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
+                            }.card()
+                        }
+                    }
                 }
-                switch current {
-                case .walletConnect:
-                    if let model = app.connections {
-                        WalletConnectView(app: app, model: model)
-                    }
-                case .ton:
-                    if let model = app.tonWebsites {
-                        TonWebsitesView(app: app, model: model)
-                    }
-                case .iroha:
-                    if let model = app.iroha {
-                        IrohaWebsitesView(app: app, model: model)
-                    }
-                case nil:
-                    WebsitePairingForm(app: app)
-                        .id(app.isUnlocked)
-                    status
-                    if app.route == .main {
-                        ConnectedWebsites(app: app)
-                    } else {
-                        HStack {
-                            Label("Unlock or finish setting up Fearless to review connections.", systemImage: "lock")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
-                        }.card()
-                    }
-                }
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(20)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 680, alignment: .leading)
-            .padding(20)
-            .frame(maxWidth: .infinity)
+            .id(page)
         }
-        .id(page)
         .background {
             if app.showsIrohaSakura(reviewing: current) {
                 SakuraPetals(.window)
@@ -155,6 +166,52 @@ struct WebsiteConnectionsView: View {
                 model.failure = nil
                 model.notice = nil
             }
+        }
+    }
+}
+
+/// What became of the websites' transactions: the hashes of the submitted ones, and
+/// why the request under review was stopped. Both stay while the next request is reviewed.
+private struct WebsiteTransferMessages: View {
+    let app: AppModel
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let model = app.connections {
+                messages(model.earlierTransfer, model.submitted, acknowledge: model.acknowledge,
+                         dismissStop: model.dismissEarlierTransfer, dismissSubmitted: model.dismissSubmitted)
+            }
+            if let model = app.tonWebsites {
+                messages(model.earlierTransfer, model.submitted, acknowledge: model.acknowledge,
+                         dismissStop: model.dismissEarlierTransfer, dismissSubmitted: model.dismissSubmitted)
+            }
+            if let model = app.iroha {
+                messages(model.earlierTransfer, .init(), acknowledge: model.acknowledge,
+                         dismissStop: model.dismissEarlierTransfer, dismissSubmitted: {})
+            }
+        }
+        .frame(maxWidth: 680)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+    }
+
+    @ViewBuilder private func messages(
+        _ stop: EarlierTransferStop?, _ submitted: SubmittedTransfers,
+        acknowledge: @escaping @MainActor ([TransferReceipt]) async -> Void,
+        dismissStop: @escaping () -> Void, dismissSubmitted: @escaping () -> Void
+    ) -> some View {
+        if let stop {
+            EarlierTransferView(stop: stop, chain: app.portfolio.chain(stop.notice.chainID), acknowledge: { receipts in
+                Task { await acknowledge(receipts) }
+            }, dismiss: dismissStop)
+        }
+        if !submitted.receipts.isEmpty {
+            SubmittedTransfersView(
+                receipts: submitted.receipts,
+                chain: { app.portfolio.chain($0) },
+                acknowledge: { receipts in Task { await acknowledge(receipts) } },
+                dismiss: dismissSubmitted
+            )
         }
     }
 }

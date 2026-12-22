@@ -330,6 +330,15 @@ approve it with the app password or enabled Touch ID. The result shows the
 transaction hash when broadcast and follows it through finality. Open
 **Activity** to find a submitted swap again.
 
+## Earlier payments
+
+The send sheet, Polkaswap and website requests can stop before signing because an earlier
+payment of the account is unresolved (`EarlierTransferView`). The message names the full hash,
+and the user can confirm again or leave. `ReadReceipt` reports a message as read once it was
+fully scrolled into view on a visible window of the active app with the wallet unlocked.
+It reports the hash of a sent transaction in the same way. A website request stays open
+meanwhile, and the website hears nothing about it.
+
 ## Contract requests and updates
 
 Filed in `contract-requests.md` on 2026-11-22 (lane `ui`) and answered by

@@ -57,6 +57,9 @@ final class SendModel: Identifiable {
     private(set) var stage: Stage = .form
     var approvalPassword = ""
     private(set) var approvalError: String?
+    /// Why the last approval was stopped before anything was signed: an earlier
+    /// transfer of the account. Shown until the user approves again or closes the sheet.
+    private(set) var earlierTransfer: EarlierTransferStop?
     private(set) var isSubmitting = false
     private(set) var biometrics: BiometricsAvailability = .unavailable(reason: "")
 
@@ -139,6 +142,7 @@ final class SendModel: Identifiable {
         guard id != assetID, rows.contains(where: { $0.id == id }) else { return }
         assetID = id
         preparation = nil
+        if let earlierTransfer, earlierTransfer.notice.chainID != chain?.id { self.earlierTransfer = nil }
         // Without a quote the previous fiat value cannot be converted into tokens.
         if amountUnit == .fiat, !canUseFiat {
             amountUnit = .asset
@@ -483,7 +487,7 @@ final class SendModel: Identifiable {
     }
 
     /// The review can be approved: it shows a fee and nothing is being submitted.
-    var canApprove: Bool { feeText != nil && !isSubmitting }
+    var canApprove: Bool { feeText != nil && !isSubmitting && !isPreparing }
     var canApproveWithPassword: Bool { !approvalPassword.isEmpty && canApprove }
     var canApproveWithBiometrics: Bool { biometrics == .enabled && canApprove }
 
@@ -502,6 +506,7 @@ final class SendModel: Identifiable {
         guard canApprove, stage == .review, let request = preparation?.request, preparation?.canSubmit == true else { return }
         isSubmitting = true
         approvalError = nil
+        earlierTransfer = nil
         do {
             let stream = try await services.transfers.submit(request, approval: approval)
             approvalPassword = ""
@@ -518,9 +523,36 @@ final class SendModel: Identifiable {
             // Touch ID was dismissed; stay on the review.
         } catch {
             if case .password = approval { approvalPassword = "" }
-            approvalError = ErrorText.message(for: error)
+            if let stop = EarlierTransferStop(error) {
+                earlierTransfer = stop
+                // The review's fee was for the moment before the stop.
+                await prepareAgain()
+            } else {
+                approvalError = ErrorText.message(for: error)
+            }
         }
         isSubmitting = false
+    }
+
+    /// A fresh fee for the transfer under review. Without one it goes back to the form.
+    private func prepareAgain() async {
+        await runPreparation()
+        if stage == .review, !isPreparing, !canReview { stage = .form }
+    }
+
+    /// The transfer's hash as a message the user can have read. The network accepted it.
+    var sentReceipt: TransferReceipt? {
+        guard !didFail, let transactionHash, let request = submittedRequest else { return nil }
+        return TransferReceipt(chainID: request.assetID.chainID, hash: transactionHash, message: .sent)
+    }
+
+    /// These messages were on a visible screen.
+    func acknowledge(_ receipts: [TransferReceipt]) async {
+        guard !receipts.isEmpty else { return }
+        await services.transfers.acknowledge(receipts)
+        // The next transfer takes the earlier one's place, and that changes its fee.
+        // Not once the user approved again: the engine then has the review it needs.
+        if earlierTransfer != nil, receipts.contains(where: { $0.message == .replaceable }) { await prepareAgain() }
     }
 
     private func consume(_ stream: AsyncThrowingStream<TransferProgress, Error>) async {

@@ -32,6 +32,9 @@ final class PolkaswapModel {
     private(set) var stage: Stage = .form
     private(set) var quote: PolkaswapQuote?
     private(set) var error: String?
+    /// Why the last approval was stopped before anything was signed. Shown until the
+    /// next approval or until the user dismisses it.
+    private(set) var earlierTransfer: EarlierTransferStop?
     private(set) var biometrics: BiometricsAvailability = .unavailable(reason: "")
     private(set) var progress: TransferProgress?
     private(set) var hash: String?
@@ -166,6 +169,7 @@ final class PolkaswapModel {
         stage = .approving
         password = ""
         error = nil
+        earlierTransfer = nil
         operation = Task {
             do {
                 try Task.checkCancellation()
@@ -191,6 +195,13 @@ final class PolkaswapModel {
                 await onCompletion()
             } catch {
                 guard !Task.isCancelled else { return }
+                if let stop = EarlierTransferStop(error) {
+                    earlierTransfer = stop
+                    stage = .form
+                    // The approved quote was for the moment before the stop.
+                    requestQuote()
+                    return
+                }
                 stage = .review
                 if (error as? WalletError) != .biometricsCancelled {
                     self.error = ErrorText.message(for: error)
@@ -198,6 +209,20 @@ final class PolkaswapModel {
             }
         }
     }
+
+    /// The swap's hash as a message the user can have read. The network accepted it.
+    var sentReceipt: TransferReceipt? {
+        if case .failed = progress { return nil }
+        return hash.map { TransferReceipt(chainID: .soraMainnet, hash: $0, message: .sent) }
+    }
+
+    /// These messages were on a visible screen.
+    func acknowledge(_ receipts: [TransferReceipt]) async {
+        guard !receipts.isEmpty else { return }
+        await services.transfers.acknowledge(receipts)
+    }
+
+    func dismissEarlierTransfer() { earlierTransfer = nil }
 
     var isFinished: Bool {
         switch progress {
@@ -227,6 +252,7 @@ final class PolkaswapModel {
         operation?.cancel()
         password = ""
         quote = nil
+        earlierTransfer = nil
     }
 
     private func clearQuote() {

@@ -11,6 +11,14 @@ struct SendSheet: View {
         VStack(spacing: 0) {
             header
             Divider()
+            if let stop = model.earlierTransfer, model.stage != .progress {
+                EarlierTransferView(stop: stop, chain: model.chain) { receipts in
+                    Task { await model.acknowledge(receipts) }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                Divider()
+            }
             Group {
                 switch model.stage {
                 case .form: SendFormView(model: model, onClose: onClose)

@@ -10,6 +10,8 @@ Status: local release candidate, not submitted to the Mac App Store.
 - Connect websites over WalletConnect, TON Connect and Iroha Connect from one
   **Connect Website** window, and manage them under **Connected websites**.
 - Recover older wrapped SegWit Bitcoin with **Find older Bitcoin…**.
+- When the answer to a payment is lost, the wallet checks with the network before it signs another
+  one from the same account, and tells you when the earlier payment may have gone through.
 
 ## 1.0.2 (2026.12.16)
 

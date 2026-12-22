@@ -4,6 +4,7 @@ import WalletCore
 
 struct PolkaswapView: View {
     @Bindable var model: PolkaswapModel
+    var chain: Chain?
     let availableInput: TokenAmount?
     let openExplorer: (URL?) -> Void
 
@@ -11,24 +12,38 @@ struct PolkaswapView: View {
         if let reason = model.unavailableReason {
             EmptyStateView("Polkaswap unavailable", message: reason, systemImage: "arrow.left.arrow.right")
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Label("SORA 2", systemImage: "network")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    switch model.stage {
-                    case .form, .quoting: form
-                    case .review, .approving:
-                        if let quote = model.quote { review(quote) }
-                    case .submitted: transaction
-                    }
+            VStack(spacing: 0) {
+                if let stop = model.earlierTransfer {
+                    EarlierTransferView(stop: stop, chain: chain, acknowledge: { receipts in
+                        Task { await model.acknowledge(receipts) }
+                    }, dismiss: model.dismissEarlierTransfer)
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 16)
                 }
-                .frame(maxWidth: 520, alignment: .leading)
-                .padding(24)
-                .frame(maxWidth: .infinity)
+                content
             }
-            .onAppear { Task { await model.loadAssets() } }
         }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Label("SORA 2", systemImage: "network")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                switch model.stage {
+                case .form, .quoting: form
+                case .review, .approving:
+                    if let quote = model.quote { review(quote) }
+                case .submitted: transaction
+                }
+            }
+            .frame(maxWidth: 520, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        .onAppear { Task { await model.loadAssets() } }
     }
 
     private var form: some View {
@@ -184,6 +199,11 @@ struct PolkaswapView: View {
             Text(hash).font(.system(.caption, design: .monospaced))
                 .accessibilityLabel("Transaction hash")
                 .accessibilityValue(hash)
+                .background {
+                    if let receipt = model.sentReceipt {
+                        Color.clear.onRead(receipt) { Task { await model.acknowledge([receipt]) } }
+                    }
+                }
             HStack {
                 CopyButtonRow(title: "Copy hash", value: hash)
                 if let url = model.explorerURL {
