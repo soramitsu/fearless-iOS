@@ -111,40 +111,47 @@ final class IrohaConnectionSigningTests: XCTestCase {
         } catch { XCTAssertEqual(error as? WalletError, .vaultLocked) }
     }
 
-    func testSignsOnlyTheReviewedTransferForItsExactNetwork() throws {
-        struct Vector: Decodable {
-            let payload, publicKey: Data
-            let network, from, to, asset, amount: String
-            let created: UInt64
-        }
+    private struct TransferVector: Decodable {
+        let payload, publicKey: Data
+        let network, from, to, asset, amount: String
+        let created: UInt64
+    }
+
+    /// Transfers that the wallet of these words can sign now, with the bytes they had when they were recorded.
+    private func transfers() throws -> [(vector: TransferVector, transaction: IrohaReviewedTransaction)] {
         let packages = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let file = packages.appendingPathComponent("FearlessMacConnect/Tests/IrohaConnectTests/Fixtures/asset-transfers.json")
-        let vectors = try JSONDecoder().decode([Vector].self, from: Data(contentsOf: file))
-        let wallet = try XCTUnwrap(WalletKeys.importSource(.mnemonic(words: words, options: .standard)).secret)
-        let hash: (Data) throws -> Data = { bytes in
-            var digest = try (bytes as NSData).blake2b(32)
-            digest[31] |= 1
-            return digest
-        }
-        for vector in vectors {
+        return try JSONDecoder().decode([TransferVector].self, from: Data(contentsOf: file)).map { vector in
             let network: IrohaConnectNetwork = vector.network == "taira" ? .taira : .minamoto
             let oldTime = withUnsafeBytes(of: vector.created.littleEndian) { Data($0) }
             let now = UInt64(Date().timeIntervalSince1970 * 1000)
             var payload = vector.payload
             let range = try XCTUnwrap(payload.range(of: oldTime))
             payload.replaceSubrange(range, with: withUnsafeBytes(of: now.littleEndian) { Data($0) })
-            let tx = try IrohaReviewedTransaction(payload: payload, network: network,
-                                                 networkID: payload.subdata(in: 6..<38), publicKey: vector.publicKey,
-                                                 account: vector.from, irohaHash: hash)
+            return try (vector, IrohaReviewedTransaction(payload: payload, network: network,
+                                                         networkID: payload.subdata(in: 6..<38), publicKey: vector.publicKey,
+                                                         account: vector.from, irohaHash: irohaHash))
+        }
+    }
+
+    private func irohaHash(_ bytes: Data) throws -> Data {
+        var digest = try (bytes as NSData).blake2b(32)
+        digest[31] |= 1
+        return digest
+    }
+
+    func testSignsOnlyTheReviewedTransferForItsExactNetwork() throws {
+        let wallet = try XCTUnwrap(WalletKeys.importSource(.mnemonic(words: words, options: .standard)).secret)
+        for (vector, tx) in try transfers() {
             guard case let .transfer(transfer) = tx.operation else { return XCTFail("Expected a transfer") }
             XCTAssertEqual(transfer.recipient, vector.to)
             XCTAssertEqual(transfer.assetID, vector.asset)
             XCTAssertEqual(transfer.amount, vector.amount)
             let signature = try wallet.signIrohaTransaction(tx)
             let key = try Curve25519.Signing.PublicKey(rawRepresentation: vector.publicKey)
-            XCTAssertTrue(try key.isValidSignature(signature, for: hash(payload)))
-            XCTAssertFalse(try key.isValidSignature(signature, for: hash(vector.payload)))
+            XCTAssertTrue(try key.isValidSignature(signature, for: irohaHash(tx.payload)))
+            XCTAssertFalse(try key.isValidSignature(signature, for: irohaHash(vector.payload)))
         }
     }
 
@@ -163,6 +170,30 @@ final class IrohaConnectionSigningTests: XCTestCase {
 }
 
 extension IrohaConnectionSigningTests {
+    func testTheNexusAddressShownBelongsToTheChosenKey() async throws {
+        let password = "Example-Connect-Password"
+        for algorithm in NexusKeyAlgorithm.allCases where algorithm.available {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let store = EngineStore(configuration: .init(storageDirectory: folder, keychainService: folder.lastPathComponent, urlSession: .shared))
+            try await store.initialize(password: password)
+            let wallet = try await store.addWallet(name: "Fixture", source: .mnemonic(words: words, options: .init(nexusAlgorithm: algorithm)))
+            for network in IrohaConnectNetwork.allCases {
+                let address = try await store.address(of: wallet.id, on: network.chainID)
+                XCTAssertEqual(NexusKeyAlgorithm.forAddress(address), algorithm, "\(network) \(algorithm)")
+                let proof = try? await store.approveConnection(walletID: wallet.id, approval: .password(password),
+                                                               challenge: challenge(network: network))
+                // The wallet signs for the account it shows, or not at all.
+                XCTAssertEqual(proof?.accountID, algorithm == .ed25519 ? address : nil)
+                for (_, transaction) in try transfers() where transaction.network == network {
+                    XCTAssertEqual(transaction.account == address, algorithm == .ed25519)
+                    let signature = try? await store.signTransaction(walletID: wallet.id, approval: .password(password), transaction: transaction)
+                    XCTAssertEqual(signature != nil, transaction.account == address, "\(network) \(algorithm)")
+                }
+            }
+        }
+    }
+
     func testNexusKeyChoiceSurvivesVaultAndFileRestore() throws {
         let vectors: [(NexusKeyAlgorithm, String)] = [
             (.ed25519, "029dd94ebe582974c333651340fc3979dde8acfc693893b54a5d7634b91de2e0"),
