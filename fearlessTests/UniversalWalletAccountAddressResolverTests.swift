@@ -2526,7 +2526,8 @@ final class TonConnectIndependentBuilderTests: XCTestCase {
         let request = TonTransferTransactionRequest(asset: .tonConnect, senderAddress: connect.senderAddress,
             recipientAddress: messages[0].recipientAddress, amountNanotons: connect.amountNanotons,
             sequenceNumber: 7, validUntil: connect.validUntil, bounce: false, comment: nil, tonConnect: connect)
-        let signed = try TonTransferTransactionBuilder.buildAndSign(request: request, privateKeySeed: key, now: 1700000000)
+        // The vector's expiry is 1700001000, and a message is signed for five minutes at most.
+        let signed = try TonTransferTransactionBuilder.buildAndSign(request: request, privateKeySeed: key, now: 1700000700)
         XCTAssertEqual(signed.messageHashHex, "009c1dedac1cc2880c04ceb33056f7a4f0103e5bc66ed4886413942dd7bb4d56")
         XCTAssertEqual(signed.signingPayloadHashHex, "fdb74a447cbdfddfcb020e714017a1fa214cc17aec892e01c4e0c98f11f110a5")
         let inspected = try TonTransferTransactionBuilder.inspectSignedMessage(signed.boc, tonConnect: connect)
@@ -2561,7 +2562,7 @@ final class TonConnectGeneratedTransportTests: XCTestCase {
             TonConnectTransferMessage(recipientAddress: "0:" + String(repeating: "33", count: 32), amountNanotons: "456")
         ]
         let connect = try TonConnectTransferRequest(publicKey: native.publicKey, senderAddress: native.address,
-            network: .mainnet, validUntil: now + 1000, replayIdentifier: "generated/rpc-1", messages: messages)
+            network: .mainnet, validUntil: now + 300, replayIdentifier: "generated/rpc-1", messages: messages)
         let request = TonTransferTransactionRequest(asset: .tonConnect, senderAddress: connect.senderAddress,
             recipientAddress: messages[0].recipientAddress, amountNanotons: connect.amountNanotons,
             sequenceNumber: 7, validUntil: connect.validUntil, bounce: true, comment: nil, tonConnect: connect)

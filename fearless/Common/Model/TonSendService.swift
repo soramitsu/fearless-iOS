@@ -846,7 +846,7 @@ extension TonSendService {
                   connect.validUntil - now >= TonTransferTransactionBuilder.minimumLifetimeSeconds,
                   remoteTimeoutNanoseconds > 0,
                   maximumFeeNanotons > 0 else { throw TonSendServiceError.feeQuoteExpired }
-            return (now, connect.validUntil)
+            return (now, TonTransferTransactionBuilder.tonConnectExpiration(requested: connect.validUntil, now: now))
         }
         guard now <= UInt64(UInt32.max),
               messageLifetimeSeconds >= TonTransferTransactionBuilder.minimumLifetimeSeconds,
