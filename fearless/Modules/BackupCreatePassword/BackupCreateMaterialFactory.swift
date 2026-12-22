@@ -33,12 +33,15 @@ enum BackupCreateMaterialFactory {
         )
         let cryptoType = CryptoType(rawValue: wallet.substrateCryptoType)
 
+        // The Ethereum seed is the private key itself and needs no path, but iOS releases before
+        // 4.2 import it only when the backup also carries one. An empty path keeps the key as it
+        // is; Android ignores the path for a seed.
         return OpenBackupAccount(
             name: wallet.name,
             address: wallet.backupAddress,
             cryptoType: cryptoType?.stringValue.uppercased(),
             substrateDerivationPath: substrateRestoreSeed?.derivationPath,
-            ethDerivationPath: ethereumRestoreSeed?.derivationPath,
+            ethDerivationPath: ethereumRestoreSeed.map { $0.derivationPath ?? "" },
             backupAccountType: [.seed],
             encryptedSeed: seed
         )

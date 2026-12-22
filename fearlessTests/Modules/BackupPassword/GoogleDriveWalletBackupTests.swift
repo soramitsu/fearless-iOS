@@ -324,6 +324,27 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
         XCTAssertEqual(run.storedWallet?.hasBackup, false)
     }
 
+    func testMnemonicReader_whenTheStoredWordsAreAnotherAccounts_thenItRefusesThem() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let content = try GoogleDriveBackupContent(wallet: wallet, accounts: accountsOfBackupScreen(for: wallet))
+        let ethereum = try XCTUnwrap(content.ethereum)
+        let request = {
+            try BackupCreateMnemonicReader.request(
+                wallet: wallet, substrate: content.substrate, ethereum: ethereum, keystore: keystore
+            )
+        }
+        XCTAssertEqual(try request().mnemonic.toString(), walletPhrase)
+
+        try keystore.saveKey(
+            IRMnemonicCreator().mnemonic(fromList: otherPhrase).entropy(),
+            with: fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId)
+        )
+        XCTAssertThrowsError(try request()) { error in
+            XCTAssertEqual(error as? BackupCreatePasswordError, .unverifiedRecoveryPhrase)
+        }
+    }
+
     // MARK: - Backup screen
 
     func testBackupScreen_whenTonWalletChoosesGoogleDrive_thenItExplainsAndOffersThePhraseInstead() throws {
