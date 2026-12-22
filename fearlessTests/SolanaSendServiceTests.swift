@@ -1885,8 +1885,12 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.defaults.data(forKey: archiveKey), archived)
         let other = SolanaPendingBroadcastScope(walletId: scope.walletId + "-other", chainId: scope.chainId)
         XCTAssertEqual(reopened.readState(for: other), .absent)
-        try reopened.save(legacyClusterRecord(scope: other), for: other)
-        XCTAssertEqual(reopened.readState(for: other), .pending(legacyClusterRecord(scope: other)))
+        XCTAssertThrowsError(try reopened.save(legacyClusterRecord(scope: other), for: other),
+                             "The same account's transfer holds it in every wallet")
+        XCTAssertEqual(reopened.readState(for: other), .absent)
+        let otherAccount = try semanticPublicRecord(scope: other, account: 1)
+        try reopened.save(otherAccount, for: other)
+        XCTAssertEqual(reopened.readState(for: other), .pending(otherAccount))
     }
 
     func testUnreadableDirectBroadcasterDoesNotResolveRetryOrTransmitPreparedBytes() async throws {
@@ -2388,7 +2392,8 @@ extension SolanaSendServiceTests {
     }
 
     /// One host proved the expiry of a record signed long ago: the transfer stops with
-    /// "could not be verified", nothing is read or signed, and the record is released.
+    /// "could not be verified", nothing is read or signed, and the record is released once the screen
+    /// that said so was seen.
     private func assertReleasedUnverified(
         _ record: SolanaPendingBroadcast,
         fixture: ClusterFixture,
@@ -2403,7 +2408,12 @@ extension SolanaSendServiceTests {
             XCTAssertEqual(signature, record.signature, file: file, line: line)
         }
         XCTAssertEqual(fixture.keys.reads, 0, "Nothing new is read before the user confirms again", file: file, line: line)
-        XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)), file: file, line: line)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        XCTAssertNotNil(fixture.defaults.object(forKey: key), "Not seen yet", file: file, line: line)
+        _ = await fixture.service.acknowledgeSubmittedTransfer(
+            hash: record.signature, transfer: Self.nativeTransfer(chain: fixture.chain)
+        )
+        XCTAssertNil(fixture.defaults.object(forKey: key), file: file, line: line)
     }
 
     private func semanticPublicRecord(
@@ -2860,8 +2870,8 @@ extension SolanaSendServiceTests {
 
     func testAdmissionRegistryTokenRejectsOverlappingAndStaleOwners() throws {
         let registry = SolanaSubmissionRegistry()
-        let a = SolanaSendingAccount(chainId: "solana", address: "one")
-        let b = SolanaSendingAccount(chainId: "solana", address: "two")
+        let a = SolanaSendingAccount(chainId: UniversalWalletRegistry.solanaMainnet.id, address: "one")
+        let b = SolanaSendingAccount(chainId: UniversalWalletRegistry.solanaMainnet.id, address: "two")
         XCTAssertEqual(a, SolanaSendingAccount(chainId: UniversalWalletRegistry.solanaMainnet.chainId, address: "one"))
         let first = try XCTUnwrap(registry.begin(a))
         XCTAssertNil(registry.begin(a))
@@ -3037,15 +3047,36 @@ extension SolanaSendServiceTests {
     }
 
     func testDurabilityFailedExpiryRemovalDoesNotReturnNormalCompletion() async throws {
-        let f = try durabilityFixture()
+        // One host's word does not remove the record, so its removal is not tried.
+        let alone = try durabilityFixture()
         let signed = try admissionSigned(amount: 1)
-        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
-        f.defaults.allowRemoval = false
-        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, blockhashContextSlot: 100, scope: f.scope,
-            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
-        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
-        XCTAssertTrue(f.transport.base.methods.contains("getBlock"), "Actual independently contextual expiry path executed")
+        alone.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        alone.defaults.allowRemoval = false
+        let unconfirmed = try await alone.broadcaster.broadcast(
+            signed, lastValidBlockHeight: 99, blockhashContextSlot: 100, scope: alone.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom
+        )
+        XCTAssertEqual(unconfirmed, .expiryUnconfirmed(signature: signed.signatureBase58))
+        XCTAssertEqual(alone.store.pending(for: alone.scope)?.transactionBase64, signed.signedTransactionBase64)
+
+        // Two hosts prove it, and the record cannot be removed.
+        for allowRemoval in [false, true] {
+            let f = try durabilityFixture(endpoints: [ClusterTransport.custom, ClusterTransport.fallback])
+            f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+            f.defaults.allowRemoval = allowRemoval
+            let result = try await f.broadcaster.broadcast(
+                signed, lastValidBlockHeight: 99, blockhashContextSlot: 100, scope: f.scope,
+                options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom
+            )
+            XCTAssertTrue(f.transport.base.methods.contains("getBlock"), "Actual independently contextual expiry path executed")
+            if allowRemoval {
+                XCTAssertEqual(result, .notSent(.expired(signature: signed.signatureBase58)))
+                XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+            } else {
+                XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+                XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+            }
+        }
     }
 
     func testDurabilityHealthyAcknowledgementRetainsExactPayment() async throws {
@@ -3095,7 +3126,9 @@ extension SolanaSendServiceTests {
             journal: try! SolanaPendingBroadcastJournal(parentDirectoryURL: directory))
     }
 
-    private func durabilityFixture(cacheOnly: Bool = false) throws -> DurabilityFixture {
+    private func durabilityFixture(
+        cacheOnly: Bool = false, endpoints: [String] = [ClusterTransport.custom]
+    ) throws -> DurabilityFixture {
         let suite = "solana-durability-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(DurabilityDefaults(suiteName: suite))
         defaults.cacheOnly = cacheOnly
@@ -3104,7 +3137,9 @@ extension SolanaSendServiceTests {
             attributes: [.posixPermissions: 0o700])
         let store = durabilityStore(defaults: defaults, directory: directory)
         let transport = AdmissionTransport()
-        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: ClusterTransport.custom)
+        let client = try SolanaFailoverRpcClient(
+            endpoints: endpoints, transport: transport, health: UniversalWalletEndpointHealth()
+        )
         let scope = SolanaPendingBroadcastScope(walletId: suite, chainId: "solana")
         return DurabilityFixture(suite: suite, directory: directory, defaults: defaults, store: store,
             transport: transport, scope: scope, broadcaster: SolanaTransactionBroadcaster(rpcClient: client,
