@@ -61,8 +61,12 @@ private final class StoreRegistry: @unchecked Sendable {
 
 public enum WalletEngineFactory {
     public static func makeLiveServices(configuration: WalletEngineConfiguration = .default) -> WalletServices {
+        makeLiveServices(configuration: configuration, tracking: .init())
+    }
+
+    static func makeLiveServices(configuration: WalletEngineConfiguration, tracking: TrackingSchedule) -> WalletServices {
         let store = StoreRegistry.shared.store(for: configuration)
-        let network = NetworkServices(store: store, session: configuration.urlSession)
+        let network = NetworkServices(store: store, session: configuration.urlSession, tracking: tracking)
         return WalletServices(
             vault: store,
             wallets: store,
@@ -76,8 +80,8 @@ public enum WalletEngineFactory {
             solanaDApps: network,
             evmDApps: store,
             evmTransactions: network,
-            irohaConnect: store,
-            tonAccounts: store
+            irohaConnect: network,
+            tonAccounts: network
         )
     }
 }

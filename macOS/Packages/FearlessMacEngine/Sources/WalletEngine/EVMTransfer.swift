@@ -61,7 +61,31 @@ struct EVMTransfer {
     }
 }
 
+/// The nonce of an account's next transaction and the least it has to offer.
+struct EVMSlot {
+    let nonce: BigUInt
+    var feeCap: BigUInt = 0
+    var priority: BigUInt = 0
+}
+
 extension NetworkServices {
+    /// The next free nonce, or that of the earlier payment whose place the
+    /// transaction takes, as the user was told. A node that still holds the
+    /// earlier one accepts another only at a price at least a tenth higher.
+    func evmSlot(_ chain: ChainID, sender: String) async throws -> EVMSlot {
+        guard let earlier = try await store.replaceableTransfers(on: chain, sender: sender).first,
+              let nonce = earlier.slot?.evmNonce, let hash = earlier.item.hash else {
+            return try await EVMSlot(nonce: Self.quantity(rpc(chain, "eth_getTransactionCount", [sender, "pending"])))
+        }
+        var slot = EVMSlot(nonce: BigUInt(nonce))
+        if let held = try? await rpc(chain, "eth_getTransactionByHash", [hash]) as? [String: Any] {
+            func raised(_ key: String) -> BigUInt { (held[key].flatMap { try? Self.quantity($0) } ?? 0) * 9 / 8 + 1 }
+            slot.feeCap = max(raised("maxFeePerGas"), raised("gasPrice"))
+            slot.priority = held["maxPriorityFeePerGas"] == nil ? slot.feeCap : raised("maxPriorityFeePerGas")
+        }
+        return slot
+    }
+
     func evmQuote(
         _ request: TransferRequest,
         chain: Catalog.Network,
@@ -85,24 +109,24 @@ extension NetworkServices {
             "value": "0x" + String(value, radix: 16),
             "data": input.toHex(includePrefix: true)
         ]
-        async let nonce = Self.quantity(rpc(chain.id, "eth_getTransactionCount", [sender, "pending"]))
+        async let next = evmSlot(chain.id, sender: sender)
         async let gas = Self.quantity(rpc(chain.id, "eth_estimateGas", [tx]))
         let feeCap: BigUInt
         let priority: BigUInt?
         let block = try await rpc(chain.id, "eth_getBlockByNumber", ["latest", false]) as? [String: Any]
         if id != 56 {
             guard let base = block?["baseFeePerGas"] else { throw WalletError.network("Missing EIP-1559 base fee.") }
-            let tip = try await Self.quantity(rpc(chain.id, "eth_maxPriorityFeePerGas"))
+            let tip = try await max(Self.quantity(rpc(chain.id, "eth_maxPriorityFeePerGas")), next.priority)
             priority = tip
-            feeCap = try 2 * Self.quantity(base) + tip
+            feeCap = try await max(2 * Self.quantity(base) + tip, next.feeCap)
         } else {
             priority = nil
-            feeCap = try await Self.quantity(rpc(chain.id, "eth_gasPrice"))
+            feeCap = try await max(Self.quantity(rpc(chain.id, "eth_gasPrice")), next.feeCap)
         }
         try EVMTransfer.validatePrice(feeCap)
         return try await EVMTransfer(
             chain: id,
-            nonce: nonce,
+            nonce: next.nonce,
             gas: EVMTransfer.gasLimit(estimate: gas, hasData: !input.isEmpty),
             feeCap: feeCap,
             priority: priority,

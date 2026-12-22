@@ -12,7 +12,7 @@ final class TonWebsiteTransactionTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [EngineStubURLProtocol.self]
         let services = WalletEngineFactory.makeLiveServices(configuration: .init(storageDirectory: directory,
-            keychainService: directory.lastPathComponent, urlSession: URLSession(configuration: configuration)))
+            keychainService: directory.lastPathComponent, urlSession: URLSession(configuration: configuration)), tracking: .impatient)
         let password = "TON-Send-Example-Test-Only-2026"
         let words = Array(repeating: "abandon", count: 11) + ["about"]
         try await services.vault.initialize(password: password)
@@ -73,9 +73,12 @@ final class TonWebsiteTransactionTests: XCTestCase {
             do { _ = try await review(message: invalid); XCTFail("Accepted malformed message") } catch {}
         }
 
-        let explicitExpiry = UInt64(Date().timeIntervalSince1970) + 600
+        let explicitExpiry = UInt64(Date().timeIntervalSince1970) + 200
         let explicit = try await review(["valid_until": explicitExpiry])
         XCTAssertEqual(explicit.expires, explicitExpiry)
+        // The account waits for a lost message until it expires, so a website cannot ask for years.
+        let capped = try await review(["valid_until": UInt64(UInt32.max)])
+        XCTAssertLessThanOrEqual(capped.expires, UInt64(Date().timeIntervalSince1970) + 300)
         let reviewed = try await review()
         XCTAssertEqual(reviewed.network, .testnet)
         XCTAssertEqual(reviewed.destination, account.testnetDisplayAddress)
@@ -93,8 +96,8 @@ final class TonWebsiteTransactionTests: XCTestCase {
         XCTAssertTrue(lock.withLock { broadcasts.isEmpty })
         let result = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password(password))
         await fulfillment(of: [sent], timeout: 1)
-        XCTAssertEqual(lock.withLock { broadcasts }, [result])
-        let message = try TonTransferTransactionBuilder.inspectSignedMessage(XCTUnwrap(Data(base64Encoded: result)), tonConnect: restore)
+        XCTAssertEqual(lock.withLock { broadcasts }, [result.boc])
+        let message = try TonTransferTransactionBuilder.inspectSignedMessage(XCTUnwrap(Data(base64Encoded: result.boc)), tonConnect: restore)
         XCTAssertEqual(message.sequenceNumber, 7)
         XCTAssertEqual(message.amountNanotons, "10000000")
         XCTAssertFalse(message.bounce)

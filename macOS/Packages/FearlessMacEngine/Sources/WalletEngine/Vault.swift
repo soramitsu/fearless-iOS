@@ -46,6 +46,11 @@ actor EngineStore: VaultServicing {
     let mnemonicGenerator: (IRMnemonicStrength) throws -> [String]
     private var missingEntitlement = false
     private var transfersInProgress: [String: UUID] = [:]
+    /// Transfers a node accepted since launch, by activity ID.
+    var acceptedTransfers = Set<String>()
+    /// The last message given about an earlier transfer, by activity ID.
+    private(set) var noticedTransfers: [String: TransferReceipt.Message] = [:]
+    var now: Date { clock() }
     /// nodes.json as last read or written here (see `preferences()`).
     var nodePreferences: NodePreferences?
     /// How many times `preferences()` had to read nodes.json.
@@ -59,6 +64,17 @@ actor EngineStore: VaultServicing {
         transfersInProgress[account] = owner
         return owner
     }
+
+    func transferAccepted(_ item: ActivityItem, slot: String, owner: UUID) {
+        acceptedTransfers.insert(item.id)
+        endTransfer(slot, owner: owner)
+    }
+
+    func notice(_ messages: [String: TransferReceipt.Message]) {
+        noticedTransfers.merge(messages) { _, latest in latest }
+    }
+
+    func noticeRead(_ id: String) { noticedTransfers[id] = nil }
 
     func endTransfer(_ account: String, owner: UUID) {
         if transfersInProgress[account] == owner {
@@ -519,6 +535,8 @@ actor EngineStore: VaultServicing {
         let old = try? document()
         let allowMissing = old?.biometrics != true && old?.biometricRekeyPending != true
         nodePreferences = nil
+        acceptedTransfers.removeAll()
+        noticedTransfers.removeAll()
         for name in ["wallet-update.json", "wallets.json", "nodes.json", "activity.json", "ton-submissions.json", "vault.json"] {
             try files.remove(name)
         }

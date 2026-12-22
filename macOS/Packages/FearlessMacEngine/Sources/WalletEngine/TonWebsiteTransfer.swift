@@ -1,3 +1,4 @@
+import BigInt
 import CryptoKit
 import Foundation
 import TonSwift
@@ -5,7 +6,7 @@ import WalletCore
 
 private let invalidRequest = WalletError.transferRejected("The website requested an invalid TON transaction.")
 
-private struct TonWebsiteSubmission: Codable {
+private struct TonSequenceUse: Codable {
     let sequence: UInt32
     let expires: UInt64
 }
@@ -40,7 +41,8 @@ extension EngineStore {
                 throw WalletError.transferRejected("The website requested a different TON sender.")
             }
         }
-        let expiry = payload.valid_until ?? now + 300
+        // The account waits for a lost message until its time is over, so a website cannot ask for more.
+        let expiry = min(payload.valid_until ?? .max, now + UInt64(HoldRule.Wait.tonLife))
         guard expiry > now + 30 else { throw WalletError.transferRejected("The TON transaction has expired or is too close to expiry.") }
         let outgoing = try TonConnectTransferMessage(recipientAddress: message.address, amountNanotons: message.amount,
                                                     payloadBocBase64: message.payload, stateInitBocBase64: message.stateInit)
@@ -49,7 +51,7 @@ extension EngineStore {
         return try await quoteTonTransaction(request)
     }
 
-    private func quoteTonTransaction(_ request: TonConnectTransferRequest) async throws -> TonWebsiteTransferReview {
+    func quoteTonTransaction(_ request: TonConnectTransferRequest) async throws -> TonWebsiteTransferReview {
         struct Sequence: Decodable { let seqno: UInt32 }
         let network: TonNetwork = request.network == .mainnet ? .mainnet : .testnet
         let node = TonNode(network: network, session: session)
@@ -69,27 +71,6 @@ extension EngineStore {
             expires: request.validUntil, seqno: sequence, estimatedFee: preview.fee, effects: preview.effects)
     }
 
-    func sendTonTransaction(walletID: WalletID, review: TonWebsiteTransferReview, approval: UserApproval) async throws -> String {
-        let request = try TonConnectTransferRequest.decodeCanonical(review.request)
-        guard request.messages.count == 1, try tonAccount(for: walletID).rawAddress == request.senderAddress else { throw invalidRequest }
-        let transaction = request.transaction(sequence: review.seqno)
-        let accountKey = transaction.submissionKey
-        let owner = try beginTransfer(accountKey)
-        defer { endTransfer(accountKey, owner: owner) }
-        let epoch = generation
-        guard try await quoteTonTransaction(request) == review else {
-            throw WalletError.transferRejected("The TON balance, estimated effects, or fee changed. Request a fresh transaction.")
-        }
-        let signed = try await signTonSubmission(transaction, walletID: walletID,
-                                                 approval: approval, epoch: epoch)
-        do {
-            _ = try await TonNode(network: review.network, session: session).fetch("blockchain/message", boc: signed.bocBase64)
-        } catch {
-            throw WalletError.network("TON submission could not be confirmed. Check your account before sending again.")
-        }
-        return signed.bocBase64
-    }
-
     // The native Send sheet and TON Connect share a single V4R2 sequence and submission journal.
     func signTonSubmission(_ request: TonTransferTransactionRequest, walletID: WalletID,
                            approval: UserApproval, epoch: UInt64) async throws -> TonSignedExternalMessage {
@@ -100,8 +81,10 @@ extension EngineStore {
         let now = UInt64(Date().timeIntervalSince1970)
         let journal = "ton-submissions.json"
         let identifier = Data(SHA256.hash(data: Data(request.submissionKey.utf8))).base64EncodedString()
-        var pending = try files.read([String: TonWebsiteSubmission].self, journal) ?? [:]
-        pending = pending.filter { $0.value.expires > now }
+        var pending = try files.read([String: TonSequenceUse].self, journal) ?? [:]
+        // 1.0.2 signed any expiry a website asked for, so a lost message could stop the account for years.
+        // Only one message with the same number can land, so that long hold protects nothing.
+        pending = pending.filter { $0.value.expires > now && $0.value.expires <= now + UInt64(HoldRule.Wait.tonLife) }
         if let prior = pending[identifier], prior.sequence >= sequence {
             throw WalletError.transferRejected("A previous TON transaction is awaiting confirmation. Check the account before trying again.")
         }
@@ -110,9 +93,60 @@ extension EngineStore {
                                                                     privateKeySeed: key.rawRepresentation, now: now)
         // Persist before the first submission. A timeout or process exit cannot authorize a second
         // distinct transfer against the same sequence number while this signed message is valid.
-        pending[identifier] = TonWebsiteSubmission(sequence: sequence, expires: request.validUntil)
+        pending[identifier] = TonSequenceUse(sequence: sequence, expires: request.validUntil)
         try files.write(pending, journal)
         return signed
+    }
+}
+
+extension NetworkServices: TonAccountServicing {
+    func tonAccount(for id: WalletID) async throws -> TonWebsiteAccount { try await store.tonAccount(for: id) }
+
+    func signTonProof(walletID: WalletID, address: String, domain: String, payload: String,
+                      timestamp: UInt64, approval: UserApproval) async throws -> Data {
+        try await store.signTonProof(walletID: walletID, address: address, domain: domain, payload: payload,
+                                     timestamp: timestamp, approval: approval)
+    }
+
+    func reviewTonTransaction(walletID: WalletID, address: String, network: TonNetwork,
+                              requestID: String, parameters: String) async throws -> TonWebsiteTransferReview {
+        try await store.reviewTonTransaction(walletID: walletID, address: address, network: network,
+                                             requestID: requestID, parameters: parameters)
+    }
+
+    func sendTonTransaction(walletID: WalletID, review: TonWebsiteTransferReview, approval: UserApproval) async throws -> TonWebsiteSubmission {
+        let request = try TonConnectTransferRequest.decodeCanonical(review.request)
+        guard request.messages.count == 1, try await store.tonAccount(for: walletID).rawAddress == request.senderAddress,
+              let amount = TokenAmount(units: review.nanoTON, decimals: 9) else { throw invalidRequest }
+        let transaction = request.transaction(sequence: review.seqno)
+        let slot = transaction.submissionKey, id = review.network.chainID
+        let owner = try await store.beginTransfer(slot)
+        var trackingSubmission = false
+        do {
+            let epoch = await store.generation
+            _ = try await settleEarlier(on: id, sender: request.senderAddress)
+            guard try await store.quoteTonTransaction(request) == review else {
+                throw WalletError.transferRejected("The TON balance, estimated effects, or fee changed. Request a fresh transaction.")
+            }
+            let signed = try await store.signTonSubmission(transaction, walletID: walletID, approval: approval, epoch: epoch)
+            let chain = try Catalog.chain(id), hash = signed.messageHashHex
+            let item = try await ActivityItem(id: id.rawValue + "/" + hash, walletID: walletID, assetID: .native(id), direction: .outgoing,
+                                        counterparty: review.destination, amount: amount,
+                                        fee: Self.amount(BigUInt(review.estimatedFee), decimals: 9), timestamp: store.now, status: .pending,
+                                        hash: hash, explorerURL: chain.explorer?.transactionURL(hash: hash),
+                                        title: review.payload == nil ? nil : "Contract interaction")
+            let updates = try await trackSubmission(signed.boc, item: item, chain: chain, slot: slot, owner: owner,
+                                                    signed: SignedSlot(sender: request.senderAddress, tonSequence: review.seqno,
+                                                                       expires: request.validUntil), approvedGeneration: epoch)
+            trackingSubmission = true
+            for try await update in updates {
+                if case .broadcast = update { return TonWebsiteSubmission(boc: signed.bocBase64, hash: hash) }
+            }
+            throw WalletError.network("TON submission could not be confirmed. Check your account before sending again. " + hash)
+        } catch {
+            if !trackingSubmission { await store.endTransfer(slot, owner: owner) }
+            throw error
+        }
     }
 }
 
@@ -136,12 +170,15 @@ struct TonNode: Sendable {
     let network: TonNetwork
     let session: URLSession
 
-    final class NoRedirect: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+    func fetch(_ path: String, boc: String? = nil, simulation: Bool = false, query: [URLQueryItem] = []) async throws -> Data {
+        guard let data = try await find(path, boc: boc, simulation: simulation, query: query) else {
+            throw WalletError.network("TonAPI could not process the TON transaction.")
+        }
+        return data
     }
 
-    func fetch(_ path: String, boc: String? = nil, simulation: Bool = false, query: [URLQueryItem] = []) async throws -> Data {
+    /// Nil when TonAPI answers that it does not know the resource.
+    func find(_ path: String, boc: String? = nil, simulation: Bool = false, query: [URLQueryItem] = []) async throws -> Data? {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = network == .mainnet ? "tonapi.io" : "testnet.tonapi.io"
@@ -157,6 +194,7 @@ struct TonNode: Sendable {
         }
         request.setValue("en", forHTTPHeaderField: "Accept-Language")
         let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect())
+        if boc == nil, (response as? HTTPURLResponse)?.statusCode == 404, response.url == url { return nil }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), response.url == url else {
             throw WalletError.network("TonAPI could not process the TON transaction.")
         }

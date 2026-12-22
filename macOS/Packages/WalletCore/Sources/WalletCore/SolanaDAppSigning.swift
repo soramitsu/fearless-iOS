@@ -56,7 +56,11 @@ public protocol SolanaDAppSigning: Sendable {
     func prepareReview(_ payload: SolanaDAppPayload, address: String) async throws -> SolanaDAppReview
     func sign(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval) async throws -> SolanaDAppSignature
     func sign(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval, review: SolanaDAppReview) async throws -> SolanaDAppSignature
-    func broadcast(_ signed: SolanaDAppSignature) async throws -> String
+    /// Signs and submits in one step, so that nothing else can be signed for the
+    /// account in between. `validate` runs right before the submission: when it throws,
+    /// nothing is sent. `signature` of the result is the transaction's ID.
+    func signAndSend(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval, review: SolanaDAppReview,
+                     validate: @escaping @Sendable () async throws -> Void) async throws -> SolanaDAppSignature
 }
 
 public extension SolanaDAppSigning {
@@ -71,5 +75,6 @@ public extension SolanaDAppSigning {
         return try await sign(payload, address: address, walletID: walletID, approval: approval)
     }
 
-    func broadcast(_ signed: SolanaDAppSignature) async throws -> String { throw WalletError.unsupportedChain }
+    func signAndSend(_: SolanaDAppPayload, address _: String, walletID _: WalletID, approval _: UserApproval, review _: SolanaDAppReview,
+                     validate _: @escaping @Sendable () async throws -> Void) async throws -> SolanaDAppSignature { throw WalletError.unsupportedChain }
 }

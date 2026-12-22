@@ -22,6 +22,7 @@ final class BitcoinUtxoSelector {
         maxInputs: Int = BitcoinUtxoSelector.defaultMaxInputs,
         network: BitcoinIndexerNetwork = .mainnet,
         utxos: [BitcoinSpendableUtxo],
+        including required: Set<BitcoinOutpoint> = [],
         recipientOutputVbytes: Int = BitcoinUtxoSelector.p2wpkhOutputVbytes
     ) throws -> BitcoinUtxoSelectionResult {
         try validateAmount(amountSats)
@@ -41,7 +42,7 @@ final class BitcoinUtxoSelector {
         var noChangeFee: Int64 = 0
         var scriptBytes = 0
 
-        for utxo in normalizedUtxos.sorted(by: compareUtxos).prefix(maxInputs) {
+        for utxo in sorted(normalizedUtxos, first: required).prefix(maxInputs) {
             selected.append(utxo)
             scriptBytes += utxo.scriptSigBytes
             total = try safeAdd(total, utxo.valueSats)
@@ -57,6 +58,7 @@ final class BitcoinUtxoSelector {
                 feeRateSatPerVbyte: feeRateSatPerVbyte
             )
             noChangeRemainder = total - amountSats - noChangeFee
+            guard selected.count >= required.count else { continue }
 
             if noChangeRemainder == 0 {
                 return BitcoinUtxoSelectionResult(
@@ -126,12 +128,13 @@ final class BitcoinUtxoSelector {
         feeRateSatPerVbyte: Double,
         maxInputs: Int = BitcoinUtxoSelector.defaultMaxInputs,
         utxos: [BitcoinSpendableUtxo],
+        including required: Set<BitcoinOutpoint> = [],
         recipientOutputVbytes: Int = BitcoinUtxoSelector.p2wpkhOutputVbytes
     ) throws -> BitcoinSweepEstimate {
         try validateFeeRate(feeRateSatPerVbyte)
         try validateMaxInputs(maxInputs)
         try validateRecipientOutputVbytes(recipientOutputVbytes)
-        let inputs = try normalizeUtxos(utxos).sorted(by: compareUtxos).prefix(maxInputs)
+        let inputs = try sorted(normalizeUtxos(utxos), first: required).prefix(maxInputs)
         var scriptBytes = 0
         var best: BitcoinSweepEstimate?
         var total: Int64 = 0
@@ -140,6 +143,7 @@ final class BitcoinUtxoSelector {
             guard total <= Self.maxSatoshi else { throw BitcoinUtxoSelectionError.satoshiOverflow }
             let count = index + 1
             scriptBytes += input.scriptSigBytes
+            guard count >= required.count else { continue }
             let fee = try estimateFee(
                 inputCount: count,
                 scriptBytes: scriptBytes,
@@ -279,6 +283,14 @@ final class BitcoinUtxoSelector {
         }
 
         return sum.partialValue
+    }
+
+    /// Largest first, after the coins that the transaction has to spend.
+    private func sorted(_ utxos: [BitcoinSpendableUtxo], first required: Set<BitcoinOutpoint>) -> [BitcoinSpendableUtxo] {
+        utxos.sorted { left, right in
+            let leading = required.contains(left.outpoint)
+            return leading == required.contains(right.outpoint) ? compareUtxos(left, right) : leading
+        }
     }
 
     private func compareUtxos(_ left: BitcoinSpendableUtxo, _ right: BitcoinSpendableUtxo) -> Bool {

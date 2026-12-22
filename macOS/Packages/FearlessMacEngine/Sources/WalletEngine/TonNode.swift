@@ -96,22 +96,53 @@ extension TonNode {
               child.account.address == recipient else {
             throw WalletError.network("TON delivery could not be verified.")
         }
-        guard child.accepted, !child.out_msgs.contains(where: { $0.bounced }),
-              trace.children?.first?.children?.contains(where: { $0.transaction.in_msg?.bounced == true }) != true else {
+        let returned = child.out_msgs.contains(where: { $0.bounced }) ||
+            trace.children?.first?.children?.contains(where: { $0.transaction.in_msg?.bounced == true }) == true
+        if returned || (signedHash == nil && !child.accepted) {
             throw WalletError.transferRejected("The TON recipient did not accept the payment.")
         }
+        // Without the bounce flag the value stays with a recipient whose code failed. With it,
+        // the payment is returned, but only the returning message proves that.
+        guard child.accepted || !output.bounce else { throw WalletError.network("TON delivery could not be verified.") }
         return try NetworkServices.amount(BigUInt(tx.total_fees) + BigUInt(output.fwd_fee), decimals: 9)
     }
 
     func finality(_ item: ActivityItem, sender: String) async throws -> FinalityRead {
+        switch try await trace(of: item, sender: sender) {
+        case let (.delivered, fee?): return .confirmed(fee)
+        case (.returned, _): throw WalletError.transferRejected("The TON recipient did not accept the payment.")
+        // The network can run a failed message again until it expires or its number is used.
+        case (.none, _), (.walletFailed, _), (.delivered, nil): return .waiting
+        }
+    }
+
+    /// What became of a signed message. The fee is present once the delivery is verified too.
+    func trace(of item: ActivityItem, sender: String?) async throws -> (HoldRule.TonTrace, TokenAmount?) {
         guard let hash = item.hash, hash.count == 64, hash.allSatisfy(\.isHexDigit),
               let counterparty = item.counterparty, let value = UInt64(item.amount.units) else {
             throw WalletError.network("Incomplete TON payment record.")
         }
         let recipient = try TonTransferTransactionBuilder.tonConnectAddress(counterparty)
-        let trace = try JSONDecoder().decode(Trace.self, from: await fetch("traces/" + hash))
-        return try .confirmed(check(trace, sender: sender, recipient: recipient.raw, value: value,
-                                    bounce: recipient.bounce, signedHash: hash))
+        guard let reply = try await find("traces/" + hash) else { return (.none, nil) }
+        let trace = try JSONDecoder().decode(Trace.self, from: reply), tx = trace.transaction
+        guard trace.emulated != true, sender == nil || tx.account.address == sender, let input = tx.in_msg,
+              input.msg_type == "ext_in_msg", input.hash == hash else {
+            throw WalletError.network("The TON trace does not match this payment.")
+        }
+        guard tx.success, !tx.aborted, !tx.destroyed else { return (.walletFailed, nil) }
+        do {
+            return try (.delivered, check(trace, sender: tx.account.address, recipient: recipient.raw, value: value,
+                                          bounce: recipient.bounce, signedHash: hash))
+        } catch WalletError.transferRejected { return (.returned, nil) }
+        // The wallet has sent the value. Its delivery is still being indexed.
+        catch { return (.delivered, nil) }
+    }
+
+    /// The wallet's next sequence number; zero before its first payment.
+    func sequence(of raw: String) async throws -> UInt32 {
+        struct Sequence: Decodable { let seqno: UInt32 }
+        guard try await account(raw).status == "active" else { return 0 }
+        return try JSONDecoder().decode(Sequence.self, from: await fetch("wallet/" + raw + "/seqno")).seqno
     }
 
     func history(_ chain: Catalog.Network, wallet: WalletID, address: String, after: HistoryBoundary?,

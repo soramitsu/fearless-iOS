@@ -145,11 +145,20 @@ final class CovM3NetworkTests: XCTestCase {
         }
 
         genesis = "0x" + polkadot.id.rawValue
-        submit = { [CovM3RPCServer.error($0, message: "Invalid Transaction: Inability to pay some fees")] }
+        // The pool's answers, as Substrate nodes write them. A used nonce can be this payment's own.
+        func refusal(_ code: Int, _ reason: String) -> (Int) -> [CovM3RPCServer.Frame] {
+            { [CovM3RPCServer.json(["jsonrpc": "2.0", "id": $0,
+                                    "error": ["code": code, "message": "Invalid Transaction", "data": reason] as [String: Any]] as [String: Any])] }
+        }
+        submit = refusal(1010, "Inability to pay some fees")
         do { _ = try await network.watch(polkadot.id, extrinsic: "0x01"); XCTFail("A refused extrinsic was watched") }
-        catch {
-            guard case let .transferRejected(reason) = error as? WalletError else { return XCTFail("\(error)") }
-            XCTAssertEqual(reason, "Invalid Transaction: Inability to pay some fees")
+        catch { XCTAssertEqual(error as? WalletError, .transferRejected("Invalid Transaction: Inability to pay some fees")) }
+        for answer in [refusal(1010, "Transaction is outdated"), refusal(1013, "Already imported"), refusal(-32000, "Internal error")] {
+            submit = answer
+            do { _ = try await network.watch(polkadot.id, extrinsic: "0x01"); XCTFail("A refused extrinsic was watched") }
+            catch {
+                guard case .network = error as? WalletError else { return XCTFail("\(error) is no proof that nothing was sent") }
+            }
         }
 
         submit = { [CovM3RPCServer.result($0, true)] }

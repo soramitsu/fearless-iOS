@@ -18,7 +18,7 @@ extension NetworkServices: EVMWebsiteTransactionServicing {
         .transferRejected("The Ethereum transaction review expired or changed. Request a new review.")
     }
 
-    private func websiteFees(_ call: EVMWebsiteCall, chain: Catalog.Network) async throws -> (cap: BigUInt, priority: BigUInt?) {
+    private func websiteFees(_ call: EVMWebsiteCall, chain: Catalog.Network, slot: EVMSlot) async throws -> (cap: BigUInt, priority: BigUInt?) {
         let block = try await rpc(chain.id, "eth_getBlockByNumber", ["latest", false]) as? [String: Any]
         guard let block else { throw WalletError.network("Missing latest Ethereum block.") }
         let base = try block["baseFeePerGas"].map(Self.quantity)
@@ -35,12 +35,14 @@ extension NetworkServices: EVMWebsiteTransactionServicing {
                 let suggested = try await Self.quantity(rpc(chain.id, "eth_maxPriorityFeePerGas"))
                 tip = min(suggested, call.feeCap ?? suggested)
             }
-            cap = call.feeCap ?? (base * 2 + tip)
+            cap = max(call.feeCap ?? (base * 2 + tip), slot.feeCap)
             guard tip <= cap else { throw WalletError.transferRejected("The priority fee exceeds the maximum fee.") }
-            priority = tip
+            priority = min(max(tip, slot.priority), cap)
         } else {
-            if let price = call.gasPrice { cap = price }
-            else { cap = try await Self.quantity(rpc(chain.id, "eth_gasPrice")) }
+            let price: BigUInt
+            if let requested = call.gasPrice { price = requested }
+            else { price = try await Self.quantity(rpc(chain.id, "eth_gasPrice")) }
+            cap = max(price, slot.feeCap)
             priority = nil
         }
         try EVMTransfer.validatePrice(cap)
@@ -85,9 +87,8 @@ extension NetworkServices: EVMWebsiteTransactionServicing {
             throw WalletError.transferRejected("The wallet does not own the website account.")
         }
         let call = try EVMWebsiteCall(fields: fields, address: owner, chain: chainNumber)
-        async let pendingNonce = Self.quantity(rpc(chainID, "eth_getTransactionCount", [owner, "pending"]))
-        let (cap, tip) = try await websiteFees(call, chain: chain)
-        let nonce = try await pendingNonce
+        let next = try await evmSlot(chainID, sender: owner), nonce = next.nonce
+        let (cap, tip) = try await websiteFees(call, chain: chain, slot: next)
         guard nonce < BigUInt(UInt64.max), call.nonce == nil || call.nonce == nonce else {
             throw WalletError.transferRejected("The requested nonce does not match the account’s next transaction.")
         }
@@ -121,12 +122,17 @@ extension NetworkServices: EVMWebsiteTransactionServicing {
               prepared.generation == (await store.generation), prepared.expires > .now else { throw Self.expiredWebsiteReview }
         let tx = prepared.transaction
         let chain = try Catalog.chain(review.chainID)
-        let slot = review.chainID.rawValue + "/" + review.from
+        let slot = try Self.transferSlot(on: review.chainID, sender: review.from)
         let lease = try await store.beginTransfer(slot)
         var trackingSubmission = false
         do {
-            let currentNonce = try await Self.quantity(rpc(chain.id, "eth_getTransactionCount", [review.from, "pending"]))
-            guard currentNonce == tx.nonce else { throw Self.expiredWebsiteReview }
+            // Also for a sign-only request: the website can submit those bytes itself.
+            if let taken = try await settleEarlier(on: chain.id, sender: review.from).evmNonce {
+                guard BigUInt(taken) == tx.nonce else { throw Self.expiredWebsiteReview }
+            } else {
+                let currentNonce = try await Self.quantity(rpc(chain.id, "eth_getTransactionCount", [review.from, "pending"]))
+                guard currentNonce == tx.nonce else { throw Self.expiredWebsiteReview }
+            }
             _ = try await websiteGas(tx, chain: chain.id, sender: review.from, limit: tx.gas)
             try await websiteBalance(tx, chain: chain.id, sender: review.from)
             let validateRelease: @Sendable () async throws -> Void = { [store] in
@@ -145,11 +151,12 @@ extension NetworkServices: EVMWebsiteTransactionServicing {
                 return bytes.toHex(includePrefix: true)
             }
             let hash = try bytes.keccak256().toHex(includePrefix: true)
-            let item = try ActivityItem(id: chain.id.rawValue + "/" + hash, walletID: walletID, assetID: .native(chain.id),
+            let item = try await ActivityItem(id: chain.id.rawValue + "/" + hash, walletID: walletID, assetID: .native(chain.id),
                                         direction: .outgoing, counterparty: review.to, amount: Self.amount(tx.value, decimals: review.nativeDecimals),
-                                        fee: Self.amount(tx.cost, decimals: review.nativeDecimals), timestamp: Date(), status: .pending,
+                                        fee: Self.amount(tx.cost, decimals: review.nativeDecimals), timestamp: store.now, status: .pending,
                                         hash: hash, explorerURL: chain.explorer?.transactionURL(hash: hash), title: tx.input.isEmpty ? nil : "Contract interaction")
-            let updates = try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: lease, mortality: nil,
+            let updates = try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: lease,
+                                                    signed: SignedSlot(sender: review.from, evmNonce: UInt64(exactly: tx.nonce)),
                                                     approvedGeneration: prepared.generation, beforeWrite: validateRelease)
             trackingSubmission = true
             for try await update in updates {

@@ -255,6 +255,14 @@ extension EngineStore {
     }
 
     func reservedBitcoinInputs() throws -> Set<BitcoinOutpoint> {
-        try Set(localTransfers().lazy.filter { $0.item.status == .pending }.flatMap { $0.bitcoinInputs ?? [] })
+        try Set(localTransfers().lazy.filter(\.reservesCoins).flatMap { $0.bitcoinInputs ?? [] })
+    }
+
+    /// The coins that the next payment may not choose. Those of a payment that still
+    /// stops the account stay on offer. `submit` settles that one before it signs, and
+    /// a wallet with a single coin could never confirm, and be told about it, otherwise.
+    func unavailableBitcoinInputs() throws -> Set<BitcoinOutpoint> {
+        try Set(localTransfers().lazy.filter { $0.reservesCoins && !HoldRule.holds($0.item.status, told: $0.told) }
+            .flatMap { $0.bitcoinInputs ?? [] })
     }
 }

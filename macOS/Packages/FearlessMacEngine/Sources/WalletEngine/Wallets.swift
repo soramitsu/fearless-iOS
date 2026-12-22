@@ -127,6 +127,8 @@ extension EngineStore: WalletServicing {
 
     func deleteWallet(_ id: WalletID) throws {
         let wallet = try wallet(id)
+        // Its unsettled payments still stop the account when it is imported again.
+        try? nameSenders()
         let remaining = try wallets().filter { $0.id != id }
         if wallet.isWatchOnly {
             try saveMetadata(remaining)
@@ -245,7 +247,7 @@ extension EngineStore: WalletServicing {
     }
 }
 
-extension EngineStore: TonAccountServicing {
+extension EngineStore {
     func tonAccount(for id: WalletID) throws -> TonWebsiteAccount {
         guard try wallet(id).hasRecoveryPhrase else { throw WalletError.unsupportedChain }
         return try TonWebsiteIdentity(secret: unlockedSecret(id)).account
@@ -256,6 +258,21 @@ extension EngineStore: TonAccountServicing {
         let secret = try await approvedSecret(walletID, approval)
         return try TonWebsiteIdentity(secret: secret).signProof(address: address, domain: domain,
                                                                payload: payload, timestamp: timestamp)
+    }
+}
+
+extension NetworkServices: IrohaConnectSigning {
+    func approveConnection(walletID: WalletID, approval: UserApproval,
+                           challenge: IrohaConnectionChallenge) async throws -> IrohaConnectionProof {
+        try await store.approveConnection(walletID: walletID, approval: approval, challenge: challenge)
+    }
+
+    /// Signs for a website, which submits the transaction itself.
+    func signTransaction(walletID: WalletID, approval: UserApproval, transaction: IrohaReviewedTransaction) async throws -> Data {
+        let id = transaction.network.chainID
+        return try await withSettledAccount(on: id, sender: transferAccount(walletID, on: id)) {
+            try await store.signTransaction(walletID: walletID, approval: approval, transaction: transaction)
+        }
     }
 }
 

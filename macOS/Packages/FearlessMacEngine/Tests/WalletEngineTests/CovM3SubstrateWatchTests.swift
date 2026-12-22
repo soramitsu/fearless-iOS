@@ -161,10 +161,26 @@ final class CovM3SubstrateWatchTests: XCTestCase {
         return stages
     }
 
+    /// Whether the last transfer still stops the account's next one.
+    private func sendIsHeld(_ setup: Setup) async -> Bool {
+        let sent = setup.server.params(of: "author_submitAndWatchExtrinsic").count
+        do { _ = try await send(setup, 0, units: "109"); return false }
+        catch let WalletError.earlierTransfer(notice) {
+            return notice.entries.map(\.state) == [.mayStillLand] && setup.server.params(of: "author_submitAndWatchExtrinsic").count == sent
+        } catch { return false }
+    }
+
     private func status(of setup: Setup) async throws -> ActivityStatus? {
         let items = try await setup.store.localActivity(setup.wallet.id)
         let hash = try XCTUnwrap(setup.watch.lastSubmitted.map { try Data(hexStringSSF: $0).blake2b32().toHex(includePrefix: true) })
         return items.first { $0.hash == hash }?.status
+    }
+
+    /// Settles the last transfer, as reconciliation does once its era has passed, so that the next one may go.
+    private func release(_ setup: Setup) async throws {
+        let hash = try XCTUnwrap(setup.watch.lastSubmitted.map { try Data(hexStringSSF: $0).blake2b32().toHex(includePrefix: true) })
+        let item = try await setup.store.localActivity(setup.wallet.id).first { $0.hash == hash }
+        try await setup.store.update(XCTUnwrap(item), status: .failed)
     }
 
     /// One vault for every outcome: unlocking it is the slow part.
@@ -188,27 +204,34 @@ final class CovM3SubstrateWatchTests: XCTestCase {
         }
         XCTAssertTrue(setup.server.methods.contains("author_unwatchExtrinsic"), "the subscription is released")
 
+        await setup.network.acknowledge([.init(chainID: setup.chain, hash: hash, message: .sent)])
+
         // The runtime reported a failed dispatch for it.
         let frozen = try await send(setup, 2, units: "101")
         XCTAssertEqual(frozen.last, .failed(reason: WalletError.transferRejected("Token.Frozen").localizedDescription))
         let frozenStatus = try await status(of: setup)
         XCTAssertEqual(frozenStatus, .failed)
 
-        // The node's verdicts before finality.
-        let invalid = try await send(setup, ["ready", "invalid"] as [Any], units: "102")
-        XCTAssertEqual(invalid.last, .failed(reason: WalletError.transferRejected("Node reported invalid transaction.").localizedDescription))
-        let invalidStatus = try await status(of: setup)
-        XCTAssertEqual(invalidStatus, .failed)
-        let dropped = try await send(setup, ["ready", "dropped"] as [Any], units: "103")
-        XCTAssertEqual(dropped.last, .outcomeUnknown(reason: WalletError.network("Node dropped the transaction from its pool.").localizedDescription))
+        // The node accepted it and may have passed it on, so its later verdict is no proof.
+        for verdict in ["invalid", "dropped"] {
+            let removed = try await send(setup, ["ready", verdict] as [Any], units: "102")
+            XCTAssertEqual(removed.last, .outcomeUnknown(reason: WalletError.network("The node removed the transaction from its pool. Check the explorer.").localizedDescription))
+            let removedStatus = try await status(of: setup)
+            XCTAssertEqual(removedStatus, .pending)
+            let held = await sendIsHeld(setup)
+            XCTAssertTrue(held)
+            try await release(setup)
+        }
         let usurped = try await send(setup, [["usurped": "0x" + String(repeating: "99", count: 32)]] as [Any], units: "104")
         XCTAssertEqual(usurped.last, .outcomeUnknown(reason: WalletError.network("The transaction left the watch queue. Check the explorer.").localizedDescription))
         let unknownStatus = try await status(of: setup)
         XCTAssertEqual(unknownStatus, .pending, "an unknown outcome stays pending for reconciliation")
+        try await release(setup)
 
         // The connection is lost while watching.
         let lost = try await send(setup, "silent", units: "105") { setup.server.dropConnections() }
         guard case .outcomeUnknown = lost.last else { return XCTFail("\(lost)") }
+        try await release(setup)
 
         // Nothing arrives before the deadline.
         let impatient = NetworkServices(store: setup.store, session: setup.session, tracking: .init(

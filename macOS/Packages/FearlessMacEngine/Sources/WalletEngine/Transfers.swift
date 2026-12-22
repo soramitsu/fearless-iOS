@@ -370,18 +370,9 @@ extension NetworkServices: TransferServicing {
         return result
     }
 
-    /// What a submission holds from before it reads the nonce until the node
-    /// accepts it: the sender account on the network, since the node counts
-    /// nonces per account and several wallets can hold one account (the
-    /// Substrate paths and password rules of one phrase share its EVM account).
     func transferSlot(_ request: TransferRequest) async throws -> String {
         let id = request.assetID.chainID
-        if let network = try Catalog.chain(id).ton {
-            let sender = try await store.tonAccount(for: request.walletID)
-            return TonTransferTransactionRequest.submissionKey(network: network == .testnet ? .testnet : .mainnet,
-                                                                sender: sender.rawAddress)
-        }
-        return try await id.rawValue + "/" + store.address(of: request.walletID, on: id)
+        return try await Self.transferSlot(on: id, sender: transferAccount(request.walletID, on: id))
     }
 
     func submit(
@@ -390,22 +381,14 @@ extension NetworkServices: TransferServicing {
     ) async throws -> AsyncThrowingStream<TransferProgress, Error> {
         guard !request.assetID.isPortfolioOnly else { throw WalletError.unsupportedAsset }
         let id = request.assetID.chainID
-        let slot = try await transferSlot(request)
+        let sender = try await transferAccount(request.walletID, on: id)
+        let slot = try Self.transferSlot(on: id, sender: sender)
         let owner = try await store.beginTransfer(slot)
         do {
             guard let reviewed = reviewedFees[request], reviewed.expires > .now else {
                 throw WalletError.transferRejected("Review this transfer for a current fee quote.")
             }
-            if id == Catalog.bitcoinID,
-               case let .bitcoin(reviewedBitcoin) = reviewed.quote {
-                let previous = try await store.localTransfers(shownIn: request.walletID)
-                guard !previous.contains(where: { record in
-                    record.item.assetID == request.assetID && record.item.status == .pending &&
-                        record.item.amount == request.amount && record.item.counterparty == reviewedBitcoin.recipient
-                }) else {
-                    throw WalletError.transferRejected("This Bitcoin payment is already pending. Check Activity before sending again.")
-                }
-            }
+            let earlier = try await settleEarlier(on: id, sender: sender)
             let (prepared, result) = await evaluate(request, review: reviewed)
             let quote = try result.get()
             guard prepared.canSubmit else {
@@ -417,6 +400,7 @@ extension NetworkServices: TransferServicing {
             var solanaValidity: SolanaBlockhashValidity?
             let mortality: MortalTransfer?
             var bitcoinQuote: BitcoinQuote?
+            var signed = SignedSlot(sender: sender)
             let bytes: Data
             let hash: String
             switch quote {
@@ -433,43 +417,27 @@ extension NetworkServices: TransferServicing {
             case let .ton(payment):
                 guard payment.request.submissionKey == slot else { throw WalletError.invalidSeed }
                 mortality = nil
-                let signed = try await store.signTonSubmission(payment.request,
+                let message = try await store.signTonSubmission(payment.request,
                     walletID: request.walletID, approval: approval, epoch: store.generation)
-                bytes = signed.boc
-                hash = signed.messageHashHex
+                bytes = message.boc
+                hash = message.messageHashHex
+                signed.tonSequence = UInt32(exactly: payment.request.sequenceNumber)
+                signed.expires = payment.request.validUntil
             case let .iroha(draft):
-                let previous = try await store.localTransfers(shownIn: request.walletID)
-                guard !previous.contains(where: {
-                    $0.item.assetID == request.assetID && $0.item.status == .pending &&
-                        $0.item.amount == request.amount && $0.item.counterparty == request.recipient
-                }) else {
-                    throw WalletError.transferRejected("This payment is pending. Check Activity before sending again.")
-                }
                 mortality = nil
+                signed.expires = (draft.payment.created + NativeXorTransfer.ttl) / 1000
                 bytes = try await draft.authorize(wallet: request.walletID, signer: store, approval: approval)
                 hash = draft.payment.transactionHash
             case let .solana(message, _, validity):
-                let recipient = request.recipient.trimmingCharacters(in: .whitespacesAndNewlines)
-                let pending = try await store.localTransfers(shownIn: request.walletID).filter {
-                    $0.item.status == .pending && $0.item.assetID == request.assetID &&
-                        $0.item.counterparty?.trimmingCharacters(in: .whitespacesAndNewlines) == recipient && $0.item.amount == request.amount
-                }
-                if !pending.isEmpty {
-                    await reconcile(pending)
-                    let pendingIDs = Set(pending.map { $0.item.id })
-                    if try await store.localTransfers(shownIn: request.walletID).contains(where: {
-                        pendingIDs.contains($0.item.id) && $0.item.status != .failed
-                    }) {
-                        throw WalletError.transferRejected("A matching Solana payment is in Activity. Check its status before sending again.")
-                    }
-                }
                 solanaValidity = validity
                 mortality = nil
                 let signature = try await store.sign(message, walletID: request.walletID, ecosystem: .solana, approval: approval)
                 bytes = try SolanaWire.transaction(message: message, signature: signature)
                 hash = SolanaWire.base58(signature)
-            case let .evm(tx):
+            case var .evm(tx):
                 mortality = nil
+                if let nonce = earlier.evmNonce { tx.nonce = BigUInt(nonce) }
+                signed.evmNonce = UInt64(exactly: tx.nonce)
                 let sig = try await store.sign(
                     tx.encode(),
                     walletID: request.walletID,
@@ -480,13 +448,14 @@ extension NetworkServices: TransferServicing {
                 hash = try bytes.keccak256().toHex(includePrefix: true)
             case let .bitcoin(transaction):
                 mortality = nil
+                try await requireShared(earlier.coins, in: transaction)
                 bitcoinQuote = transaction
-                let signed = try await store.signBitcoin(transaction, walletID: request.walletID, approval: approval)
-                bytes = try Data(hexStringSSF: signed.txHex)
-                hash = signed.txid
+                let built = try await store.signBitcoin(transaction, walletID: request.walletID, approval: approval)
+                bytes = try Data(hexStringSSF: built.txHex)
+                hash = built.txid
             }
             let chain = try Catalog.chain(id)
-            let item = ActivityItem(
+            let item = await ActivityItem(
                 id: id.rawValue + "/" + hash,
                 walletID: request.walletID,
                 assetID: request.assetID,
@@ -494,29 +463,34 @@ extension NetworkServices: TransferServicing {
                 counterparty: bitcoinQuote?.recipient ?? request.recipient,
                 amount: request.amount,
                 fee: chain.iroha != nil ? nil : try quote.accountDeposit.map { try Self.amount(quote.cost - BigUInt($0), decimals: 9) } ?? prepared.fee?.amount,
-                timestamp: Date(),
+                timestamp: store.now,
                 status: .pending,
                 hash: hash,
                 explorerURL: chain.explorer?.transactionURL(hash: hash),
-                assetSymbol: id == .soraMainnet ? await catalogRegistry().byWalletID[request.assetID]?.symbol : nil
+                assetSymbol: id == .soraMainnet ? catalogRegistry().byWalletID[request.assetID]?.symbol : nil
             )
             guard reviewed.expires > .now, reviewedFees[request]?.id == reviewed.id else {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")
             }
             reviewedFees[request] = nil
             return try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: owner,
-                                             mortality: mortality, solanaValidity: solanaValidity, bitcoinQuote: bitcoinQuote)
-        } catch { await store.endTransfer(slot, owner: owner); throw error }
+                                             signed: signed, mortality: mortality, solanaValidity: solanaValidity, bitcoinQuote: bitcoinQuote)
+        } catch {
+            // The next attempt can need another nonce, price or coin, so it starts from a new review.
+            if case WalletError.earlierTransfer = error { reviewedFees[request] = nil }
+            await store.endTransfer(slot, owner: owner)
+            throw error
+        }
     }
 
     func trackSubmission(_ bytes: Data, item: ActivityItem, chain: Catalog.Network, slot: String, owner: UUID,
-                         mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil,
+                         signed: SignedSlot, mortality: MortalTransfer? = nil, solanaValidity: SolanaBlockhashValidity? = nil,
                          bitcoinQuote: BitcoinQuote? = nil, approvedGeneration: UInt64? = nil,
                          beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws
         -> AsyncThrowingStream<TransferProgress, Error> {
-        try await store.record(item, mortality: mortality, solanaValidity: solanaValidity,
-                               bitcoinInputs: bitcoinQuote?.inputs, bitcoinBytes: bitcoinQuote == nil ? nil : bytes,
-                               approvedGeneration: approvedGeneration)
+        let repeated = try await store.record(item, mortality: mortality, solanaValidity: solanaValidity,
+                                              bitcoinInputs: bitcoinQuote?.inputs, bitcoinBytes: bitcoinQuote == nil ? nil : bytes,
+                                              slot: signed, approvedGeneration: approvedGeneration)
         let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
         pair.continuation.yield(.signed)
         // Finish tracking even if the view that requested the send is dismissed.
@@ -526,22 +500,23 @@ extension NetworkServices: TransferServicing {
                 if let descriptor = bitcoinQuote?.descriptor {
                     fee = try await broadcastBitcoin(bytes.toHex(includePrefix: false), item: item, updates: pair.continuation) {
                         await self.bitcoin.invalidate(descriptor)
-                        await self.store.endTransfer(slot, owner: owner)
+                        await self.store.transferAccepted(item, slot: slot, owner: owner)
                     }
                 } else {
                     fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity, beforeWrite: beforeWrite) {
-                        await self.store.endTransfer(slot, owner: owner)
+                        await self.store.transferAccepted(item, slot: slot, owner: owner)
                     }
                 }
                 _ = try? await store.update(item, status: .success, actualFee: fee)
                 pair.continuation.yield(.finalized)
             } catch let unsent as SubmissionNotSent {
-                try? await store.discardUnsent(item)
+                try? await store.discardUnsent(item, repeated: repeated)
                 await store.endTransfer(slot, owner: owner)
                 pair.continuation.finish(throwing: unsent.reason)
                 return
             } catch {
-                if case WalletError.transferRejected = error {
+                // A refusal of the same bytes says nothing about the first time they were sent.
+                if case WalletError.transferRejected = error, repeated == nil {
                     _ = try? await store.update(item, status: .failed)
                     pair.continuation.yield(.failed(reason: error.localizedDescription))
                 } else {

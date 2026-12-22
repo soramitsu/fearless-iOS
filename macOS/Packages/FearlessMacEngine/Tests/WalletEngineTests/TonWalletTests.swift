@@ -14,7 +14,7 @@ final class TonWalletTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [EngineStubURLProtocol.self]
         let services = WalletEngineFactory.makeLiveServices(configuration: .init(storageDirectory: dir,
-            keychainService: dir.lastPathComponent, urlSession: URLSession(configuration: config)))
+            keychainService: dir.lastPathComponent, urlSession: URLSession(configuration: config)), tracking: .impatient)
         let password = "Disposable-Only-Ton-Wallet-2026"
         try await services.vault.initialize(password: password)
         let words = Array(repeating: "abandon", count: 11) + ["about"]
@@ -111,6 +111,15 @@ final class TonWalletTests: XCTestCase {
             for try await update in stream { progress.append(update) }
             XCTAssertEqual(progress.first, .signed)
             XCTAssertEqual(progress.last, .finalized)
+            // Nobody read yet that the first one went through.
+            _ = await services.transfers.prepare(transfer)
+            let hash = try XCTUnwrap(sent.withLock { submitted[network == .testnet ? "testnet.tonapi.io" : "tonapi.io"] })
+            do { _ = try await services.transfers.submit(transfer, approval: .password(password)); XCTFail("Paid twice") }
+            catch let WalletError.earlierTransfer(notice) {
+                XCTAssertEqual(notice, .init(chainID: id, entries: [.init(hash: hash, state: .told(.reachedNetwork))]))
+                await services.transfers.acknowledge(notice.receipts)
+            }
+            // The node still answers with the sequence number that the first one used.
             _ = await services.transfers.prepare(transfer)
             do { _ = try await services.transfers.submit(transfer, approval: .password(password)); XCTFail("Reused sequence") }
             catch WalletError.transferRejected {}

@@ -78,43 +78,75 @@ extension NetworkServices {
         return BigUInt(account.lamports)
     }
 
-    func submitSolana(_ bytes: Data, hash: String, on chain: ChainID) async throws {
+    func submitSolana(_ bytes: Data, hash: String, on chain: ChainID, beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws {
         let options: [String: Any] = ["encoding": "base64", "skipPreflight": false, "preflightCommitment": "confirmed"]
         do {
-            let signature = try await rpc(chain, "sendTransaction", [bytes.base64EncodedString(), options], write: true)
+            let signature = try await rpc(chain, "sendTransaction", [bytes.base64EncodedString(), options], write: true, beforeWrite: beforeWrite)
             guard signature as? String == hash else {
                 throw WalletError.network("Unexpected Solana signature. Check Activity before retrying.")
             }
         } catch let fault as RPCFault {
             // Only a definite signature or preflight failure establishes rejection.
             // Transport and node errors leave the locally signed transaction pending.
-            if fault.code == -32002 || fault.code == -32003 {
-                if fault.message.localizedCaseInsensitiveContains("already been processed") { return }
-                throw WalletError.transferRejected(fault.message)
+            switch SubmissionRefusal.solana(code: fault.code, message: fault.message) {
+            case .accepted: return
+            case .refused: throw WalletError.transferRejected(fault.message)
+            case .unknown: throw WalletError.network(fault.message)
             }
-            throw WalletError.network(fault.message)
         }
     }
 
-    func solanaFinality(_ signature: String, on chain: ChainID, validity: SolanaBlockhashValidity? = nil) async throws -> FinalityRead {
+    func solanaFinality(_ signature: String, on chain: ChainID, validity: SolanaBlockhashValidity? = nil,
+                        age: TimeInterval = 0) async throws -> FinalityRead {
         let result = try await rpc(chain, "getSignatureStatuses", [[signature], ["searchTransactionHistory": true]]) as? [String: Any]
         guard let values = result?["value"] as? [Any], values.count == 1 else { return .waiting }
         if values[0] is NSNull, let validity {
-            // A missing signature can still land until the blockhash expires. A
-            // lagging or pruned node cannot establish that the payment expired.
+            // A missing signature can still land until the blockhash expires.
             let epoch = try await rpc(chain, "getEpochInfo", [["commitment": "finalized"]]) as? [String: Any]
-            guard try Self.solanaInteger(epoch?["blockHeight"]) > validity.lastValidBlockHeight,
-                  try await Self.solanaInteger(rpc(chain, "getFirstAvailableBlock")) <= validity.slot else { return .waiting }
-            let latest = try await rpc(chain, "getSignatureStatuses", [[signature], ["searchTransactionHistory": true]]) as? [String: Any]
-            let context = latest?["context"] as? [String: Any]
-            if try Self.solanaInteger(context?["slot"]) >= Self.solanaInteger(epoch?["absoluteSlot"]),
-               let statuses = latest?["value"] as? [Any], statuses.count == 1, statuses[0] is NSNull {
+            guard try Self.solanaInteger(epoch?["blockHeight"]) > validity.lastValidBlockHeight else { return .waiting }
+            let answers = await solanaAnswers(signature, on: chain, since: validity.slot).map(\.answer)
+            if HoldRule.solana(lastValidBlockHeight: validity.lastValidBlockHeight, answers: answers, age: age) == .nothingMoved {
                 throw WalletError.transferRejected("The Solana transaction expired before confirmation.")
             }
+            return .waiting
         }
         guard let status = values[0] as? [String: Any], status["confirmationStatus"] as? String == "finalized",
               let error = status["err"] else { return .waiting }
         guard error is NSNull else { throw WalletError.transferRejected("The Solana transaction failed on chain.") }
         return .confirmed(nil)
+    }
+
+    /// What each distinct host answers about a signature. One server can lag
+    /// behind or have lost its history, so its "not found" alone proves nothing.
+    func solanaAnswers(_ signature: String, on chain: ChainID, since slot: UInt64?) async
+        -> [(answer: HoldRule.SolanaAnswer, finalized: Bool)] {
+        let hosts = await distinctHosts(chain)
+        return await withTaskGroup(of: (HoldRule.SolanaAnswer, Bool).self) { group in
+            for host in hosts {
+                group.addTask { (try? await self.solanaAnswer(signature, from: host, chain: chain, since: slot)) ?? (.unavailable, false) }
+            }
+            var answers: [(answer: HoldRule.SolanaAnswer, finalized: Bool)] = []
+            for await (answer, finalized) in group { answers.append((answer, finalized)) }
+            return answers
+        }
+    }
+
+    private func solanaAnswer(_ signature: String, from host: URL, chain: ChainID, since: UInt64?) async throws -> (HoldRule.SolanaAnswer, Bool) {
+        // The height comes first. A status from an older state than that height
+        // could miss a payment that landed in between.
+        let epoch = try await ask(host, chain, "getEpochInfo", [["commitment": "finalized"]]) as? [String: Any]
+        let height = try Self.solanaInteger(epoch?["blockHeight"]), finalizedSlot = try Self.solanaInteger(epoch?["absoluteSlot"])
+        let result = try await ask(host, chain, "getSignatureStatuses", [[signature], ["searchTransactionHistory": true]]) as? [String: Any]
+        guard let values = result?["value"] as? [Any], values.count == 1 else { throw WalletError.network("Invalid Solana status.") }
+        if let status = values[0] as? [String: Any], let error = status["err"] {
+            let level = status["confirmationStatus"] as? String
+            guard error is NSNull else { return (.failed(finalized: level == "finalized"), false) }
+            return level == "confirmed" || level == "finalized" ? (.succeeded, level == "finalized") : (.processing, false)
+        }
+        let context = result?["context"] as? [String: Any]
+        guard values[0] is NSNull, try Self.solanaInteger(context?["slot"]) >= finalizedSlot else { return (.unavailable, false) }
+        var hasHistory = false
+        if let since { hasHistory = try await Self.solanaInteger(ask(host, chain, "getFirstAvailableBlock")) <= since }
+        return (.absent(height: height, hasHistory: hasHistory), false)
     }
 }

@@ -2,33 +2,69 @@ import Foundation
 import WalletCore
 
 struct MortalTransfer: Codable {
+    /// Blocks in which the network accepts the payment, counted from `birth`. Every
+    /// version has signed for this many, so the era's end never depends on a block time.
+    static let period: UInt64 = 64
     let nonce: UInt32
     let birth: UInt64
     var nextHeight: UInt64?
     var exhausted: Bool?
 }
 
+/// The account that signed a payment and the one-time slot the payment uses.
+/// Records of 1.0.1 and 1.0.2 have none.
+struct SignedSlot: Codable, Equatable {
+    /// The account as `transferAccount` spells it. It outlives the wallet, so a
+    /// wallet deleted and imported again still finds its payments.
+    var sender: String
+    var evmNonce: UInt64? = nil
+    var tonSequence: UInt32? = nil
+    /// Unix seconds after which the network refuses the payment.
+    var expires: UInt64? = nil
+}
+
 /// Keep ActivityItem's original JSON fields so pre-reconciliation records still decode.
+/// Older builds read the file too: add only optional keys, which they skip.
 struct LocalTransfer: Codable {
     var item: ActivityItem
     var mortality: MortalTransfer?
     var solanaValidity: SolanaBlockhashValidity?
     let bitcoinInputs: [BitcoinOutpoint]?
     var bitcoinBroadcast: Data?
-    enum CodingKeys: String, CodingKey { case mortality, solanaValidity, polkaswap, bitcoinInputs, bitcoinBroadcast }
+    var slot: SignedSlot?
+    /// What the user has read about this payment; nil in a record of 1.0.1 or 1.0.2.
+    var told: HoldRule.Told?
+    enum CodingKeys: String, CodingKey {
+        case mortality, solanaValidity, polkaswap, bitcoinInputs, bitcoinBroadcast, slot, told
+    }
 
     init(
         item: ActivityItem,
         mortality: MortalTransfer?,
         solanaValidity: SolanaBlockhashValidity? = nil,
         bitcoinInputs: [BitcoinOutpoint]? = nil,
-        bitcoinBroadcast: Data? = nil
+        bitcoinBroadcast: Data? = nil,
+        slot: SignedSlot? = nil,
+        told: HoldRule.Told? = nil
     ) {
         self.item = item
         self.mortality = mortality
         self.solanaValidity = solanaValidity
         self.bitcoinInputs = bitcoinInputs
         self.bitcoinBroadcast = bitcoinBroadcast
+        self.slot = slot
+        self.told = told
+    }
+
+    /// Whether at most one of the two payments can ever land: both use the
+    /// same EVM nonce or TON sequence number, or spend the same coin. Two wallets
+    /// of one account can both have recorded one transaction, which is no rival of itself.
+    func excludes(_ other: LocalTransfer) -> Bool {
+        guard item.assetID.chainID == other.item.assetID.chainID, item.hash != other.item.hash else { return false }
+        if let mine = bitcoinInputs, let theirs = other.bitcoinInputs { return !Set(mine).isDisjoint(with: theirs) }
+        guard let slot, let rival = other.slot, HoldRule.sameAccount(slot.sender, rival.sender) else { return false }
+        return (slot.evmNonce != nil && slot.evmNonce == rival.evmNonce)
+            || (slot.tonSequence != nil && slot.tonSequence == rival.tonSequence)
     }
 
     init(from decoder: Decoder) throws {
@@ -41,6 +77,9 @@ struct LocalTransfer: Codable {
         mortality = try fields.decodeIfPresent(MortalTransfer.self, forKey: .mortality)
         bitcoinInputs = try fields.decodeIfPresent([BitcoinOutpoint].self, forKey: .bitcoinInputs)
         bitcoinBroadcast = try fields.decodeIfPresent(Data.self, forKey: .bitcoinBroadcast)
+        // An unreadable mark must neither lose Activity nor release the account.
+        slot = try? fields.decodeIfPresent(SignedSlot.self, forKey: .slot)
+        told = fields.contains(.told) ? (try? fields.decode(HoldRule.Told.self, forKey: .told)) ?? .nothing : nil
     }
 
     func encode(to encoder: Encoder) throws {
@@ -56,7 +95,17 @@ struct LocalTransfer: Codable {
         try fields.encodeIfPresent(mortality, forKey: .mortality)
         try fields.encodeIfPresent(bitcoinInputs, forKey: .bitcoinInputs)
         try fields.encodeIfPresent(bitcoinBroadcast, forKey: .bitcoinBroadcast)
+        try fields.encodeIfPresent(slot, forKey: .slot)
+        try fields.encodeIfPresent(told, forKey: .told)
     }
+}
+
+/// An earlier payment that stops the account, with the payments that compete for its slot.
+struct HeldTransfer {
+    let record: LocalTransfer
+    /// The account; nil when neither the record nor a wallet on this Mac names it.
+    let sender: String?
+    let rivals: [LocalTransfer]
 }
 
 extension EngineStore {
@@ -69,9 +118,9 @@ extension EngineStore {
     /// Wallets that share an account (one phrase imported with two Substrate
     /// password rules shares its Ethereum account) list each other's sends
     /// there. A record keeps the wallet that signed it, which updates and
-    /// reconciliation use. Solana records also retain the sender so a restored
-    /// account sees payments still awaiting confirmation after its original
-    /// wallet was deleted. Older records resolve the signer from the wallet list.
+    /// reconciliation use. It also names the sending account, so a restored
+    /// account sees its payments after the original wallet was deleted. Records
+    /// of 1.0.1 and 1.0.2 (except Solana's) resolve the signer from the wallet list.
     func localTransfers(shownIn id: WalletID) throws -> [LocalTransfer] {
         let records = try localTransfers()
         let wallets = try wallets()
@@ -81,12 +130,7 @@ extension EngineStore {
         func account(_ wallet: Wallet, on chainID: ChainID) -> String? {
             let key = wallet.id.description + "/" + chainID.rawValue
             if let known = accounts[key] { return known }
-            var address: String?
-            if (try? Catalog.chain(chainID).ton) != nil {
-                address = try? tonAccount(for: wallet.id).rawAddress
-            } else if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.ecosystem) {
-                address = try? WalletKeys.address(held, prefix: chain.prefix)
-            }
+            let address = transferAccount(of: wallet, on: chainID)
             accounts[key] = .some(address)
             return address
         }
@@ -97,9 +141,8 @@ extension EngineStore {
             let item = record.item
             if item.walletID != id {
                 let chainID = item.assetID.chainID
-                let recordedSender = chainID == .solanaMainnet ? record.solanaValidity?.sender : nil
                 guard !own.contains(item.id),
-                      let sender = recordedSender ?? signers[item.walletID].flatMap({ account($0, on: chainID) }),
+                      let sender = record.sender ?? signers[item.walletID].flatMap({ account($0, on: chainID) }),
                       account(viewer, on: chainID) == sender else { return false }
             }
             return listed.insert(item.id).inserted
@@ -110,14 +153,18 @@ extension EngineStore {
         try localTransfers(shownIn: id).map(\.item)
     }
 
+    /// Returns the record it replaces if exactly these signed bytes were sent
+    /// before with an unknown outcome: the same payment at the same slot and price.
+    @discardableResult
     func record(
         _ item: ActivityItem,
         mortality: MortalTransfer? = nil,
         solanaValidity: SolanaBlockhashValidity? = nil,
         bitcoinInputs: [BitcoinOutpoint]? = nil,
         bitcoinBytes: Data? = nil,
+        slot: SignedSlot? = nil,
         approvedGeneration: UInt64? = nil
-    ) throws {
+    ) throws -> LocalTransfer? {
         if let approvedGeneration {
             try Task.checkCancellation()
             guard key != nil, generation == approvedGeneration else { throw WalletError.vaultLocked }
@@ -126,7 +173,7 @@ extension EngineStore {
         var all = try localTransfers()
         var encrypted: Data?
         if let bitcoinInputs, let bitcoinBytes {
-            let reserved = Set(all.lazy.filter { $0.item.status == .pending }.flatMap { $0.bitcoinInputs ?? [] })
+            let reserved = Set(all.lazy.filter(\.reservesCoins).flatMap { $0.bitcoinInputs ?? [] })
             guard Set(bitcoinInputs).isDisjoint(with: reserved) else {
                 throw WalletError.transferRejected("An input is reserved by a pending Bitcoin transfer. Review again.")
             }
@@ -136,17 +183,20 @@ extension EngineStore {
             encrypted = try seal(bitcoinBytes, key: journalKey, domain: Self.bitcoinBroadcastDomain(item))
         }
         let entry = LocalTransfer(
-            item: item, mortality: mortality, solanaValidity: solanaValidity, bitcoinInputs: bitcoinInputs, bitcoinBroadcast: encrypted
+            item: item, mortality: mortality, solanaValidity: solanaValidity, bitcoinInputs: bitcoinInputs, bitcoinBroadcast: encrypted,
+            slot: slot, told: .nothing
         )
+        var repeated: LocalTransfer?
         if let index = all.firstIndex(where: { $0.item.walletID == item.walletID && $0.item.id == item.id }) {
-            guard all[index].item.status == .failed else {
+            let previous = all.remove(at: index)
+            guard previous.item.status == .failed || previous.told == .replaceable else {
                 throw WalletError.transferRejected("This signed transaction is already in Activity.")
             }
-            all[index] = entry
-        } else {
-            all.append(entry)
+            if previous.item.status != .failed { repeated = previous }
         }
+        all.append(entry)
         try files.write(all, "activity.json")
+        return repeated
     }
 
     private static func bitcoinBroadcastDomain(_ item: ActivityItem) -> String {
@@ -164,10 +214,11 @@ extension EngineStore {
         return try open(sealed, key: journalKey, domain: Self.bitcoinBroadcastDomain(current.item))
     }
 
-    func discardUnsent(_ item: ActivityItem) throws {
+    /// `repeated` is the record that these bytes had from an earlier submission.
+    func discardUnsent(_ item: ActivityItem, repeated: LocalTransfer?) throws {
         var rows = try localTransfers()
         guard let index = rows.firstIndex(where: { $0.item == item }) else { return }
-        rows.remove(at: index)
+        if let repeated { rows[index] = repeated } else { rows.remove(at: index) }
         try files.write(rows, "activity.json")
     }
 
@@ -181,6 +232,8 @@ extension EngineStore {
         var all = try localTransfers()
         guard let index = all.firstIndex(where: { $0.item.id == item.id && $0.item.walletID == item.walletID }) else { return nil }
         guard all[index].item.status == .pending || status == .failed else { return all[index].item }
+        // The payment of an older version settles only now, so the user never heard of it.
+        if status == .success, all[index].item.status == .pending, all[index].told == nil { all[index].told = .nothing }
         all[index].item.status = status
         if status != .pending { all[index].bitcoinBroadcast = nil }
         if let actualFee {
@@ -464,6 +517,11 @@ extension NetworkServices: ActivityServicing {
         }
     }
 
+    /// Whether only an indexer can settle the record: a Substrate payment without its era.
+    private static func onlyIndexed(_ chain: ChainID, _ id: String, in records: [LocalTransfer]) -> Bool {
+        (try? Catalog.chain(chain).prefix) != nil && records.first { $0.item.id == id }?.mortality == nil
+    }
+
     /// Cuts one page out of the networks' batches (given in catalog order).
     /// Rows older than the oldest row of a network that has more could be
     /// preceded by that network's next page, so they wait for a later page.
@@ -504,7 +562,8 @@ extension NetworkServices: ActivityServicing {
             let pending = try await store.localTransfers(shownIn: walletID).filter { filter?.contains($0.item.assetID) != false }
             await reconcile(pending)
         }
-        let localItems = try await store.localActivity(walletID).filter { filter?.contains($0.assetID) != false }
+        let localTransfers = try await store.localTransfers(shownIn: walletID).filter { filter?.contains($0.item.assetID) != false }
+        let localItems = localTransfers.map(\.item)
         let chains = Catalog.networks.filter { chain in
             wallet.ecosystems.contains(chain.ecosystem) &&
                 (filter?.contains(where: { $0.chainID == chain.id }) ?? true)
@@ -590,8 +649,10 @@ extension NetworkServices: ActivityServicing {
             guard let item = row.item, filter?.contains(item.assetID) != false else { continue }
             guard let hash = item.hash, let index = localItems.indices.first(where: {
                 (item.assetID.chainID == .solanaMainnet ? items[$0].hash == hash : items[$0].hash?.lowercased() == hash.lowercased()) &&
-                    items[$0].assetID == item.assetID &&
+                    items[$0].assetID.chainID == item.assetID.chainID &&
+                    (items[$0].assetID == item.assetID || (item.assetID.chainID == .solanaMainnet && items[$0].direction == .swap)) &&
                     (item.assetID.chainID == Catalog.bitcoinID ||
+                     (item.assetID.chainID == .solanaMainnet && items[$0].direction == .swap) ||
                      (items[$0].direction == item.direction && items[$0].amount == item.amount))
             }) else {
                 items.append(item)
@@ -599,6 +660,9 @@ extension NetworkServices: ActivityServicing {
             }
             // A TON sender row alone does not establish delivery. Reconciliation checks the trace.
             if (try? Catalog.chain(item.assetID.chainID).ton) != nil { continue }
+            // A failed payment lets the account pay again without a word, so an
+            // indexer's row is not enough. Reconciliation reads the network's final answer.
+            guard item.status != .failed || Self.onlyIndexed(item.assetID.chainID, items[index].id, in: localTransfers) else { continue }
             guard items[index].status == .pending,
                   let resolved = try? await store.update(items[index], status: item.status, actualFee: item.fee) else { continue }
             items[index] = resolved

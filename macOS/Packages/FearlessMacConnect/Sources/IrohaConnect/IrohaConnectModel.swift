@@ -18,6 +18,9 @@ public final class IrohaConnectModel {
     public private(set) var busy = false
     public var failure: String?
     public var notice: String?
+    /// Why the transaction under review was not signed. It stays open: the user reads
+    /// the message and signs again, or declines.
+    public private(set) var earlierTransfer: EarlierTransferStop?
     public var hasPendingLink: Bool { pending != nil }
 
     private let signer: (any IrohaConnectSigning)?
@@ -31,14 +34,18 @@ public final class IrohaConnectModel {
     private var timeout: Task<Void, Never>?
     private var transactionTimeout: Task<Void, Never>?
     private var approvingWallet: WalletID?
+    private let readReceipts: @Sendable ([TransferReceipt]) async -> Void
 
     public convenience init(services: WalletServices) {
-        self.init(signer: services.irohaConnect, verifyNetwork: IrohaNetworkDiscovery.verify, socketFactory: IrohaRelaySocket.init)
+        self.init(signer: services.irohaConnect, readReceipts: { [transfers = services.transfers] in await transfers.acknowledge($0) },
+                  verifyNetwork: IrohaNetworkDiscovery.verify, socketFactory: IrohaRelaySocket.init)
     }
 
-    init(signer: (any IrohaConnectSigning)?, verifyNetwork: @escaping @Sendable (IrohaConnectNetwork, IrohaConnectNetworkID) async throws -> Void,
+    init(signer: (any IrohaConnectSigning)?, readReceipts: @escaping @Sendable ([TransferReceipt]) async -> Void = { _ in },
+         verifyNetwork: @escaping @Sendable (IrohaConnectNetwork, IrohaConnectNetworkID) async throws -> Void,
          socketFactory: @escaping (IrohaConnectWalletURI) -> any IrohaSocket) {
         self.signer = signer
+        self.readReceipts = readReceipts
         self.verifyNetwork = verifyNetwork
         self.socketFactory = socketFactory
     }
@@ -115,6 +122,7 @@ public final class IrohaConnectModel {
         guard vault == .unlocked, !busy, let transaction, let session, let signer, let wallet = approvingWallet else { return }
         busy = true
         failure = nil
+        earlierTransfer = nil
         defer { if self.session === session { busy = false } }
         do {
             try transaction.checkTime()
@@ -124,9 +132,17 @@ public final class IrohaConnectModel {
             await sendDecision(frame, session: session)
         } catch {
             guard self.session === session else { return }
-            failure = error.localizedDescription
+            earlierTransfer = EarlierTransferStop(error)
+            if earlierTransfer == nil { failure = error.localizedDescription }
         }
     }
+
+    /// These messages were on a visible screen.
+    public func acknowledge(_ receipts: [TransferReceipt]) async {
+        if !receipts.isEmpty { await readReceipts(receipts) }
+    }
+
+    public func dismissEarlierTransfer() { earlierTransfer = nil }
 
     public func declineTransaction() async {
         guard !busy, transaction != nil, let session else { return }
@@ -143,6 +159,7 @@ public final class IrohaConnectModel {
         transactionTimeout = nil
         transaction = nil
         failure = nil
+        earlierTransfer = nil
         do { try await socket.send(frame) }
         catch { if self.session === session { finish(failure: Self.relayFailure) } }
     }
@@ -196,6 +213,7 @@ public final class IrohaConnectModel {
                             self?.finish(failure: "This transaction expired. Request a new transaction from the website.")
                         }
                         failure = nil
+                        earlierTransfer = nil
                         presentation += 1
                     case let .reply(frame): try await socket.send(frame)
                     case .ignored: continue

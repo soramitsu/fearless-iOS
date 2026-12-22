@@ -20,6 +20,8 @@ public enum WalletError: Error, Hashable, Sendable, LocalizedError {
     case unsupportedAsset
     case network(String)
     case transferRejected(String)
+    /// An earlier transfer of the account stops this one. Nothing was signed.
+    case earlierTransfer(EarlierTransferNotice)
     case storage(String)
     case unknown(String)
 
@@ -43,6 +45,7 @@ public enum WalletError: Error, Hashable, Sendable, LocalizedError {
         case .unsupportedAsset: return "Sending this asset is not supported yet."
         case .network(let reason): return "Network problem: \(reason)"
         case .transferRejected(let reason): return "The network rejected the transfer: \(reason)"
+        case .earlierTransfer(let notice): return notice.message
         case .storage(let reason): return "Could not save wallet data: \(reason)"
         case .unknown(let reason): return reason
         }

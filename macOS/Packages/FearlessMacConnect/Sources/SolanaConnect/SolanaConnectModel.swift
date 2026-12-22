@@ -75,6 +75,10 @@ public final class SolanaConnectModel {
     public var isReviewingTransaction: Bool { !preparing.isEmpty }
     public var notice: String?
     public var failure: String?
+    /// Why the request under review was stopped before anything was signed. The request
+    /// stays open: the user reads the message and approves again, or declines.
+    public private(set) var earlierTransfer: EarlierTransferStop?
+    public private(set) var submitted = SubmittedTransfers()
 
     private var networks = WebsiteNetworks()
     private let transport: any ConnectionTransport
@@ -118,6 +122,8 @@ public final class SolanaConnectModel {
             for key in ethereumChecks.keys { preparing.removeValue(forKey: key)?.cancel() }
         }
         if newState == .uninitialized {
+            earlierTransfer = nil
+            submitted = .init()
             ethereumChecks.removeAll()
             for task in preparing.values { task.cancel() }
             preparing.removeAll()
@@ -241,10 +247,10 @@ public final class SolanaConnectModel {
         }
     }
 
-    private func reject(_ request: Request, error: Error) {
-        let reason = (error as? JSONRPCError) ?? JSONRPCError(code: 4200, message: error.localizedDescription)
-        failure = reason.message
-        Task { try? await transport.respond(request, result: .error(reason)) }
+    private func reject(_ request: Request, error: Error, reply: JSONRPCError? = nil, code: Int = 4200) {
+        let reply = reply ?? (error as? JSONRPCError) ?? JSONRPCError(code: code, message: error.localizedDescription)
+        failure = reply.message
+        Task { try? await transport.respond(request, result: .error(reply)) }
     }
 
     private func prepare(_ transactions: [String], request: Request, context: VerifyContext,
@@ -332,15 +338,12 @@ public final class SolanaConnectModel {
                     enqueue(.sign(request, context, peer, address, payload))
                 } catch {
                     if !Task.isCancelled {
-                        let reason: JSONRPCError
                         switch error {
-                        case let rpc as JSONRPCError: reason = rpc
-                        case WalletError.invalidAddress, is JSONParseError: reason = .invalidParams
+                        case WalletError.invalidAddress, is JSONParseError: reject(request, error: error, reply: .invalidParams)
                         case WalletError.watchOnly, WalletError.walletNotFound, WalletError.vaultLocked:
-                            reason = JSONRPCError(code: 4100, message: error.localizedDescription)
-                        default: reason = JSONRPCError(code: -32000, message: error.localizedDescription)
+                            reject(request, error: error, code: 4100)
+                        default: reject(request, error: error, code: -32000)
                         }
-                        reject(request, error: reason)
                     }
                 }
             }
@@ -415,6 +418,7 @@ public final class SolanaConnectModel {
         guard prompts.first == prompt, state == .unlocked, !busy else { return }
         busy = true
         failure = nil
+        earlierTransfer = nil
         defer { busy = false; executingEthereum = nil }
         let generation = epoch
         do {
@@ -483,16 +487,34 @@ public final class SolanaConnectModel {
                         result = AnyCodable(response)
                         // The envelope is single-use, including if the relay loses the reply.
                         prompts.removeAll { $0 == prompt }
-                        if send { notice = "Transaction submitted. " + response }
-                    } catch let error as WalletError where error == .wrongPassword || error == .biometricsCancelled || error == .biometricsUnavailable {
+                        if send { submitted.add(response, on: tx.chainID) }
+                    } catch let error as WalletError where error.leavesRequestOpen {
                         throw error
                     } catch {
                         prompts.removeAll { $0 == prompt }
-                        reject(request, error: JSONRPCError(code: -32000, message: error.localizedDescription))
+                        reject(request, error: error, code: -32000)
                         return
                     }
                 case let .solana(operations):
                     guard let signer = services.solanaDApps else { throw JSONRPCError.methodNotFound }
+                    if request.method == "solana_signAndSendTransaction" {
+                        guard operations.count == 1 else { throw JSONRPCError.invalidRequest }
+                        try await requirePendingApproval()
+                        do {
+                            let sent = try await signer.signAndSend(operations[0].payload, address: granted, walletID: walletID, approval: approval,
+                                                                    review: operations[0].review, validate: { try await requirePendingApproval() })
+                            // Once submitted, a lost RPC or relay reply must never turn the same prompt into a retry.
+                            prompts.removeAll { $0 == prompt }
+                            submitted.add(sent.signature, on: .solanaMainnet)
+                            try await transport.respond(request, result: .response(AnyCodable(["signature": sent.signature])))
+                        } catch let error as WalletError where error.leavesRequestOpen {
+                            throw error
+                        } catch where prompts.contains(prompt) {
+                            prompts.removeAll { $0 == prompt }
+                            reject(request, error: error, code: -32000)
+                        }
+                        return
+                    }
                     var signatures: [SolanaDAppSignature] = []
                     for operation in operations {
                         try await requirePendingApproval()
@@ -506,17 +528,6 @@ public final class SolanaConnectModel {
                         let wires = signatures.compactMap(\.transaction)
                         guard signatures.count == wires.count else { throw JSONRPCError.internalError }
                         result = AnyCodable(["transactions": wires])
-                    case "solana_signAndSendTransaction":
-                        // Once submission starts, a lost RPC or relay reply must never turn the same prompt into a retry.
-                        prompts.removeAll { $0 == prompt }
-                        do {
-                            let transactionID = try await signer.broadcast(first)
-                            result = AnyCodable(["signature": transactionID])
-                            notice = "Transaction submitted to Solana."
-                        } catch {
-                            reject(request, error: JSONRPCError(code: -32000, message: error.localizedDescription))
-                            return
-                        }
                     case "solana_signTransaction", "solana_signMessage":
                         var fields = ["signature": first.signature]
                         fields["transaction"] = first.transaction
@@ -525,11 +536,28 @@ public final class SolanaConnectModel {
                     }
                 }
                 try await transport.respond(request, result: .response(result))
-                if !["solana_signAndSendTransaction", "eth_sendTransaction"].contains(request.method) { notice = "Signature sent to the website." }
+                if request.method != "eth_sendTransaction" { notice = "Signature sent to the website." }
             }
             prompts.removeAll { $0 == prompt }
         } catch { handleResponseError(error, prompt: prompt) }
     }
+
+    /// These messages were on a visible screen.
+    public func acknowledge(_ receipts: [TransferReceipt]) async {
+        guard !receipts.isEmpty else { return }
+        submitted.markRead(receipts)
+        await services.transfers.acknowledge(receipts)
+        // The next transaction takes the earlier one's place, so the request is prepared again with that nonce.
+        guard receipts.contains(where: { $0.message == .replaceable }), !busy, let stop = earlierTransfer,
+              case let .sign(request, context, _, _, .ethereumTransaction(tx, _))? = prompts.first, tx.chainID == stop.notice.chainID
+        else { return }
+        prompts.removeFirst()
+        receive(.sessionRequest(request, context))
+    }
+
+    public func dismissEarlierTransfer() { earlierTransfer = nil }
+
+    public func dismissSubmitted() { submitted = .init() }
 
     public func decline(_ prompt: WebsitePrompt) async {
         guard !busy, prompts.first == prompt else { return }
@@ -543,6 +571,7 @@ public final class SolanaConnectModel {
             }
             prompts.removeAll { $0 == prompt }
             failure = nil
+            earlierTransfer = nil
             notice = "Request declined."
         } catch { handleResponseError(error, prompt: prompt) }
     }
@@ -553,6 +582,8 @@ public final class SolanaConnectModel {
             prompts.removeAll { $0 == prompt }
             notice = nil
             failure = "This connection request is no longer active. Open a new WalletConnect QR code on the website."
+        } else if let stop = EarlierTransferStop(error) {
+            earlierTransfer = stop
         } else {
             failure = (error as? JSONRPCError)?.message ?? error.localizedDescription
         }
@@ -581,6 +612,16 @@ public final class SolanaConnectModel {
                 }
             }
             if !retained { await disconnect(session.topic) }
+        }
+    }
+}
+
+private extension WalletError {
+    /// Nothing was signed, and the same request can be approved again.
+    var leavesRequestOpen: Bool {
+        switch self {
+        case .wrongPassword, .biometricsCancelled, .biometricsUnavailable, .earlierTransfer: true
+        default: false
         }
     }
 }

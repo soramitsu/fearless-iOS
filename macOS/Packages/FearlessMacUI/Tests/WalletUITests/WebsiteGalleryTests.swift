@@ -275,7 +275,7 @@ private struct PreviewTonAccounts: TonAccountServicing {
 
     func sendTonTransaction(
         walletID _: WalletID, review _: TonWebsiteTransferReview, approval _: UserApproval
-    ) async throws -> String {
+    ) async throws -> TonWebsiteSubmission {
         throw CancellationError()
     }
 

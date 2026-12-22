@@ -30,7 +30,8 @@ class EngineStubURLProtocol: URLProtocol {
             let handler = Self.lock.withLock { Self.responder }
             let json = try XCTUnwrap(handler)(request)
             let custom = json as? Response
-            let data = try JSONSerialization.data(withJSONObject: custom?.body ?? json)
+            let body = custom?.body ?? json
+            let data = try body as? Data ?? JSONSerialization.data(withJSONObject: body)
             let response = try XCTUnwrap(HTTPURLResponse(
                 url: XCTUnwrap(request.url),
                 statusCode: custom?.status ?? 200,
@@ -56,7 +57,9 @@ class EngineStubURLProtocol: URLProtocol {
                 bytes.append(contentsOf: buf.prefix(count))
             }
         }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        // An earlier test's payment can still ask its network about its outcome. It gets no answer here.
+        guard let call = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { throw URLError(.cannotParseResponse) }
+        return call
     }
 }
 

@@ -106,8 +106,17 @@ public protocol TransferServicing: Sendable {
     func prepare(_ request: TransferRequest) async -> TransferPreparation
     /// Re-verifies the user, signs and submits; the stream reports each stage
     /// and ends after `.finalized`, `.failed` or `.outcomeUnknown`. Throws before signing on a
-    /// failed approval or a blocking issue.
+    /// failed approval or a blocking issue, and `WalletError.earlierTransfer` while an earlier
+    /// transfer of the account on that network is unresolved or was never reported to the user.
     func submit(_ request: TransferRequest, approval: UserApproval) async throws -> AsyncThrowingStream<TransferProgress, Error>
+    /// The user read these messages: each hash was on a visible screen of the unlocked app.
+    /// Call it for the hash of a `.broadcast` transfer (`.sent`) and for `EarlierTransferNotice.receipts`.
+    /// A message that was never acknowledged costs one more stop, never a second payment.
+    func acknowledge(_ receipts: [TransferReceipt]) async
+}
+
+public extension TransferServicing {
+    func acknowledge(_: [TransferReceipt]) async {}
 }
 
 public protocol ActivityServicing: Sendable {

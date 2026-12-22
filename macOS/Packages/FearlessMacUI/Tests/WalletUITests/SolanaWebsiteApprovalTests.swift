@@ -314,7 +314,12 @@ private struct ExampleWebsiteSigner: SolanaDAppSigning {
         }
         return .message("Test message")
     }
-    func broadcast(_ signed: SolanaDAppSignature) async throws -> String { "network-txid" }
+    func signAndSend(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval, review: SolanaDAppReview,
+                     validate: @escaping @Sendable () async throws -> Void) async throws -> SolanaDAppSignature {
+        let signed = try await sign(payload, address: address, walletID: walletID, approval: approval)
+        try await validate()
+        return .init(signature: "network-txid", transaction: signed.transaction)
+    }
     func sign(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval) async throws -> SolanaDAppSignature {
         guard approval == .password("fixture") else { throw WalletError.wrongPassword }
         if case let .transaction(wire) = payload { return .init(signature: "approved", transaction: "signed-" + wire) }

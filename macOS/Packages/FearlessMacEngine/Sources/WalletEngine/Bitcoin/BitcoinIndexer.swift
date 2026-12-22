@@ -39,8 +39,10 @@ struct BitcoinIndexer: Sendable {
         }
     }
 
-    func outspend(_ outpoint: BitcoinOutpoint) async throws -> BitcoinEsploraOutspend {
-        try await json { try BitcoinIndexerRoutes.outspendURL(txid: outpoint.txid, vout: outpoint.vout, baseURL: $0) }
+    /// Nil when every indexer answered that it does not know the output.
+    func outspend(_ outpoint: BitcoinOutpoint) async throws -> BitcoinEsploraOutspend? {
+        do { return try await json { try BitcoinIndexerRoutes.outspendURL(txid: outpoint.txid, vout: outpoint.vout, baseURL: $0) } }
+        catch HTTPFailure.notFound { return nil }
     }
 
     func tipHeight() async throws -> Int64 {
@@ -88,24 +90,31 @@ struct BitcoinIndexer: Sendable {
     }
 
     /// Retrying sends only the same signed bytes, so both endpoints see one transaction ID.
-    /// A lost reply or rejection at one endpoint leaves the outcome unknown.
+    /// A lost reply or rejection at one endpoint leaves the outcome unknown. Only a clear
+    /// refusal by every endpoint proves that none accepted the payment.
     func broadcast(_ hex: String, txid: String) async throws {
         let body = try BitcoinIndexerRoutes.normalizeBroadcastTransactionBody(hex)
-        for endpoint in BitcoinIndexerNetwork.mainnet.baseURLs {
+        let endpoints = BitcoinIndexerNetwork.mainnet.baseURLs
+        var refusals: [String] = []
+        for endpoint in endpoints {
             let url = try BitcoinIndexerRoutes.broadcastTransactionURL(baseURL: endpoint.absoluteString)
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.httpMethod = "POST"
             request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
             request.httpBody = Data(body.utf8)
             do {
-                let bytes = try await response(request)
-                let hash = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                if hash.lowercased() == txid { return }
+                // A redirect would post the payment to a server nobody chose.
+                let (bytes, response) = try await session.data(for: request, delegate: NoRedirect())
+                let text = String(decoding: bytes.prefix(240), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let http = response as? HTTPURLResponse else { continue }
+                if (200 ..< 300).contains(http.statusCode), text.lowercased() == txid { return }
+                if SubmissionRefusal.bitcoin(status: http.statusCode, body: text) == .refused { refusals.append(text) }
             } catch {
                 try Task.checkCancellation()
             }
         }
         if (try? await transaction(txid)) != nil { return }
+        if refusals.count == endpoints.count, let reason = refusals.first { throw WalletError.transferRejected(reason) }
         throw WalletError.network("Bitcoin submission status is unknown. Check Activity before sending again.")
     }
 

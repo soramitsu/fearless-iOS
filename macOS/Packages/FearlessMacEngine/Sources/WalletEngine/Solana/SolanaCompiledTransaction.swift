@@ -62,6 +62,7 @@ struct SolanaCompiledTransaction {
     let signatures: [Data]
     let keys: [String]
     let lookups: [Lookup]
+    let blockhash: String
     let instructions: [Instruction]
     let readonlySigned: Int
     let readonlyUnsigned: Int
@@ -83,7 +84,7 @@ struct SolanaCompiledTransaction {
         guard required == count, readonlySigned < count, staticCount <= 256,
               count + readonlyUnsigned <= staticCount else { throw SolanaSwapError.malformed }
         keys = try (0..<staticCount).map { _ in SolanaWire.base58(Data(try reader.take(32))) }
-        _ = try reader.take(32)
+        blockhash = SolanaWire.base58(Data(try reader.take(32)))
         let instructionCount = try reader.shortVec()
         guard instructionCount <= reader.remaining / 3 else { throw SolanaSwapError.malformed }
         instructions = try (0..<instructionCount).map { _ in

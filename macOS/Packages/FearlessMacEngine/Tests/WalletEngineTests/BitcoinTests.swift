@@ -226,8 +226,14 @@ final class BitcoinTests: XCTestCase {
         let network = NetworkServices(store: reopened, session: wallet.configuration.urlSession)
         let reservations = try await reopened.reservedBitcoinInputs()
         XCTAssertEqual(reservations, [.init(txid: Self.sourceTx, vout: 1)])
-        let next = await network.prepare(request)
-        XCTAssertFalse(next.canSubmit)
+        // The review still opens, since only confirming it tells the user what stops the account.
+        let next = await network.prepare(request), sent = wallet.indexer.submittedBytes
+        XCTAssertTrue(next.canSubmit)
+        do {
+            _ = try await network.submit(request, approval: .password(password))
+            XCTFail("A second payment was signed")
+        } catch { XCTAssertEqual(Stop(error)?.reasons, [.mayStillLand]) }
+        XCTAssertEqual(Set(wallet.indexer.submittedBytes), Set(sent))
 
         wallet.indexer.confirmConflict()
         let page = try await network.activity(of: wallet.id, assets: [BitcoinNetworkService.assetID], before: nil, limit: 5)

@@ -58,17 +58,17 @@ struct IrohaLedger {
         let counterparty_account_id, tx_hash: String?
     }
 
-    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
-    }
-
     private var invalid: WalletError { .network("Could not verify \(deployment.displayName) data.") }
 
     private func request<T: Decodable>(_ path: String, filter: String? = nil, cursor: String? = nil,
                                        query: [URLQueryItem]? = nil, body: Data? = nil) async throws -> T {
+        guard let reply: T = try await find(path, filter: filter, cursor: cursor, query: query, body: body) else { throw invalid }
+        return reply
+    }
+
+    /// Nil when Torii answers that it does not know the resource.
+    private func find<T: Decodable>(_ path: String, filter: String? = nil, cursor: String? = nil,
+                                    query: [URLQueryItem]? = nil, body: Data? = nil) async throws -> T? {
         guard var url = URLComponents(string: deployment.rawValue) else { throw invalid }
         url.path = "/v1/" + path
         url.queryItems = query
@@ -91,6 +91,7 @@ struct IrohaLedger {
             request.httpBody = body
         }
         let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect())
+        if body == nil, (response as? HTTPURLResponse)?.statusCode == 404, response.url == endpoint { return nil }
         guard let http = response as? HTTPURLResponse, http.url == endpoint,
               http.statusCode == 200 || (body != nil && http.statusCode == 202) else { throw invalid }
         try requireCompleteRouting(http, accountPage: path.hasPrefix("accounts/") && filter != nil)
@@ -145,25 +146,32 @@ struct IrohaLedger {
         else { throw WalletError.network("Unexpected receipt. Check Activity before sending again.") }
     }
 
-    func finality(_ hash: String) async throws -> FinalityRead {
+    /// The outcome in the ledger's state. A queue or cache can report failure
+    /// before the transaction reaches it, so those answers settle nothing.
+    func answer(_ hash: String) async throws -> HoldRule.IrohaAnswer {
         struct Response: Decodable {
             struct Status: Decodable { let kind: String; let block_height: UInt64? }
             let hash, scope, resolved_from: String
             let status: Status
         }
         guard NativeXorTransfer.isTransactionHash(hash) else { throw invalid }
-        let reply: Response = try await request("pipeline/transactions/status", query: [
+        guard let reply: Response = try await find("pipeline/transactions/status", query: [
             .init(name: "hash", value: hash), .init(name: "scope", value: "global")
-        ])
+        ]) else { return .unsettled }
         guard NativeXorTransfer.matches(hash: hash, reported: reply.hash), reply.scope == "global" else { throw invalid }
-        // A queue or cache can report failure before the transaction reaches state.
-        guard reply.resolved_from == "state" else { return .waiting }
+        guard reply.resolved_from == "state" else { return .unsettled }
         switch reply.status.kind {
-        case "Applied" where (reply.status.block_height ?? 0) > 0:
-            return .confirmed(nil)
-        case "Rejected", "Expired":
-            throw WalletError.transferRejected("Transfer rejected or expired.")
-        default: return .waiting
+        case "Applied" where (reply.status.block_height ?? 0) > 0: return .applied
+        case "Rejected", "Expired": return .rejected
+        default: return .unsettled
+        }
+    }
+
+    func finality(_ hash: String) async throws -> FinalityRead {
+        switch try await answer(hash) {
+        case .applied: return .confirmed(nil)
+        case .rejected: throw WalletError.transferRejected("Transfer rejected or expired.")
+        case .unsettled: return .waiting
         }
     }
 

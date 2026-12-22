@@ -10,7 +10,7 @@ final class SolanaSwapSigningTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
     }
 
-    private func install(_ fixture: [String: Any], fee: UInt64 = 5000, onSend: ((String) throws -> String)? = nil) throws {
+    private func install(_ fixture: [String: Any], fee: UInt64 = 5000, onSend: ((String) throws -> Any)? = nil) throws {
         let tables = try XCTUnwrap(fixture["tables"] as? [String: [String: String]])
         let accounts = try XCTUnwrap(fixture["accounts"] as? [String: Any])
         EngineStubURLProtocol.install { request in
@@ -31,6 +31,10 @@ final class SolanaSwapSigningTests: XCTestCase {
                 result = ["value": rows]
             case "getMinimumBalanceForRentExemption": result = 1_488_440
             case "getFeeForMessage": result = ["value": fee]
+            case "isBlockhashValid": result = ["context": ["slot": 700], "value": true] as [String: Any]
+            case "getLatestBlockhash":
+                XCTAssertEqual((params[0] as? [String: Any])?["minContextSlot"] as? Int, 700)
+                result = ["context": ["slot": 701], "value": ["blockhash": SolanaPrograms.system, "lastValidBlockHeight": 650] as [String: Any]]
             case "sendTransaction":
                 let options = try XCTUnwrap(params[1] as? [String: Any])
                 XCTAssertEqual(options["skipPreflight"] as? Bool, false)
@@ -45,7 +49,8 @@ final class SolanaSwapSigningTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [EngineStubURLProtocol.self]
         return WalletEngineFactory.makeLiveServices(configuration: .init(storageDirectory: folder, keychainService: folder.lastPathComponent,
-                                                                         urlSession: URLSession(configuration: config)))
+                                                                         urlSession: URLSession(configuration: config)),
+                                                    tracking: .impatient)
     }
 
     func testMainnetBuilderAndSDKTransactionsReviewSignAndBroadcastViaStub() async throws {
@@ -84,12 +89,22 @@ final class SolanaSwapSigningTests: XCTestCase {
                 let other = try Curve25519.Signing.PublicKey(rawRepresentation: XCTUnwrap(SolanaWire.decode(submitted.keys[1])))
                 XCTAssertTrue(other.isValidSignature(submitted.signatures[1], for: submitted.message))
             }
+            var broadcast: [String] = []
             try install(sample) { bytes in
-                XCTAssertEqual(bytes, signed.transaction)
-                return SolanaWire.base58(submitted.signatures[0])
+                broadcast.append(bytes)
+                let wire = try SolanaCompiledTransaction(base64: bytes)
+                XCTAssertEqual(wire.message, original.message)
+                return SolanaWire.base58(wire.signatures[0])
             }
-            let txid = try await signer.broadcast(signed)
-            XCTAssertEqual(txid, signed.signature)
+            let sent = try await signer.signAndSend(payload, address: address, walletID: wallet.id, approval: .password(password), review: review, validate: {})
+            XCTAssertEqual(broadcast, [sent.transaction])
+            let shown = try await app.activity.activity(of: wallet.id, assets: [.native(.solanaMainnet)], before: nil, limit: 20).items
+            let row = try XCTUnwrap(shown.first { $0.hash == sent.signature })
+            XCTAssertEqual(row.direction, .swap)
+            XCTAssertEqual(row.amount.units, "10000000")
+            XCTAssertEqual(row.title, venue + " swap")
+            // The page showed the hash, so the next swap may go.
+            await app.transfers.acknowledge([.init(chainID: .solanaMainnet, hash: sent.signature, message: .sent)])
             try install(sample, fee: 8_000)
             do {
                 _ = try await signer.sign(payload, address: address, walletID: wallet.id, approval: .password(password), review: review)
@@ -151,10 +166,7 @@ final class SolanaSwapSigningTests: XCTestCase {
         catch SolanaSwapError.accounts {}
     }
 
-    func testSponsoredBroadcastReturnsFeePayerSignatureAndPreservesWalletSignature() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let signer = try XCTUnwrap(services(folder).solanaDApps)
+    func testSponsoredTransactionIsKnownByItsFeePayerSignatureAndKeepsTheWalletSignature() throws {
         let payer = Curve25519.Signing.PrivateKey(), wallet = Curve25519.Signing.PrivateKey()
         var message = Data([2, 0, 1, 3])
         message.append(payer.publicKey.rawRepresentation)
@@ -167,16 +179,11 @@ final class SolanaSwapSigningTests: XCTestCase {
         let tx = try SolanaCompiledTransaction(base64: partial.base64EncodedString())
         let encoded = try tx.signed(with: second, by: SolanaWire.base58(wallet.publicKey.rawRepresentation)).base64EncodedString()
         let expected = SolanaWire.base58(first)
-        try install(fixture("orca-sol-usdc")) { bytes in
-            XCTAssertEqual(bytes, encoded)
-            return expected
-        }
-        let submitted = try await signer.broadcast(.init(signature: SolanaWire.base58(second), transaction: encoded))
-        XCTAssertEqual(submitted, expected)
-        do {
-            _ = try await signer.broadcast(.init(signature: expected, transaction: partial.base64EncodedString()))
-            XCTFail("Submitted a transaction lacking the wallet signature")
-        } catch SolanaSwapError.accounts {}
+        let complete = try NetworkServices.complete(.init(signature: SolanaWire.base58(second), transaction: encoded))
+        XCTAssertEqual(SolanaWire.base58(complete.signatures[0]), expected)
+        XCTAssertEqual(complete.wire.base64EncodedString(), encoded)
+        XCTAssertThrowsError(try NetworkServices.complete(.init(signature: expected, transaction: partial.base64EncodedString())),
+                             "Submitted a transaction lacking the wallet signature")
     }
 
     func testDirectRaydiumAMMV4SwapLimits() throws {

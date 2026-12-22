@@ -33,6 +33,14 @@ extension EngineStore {
     }
 }
 
+/// A signed submission goes to the server that was asked and nowhere else.
+/// Following a 307 or 308 would post it a second time, and the refusal of that
+/// copy would read as the refusal of the first.
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
+                    newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
 struct SubmissionNotSent: Error {
     let reason: WalletError
 }
@@ -153,7 +161,8 @@ actor NetworkServices: NodeServicing {
         _ chain: ChainID,
         _ method: String,
         _ params: [Any],
-        _ timeout: TimeInterval
+        _ timeout: TimeInterval,
+        write: Bool = false
     ) async throws -> Any {
         if url.scheme == "wss" {
             return try await socket(url, chain).request(method, params, timeout: timeout)
@@ -167,7 +176,7 @@ actor NetworkServices: NodeServicing {
             "method": method,
             "params": params
         ])
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await session.data(for: req, delegate: write ? NoRedirect() : nil)
         if chain == .solanaMainnet, let http = response as? HTTPURLResponse,
            http.statusCode == 429 || (500 ... 599).contains(http.statusCode) {
             throw WalletError.network("Solana RPC endpoint is temporarily unavailable.")
@@ -247,7 +256,8 @@ actor NetworkServices: NodeServicing {
                     min(
                         deadline.timeIntervalSinceNow,
                         index == endpoints.count - 1 || method == "state_getMetadata" ? 15 : 6
-                    )
+                    ),
+                    write: write
                 )
             } catch let unsent as SubmissionNotSent { throw unsent }
             catch is CancellationError { throw CancellationError() }
@@ -287,6 +297,21 @@ actor NetworkServices: NodeServicing {
         throw error
     }
 
+    /// One node per host, for a question that needs two independent answers.
+    func distinctHosts(_ id: ChainID) async -> [URL] {
+        var hosts = Set<String>()
+        return await ordered(id).nodes.map(\.url).filter { url in url.host.map { hosts.insert($0.lowercased()).inserted } ?? false }
+    }
+
+    /// Asks this one node, after checking that it serves the network.
+    func ask(_ url: URL, _ id: ChainID, _ method: String, _ params: [Any] = []) async throws -> Any {
+        if (verified[id]?[url] ?? .distantPast) < Date() {
+            try await check(url, Catalog.chain(id))
+            verified[id, default: [:]][url] = Date().addingTimeInterval(60)
+        }
+        return try await call(url, id, method, params, 8)
+    }
+
     func watch(_ id: ChainID, extrinsic: String) async throws -> RPCSocket.Subscription {
         _ = try Catalog.chain(id)
         let endpoints = await ordered(id).nodes
@@ -300,7 +325,12 @@ actor NetworkServices: NodeServicing {
             catch { await dedicated.close(); try Task.checkCancellation(); continue }
             do { return try await dedicated.watch(extrinsic) }
             catch is CancellationError { await dedicated.close(); throw CancellationError() }
-            catch let fault as RPCFault { await dedicated.close(); throw WalletError.transferRejected(fault.message) }
+            catch let fault as RPCFault {
+                await dedicated.close()
+                let reason = [fault.message, fault.detail].compactMap { $0 }.joined(separator: ": ")
+                let refused = SubmissionRefusal.substrate(code: fault.code, message: reason) == .refused
+                throw refused ? WalletError.transferRejected(reason) : WalletError.network(reason)
+            }
             catch { await dedicated.close(); try Task.checkCancellation(); throw WalletError.network("Submission status unknown. Check activity before retrying.") }
         }
         throw SubmissionNotSent(reason: .network("No responding WebSocket endpoint."))

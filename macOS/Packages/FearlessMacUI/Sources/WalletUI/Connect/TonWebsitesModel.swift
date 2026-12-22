@@ -23,10 +23,18 @@ public final class TonWebsitesModel {
     private(set) var presentation = 0
     var notice: String?
     var failure: String?
+    /// Why the transaction under review was stopped before anything was signed. It stays
+    /// open: the user reads the message and approves again, or declines.
+    private(set) var earlierTransfer: EarlierTransferStop?
+    private(set) var submitted = SubmittedTransfers()
 
-    public init(services: WalletServices, profile: String? = nil) {
+    public convenience init(services: WalletServices, profile: String? = nil) {
+        self.init(services: services, transport: TonConnectTransport(profile: profile))
+    }
+
+    init(services: WalletServices, transport: TonConnectTransport) {
         self.services = services
-        transport = TonConnectTransport(profile: profile)
+        self.transport = transport
         transport.onTransactionChanged = { [weak self] request in self?.transactionChanged(request) }
         transport.onSessionsChanged = { [weak self] value in
             guard let self, self.state == .unlocked else { return }
@@ -51,6 +59,8 @@ public final class TonWebsitesModel {
                 notice = nil
             }
             if newState == .uninitialized {
+                earlierTransfer = nil
+                submitted = .init()
                 do { try transport.forgetAll() } catch { failure = error.localizedDescription }
             }
             return
@@ -201,6 +211,7 @@ public final class TonWebsitesModel {
         }
         failure = nil
         notice = nil
+        earlierTransfer = nil
         presentation += 1
         transferTask = Task {
             do {
@@ -223,6 +234,7 @@ public final class TonWebsitesModel {
         let version = generation
         busy = true
         failure = nil
+        earlierTransfer = nil
         transferTask = Task {
             defer { if generation == version { busy = false } }
             do {
@@ -232,12 +244,17 @@ public final class TonWebsitesModel {
                     try await transport.finish(request, outcome: .invalid(message))
                     return
                 }
-                let boc = try await signer.sendTonTransaction(walletID: request.session.walletID, review: review, approval: approval)
+                let sent = try await signer.sendTonTransaction(walletID: request.session.walletID, review: review, approval: approval)
+                // The message is on its way, also when the website's session ended meanwhile.
+                submitted.add(sent.hash, on: request.session.network.chainID)
                 guard !Task.isCancelled, transaction == request, generation == version else { return }
-                try await transport.finish(request, outcome: .sent(boc: boc))
-                if generation == version { notice = "TON transaction submitted." }
+                try await transport.finish(request, outcome: .sent(boc: sent.boc))
             } catch {
                 guard !Task.isCancelled, generation == version else { return }
+                if let stop = EarlierTransferStop(error) {
+                    earlierTransfer = stop
+                    return
+                }
                 failure = error.localizedDescription
                 if transaction == request, (error as? WalletError) != .wrongPassword {
                     try? await transport.finish(request, outcome: .failed(error.localizedDescription))
@@ -246,10 +263,21 @@ public final class TonWebsitesModel {
         }
     }
 
+    /// These messages were on a visible screen.
+    func acknowledge(_ receipts: [TransferReceipt]) async {
+        guard !receipts.isEmpty else { return }
+        submitted.markRead(receipts)
+        await services.transfers.acknowledge(receipts)
+    }
+
+    func dismissEarlierTransfer() { earlierTransfer = nil }
+    func dismissSubmitted() { submitted = .init() }
+
     func declineTransaction() async {
         guard !busy, let request = transaction else { return }
         let version = generation
         busy = true
+        earlierTransfer = nil
         defer { if generation == version { busy = false } }
         do {
             try await transport.finish(request, outcome: .declined)

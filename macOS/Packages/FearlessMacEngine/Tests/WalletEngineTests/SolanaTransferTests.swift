@@ -519,7 +519,10 @@ final class SolanaTransferTests: XCTestCase {
             let retry = try await network.submit(req, approval: .password(password))
             for try await _ in retry {}
             XCTFail("The same transfer was submitted again while its outcome was unknown")
-        } catch { guard case WalletError.transferRejected = error else { return XCTFail("\(error)") } }
+        } catch {
+            let hash = try XCTUnwrap(node.value.signature)
+            XCTAssertEqual(error as? WalletError, .earlierTransfer(.init(chainID: .solanaMainnet, entries: [.init(hash: hash, state: .mayStillLand)])))
+        }
         XCTAssertEqual(node.value.submissions, 1)
         node.mutate { $0.finalized = true }
         await network.reconcileAfterUnlock()
@@ -557,7 +560,10 @@ final class SolanaTransferTests: XCTestCase {
             let retry = try await network.submit(req, approval: .password(password))
             for try await _ in retry {}
             XCTFail("The restored wallet repeated its pending payment")
-        } catch { guard case WalletError.transferRejected = error else { return XCTFail("\(error)") } }
+        } catch {
+            let hash = try XCTUnwrap(node.value.signature)
+            XCTAssertEqual(error as? WalletError, .earlierTransfer(.init(chainID: .solanaMainnet, entries: [.init(hash: hash, state: .mayStillLand)])))
+        }
         XCTAssertEqual(node.value.submissions, 1)
         node.mutate { $0.finalized = true }
         await network.reconcileAfterUnlock()

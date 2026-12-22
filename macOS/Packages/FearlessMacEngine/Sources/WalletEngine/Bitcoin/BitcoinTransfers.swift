@@ -63,7 +63,7 @@ extension NetworkServices {
                 result.issues.append(.belowMinimumAmount(minimum: try BitcoinNetworkService.amount(recipient.kind.dustSats)))
             }
 
-            let reserved = try await store.reservedBitcoinInputs()
+            let reserved = try await store.unavailableBitcoinInputs()
             let coins = try await bitcoin.unspent(in: scan, excluding: reserved)
             guard !coins.isEmpty else {
                 let zero = try BitcoinNetworkService.amount(0)
@@ -72,9 +72,18 @@ extension NetworkServices {
                 return (result, .failure(.transferRejected("No confirmed Bitcoin is available to send.")))
             }
 
+            // This payment spends a coin of each one it takes the place of, so only one of them can confirm.
+            let sender = try await store.address(of: request.walletID, on: Catalog.bitcoinID)
+            var shared = Set<BitcoinOutpoint>()
+            for earlier in try await store.replaceableTransfers(on: Catalog.bitcoinID, sender: sender) {
+                let inputs = earlier.bitcoinInputs ?? []
+                // `requireShared` settles the case that none of them is left.
+                if let coin = coins.first(where: { inputs.contains($0.outpoint) }) { shared.insert(coin.outpoint) }
+            }
+
             let rate = try await bitcoin.indexer.feeRate()
             let selector = BitcoinUtxoSelector()
-            let sweep = try selector.sweep(feeRateSatPerVbyte: rate, utxos: coins, recipientOutputVbytes: recipient.kind.outputVbytes)
+            let sweep = try selector.sweep(feeRateSatPerVbyte: rate, utxos: coins, including: shared, recipientOutputVbytes: recipient.kind.outputVbytes)
             let maxAmount = sweep.maxSendableSats < recipient.kind.dustSats ? 0 : sweep.maxSendableSats
             result.maxSendable = try BitcoinNetworkService.amount(maxAmount)
             if amount > maxAmount {
@@ -96,6 +105,7 @@ extension NetworkServices {
                 changeAddress: scan.nextChange.address,
                 feeRateSatPerVbyte: rate,
                 utxos: coins,
+                including: shared,
                 recipientOutputVbytes: recipient.kind.outputVbytes
             )
             let quote = Quote.bitcoin(.init(selection: selection, recipient: recipient.address, amount: quotedAmount, descriptor: descriptor))
@@ -133,6 +143,27 @@ extension NetworkServices {
         }
     }
 
+    /// Stops a payment that shares no coin with one of those whose place it
+    /// takes, because the wallet has none of that one's coins any more. Both
+    /// could confirm then, so the user is told that nobody can verify the earlier one.
+    func requireShared(_ earlier: [HeldTransfer], in quote: BitcoinQuote) async throws {
+        let now = await store.now
+        try await stop(earlier.flatMap { transfer -> [(item: ActivityItem, state: EarlierTransferNotice.State)] in
+            let shares = transfer.undecided.allSatisfy { !Set($0.bitcoinInputs ?? []).isDisjoint(with: quote.inputs) }
+            switch HoldRule.bitcoinShared(shares, age: now.timeIntervalSince(transfer.record.item.timestamp)) {
+            case .replaceable: return []
+            case .unverified: return transfer.stop(.told(.unverified))
+            default: return [(transfer.record.item, .mayStillLand)]
+            }
+        }, on: Catalog.bitcoinID)
+    }
+
+    /// Whether another transaction spends the coin, and is confirmed. Nil while none does.
+    func rivalSpend(of input: BitcoinOutpoint, hash: String) async throws -> Bool? {
+        guard let spend = try await bitcoin.indexer.outspend(input), spend.spent, let txid = spend.txid, try BitcoinIndexerRoutes.normalizeTxid(txid) != hash else { return nil }
+        return spend.status?.confirmed == true
+    }
+
     func reconcileBitcoin(_ record: LocalTransfer) async throws {
         guard let hash = record.item.hash else { return }
         if let transaction = try await bitcoin.indexer.transaction(hash) {
@@ -143,18 +174,24 @@ extension NetworkServices {
             return
         }
         // A confirmed conflicting spend proves the original signed transaction cannot confirm.
-        for input in record.bitcoinInputs ?? [] {
-            let spend = try await bitcoin.indexer.outspend(input)
-            if spend.spent, spend.status?.confirmed == true, let txid = spend.txid,
-               try BitcoinIndexerRoutes.normalizeTxid(txid) != hash {
-                try await store.update(record.item, status: .failed)
-                return
-            }
+        for input in record.bitcoinInputs ?? [] where try await rivalSpend(of: input, hash: hash) == true {
+            try await store.update(record.item, status: .failed)
+            return
         }
 
-        guard let bytes = try await store.bitcoinBroadcastBytes(record.item),
+        // Its coins belong to the payment that takes its place.
+        guard record.reservesCoins, let bytes = try await store.bitcoinBroadcastBytes(record.item),
               await bitcoin.beginBroadcast(hash) else { return }
-        try await bitcoin.indexer.broadcast(bytes.toHex(includePrefix: false), txid: hash)
+        do { try await bitcoin.indexer.broadcast(bytes.toHex(includePrefix: false), txid: hash) }
+        catch {
+            // No indexer knows it and none took it back.
+            if await HoldRule.bitcoinForgotten(told: record.told, age: store.now.timeIntervalSince(record.item.timestamp)) {
+                try await store.holdAgain(record.item)
+            }
+            // Refusing the copy proves nothing about the first submission.
+            if case let WalletError.transferRejected(reason) = error { throw WalletError.network(reason) }
+            throw error
+        }
         if let descriptor = try? await store.bitcoinDiscovery(of: record.item.walletID) {
             await bitcoin.invalidate(descriptor)
         }

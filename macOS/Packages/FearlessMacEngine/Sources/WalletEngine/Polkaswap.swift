@@ -168,9 +168,10 @@ extension NetworkServices: PolkaswapServicing {
         let wallet = try await store.wallet(request.walletID)
         guard !wallet.isWatchOnly else { throw WalletError.watchOnly }
         let sender = try await store.address(of: request.walletID, on: id)
-        let slot = id.rawValue + "/" + sender
+        let slot = try Self.transferSlot(on: id, sender: sender)
         let owner = try await store.beginTransfer(slot)
         do {
+            _ = try await settleEarlier(on: id, sender: sender)
             if let selected = await selectedNode(for: id), selected.url.scheme != "wss" {
                 throw WalletError.network("Select a secure WebSocket node to submit a swap.")
             }
@@ -194,16 +195,16 @@ extension NetworkServices: PolkaswapServicing {
             let bytes = try prepared.runtime.encode(prepared.builder, crypto: prepared.crypto, signature: sig)
             let hash = try bytes.blake2b32().toHex(includePrefix: true)
             let chain = try Catalog.chain(id)
-            let item = try ActivityItem(id: id.rawValue + "/" + hash, walletID: request.walletID, assetID: request.input.assetID,
+            let item = try await ActivityItem(id: id.rawValue + "/" + hash, walletID: request.walletID, assetID: request.input.assetID,
                                         direction: .swap, counterparty: nil, amount: request.amount,
-                                        fee: Self.amount(prepared.fee, decimals: PolkaswapAsset.xor.decimals), timestamp: Date(),
+                                        fee: Self.amount(prepared.fee, decimals: PolkaswapAsset.xor.decimals), timestamp: store.now,
                                         status: .pending, hash: hash, explorerURL: chain.explorer?.transactionURL(hash: hash),
                                         title: "Polkaswap " + request.input.symbol + " → " + request.output.symbol,
                                         assetSymbol: request.input.symbol, swapOutputAssetID: request.output.assetID)
             try Task.checkCancellation()
             guard review.deadline > .now, swapReviews.removeValue(forKey: quote.id) != nil else { throw Self.reviewAgain }
             return try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: owner,
-                                             mortality: prepared.mortality, approvedGeneration: generation)
+                                             signed: SignedSlot(sender: sender), mortality: prepared.mortality, approvedGeneration: generation)
         } catch {
             await store.endTransfer(slot, owner: owner)
             throw error

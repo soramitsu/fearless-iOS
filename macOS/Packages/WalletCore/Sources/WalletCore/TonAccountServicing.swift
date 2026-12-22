@@ -75,10 +75,22 @@ public struct TonWebsiteTransferReview: Sendable, Equatable {
     }
 }
 
+/// A signed message that TonAPI accepted: the bytes the website receives and
+/// the hash under which the account's Activity lists it.
+public struct TonWebsiteSubmission: Hashable, Sendable {
+    public let boc: String
+    public let hash: String
+
+    public init(boc: String, hash: String) {
+        self.boc = boc
+        self.hash = hash
+    }
+}
+
 public protocol TonAccountServicing: Sendable {
     func reviewTonTransaction(walletID: WalletID, address: String, network: TonNetwork,
                               requestID: String, parameters: String) async throws -> TonWebsiteTransferReview
-    func sendTonTransaction(walletID: WalletID, review: TonWebsiteTransferReview, approval: UserApproval) async throws -> String
+    func sendTonTransaction(walletID: WalletID, review: TonWebsiteTransferReview, approval: UserApproval) async throws -> TonWebsiteSubmission
     func tonAccount(for id: WalletID) async throws -> TonWebsiteAccount
     func signTonProof(walletID: WalletID, address: String, domain: String, payload: String,
                       timestamp: UInt64, approval: UserApproval) async throws -> Data

@@ -189,7 +189,16 @@ final class Fix101EngineTransferTests: XCTestCase {
         if let siblingStream {
             for try await _ in siblingStream {}
         } else {
-            // Once the node accepted the first transfer, the sibling signs the next nonce
+            // Nobody has read yet that the first transfer went through, so the sibling stops once.
+            _ = await network.prepare(requests[1])
+            do {
+                _ = try await network.submit(requests[1], approval: .password(password))
+                XCTFail("The sibling paid before anybody knew of the first transfer")
+            } catch let WalletError.earlierTransfer(notice) {
+                XCTAssertEqual(notice.entries.map(\.state), [.told(.reachedNetwork)])
+                await network.acknowledge(notice.receipts)
+            }
+            // Then it signs the next nonce
             // (reviewed again: a loaded host can outlast the 180-second review).
             let again = await network.prepare(requests[1])
             XCTAssertTrue(again.canSubmit, "\(again.issues)")

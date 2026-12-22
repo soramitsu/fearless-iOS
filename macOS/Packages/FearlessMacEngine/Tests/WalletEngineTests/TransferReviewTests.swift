@@ -184,7 +184,7 @@ final class TransferReviewTests: XCTestCase {
     }
 
     func testDefinitiveRejectionAndUnknownOutcomeReconciledOnUnlockAndActivity() async throws {
-        var failure: String? = "insufficient funds", hash = "", nonce = 0, status: String?, canonical = false
+        var failure: String? = "insufficient funds", hash = "", nonce = 0, status = "0x1", canonical = false
         let block = self.block
         install { method, params in
             switch method {
@@ -205,7 +205,7 @@ final class TransferReviewTests: XCTestCase {
                 hash = try Data(hexStringSSF: XCTUnwrap(params.first as? String)).keccak256().toHex(includePrefix: true)
                 throw RPCFault(message: "known transaction: " + hash)
             case "eth_getTransactionReceipt":
-                return ["transactionHash": hash, "blockNumber": "0x10", "blockHash": block, "status": status ?? "unexpected"]
+                return ["transactionHash": hash, "blockNumber": "0x10", "blockHash": block, "status": status]
             default: throw URLError(.unsupportedURL)
             }
         }
@@ -226,6 +226,7 @@ final class TransferReviewTests: XCTestCase {
         guard case .outcomeUnknown? = waiting.last else { return XCTFail("Unconfirmed inclusion must remain unknown") }
         XCTAssertTrue(waiting.contains(.included(blockHash: block)))
         canonical = true
+        status = "unexpected"
         var page = try await network.activity(of: req.walletID, assets: [req.assetID])
         XCTAssertTrue(page.unavailable.isEmpty)
         XCTAssertEqual(page.items.first?.status, .pending) // malformed receipt status

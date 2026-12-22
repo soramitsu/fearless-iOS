@@ -6,6 +6,10 @@ struct TrackingSchedule {
     var evmDeadline: TimeInterval = 1800
     var substrateDeadline: TimeInterval = 900
     var bitcoinDeadline: TimeInterval = 1800
+    /// TON and Iroha payments expire within minutes.
+    var shortDeadline: TimeInterval = 90
+    /// Between two reads of an answer that one of a node's servers may still lack.
+    var rereadDelay: TimeInterval = 2
     var firstDelay: TimeInterval = 1
     var maximumDelay: TimeInterval = 15
 }
@@ -48,26 +52,11 @@ extension NetworkServices {
     }
 
     func receipt(_ item: ActivityItem, chain: Catalog.Network, included: (String) -> Void) async throws -> FinalityRead {
-        guard let hash = item.hash,
-              let receipt = try await rpc(chain.id, "eth_getTransactionReceipt", [hash]) as? [String: Any],
-              (receipt["transactionHash"] as? String)?.lowercased() == hash.lowercased(),
-              let block = receipt["blockHash"] as? String, let height = receipt["blockNumber"] as? String else {
-            return .waiting
-        }
-        included(block)
-        guard let finalized = try await rpc(chain.id, "eth_getBlockByNumber", ["finalized", false]) as? [String: Any],
-              let number = finalized["number"], try Self.quantity(number) >= Self.quantity(height),
-              let canonical = try await rpc(chain.id, "eth_getBlockByNumber", [height, false]) as? [String: Any],
-              (canonical["hash"] as? String)?.lowercased() == block.lowercased() else { return .waiting }
-        switch receipt["status"] as? String {
-        case "0x0": throw WalletError.transferRejected("Transaction reverted.")
-        case "0x1":
-            if let used = receipt["gasUsed"], let price = receipt["effectiveGasPrice"], let decimals = chain.assets.first?.decimals {
-                return .confirmed(try? Self.amount(Self.quantity(used) * Self.quantity(price), decimals: decimals))
-            }
-            return .confirmed(nil)
-        default: return .waiting
-        }
+        let found = try await evmReceipt(item, chain: chain)
+        if let block = found.block { included(block) }
+        guard found.isFinal else { return .waiting }
+        guard found.receipt == .succeeded else { throw WalletError.transferRejected("Transaction reverted.") }
+        return .confirmed(found.fee)
     }
 
     func broadcast(
@@ -87,7 +76,7 @@ extension NetworkServices {
             _ = try await node.fetch("blockchain/message", boc: bytes.base64EncodedString())
             await accepted()
             updates.yield(.broadcast(hash: hash, explorerURL: item.explorerURL))
-            return try await pollFinality(until: Date().addingTimeInterval(90)) {
+            return try await pollFinality(until: Date().addingTimeInterval(tracking.shortDeadline)) {
                 try await node.finality(item, sender: sender)
             }
         }
@@ -97,12 +86,12 @@ extension NetworkServices {
             try await ledger.submit(bytes, hash: hash)
             await accepted()
             updates.yield(.broadcast(hash: hash, explorerURL: nil))
-            return try await pollFinality(until: Date().addingTimeInterval(90)) {
+            return try await pollFinality(until: Date().addingTimeInterval(tracking.shortDeadline)) {
                 try await ledger.finality(hash)
             }
         }
         if chain.ecosystem == .solana {
-            try await submitSolana(bytes, hash: hash, on: chain.id)
+            try await submitSolana(bytes, hash: hash, on: chain.id, beforeWrite: beforeWrite)
             await accepted()
             updates.yield(.broadcast(hash: hash, explorerURL: item.explorerURL))
             return try await pollFinality(until: Date().addingTimeInterval(tracking.evmDeadline)) {
@@ -117,11 +106,10 @@ extension NetworkServices {
                     throw WalletError.network("Unexpected transaction hash. Check the explorer before retrying.")
                 }
             } catch let fault as RPCFault {
-                let message = fault.message.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-                let known = ["already known", "known transaction", "already imported"]
-                guard message == hash || known.contains(message) ||
-                    known.contains(where: { message == $0 + ": " + hash || message == $0 + " " + hash }) else {
-                    throw WalletError.transferRejected(fault.message)
+                switch SubmissionRefusal.evm(fault.message, hash: hash) {
+                case .accepted: break
+                case .refused: throw WalletError.transferRejected(fault.message)
+                case .unknown: throw WalletError.network(fault.message)
                 }
             }
             await accepted()
@@ -158,11 +146,9 @@ extension NetworkServices {
                             throw WalletError.network("The transaction left the watch queue. Check the explorer.")
                         }
                     } else if let status = status as? String {
-                        if status == "invalid" {
-                            throw WalletError.transferRejected("Node reported invalid transaction.")
-                        }
-                        if status == "dropped" {
-                            throw WalletError.network("Node dropped the transaction from its pool.")
+                        // The node had accepted and may have forwarded it, so another node can still include it.
+                        if status == "invalid" || status == "dropped" {
+                            throw WalletError.network("The node removed the transaction from its pool. Check the explorer.")
                         }
                     }
                 }
