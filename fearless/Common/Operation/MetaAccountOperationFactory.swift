@@ -269,6 +269,42 @@ private extension MetaAccountOperationFactory {
         try keystore.saveKey(seed, with: tag)
     }
 
+    /// The key of a keystore file and the public key of the account it opens. The file names its
+    /// public key next to its secret and nothing in it binds the two, so the secret has to prove that
+    /// it signs for that account under the chosen key type. Otherwise the import would make an account
+    /// nobody can sign for, or put a stranger's key in the place of the wallet's own.
+    private func provenKey(
+        fromKeystore json: String,
+        password: String?,
+        cryptoType: CryptoType,
+        ethereumBased: Bool
+    ) throws -> (publicKey: Data, secretKey: Data) {
+        guard let data = json.data(using: .utf8) else {
+            throw AccountOperationFactoryError.invalidKeystore
+        }
+        let definition = try JSONDecoder().decode(KeystoreDefinition.self, from: data)
+        guard let keystore = try? KeystoreExtractor().extractFromDefinition(definition, password: password) else {
+            throw AccountOperationFactoryError.decryption
+        }
+
+        let publicKey: Data
+        if ethereumBased {
+            guard let privateKey = try? SECPrivateKey(rawData: keystore.secretKeyData) else {
+                throw AccountOperationFactoryError.decryption
+            }
+            publicKey = try SECKeyFactory().derive(fromPrivateKey: privateKey).publicKey().rawData()
+        } else {
+            publicKey = keystore.publicKeyData
+        }
+        guard AccountKeyProof.holds(
+            secretKey: keystore.secretKeyData, publicKey: publicKey,
+            cryptoType: cryptoType, ethereumBased: ethereumBased
+        ) else {
+            throw AccountOperationFactoryError.invalidKeystore
+        }
+        return (publicKey, keystore.secretKeyData)
+    }
+
     func saveUniversalWalletSeedBridgeContract(metaId: String) throws {
         let tag = KeystoreTagV2.universalWalletSecretSourceTagForMetaId(metaId)
         try keystore.saveKey(
@@ -624,62 +660,23 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
         isBackuped: Bool
     ) -> BaseOperation<MetaAccountModel> {
         keychainBoundOperation { factory in
-            let keystoreExtractor = KeystoreExtractor()
-
-            guard let substrateData = request.substrateKeystore.data(using: .utf8) else {
-                throw AccountOperationFactoryError.invalidKeystore
-            }
-
-            let substrateKeystoreDefinition = try JSONDecoder().decode(
-                KeystoreDefinition.self,
-                from: substrateData
+            let substrate = try factory.provenKey(
+                fromKeystore: request.substrateKeystore, password: request.substratePassword,
+                cryptoType: request.cryptoType, ethereumBased: false
             )
-
-            guard let substrateKeystore = try? keystoreExtractor
-                .extractFromDefinition(substrateKeystoreDefinition, password: request.substratePassword)
-            else {
-                throw AccountOperationFactoryError.decryption
-            }
-
-            let substratePublicKey: IRPublicKeyProtocol
-
-            switch request.cryptoType {
-            case .sr25519:
-                substratePublicKey = try SNPublicKey(rawData: substrateKeystore.publicKeyData)
-            case .ed25519:
-                substratePublicKey = try EDPublicKey(rawData: substrateKeystore.publicKeyData)
-            case .ecdsa:
-                substratePublicKey = try SECPublicKey(rawData: substrateKeystore.publicKeyData)
-            }
-
-            var ethereumKeystore: KeystoreData?
-            var ethereumPublicKey: IRPublicKeyProtocol?
-            var ethereumAddress: Data?
-            if let ethereumDataString = request.ethereumKeystore,
-               let ethereumData = ethereumDataString.data(using: .utf8) {
-                let ethereumKeystoreDefinition = try JSONDecoder().decode(
-                    KeystoreDefinition.self,
-                    from: ethereumData
+            let ethereum = try request.ethereumKeystore.map {
+                try factory.provenKey(
+                    fromKeystore: $0, password: request.ethereumPassword, cryptoType: .ecdsa, ethereumBased: true
                 )
-
-                ethereumKeystore = try? keystoreExtractor
-                    .extractFromDefinition(ethereumKeystoreDefinition, password: request.ethereumPassword)
-                guard let keystore = ethereumKeystore else {
-                    throw AccountOperationFactoryError.decryption
-                }
-
-                if let privateKey = try? SECPrivateKey(rawData: keystore.secretKeyData) {
-                    ethereumPublicKey = try SECKeyFactory().derive(fromPrivateKey: privateKey).publicKey()
-                    ethereumAddress = try ethereumPublicKey?.rawData().ethereumAddressFromPublicKey()
-                }
             }
 
             let metaId = UUID().uuidString
-            let accountId = try substratePublicKey.rawData().publicKeyToAccountId()
+            let accountId = try substrate.publicKey.publicKeyToAccountId()
+            let ethereumAddress = try ethereum?.publicKey.ethereumAddressFromPublicKey()
 
-            try factory.saveSecretKey(substrateKeystore.secretKeyData, metaId: metaId, ethereumBased: false)
-            if let ethereumKeystore = ethereumKeystore {
-                try factory.saveSecretKey(ethereumKeystore.secretKeyData, metaId: metaId, ethereumBased: true)
+            try factory.saveSecretKey(substrate.secretKey, metaId: metaId, ethereumBased: false)
+            if let ethereum {
+                try factory.saveSecretKey(ethereum.secretKey, metaId: metaId, ethereumBased: true)
             }
             if isBackuped {
                 factory.recoveryEvidence.recordWrittenRootItems(walletId: metaId, keystore: factory.keystore)
@@ -690,9 +687,9 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
                 name: request.username,
                 substrateAccountId: accountId,
                 substrateCryptoType: request.cryptoType.rawValue,
-                substratePublicKey: substratePublicKey.rawData(),
+                substratePublicKey: substrate.publicKey,
                 ethereumAddress: ethereumAddress,
-                ethereumPublicKey: ethereumPublicKey?.rawData(),
+                ethereumPublicKey: ethereum?.publicKey,
                 chainAccounts: [],
                 assetKeysOrder: nil,
                 canExportEthereumMnemonic: true,
@@ -830,45 +827,15 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
                 throw AccountOperationFactoryError.unsupportedNetwork
             }
 
-            let keystoreExtractor = KeystoreExtractor()
-
-            guard let data = request.keystore.data(using: .utf8) else {
-                throw AccountOperationFactoryError.invalidKeystore
-            }
-
-            let keystoreDefinition = try JSONDecoder().decode(
-                KeystoreDefinition.self,
-                from: data
+            let key = try factory.provenKey(
+                fromKeystore: request.keystore, password: request.password,
+                cryptoType: request.cryptoType, ethereumBased: request.isEthereum
             )
-
-            guard let keystore = try? keystoreExtractor
-                .extractFromDefinition(keystoreDefinition, password: request.password)
-            else {
-                throw AccountOperationFactoryError.decryption
-            }
-
-            let publicKey: IRPublicKeyProtocol
-            if request.isEthereum {
-                if let privateKey = try? SECPrivateKey(rawData: keystore.secretKeyData) {
-                    publicKey = try SECKeyFactory().derive(fromPrivateKey: privateKey).publicKey()
-                } else {
-                    throw AccountOperationFactoryError.decryption
-                }
-            } else {
-                switch request.cryptoType {
-                case .sr25519:
-                    publicKey = try SNPublicKey(rawData: keystore.publicKeyData)
-                case .ed25519:
-                    publicKey = try EDPublicKey(rawData: keystore.publicKeyData)
-                case .ecdsa:
-                    publicKey = try SECPublicKey(rawData: keystore.publicKeyData)
-                }
-            }
             let accountId = request.isEthereum ?
-                try publicKey.rawData().ethereumAddressFromPublicKey() : try publicKey.rawData().publicKeyToAccountId()
+                try key.publicKey.ethereumAddressFromPublicKey() : try key.publicKey.publicKeyToAccountId()
 
             try factory.saveSecretKey(
-                keystore.secretKeyData,
+                key.secretKey,
                 metaId: request.meta.metaId,
                 accountId: accountId,
                 ethereumBased: request.isEthereum
@@ -877,7 +844,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             let chainAccount = ChainAccountModel(
                 chainId: request.chainId,
                 accountId: accountId,
-                publicKey: publicKey.rawData(),
+                publicKey: key.publicKey,
                 cryptoType: request.cryptoType.rawValue,
                 ethereumBased: request.isEthereum
             )

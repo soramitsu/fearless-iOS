@@ -304,6 +304,26 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
         XCTAssertEqual(run.storedWallet?.hasBackup, false)
     }
 
+    /// The words, the seed and the key under the wallet's tags all belong to another account. Nothing
+    /// of it goes up, and the wallet is not marked as backed up.
+    func testWalletWhoseStoredKeyIsAnotherAccounts_whenBackedUp_thenNothingIsUploaded() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let other = try importWallet(phrase: otherPhrase, substratePath: "", keystore: keystore)
+        for tag in [
+            fearless.KeystoreTagV2.entropyTagForMetaId, fearless.KeystoreTagV2.substrateSeedTagForMetaId,
+            fearless.KeystoreTagV2.substrateSecretKeyTagForMetaId
+        ] as [(MetaAccountId, AccountId?) -> String] {
+            try keystore.saveKey(keystore.fetchKey(for: tag(other.metaId, nil)), with: tag(wallet.metaId, nil))
+        }
+
+        let run = try backUp(wallet, accounts: accountsOfBackupScreen(for: wallet), keystore: keystore)
+
+        XCTAssertEqual(run.error as? BackupCreatePasswordError, .incompleteBackupMaterial)
+        XCTAssertEqual(run.uploadCount, 0)
+        XCTAssertEqual(run.storedWallet?.hasBackup, false)
+    }
+
     // MARK: - Backup screen
 
     func testBackupScreen_whenTonWalletChoosesGoogleDrive_thenItExplainsAndOffersThePhraseInstead() throws {

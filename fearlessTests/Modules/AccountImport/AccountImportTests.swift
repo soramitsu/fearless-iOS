@@ -11,6 +11,8 @@ import IrohaCrypto
 import SoraFoundation
 import struct SSFModels.ChainAccountModel
 import class SSFModels.ChainModel
+import class SSFUtils.KeystoreBuilder
+import struct SSFUtils.KeystoreData
 
 private let nativeTonRecoveryFixture = "cluster notice abandon frost gospel boring element situate click mix vague replace imitate garment useful crater resource dose tenant theme foam ancient phrase slight"
 
@@ -3036,6 +3038,91 @@ extension AccountImportTests {
         operation = nil
         XCTAssertEqual(keys.snapshot, after, "Successful acknowledgement must seal keys before the operation is released")
         withExtendedLifetime((interactor, output)) {}
+    }
+}
+
+/// A keystore file names its public key next to its secret, and nothing in the file binds the two.
+extension AccountImportTests {
+    func testKeystoreOfAnAccountInTheWallet_whenItsSecretIsAnother_thenItIsRefusedAndTheKeyStays() throws {
+        let keys = GenericImportFaultKeychain()
+        let root = try genericOriginalWallet(keys)
+        let first = try genericImportOperation(.mnemonic, keys: keys, wallet: root)
+        first.start()
+        let wallet = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        (first as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+        let before = keys.snapshot
+        let account = try XCTUnwrap(
+            wallet.chainAccounts.first { $0.chainId == ChainAccountRecordsFixture.polkadotChainId }
+        )
+        let foreign = try SNKeyFactory().createKeypair(fromSeed: Data(repeating: 7, count: 32))
+        let json = try keystoreFile(secret: foreign.privateKey().rawData(), publicKey: account.publicKey, cryptoType: .sr25519)
+
+        let operation = MetaAccountOperationFactory(keystore: keys).importChainAccountOperation(
+            request: ChainAccountImportKeystoreRequest(
+                keystore: json, password: "public", username: wallet.name, cryptoType: .sr25519,
+                isEthereum: false, meta: wallet, chainId: ChainAccountRecordsFixture.polkadotChainId
+            )
+        )
+        operation.start()
+
+        assertRefused(operation)
+        XCTAssertEqual(keys.snapshot, before, "The account's own key is the only one that can sign for it")
+    }
+
+    func testKeystoreForANewWallet_whenItsKeyCannotSignForTheAccount_thenItIsRefusedAndNothingIsStored() throws {
+        let sr25519 = try SNKeyFactory().createKeypair(fromSeed: Data(repeating: 7, count: 32))
+        let other = try SNKeyFactory().createKeypair(fromSeed: Data(repeating: 8, count: 32))
+        let substrate = try keystoreFile(
+            secret: sr25519.privateKey().rawData(), publicKey: sr25519.publicKey().rawData(), cryptoType: .sr25519
+        )
+        let foreign = try keystoreFile(
+            secret: other.privateKey().rawData(), publicKey: sr25519.publicKey().rawData(), cryptoType: .sr25519
+        )
+        let ed25519URL = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: Constants.validEd25519KeystoreName, withExtension: "json"
+        ))
+        let unusableEthereum = try keystoreFile(
+            secret: Data(repeating: 0, count: 32), publicKey: Data(repeating: 2, count: 33), cryptoType: .ecdsa
+        )
+        let requests: [(json: String, password: String, ethereum: String?, cryptoType: CryptoType)] = try [
+            (foreign, "public", nil, .sr25519),
+            // The key type the user picked is not the file's.
+            (String(contentsOf: ed25519URL), Constants.validEd25519KeystorePassword, nil, .sr25519),
+            (substrate, "public", nil, .ed25519),
+            (substrate, "public", unusableEthereum, .sr25519)
+        ]
+        for request in requests {
+            let keys = GenericImportFaultKeychain()
+            let operation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(
+                request: MetaAccountImportKeystoreRequest(
+                    substrateKeystore: request.json, ethereumKeystore: request.ethereum,
+                    substratePassword: request.password, ethereumPassword: "public",
+                    username: "Public refused import", cryptoType: request.cryptoType
+                ), isBackuped: true
+            )
+            operation.start()
+            assertRefused(operation)
+            XCTAssertEqual(keys.snapshot, [:])
+        }
+    }
+
+    private func assertRefused(_ operation: BaseOperation<MetaAccountModel>, line: UInt = #line) {
+        XCTAssertThrowsError(
+            try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled), line: line
+        ) { error in
+            switch error as? AccountOperationFactoryError {
+            case .invalidKeystore, .decryption: break
+            default: XCTFail("\(error)", line: line)
+            }
+        }
+    }
+
+    private func keystoreFile(secret: Data, publicKey: Data, cryptoType: CryptoType) throws -> String {
+        let definition = try KeystoreBuilder().with(name: "Public file").build(
+            from: KeystoreData(address: nil, secretKeyData: secret, publicKeyData: publicKey, cryptoType: cryptoType),
+            password: "public", isEthereum: cryptoType == .ecdsa
+        )
+        return try XCTUnwrap(String(data: JSONEncoder().encode(definition), encoding: .utf8))
     }
 }
 

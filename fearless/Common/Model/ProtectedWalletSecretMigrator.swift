@@ -147,32 +147,10 @@ struct ProtectedWalletIdentityCheck: ProtectedWalletIdentityChecking {
         do {
             let signature = try SigningWrapper(keystore: keystore, metaId: wallet.metaId, accountResponse: account)
                 .sign(message)
-            let verified: Bool
-            if ethereumBased {
-                verified = try SECSignatureVerifier().verify(
-                    signature, forOriginalData: message.keccak256(),
-                    usingPublicKey: SECPublicKey(rawData: publicKey)
-                )
-            } else {
-                switch cryptoType {
-                case .sr25519:
-                    verified = try SNSignatureVerifier().verify(
-                        SNSignature(rawData: signature.rawData()),
-                        forOriginalData: message,
-                        using: SNPublicKey(rawData: publicKey)
-                    )
-                case .ed25519:
-                    verified = try EDSignatureVerifier().verify(
-                        signature, forOriginalData: message,
-                        usingPublicKey: EDPublicKey(rawData: publicKey)
-                    )
-                case .ecdsa:
-                    verified = try SECSignatureVerifier().verify(
-                        signature, forOriginalData: message.blake2b32(),
-                        usingPublicKey: SECPublicKey(rawData: publicKey)
-                    )
-                }
-            }
+            let verified = try AccountKeyProof.verify(
+                signature, message: message, publicKey: publicKey,
+                cryptoType: cryptoType, ethereumBased: ethereumBased
+            )
             return verified ? Self.verified : "mismatch"
         } catch {
             return "error:\(Self.describe(error))"
