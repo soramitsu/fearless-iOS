@@ -489,6 +489,31 @@ final class ProtectedWalletSecretMigrationTests: XCTestCase {
         XCTAssertEqual(fixture.protected.items[updated], Data("newer".utf8), "The newer bytes survive")
         XCTAssertNotNil(fixture.legacy.items[missingCopy])
         XCTAssertEqual(fixture.journal.record(for: fixture.wallet.metaId)?.reason, "copyMissing")
+        let router = fixture.router()
+        XCTAssertEqual(try router.fetchKey(for: updated), Data("newer".utf8), "And they are the ones that are read")
+        try router.saveKey(Data("newest".utf8), with: updated)
+        XCTAssertEqual(try router.fetchKey(for: updated), Data("newest".utf8))
+        XCTAssertEqual(try router.fetchKey(for: missingCopy), fixture.originals[missingCopy])
+    }
+
+    /// The passcode was removed and set again before the originals went. An import then replaces one
+    /// item. Its new bytes are the ones that are read, also after the move has stopped.
+    func testItemReplacedAfterItsCopyVanished_whenTheMoveStops_thenTheNewBytesAreRead() throws {
+        let fixture = try ProtectedFixture()
+        fixture.legacy.failDeleteAt = 1 // `verified`, every original still present
+        _ = fixture.migrator().migrateOffMain(fixture.wallet)
+        XCTAssertEqual(fixture.journal.record(for: fixture.wallet.metaId)?.state, .verified)
+        fixture.protected.removePasscode()
+        fixture.protected.passcodeSet = true
+        let tags = fixture.originals.keys.sorted()
+        let router = fixture.router()
+
+        try router.saveKey(Data("newer".utf8), with: tags[0])
+        XCTAssertThrowsError(try router.addKey(Data("other".utf8), with: tags[1]), "The original is still there")
+        XCTAssertEqual(fixture.migrator().recoverInterrupted(), [])
+
+        XCTAssertEqual(try router.fetchKey(for: tags[0]), Data("newer".utf8))
+        XCTAssertEqual(try router.fetchKey(for: tags[1]), fixture.originals[tags[1]])
     }
 
     func testCancelledSheetDefersAndTouchesNothing() throws {

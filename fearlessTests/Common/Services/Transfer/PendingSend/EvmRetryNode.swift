@@ -60,6 +60,8 @@ final class EvmRetryNode: Web3Provider {
     private var methods: [String] = []
     private var plannedBroadcasts: [Broadcast] = []
     private var currentGasPrice = EvmRetryNode.gasPrice
+    /// Another app's transactions of the account that wait in the pools, at the nonces after the mined ones.
+    var waitingElsewhere: UInt64 = 0
     var failNonceLookup = false
     var failReceiptLookup = false
     /// So many of the next receipts are asked of a node behind the one that counts the mined transactions, or of one
@@ -198,7 +200,7 @@ final class EvmRetryNode: Web3Provider {
             if failNonceLookup, params.last as? String == "latest" {
                 return .failure(Failure.lookupFailed)
             }
-            let count = params.last as? String == "pending" ? minedCount + UInt64(pool.count) : minedCount
+            let count = params.last as? String == "pending" ? minedCount + waitingElsewhere + UInt64(pool.count) : minedCount
             return .success("0x" + String(count, radix: 16))
         case "eth_gasPrice":
             return .success(currentGasPrice)
@@ -347,5 +349,17 @@ enum EvmPendingSendTestJournal {
         for suffix in ["", ".unreadable", ".unreadable_since"] {
             UserDefaults.standard.removeObject(forKey: key + suffix)
         }
+    }
+
+    /// Moves the scope's record into the past, as if its last copy had been signed `age` seconds ago.
+    static func age(_ scope: String, by age: TimeInterval) throws {
+        let record = try XCTUnwrap(PendingSendJournals.evm.record(for: scope))
+        try PendingSendJournals.evm.save(
+            EvmPendingSendRecord(
+                hash: record.hash, nonce: record.nonce, intent: record.intent, recordedAt: Date(timeIntervalSinceNow: -age),
+                earlierHashes: record.earlierHashes, cancelHashes: record.cancelHashes
+            ),
+            for: scope
+        )
     }
 }

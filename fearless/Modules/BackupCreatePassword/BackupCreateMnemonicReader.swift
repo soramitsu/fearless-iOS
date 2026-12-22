@@ -1,6 +1,8 @@
 import IrohaCrypto
 import SoraKeystore
+import SSFCrypto
 
+/// The words a Google Drive backup may use: only words that open both of the wallet's accounts.
 enum BackupCreateMnemonicReader {
     static func request(
         wallet: MetaAccountModel, substrate: ChainAccountInfo,
@@ -23,6 +25,30 @@ enum BackupCreateMnemonicReader {
         let substrateDerivationPath: String = try keystore.fetchDeriviationForAddress(substrateDerivationTag) ?? ""
         guard let ethereumDerivationPath = try keystore.fetchDeriviationForAddress(ethereumDerivationTag) else {
             throw ConvenienceError(error: "Can't fetch derivation path for ethereum account")
+        }
+
+        // The phrase is the wallet's backup only if importing it recreates both of its accounts.
+        let derivation = MetaAccountOperationFactory(keystore: keystore)
+        // A wallet imported with an earlier browser extension's account restores it: the restore
+        // picks the rule whose account the backup is filed under (SubstratePasswordRule).
+        let substrateRestores = try derivation.entropyReproducesPublicKey(
+            entropy,
+            derivationPath: substrateDerivationPath,
+            cryptoType: substrate.account.cryptoType,
+            publicKey: substrate.account.publicKey
+        )
+        let ethereumAddress = try derivation.publicKeyForExportEntropy(
+            entropy,
+            derivationPath: ethereumDerivationPath,
+            cryptoType: .ecdsa,
+            ethereumBased: true
+        ).ethereumAddressFromPublicKey()
+
+        guard
+            substrateRestores,
+            ethereumAddress == ethereum.account.accountId
+        else {
+            throw BackupCreatePasswordError.unverifiedRecoveryPhrase
         }
 
         return MetaAccountImportMnemonicRequest(

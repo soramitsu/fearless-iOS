@@ -48,7 +48,8 @@ extension EvmPendingSendGate {
     static func decideCancel(
         record: EvmPendingSendRecord?,
         latestNonce: EvmNonceLookup,
-        receipt: EvmReceiptLookup
+        receipt: EvmReceiptLookup,
+        now: Date = Date()
     ) -> EvmCancelDecision {
         guard let record else {
             return .noRecord
@@ -69,7 +70,9 @@ extension EvmPendingSendGate {
             }
             return .priorSendSucceeded(hash: hash)
         case .notFound:
-            return mined > record.nonce ? .priorSendUnverified(hash: record.hash) : .cancel(nonce: record.nonce)
+            return nonceIsSpent(record: record, mined: mined, now: now)
+                ? .priorSendUnverified(hash: record.hash)
+                : .cancel(nonce: record.nonce)
         }
     }
 }

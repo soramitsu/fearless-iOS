@@ -109,7 +109,11 @@ final class SendDependencyGateTests: XCTestCase {
             chain: chain,
             client: client,
             mnemonicProvider: mnemonicProvider,
-            sendGate: UniversalSendGate(policy: .production, remoteConfig: { remoteConfig.config })
+            sendGate: UniversalSendGate(policy: .production, remoteConfig: { remoteConfig.config }),
+            pendingStore: BitcoinPendingBroadcastStore(
+                userDefaults: try XCTUnwrap(UserDefaults(suiteName: "SendDependencyGateTests.\(UUID().uuidString)")),
+                logger: nil
+            )
         )
         let transfer = Self.bitcoinTransfer(chain: chain)
 

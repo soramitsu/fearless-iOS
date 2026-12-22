@@ -304,6 +304,47 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
         XCTAssertEqual(run.storedWallet?.hasBackup, false)
     }
 
+    /// The words, the seed and the key under the wallet's tags all belong to another account. Nothing
+    /// of it goes up, and the wallet is not marked as backed up.
+    func testWalletWhoseStoredKeyIsAnotherAccounts_whenBackedUp_thenNothingIsUploaded() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let other = try importWallet(phrase: otherPhrase, substratePath: "", keystore: keystore)
+        for tag in [
+            fearless.KeystoreTagV2.entropyTagForMetaId, fearless.KeystoreTagV2.substrateSeedTagForMetaId,
+            fearless.KeystoreTagV2.substrateSecretKeyTagForMetaId
+        ] as [(MetaAccountId, AccountId?) -> String] {
+            try keystore.saveKey(keystore.fetchKey(for: tag(other.metaId, nil)), with: tag(wallet.metaId, nil))
+        }
+
+        let run = try backUp(wallet, accounts: accountsOfBackupScreen(for: wallet), keystore: keystore)
+
+        XCTAssertEqual(run.error as? BackupCreatePasswordError, .incompleteBackupMaterial)
+        XCTAssertEqual(run.uploadCount, 0)
+        XCTAssertEqual(run.storedWallet?.hasBackup, false)
+    }
+
+    func testMnemonicReader_whenTheStoredWordsAreAnotherAccounts_thenItRefusesThem() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let content = try GoogleDriveBackupContent(wallet: wallet, accounts: accountsOfBackupScreen(for: wallet))
+        let ethereum = try XCTUnwrap(content.ethereum)
+        let request = {
+            try BackupCreateMnemonicReader.request(
+                wallet: wallet, substrate: content.substrate, ethereum: ethereum, keystore: keystore
+            )
+        }
+        XCTAssertEqual(try request().mnemonic.toString(), walletPhrase)
+
+        try keystore.saveKey(
+            IRMnemonicCreator().mnemonic(fromList: otherPhrase).entropy(),
+            with: fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId)
+        )
+        XCTAssertThrowsError(try request()) { error in
+            XCTAssertEqual(error as? BackupCreatePasswordError, .unverifiedRecoveryPhrase)
+        }
+    }
+
     // MARK: - Backup screen
 
     func testBackupScreen_whenTonWalletChoosesGoogleDrive_thenItExplainsAndOffersThePhraseInstead() throws {

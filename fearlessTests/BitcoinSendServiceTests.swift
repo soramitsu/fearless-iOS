@@ -93,7 +93,8 @@ final class BitcoinSendServiceTests: XCTestCase {
             wallet: wallet,
             chain: chain,
             client: client,
-            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: Self.mnemonic)
+            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: Self.mnemonic),
+            pendingStore: try Self.isolatedStore()
         )
         let transfer = Self.transfer(chain: chain)
 
@@ -130,7 +131,8 @@ final class BitcoinSendServiceTests: XCTestCase {
             wallet: wallet,
             chain: chain,
             client: client,
-            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: nil)
+            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: nil),
+            pendingStore: try Self.isolatedStore()
         )
 
         do {
@@ -163,7 +165,8 @@ final class BitcoinSendServiceTests: XCTestCase {
             wallet: wallet,
             chain: chain,
             client: client,
-            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: Self.otherMnemonic)
+            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: Self.otherMnemonic),
+            pendingStore: try Self.isolatedStore()
         )
 
         do {
@@ -194,12 +197,19 @@ final class BitcoinSendServiceTests: XCTestCase {
             wallet: wallet,
             chain: chain,
             client: client,
-            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: Self.mnemonic)
+            mnemonicProvider: FakeBitcoinMnemonicProvider(mnemonic: Self.mnemonic),
+            pendingStore: try Self.isolatedStore()
         )
 
         _ = try await service.estimateFee(for: Self.transfer(chain: chain))
 
         XCTAssertEqual(client.lastUtxosAddress, indexOneAddress)
+    }
+
+    /// Not the store every service shares by default: another test's unresolved transfer holds the same account there.
+    private static func isolatedStore() throws -> BitcoinPendingBroadcastStore {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "BitcoinSendServiceTests.\(UUID().uuidString)"))
+        return BitcoinPendingBroadcastStore(userDefaults: defaults, logger: nil)
     }
 
     private final class FakeBitcoinIndexerClient: BitcoinIndexerClientProtocol {

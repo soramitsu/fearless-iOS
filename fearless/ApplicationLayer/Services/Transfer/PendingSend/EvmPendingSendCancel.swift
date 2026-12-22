@@ -189,7 +189,12 @@ extension EvmPendingSendGuard {
         }
 
         let (latestNonce, receipt) = await settlement(of: record, sender: sender)
-        let decision = EvmPendingSendGate.decideCancel(record: record, latestNonce: latestNonce, receipt: receipt)
+        let decision = EvmPendingSendGate.decideCancel(
+            record: record,
+            latestNonce: latestNonce,
+            receipt: receipt,
+            now: now()
+        )
         if decision.clearsRecord {
             journal.remove(scope: scope, now: now()) { $0.hash == record.hash }
         }

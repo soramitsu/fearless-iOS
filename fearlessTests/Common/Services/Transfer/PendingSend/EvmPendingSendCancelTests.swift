@@ -259,6 +259,34 @@ final class EvmPendingSendCancelTests: XCTestCase {
         XCTAssertEqual(node.landed.map(\.hash), [original])
     }
 
+    /// A cancel takes the payment's nonce, so behind a nonce that nobody uses it can't be mined either.
+    func testACancelBehindANonceNobodyUsedHoldsTheAccountForADayAndNoLonger() async throws {
+        node.waitingElsewhere = 1
+        let original = try await unresolvedTransfer()
+        node.waitingElsewhere = 0
+        node.dropPool()
+        node.gasEstimate = "0x5208"
+        let quote = try await quoteCancel().get()
+        XCTAssertEqual(quote.nonce, 8)
+        _ = try await cancel(confirmed: quote.maximumFee).get()
+        node.dropPool()
+
+        let held = await submit(EthereumTransferFixture.transfer(amount: 600))
+        XCTAssertEqual(held.error as? PendingSendError, .priorSendUnresolved(canReplace: false))
+
+        try EvmPendingSendTestJournal.age(scope, by: 24 * 60 * 60)
+        let quoted = await quoteCancel()
+        XCTAssertEqual(quoted.error as? PendingSendError, .priorSendUnverified(hash: original))
+        let told = await submit(EthereumTransferFixture.transfer(amount: 600))
+        XCTAssertEqual(told.error as? PendingSendError, .priorSendUnverified(hash: original))
+        XCTAssertEqual(node.broadcasts.map(\.nonce), [8, 8], "The transfer and its cancel")
+
+        PendingSendReceipts.seen(hash: original)
+        let next = await submit(EthereumTransferFixture.transfer(amount: 600))
+        XCTAssertNotNil(next.hash)
+        XCTAssertEqual(node.broadcasts.last?.nonce, 7)
+    }
+
     func testUnknownCancelBroadcastKeepsBoth() async throws {
         let original = try await unresolvedTransfer()
         node.gasEstimate = "0x5208"
@@ -436,9 +464,19 @@ final class EvmCancelGateTests: XCTestCase {
             .cancel(nonce: 7)
         )
         XCTAssertEqual(
-            EvmPendingSendGate.decideCancel(record: record(cancels: ["0xc7"]), latestNonce: .value(6), receipt: .notFound),
+            EvmPendingSendGate.decideCancel(
+                record: record(cancels: ["0xc7"]), latestNonce: .value(6), receipt: .notFound, now: recordedAt
+            ),
             .cancel(nonce: 7),
             "A recorded cancel can be priced again"
+        )
+        XCTAssertEqual(
+            EvmPendingSendGate.decideCancel(
+                record: record(cancels: ["0xc7"]), latestNonce: .value(6), receipt: .notFound,
+                now: recordedAt.addingTimeInterval(EvmPendingSendGate.nonceGapHold)
+            ),
+            .priorSendUnverified(hash: "0xh7"),
+            "A day behind an unused nonce ends the hold"
         )
         let unverified = EvmPendingSendGate.decideCancel(record: record(), latestNonce: .value(8), receipt: .notFound)
         XCTAssertEqual(unverified, .priorSendUnverified(hash: "0xh7"))

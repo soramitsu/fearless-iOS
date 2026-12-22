@@ -250,6 +250,61 @@ final class EthereumTransferRetryTests: XCTestCase {
         XCTAssertEqual(node.broadcasts.last?.nonce, 8)
     }
 
+    // MARK: - Defect: a payment behind a nonce that nobody uses held the account for good
+
+    /// The payment took the nonce after another app's waiting transaction, and that one was dropped. Nothing can be
+    /// mined at the payment's nonce any more, and it held the account until something used the nonce before it.
+    func testASendBehindANonceNobodyUsedHoldsTheAccountForADayAndNoLonger() async throws {
+        let firstHash = try await submitBehindADroppedTransaction()
+
+        for age in [0, dayInSeconds - 600] {
+            try EvmPendingSendTestJournal.age(scope, by: age)
+            let refused = await submit(EthereumTransferFixture.transfer(amount: 600))
+            XCTAssertEqual(refused.error as? PendingSendError, .priorSendUnresolved(canReplace: true), "\(age)")
+        }
+
+        try EvmPendingSendTestJournal.age(scope, by: dayInSeconds)
+        for amount in [500, 600] {
+            let told = await submit(EthereumTransferFixture.transfer(amount: BigUInt(amount)))
+            XCTAssertEqual(told.error as? PendingSendError, .priorSendUnverified(hash: firstHash), "\(amount)")
+        }
+        XCTAssertEqual(node.broadcasts.count, 1, "Nothing was signed")
+
+        PendingSendReceipts.seen(hash: firstHash)
+        let next = await submit(EthereumTransferFixture.transfer(amount: 600))
+        XCTAssertNotNil(next.hash)
+        XCTAssertEqual(node.broadcasts.map(\.nonce), [8, 7], "The next payment takes the nonce that was missing")
+    }
+
+    /// Nodes count from when they got a copy, so one signed again can be mined for as long as the first could.
+    func testACopySignedAgainBehindAnUnusedNonceStartsTheDayAnew() async throws {
+        _ = try await submitBehindADroppedTransaction()
+        try EvmPendingSendTestJournal.age(scope, by: dayInSeconds - 600)
+
+        node.setGasPrice("0x70")
+        let again = await submit(EthereumTransferFixture.transfer(amount: 500))
+        XCTAssertEqual(again.hash, node.broadcasts.last?.hash)
+        XCTAssertEqual(node.broadcasts.map(\.nonce), [8, 8])
+
+        let record = try XCTUnwrap(PendingSendJournals.evm.record(for: scope))
+        XCTAssertLessThan(abs(record.recordedAt.timeIntervalSinceNow), 60)
+        let other = await submit(EthereumTransferFixture.transfer(amount: 600))
+        XCTAssertEqual(other.error as? PendingSendError, .priorSendUnresolved(canReplace: true))
+    }
+
+    private let dayInSeconds: TimeInterval = 24 * 60 * 60
+
+    private func submitBehindADroppedTransaction() async throws -> String {
+        node.waitingElsewhere = 1
+        node.plan(.acceptAndLoseReply)
+        _ = await submit(EthereumTransferFixture.transfer(amount: 500))
+        node.waitingElsewhere = 0
+        node.dropPool()
+        let sent = try XCTUnwrap(node.broadcasts.first)
+        XCTAssertEqual(sent.nonce, 8)
+        return sent.hash
+    }
+
     func testLookupFailureRefusesAndKeepsTheRecord() async throws {
         node.plan(.acceptAndLoseReply)
         _ = await submit(EthereumTransferFixture.transfer(amount: 500))

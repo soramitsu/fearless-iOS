@@ -255,26 +255,141 @@ final class EthereumNodeFailoverTests: XCTestCase {
         XCTAssertEqual(node.broadcasts.count, 1, "The cancel never reached the node")
     }
 
-    /// The library itself, on a socket the node has closed: it answers the failed write twice.
-    func testTheSocketLibrarysSecondAnswerIsDropped() throws {
-        let node = try LoopbackSocketNode(test: self)
-        let library = try Web3WebSocketProvider(wsUrl: node.url, timeout: .milliseconds(500))
-        let raw = AnswerCounter(), answered = AnswerCounter()
-        let provider = EthereumNodeProvider(
-            url: try XCTUnwrap(URL(string: node.url)),
-            transport: CountingTransport(transport: library, answers: raw),
-            expectedChainId: nil
-        )
+    // MARK: - Socket
+
+    /// A block head that arrives in the same moment as the subscription's id is not lost.
+    func testASocketAnswersRequestsAndDeliversTheEventsOfASubscription() throws {
+        let node = try LoopbackSocketNode(test: self) { request in
+            switch request.method {
+            case "eth_gasPrice": return [request.answer("\"0x10\"")]
+            case "eth_subscribe":
+                return [request.answer("\"0xsub\""), .event(subscription: "0xsub", result: "\"0x1\"")]
+            case "eth_unsubscribe": return [request.answer("true"), .event(subscription: "0xsub", result: "\"0x2\"")]
+            default: return [request.refusal(code: -32601, message: "no such method")]
+            }
+        }
+        let socket = try EthereumSocketTransport(url: node.url, timeout: 5)
+
+        let price = expectation(description: "the price")
+        socket.send(request: Self.request("eth_gasPrice")) { (response: Web3Response<EthereumQuantity>) in
+            XCTAssertEqual(response.result?.quantity, 16)
+            price.fulfill()
+        }
+        let refusal = expectation(description: "the refusal")
+        socket.send(request: Self.request("eth_none")) { (response: Web3Response<String>) in
+            XCTAssertEqual((response.error as? RPCResponse<String>.Error)?.code, -32601)
+            refusal.fulfill()
+        }
+        let subscribed = expectation(description: "the subscription"), head = expectation(description: "one event")
+        socket.subscribe(request: Self.request("eth_subscribe"), response: { response in
+            XCTAssertEqual(response.result, "0xsub")
+            subscribed.fulfill()
+        }, onEvent: { (event: Web3Response<String>) in
+            XCTAssertEqual(event.result, "0x1", "No event after unsubscribing")
+            head.fulfill()
+        })
+        wait(for: [price, refusal, subscribed, head], timeout: 10)
+
+        let unsubscribed = expectation(description: "unsubscribed")
+        socket.unsubscribe(subscriptionId: "0xsub") { success in
+            XCTAssertTrue(success)
+            unsubscribed.fulfill()
+        }
+        wait(for: [unsubscribed], timeout: 10)
+        waitUntil(0.3) { false }
+    }
+
+    /// The library answered it twice, which stopped the app; and nothing may write a signed transaction again.
+    func testARequestWhoseConnectionEndsIsAnsweredOnceAndNeverWrittenAgain() throws {
+        let node = try LoopbackSocketNode(test: self) { request in
+            request.method == "eth_gasPrice" ? [request.answer("\"0x10\"")] : []
+        }
+        let socket = try EthereumSocketTransport(url: node.url, timeout: 2)
+        let sent = AnswerCounter(), events = AnswerCounter(), subscribed = AnswerCounter()
+        var failure: Error?
+        socket.send(request: Self.request("eth_sendRawTransaction")) { (response: Web3Response<String>) in
+            failure = response.error
+            sent.add()
+        }
+        socket.subscribe(request: Self.request("eth_subscribe"), response: { _ in subscribed.add() },
+                         onEvent: { (_: Web3Response<String>) in events.add() })
+        waitUntil(10) { node.methods.count == 2 }
+        node.closePeers()
+        waitUntil(10) { sent.count == 1 && subscribed.count == 1 }
+
+        let next = expectation(description: "the next request opens a new connection")
+        socket.send(request: Self.request("eth_gasPrice")) { (response: Web3Response<EthereumQuantity>) in
+            XCTAssertEqual(response.result?.quantity, 16)
+            next.fulfill()
+        }
+        wait(for: [next], timeout: 10)
+        waitUntil(2.5) { false }
+
+        XCTAssertEqual(node.methods, ["eth_sendRawTransaction", "eth_subscribe", "eth_gasPrice"])
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(subscribed.count, 1)
+        XCTAssertEqual(events.count, 0, "Nothing was subscribed to")
+        XCTAssertEqual(failure as? EthereumSocketTransport.Failure, .connectionEnded)
+        XCTAssertFalse(try EvmBroadcastFailure.isDefiniteRefusal(XCTUnwrap(failure)), "It may have been sent")
+        XCTAssertTrue(try EthereumNodeFailure.isNodeFailure(XCTUnwrap(failure)))
+    }
+
+    func testAnEndedConnectionEndsItsSubscriptionsOnce() throws {
+        let node = try LoopbackSocketNode(test: self) { [$0.answer("\"0xsub\"")] }
+        let socket = try EthereumSocketTransport(url: node.url, timeout: 5)
+        let subscribed = AnswerCounter(), ended = AnswerCounter()
+        socket.subscribe(request: Self.request("eth_subscribe"), response: { _ in subscribed.add() },
+                         onEvent: { (event: Web3Response<String>) in
+                             guard case .subscriptionCancelled? = event.error as? Web3Response<String>.Error else {
+                                 return XCTFail("\(event.status)")
+                             }
+                             ended.add()
+                         })
+        waitUntil(10) { subscribed.count == 1 }
+        node.closePeers()
+        waitUntil(10) { ended.count == 1 }
+        waitUntil(0.3) { false }
+        XCTAssertEqual(ended.count, 1)
+    }
+
+    func testASilentNodeAndANodeThatIsGoneEndEveryWait() throws {
+        let node = try LoopbackSocketNode(test: self) { _ in [] }
+        var socket: EthereumSocketTransport? = try EthereumSocketTransport(url: node.url, timeout: 0.5)
+        let answered = expectation(description: "answered although the app let the node go")
+        socket?.send(request: Self.request("eth_gasPrice")) { (response: Web3Response<EthereumQuantity>) in
+            XCTAssertEqual(response.error as? EthereumSocketTransport.Failure, .timeout)
+            XCTAssertFalse(EvmBroadcastFailure.isDefiniteRefusal(EthereumSocketTransport.Failure.timeout))
+            answered.fulfill()
+        }
+        socket = nil
+        wait(for: [answered], timeout: 10)
+
         node.close()
-        waitUntil(10) { library.webSocket.isClosed }
+        XCTAssertThrowsError(try EthereumSocketTransport(url: node.url, timeout: 2)) { error in
+            XCTAssertEqual(error as? EthereumSocketTransport.Failure, .notConnected)
+        }
+    }
 
-        provider.send(
-            request: BasicRPCRequest(id: 1, jsonrpc: Web3.jsonrpc, method: "eth_gasPrice", params: [])
-        ) { (_: Web3Response<EthereumQuantity>) in answered.add() }
+    /// The library stopped the app when a request went out just after connecting, and when it was released just then.
+    func testASocketCanBeUsedAndReleasedAtAnyMoment() throws {
+        let node = try LoopbackSocketNode(test: self) { [$0.answer("\"0x10\"")] }
+        let answers = AnswerCounter()
+        for round in 0 ..< 60 {
+            let socket = try EthereumSocketTransport(url: node.url, timeout: 5)
+            guard round % 3 != 0 else {
+                continue
+            }
+            socket.send(request: Self.request("eth_gasPrice")) { (_: Web3Response<EthereumQuantity>) in answers.add() }
+            if round % 3 == 1 {
+                Thread.sleep(forTimeInterval: Double(round) / 20000)
+            }
+        }
+        waitUntil(20) { answers.count == 40 }
+        XCTAssertEqual(answers.count, 40)
+    }
 
-        waitUntil(10) { raw.count == 2 }
-        XCTAssertEqual(raw.count, 2)
-        XCTAssertEqual(answered.count, 1)
+    private static func request(_ method: String) -> BasicRPCRequest {
+        BasicRPCRequest(id: 1, jsonrpc: Web3.jsonrpc, method: method, params: [])
     }
 
     private func transferKey() throws -> EthereumPrivateKey {
@@ -875,30 +990,40 @@ private final class AnswerCounter {
     }
 }
 
-private struct CountingTransport: Web3Provider {
-    let transport: Web3Provider
-    let answers: AnswerCounter
+/// A WebSocket node on this machine, which answers each request with the frames `reply` returns.
+private final class LoopbackSocketNode {
+    struct Request {
+        let id: Int
+        let method: String
 
-    func send<Params, Result>(request: RPCRequest<Params>, response: @escaping Web3ResponseCompletion<Result>) {
-        transport.send(request: request) { (answer: Web3Response<Result>) in
-            response(answer)
-            answers.add()
+        func answer(_ result: String) -> Frame { Frame(text: "{\"jsonrpc\":\"2.0\",\"id\":\(id),\"result\":\(result)}") }
+
+        func refusal(code: Int, message: String) -> Frame {
+            Frame(text: "{\"jsonrpc\":\"2.0\",\"id\":\(id),\"error\":{\"code\":\(code),\"message\":\"\(message)\"}}")
         }
     }
-}
 
-/// A WebSocket node on this machine that accepts connections until it is closed, and says nothing.
-private final class LoopbackSocketNode {
-    let url: String
-    private let listener: NWListener
-    private let queue: DispatchQueue
-    private let peers = Peers()
+    struct Frame {
+        let text: String
 
-    private final class Peers {
-        var connections: [NWConnection] = []
+        static func event(subscription: String, result: String) -> Frame {
+            Frame(text: "{\"jsonrpc\":\"2.0\",\"method\":\"eth_subscription\",\"params\":"
+                + "{\"subscription\":\"\(subscription)\",\"result\":\(result)}}")
+        }
     }
 
-    init(test: XCTestCase) throws {
+    let url: URL
+    private let listener: NWListener
+    private let queue: DispatchQueue
+    private let state = State()
+
+    /// Used on `queue` only.
+    private final class State {
+        var connections: [NWConnection] = []
+        var methods: [String] = []
+    }
+
+    init(test: XCTestCase, reply: @escaping (Request) -> [Frame]) throws {
         let parameters = NWParameters.tcp
         parameters.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0)
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
@@ -909,19 +1034,48 @@ private final class LoopbackSocketNode {
         listener.stateUpdateHandler = { state in
             if case .ready = state { ready.fulfill() }
         }
-        listener.newConnectionHandler = { [peers] peer in
-            peers.connections.append(peer)
+        listener.newConnectionHandler = { [state] peer in
+            state.connections.append(peer)
             peer.start(queue: queue)
+            Self.serve(peer, state: state, reply: reply)
         }
         listener.start(queue: queue)
         test.wait(for: [ready], timeout: 10)
-        url = "ws://127.0.0.1:\(try XCTUnwrap(listener.port).rawValue)"
+        url = try XCTUnwrap(URL(string: "ws://127.0.0.1:\(XCTUnwrap(listener.port).rawValue)"))
+    }
+
+    /// The methods of the requests that arrived, in order.
+    var methods: [String] { queue.sync { state.methods } }
+
+    func closePeers() {
+        queue.sync {
+            state.connections.forEach { $0.forceCancel() }
+            state.connections = []
+        }
     }
 
     func close() {
-        queue.sync {
-            listener.cancel()
-            peers.connections.forEach { $0.forceCancel() }
+        queue.sync { listener.cancel() }
+        closePeers()
+    }
+
+    private static func serve(_ peer: NWConnection, state: State, reply: @escaping (Request) -> [Frame]) {
+        peer.receiveMessage { data, _, _, error in
+            guard error == nil else {
+                return
+            }
+            if let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let id = json["id"] as? Int, let method = json["method"] as? String {
+                state.methods.append(method)
+                for frame in reply(Request(id: id, method: method)) {
+                    peer.send(
+                        content: Data(frame.text.utf8),
+                        contentContext: .init(identifier: "text", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)]),
+                        completion: .idempotent
+                    )
+                }
+            }
+            serve(peer, state: state, reply: reply)
         }
     }
 }

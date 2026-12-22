@@ -36,6 +36,7 @@ struct EvmPendingSendRecord: Codable, Equatable {
     let hash: String
     let nonce: UInt64
     let intent: EvmSendIntent
+    /// When `hash` was signed: a copy signed again sets it anew, a cancel does not.
     let recordedAt: Date
     /// Transactions signed earlier at the same nonce for the same intent. They share the nonce with `hash`, so at most
     /// one of them all can be mined, and any of them may be the one that is.
@@ -138,8 +139,8 @@ enum EvmPriorSendDecision: Equatable {
     case priorSendReverted
     /// The nonce is used and no recorded transaction shows a receipt. Another transaction may have used it, but the
     /// node asked for the receipt may also be behind the one that gave the nonce, or may have pruned it: whether the
-    /// funds moved is unknown. This send stops and says so with the recorded hash. The record stays until the user has
-    /// seen that.
+    /// funds moved is unknown. Or a nonce before the recorded one is still unused after `EvmPendingSendGate.nonceGapHold`.
+    /// This send stops and says so with the recorded hash. The record stays until the user has seen that.
     case priorSendUnverified(hash: String)
     /// Still unresolved, and this send has the same intent: it is signed again at the recorded nonce, so at most one
     /// of the two can be mined.
@@ -179,6 +180,19 @@ enum EvmPriorSendDecision: Equatable {
 }
 
 enum EvmPendingSendGate {
+    /// How long a send is held whose nonce comes after an unused one. New sends take the nonce after those of the
+    /// waiting transactions, another app's included. When one of those is dropped, neither the send nor its cancel can
+    /// be mined until something fills the gap, which may be never. Nodes keep such a transaction for hours (geth 3,
+    /// Besu 13); while one has it, a new payment could fill the gap and let the old one be mined too.
+    static let nonceGapHold: TimeInterval = 24 * 60 * 60
+
+    /// Whether the record's nonce can no longer be waited for: it was used, or it still comes after an unused one a day
+    /// after its last copy was signed. A clock that is off by more than a day either way can't tell how much is left.
+    static func nonceIsSpent(record: EvmPendingSendRecord, mined: UInt64, now: Date) -> Bool {
+        mined > record.nonce ||
+            (mined < record.nonce && abs(now.timeIntervalSince(record.recordedAt)) >= nonceGapHold)
+    }
+
     /// Decides what a new send from the record's sender on the record's chain may do.
     ///
     /// The nonce must be read before the receipts. Read the other way round, a transaction mined between the two reads
@@ -187,7 +201,8 @@ enum EvmPendingSendGate {
         record: EvmPendingSendRecord?,
         intent: EvmSendIntent,
         latestNonce: EvmNonceLookup,
-        receipt: EvmReceiptLookup
+        receipt: EvmReceiptLookup,
+        now: Date = Date()
     ) -> EvmPriorSendDecision {
         guard let record else {
             return .noPriorSend
@@ -208,7 +223,7 @@ enum EvmPendingSendGate {
             }
             return .priorSendSucceeded(hash: hash)
         case .notFound:
-            if mined > record.nonce {
+            if nonceIsSpent(record: record, mined: mined, now: now) {
                 return .priorSendUnverified(hash: record.hash)
             }
             if !record.cancelHashes.isEmpty {

@@ -17,6 +17,8 @@ protocol KeystoreExportWrapperProtocol {
 
 enum KeystoreExportWrapperError: Error {
     case unsupportedCryptoType
+    /// The stored key does not open this account: a file made of it would restore nothing.
+    case keyDoesNotMatchAccount
 }
 
 final class KeystoreExportWrapper: KeystoreExportWrapperProtocol {
@@ -54,6 +56,13 @@ final class KeystoreExportWrapper: KeystoreExportWrapperProtocol {
 
         guard let cryptoType = CryptoType(onChainType: chainAccount.cryptoType.rawValue) else {
             throw KeystoreExportWrapperError.unsupportedCryptoType
+        }
+
+        guard AccountKeyProof.holds(
+            secretKey: secretKey, publicKey: chainAccount.publicKey,
+            cryptoType: cryptoType, ethereumBased: chainAccount.isEthereumBased
+        ) else {
+            throw KeystoreExportWrapperError.keyDoesNotMatchAccount
         }
 
         let keystoreData = KeystoreData(
