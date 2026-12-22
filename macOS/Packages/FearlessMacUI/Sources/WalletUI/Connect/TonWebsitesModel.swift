@@ -223,7 +223,7 @@ public final class TonWebsitesModel {
             } catch {
                 guard !Task.isCancelled, transaction == request else { return }
                 failure = error.localizedDescription
-                try? await transport.finish(request, outcome: .invalid(error.localizedDescription))
+                try? await transport.finish(request, outcome: .invalid(error.websiteMessage))
             }
         }
     }
@@ -257,7 +257,7 @@ public final class TonWebsitesModel {
                 }
                 failure = error.localizedDescription
                 if transaction == request, (error as? WalletError) != .wrongPassword {
-                    try? await transport.finish(request, outcome: .failed(error.localizedDescription))
+                    try? await transport.finish(request, outcome: .failed(error.websiteMessage))
                 }
             }
         }

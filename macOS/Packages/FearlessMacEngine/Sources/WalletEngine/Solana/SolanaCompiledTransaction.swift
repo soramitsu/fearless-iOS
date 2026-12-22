@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import WalletCore
 
-enum SolanaSwapError: LocalizedError {
+enum SolanaSwapError: LocalizedError, WebsiteReply {
     case malformed, unsupported, accounts, limits, stale
 
     var errorDescription: String? {

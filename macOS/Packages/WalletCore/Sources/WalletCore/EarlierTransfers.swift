@@ -80,6 +80,13 @@ public struct EarlierTransferNotice: Hashable, Sendable {
     /// The whole message, every hash in full on its own line.
     public var message: String { ([summary] + hashes).joined(separator: "\n") }
 
+    /// What a website may know. It names no transfer.
+    public var websiteMessage: String {
+        receipts.count == entries.count && entries.contains { $0.state == .told(.reachedNetwork) }
+            ? "An earlier transaction from this account went through."
+            : "An earlier transaction from this account is unresolved."
+    }
+
     private static func text(_ state: State, several: Bool) -> String {
         switch state {
         case .mayStillLand:

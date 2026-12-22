@@ -247,9 +247,11 @@ public final class SolanaConnectModel {
         }
     }
 
+    /// The website hears fixed text: every `JSONRPCError` here is this app's own. The
+    /// user's message keeps the details.
     private func reject(_ request: Request, error: Error, reply: JSONRPCError? = nil, code: Int = 4200) {
-        let reply = reply ?? (error as? JSONRPCError) ?? JSONRPCError(code: code, message: error.localizedDescription)
-        failure = reply.message
+        let reply = reply ?? (error as? JSONRPCError) ?? JSONRPCError(code: code, message: error.websiteMessage)
+        failure = (error as? JSONRPCError)?.message ?? error.localizedDescription
         Task { try? await transport.respond(request, result: .error(reply)) }
     }
 

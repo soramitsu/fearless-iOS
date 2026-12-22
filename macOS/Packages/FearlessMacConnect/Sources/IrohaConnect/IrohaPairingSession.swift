@@ -132,7 +132,7 @@ final class IrohaPairingSession {
                 pendingTransaction = tx
                 return .transaction(tx)
             } catch {
-                return try .reply(denial(code: "INVALID_TRANSACTION", message: error.localizedDescription))
+                return try .reply(denial(code: "INVALID_TRANSACTION", message: error.websiteMessage))
             }
         case .serverEvent:
             return .ignored

@@ -216,6 +216,15 @@ final class IrohaEarlierTransferTests: XCTestCase {
         XCTAssertNotNil(try site.answer().range(of: Data("USER_DENIED".utf8)))
     }
 
+    func testAnUnreadableTransactionGetsAFixedAnswer() async throws {
+        let (model, site, _) = try await connected()
+        try site.request(Data("not a transaction".utf8))
+        try await wait { site.frames.count == 2 }
+        XCTAssertNil(model.transaction)
+        XCTAssertNotNil(try site.answer().range(of: Data(IrohaTransactionReviewError.accountMismatch.websiteReply.utf8)) ??
+            site.answer().range(of: Data(IrohaTransactionReviewError.invalid.websiteReply.utf8)))
+    }
+
     private func wait(for predicate: @MainActor () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(20)
         while !predicate() {

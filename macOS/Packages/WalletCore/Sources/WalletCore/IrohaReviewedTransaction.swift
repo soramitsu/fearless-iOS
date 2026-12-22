@@ -1,6 +1,6 @@
 import Foundation
 
-public enum IrohaTransactionReviewError: LocalizedError {
+public enum IrohaTransactionReviewError: LocalizedError, WebsiteReply {
     case unsupported, invalid, accountMismatch, expired
 
     public var errorDescription: String? {
