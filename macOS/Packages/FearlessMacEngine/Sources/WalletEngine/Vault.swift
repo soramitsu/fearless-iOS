@@ -419,6 +419,8 @@ actor EngineStore: VaultServicing {
             do { try finishBiometricRotation(records, doc: doc, key: verified) }
             catch WalletError.biometricsUnavailable {}
         }
+        // A write that a crash interrupted leaves a copy of the vault, which the password of that time still opens.
+        try? files.removeInterruptedWrites()
         key = verified
         verifiedWallets = records
         if wasLocked {

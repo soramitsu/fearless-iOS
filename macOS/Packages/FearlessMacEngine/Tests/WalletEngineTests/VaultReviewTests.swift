@@ -343,6 +343,20 @@ final class VaultReviewTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["wallet-update.json"])
     }
 
+    func testUnlockRemovesTheVaultCopyThatAnInterruptedWriteLeft() async throws {
+        let next = "Next-Fixture-Password-42", files = EngineFiles(directory: root)
+        let store = EngineStore(configuration: configuration)
+        try await store.initialize(password: password)
+        _ = try await store.addWallet(name: "Fixture", source: .mnemonic(words: words, options: .standard))
+        // The app stopped between writing the new file and renaming it. The old password opens this copy.
+        let copy = root.appendingPathComponent(".fearless-write-aB3dE9")
+        try XCTUnwrap(files.contents(of: "vault.json")).write(to: copy)
+        try await store.changePassword(current: password, new: next)
+        let reopened = EngineStore(configuration: configuration)
+        try await reopened.unlock(.password(next))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["vault.json", "wallets.json"])
+    }
+
     func testSlotOwnershipSurvivesLateWatcherCompletion() async throws {
         let store = EngineStore(configuration: configuration)
         let first = try await store.beginTransfer("fixture")
