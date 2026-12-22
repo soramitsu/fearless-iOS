@@ -550,7 +550,8 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         rpc.lookups = try SolanaFailoverRpcClient(
             endpoints: endpoints, transport: nodes, health: UniversalWalletEndpointHealth()
         )
-        let signedAt = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - hours * 3600).rounded())
+        // Records keep whole seconds. Rounding up would make a payment of six hours a moment too young.
+        let signedAt = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - hours * 3600).rounded(.down))
         let record = try Self.record(scope: Self.scope, createdAt: signedAt, genesis: genesis, slot: slot)
         let store = Self.isolatedStore()
         try store.save(record, for: Self.scope)
