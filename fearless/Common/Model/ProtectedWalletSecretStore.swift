@@ -122,6 +122,13 @@ struct ProtectedWalletSecretRecord: Codable, Equatable {
     var reason: String?
     var updatedAt: Date
 
+    /// Whether a copy, where one exists, is at least as new as its original. That holds from
+    /// `verified` on, and stays true when the move stops because another copy is missing.
+    var prefersProtected: Bool {
+        state.readsProtected ||
+            (state == .deferred && reason == ProtectedWalletSecretMigrator.DeferReason.copyMissing.rawValue)
+    }
+
     /// A record is trusted only when it is this version, names the item it was read from, and
     /// lists only that wallet's own wallet-secret tags.
     func isValid(storedUnder account: String) -> Bool {
@@ -307,9 +314,9 @@ enum WalletSecretWriteLock {
 ///   (checked without a prompt), else its legacy item. A cancelled sheet or failed
 ///   authentication never falls back to the legacy item.
 /// - Any other tag reads its legacy item, else a protected item left by an earlier move.
-/// - Writes go to the protected item only for tags a verified move covered; a tag added to a
-///   moved wallet later stays legacy until a move covers it. Without a usable journal, the store
-///   that holds the tag keeps it. Deletes remove both.
+/// - An update replaces the item a read returns, so the store that is read always has the newest
+///   bytes. A new item goes to the protected store only for tags a verified move covered; a tag
+///   added to a moved wallet later stays legacy until a move covers it. Deletes remove both.
 final class ProtectedWalletSecretRouter: KeychainItemRouting, KeystoreProtocol {
     private let legacy: KeystoreProtocol
     private let protected: ProtectedSecretBackend
@@ -338,7 +345,7 @@ final class ProtectedWalletSecretRouter: KeychainItemRouting, KeystoreProtocol {
     }
 
     func fetchKey(for identifier: String) throws -> Data {
-        if readsProtected(identifier) {
+        if prefersProtected(identifier) {
             // Existence first, without a prompt: a vanished item (passcode removed) must reach a
             // surviving legacy original instead of failing at the sheet.
             guard try protected.exists(for: identifier) else {
@@ -367,7 +374,11 @@ final class ProtectedWalletSecretRouter: KeychainItemRouting, KeystoreProtocol {
 
     func addKey(_ key: Data, with identifier: String) throws {
         try WalletSecretWriteLock.perform {
-            guard try writesProtected(identifier) else {
+            guard try holder(of: identifier) == nil else {
+                throw KeystoreError.duplicatedItem
+            }
+            guard let record = walletRecord(for: identifier),
+                  record.state.readsProtected, record.tags.contains(identifier) else {
                 return try legacy.addKey(key, with: identifier)
             }
             do {
@@ -380,11 +391,8 @@ final class ProtectedWalletSecretRouter: KeychainItemRouting, KeystoreProtocol {
 
     func updateKey(_ key: Data, with identifier: String) throws {
         try WalletSecretWriteLock.perform {
-            guard try writesProtected(identifier) else {
+            guard try holder(of: identifier) == .protected else {
                 return try legacy.updateKey(key, with: identifier)
-            }
-            guard try protected.exists(for: identifier) else {
-                return try protected.add(key, for: identifier)
             }
             let context = try authorization.context(reason: ProtectedKeychainStrings.readReason, authorizer: authorizer)
             try protected.update(key, for: identifier, context: context)
@@ -412,17 +420,20 @@ final class ProtectedWalletSecretRouter: KeychainItemRouting, KeystoreProtocol {
         journal.records.first { WalletSecretTag.belongs(tag, to: $0.walletId) }
     }
 
-    private func readsProtected(_ tag: String) -> Bool {
-        walletRecord(for: tag)?.state.readsProtected == true
+    private func prefersProtected(_ tag: String) -> Bool {
+        walletRecord(for: tag)?.prefersProtected == true
     }
 
-    private func writesProtected(_ tag: String) throws -> Bool {
-        if let record = walletRecord(for: tag), record.state.readsProtected, record.tags.contains(tag) {
-            return true
+    private enum Holder { case legacy, protected }
+
+    /// The store a read of `tag` uses, nil when neither has it.
+    private func holder(of tag: String) throws -> Holder? {
+        if prefersProtected(tag) {
+            if try protected.exists(for: tag) { return .protected }
+            return try legacy.checkKey(for: tag) ? .legacy : nil
         }
-        // Otherwise the store that already holds the item keeps it (a missing or damaged journal,
-        // or a move that stopped with some items protected only).
-        return try !legacy.checkKey(for: tag) && protected.exists(for: tag)
+        if try legacy.checkKey(for: tag) { return .legacy }
+        return try protected.exists(for: tag) ? .protected : nil
     }
 
     private func readProtected(_ tag: String) throws -> Data {
