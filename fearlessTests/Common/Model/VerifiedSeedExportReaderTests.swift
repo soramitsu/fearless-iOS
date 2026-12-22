@@ -17,6 +17,10 @@ final class VerifiedSeedExportReaderTests: XCTestCase {
     private let chainRawSeed = "0x" + String(repeating: "2e", count: 32)
     private let ethereumRawSeed = "0x" + String(repeating: "3c", count: 32)
     private let chainId = ChainAccountRecordsFixture.polkadotChainId
+    private let ethereumChainId = ChainAccountRecordsFixture.moonbeamChainId
+    /// Substrate's public development keys: the seed of the phrase above, and the one `//Alice` gives.
+    private let developmentRawSeed = "0xfac7959dbfe72f052e5a0c3c8d6530f202b02fd8f9f5ca3580ec8deb7797479e"
+    private let aliceRawSeed = "0xe5be9a5092b81bca64be81d212e7f2f9eba183bb7a90954f7b76361f6edb5c0a"
 
     func testHealthyMnemonicWallet_whenExported_thenStoredSeedIsShownWithItsPath() throws {
         let keystore = InMemoryKeychain()
@@ -268,6 +272,115 @@ final class VerifiedSeedExportReaderTests: XCTestCase {
         XCTAssertEqual(output.error as? VerifiedSeedExportError, .seedDoesNotMatchAccount)
     }
 
+    /// The account of `//Alice//b` from the development phrase, then the same account again from the
+    /// seed that `//Alice` gives, which needs only `//b`.
+    func testNetworkAccountFromWords_whenImportedAgainFromASeed_thenItsWordsAndSeedAreStillShown() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: chainPhrase, path: "", keystore: keystore)
+        let first = try importChainAccount(phrase: walletPhrase, path: "//Alice//b", into: wallet, keystore: keystore)
+        let before = try exports(of: first, keystore: keystore)
+
+        let second = try importChainAccount(rawSeed: aliceRawSeed, path: "//b", into: first, keystore: keystore)
+
+        XCTAssertEqual(second.chainAccounts, first.chainAccounts)
+        let after = try exports(of: second, keystore: keystore)
+        XCTAssertEqual(after.phrase, walletPhrase)
+        XCTAssertEqual(after.phrasePath, "//Alice//b")
+        XCTAssertEqual(after.seed, before.seed)
+    }
+
+    /// An Ethereum key needs no path, but its import screen always hands one over.
+    func testEthereumNetworkAccountFromWords_whenImportedAgainFromItsKey_thenItsWordsAreStillShown() throws {
+        let keystore = InMemoryKeychain()
+        let path = "//44//60//0/0/1"
+        let wallet = try importWallet(phrase: chainPhrase, path: "", keystore: keystore)
+        let first = try importChainAccount(phrase: walletPhrase, path: path, ethereum: true, into: wallet, keystore: keystore)
+        let account = try XCTUnwrap(first.chainAccounts.first { $0.chainId == ethereumChainId })
+        let key = try keystore.fetchKey(
+            for: fearless.KeystoreTagV2.ethereumSecretKeyTagForMetaId(first.metaId, accountId: account.accountId)
+        )
+
+        let second = try importChainAccount(
+            rawSeed: key.toHex(includePrefix: true), path: DerivationPathConstants.defaultEthereum,
+            ethereum: true, into: first, keystore: keystore
+        )
+
+        XCTAssertEqual(second.chainAccounts, first.chainAccounts)
+        let after = try exports(of: second, ethereum: true, keystore: keystore)
+        XCTAssertEqual(after.phrase, walletPhrase)
+        XCTAssertEqual(after.phrasePath, path)
+        XCTAssertEqual(after.seed, VerifiedSeedExport(seed: key, derivationPath: nil))
+    }
+
+    /// `//Alice` of the development seed, then the seed `//Alice` gives, which needs no path.
+    func testNetworkAccountFromASeed_whenImportedAgainFromItsChildSeed_thenTheFirstSeedIsStillShown() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: chainPhrase, path: "", keystore: keystore)
+        let first = try importChainAccount(rawSeed: developmentRawSeed, path: "//Alice", into: wallet, keystore: keystore)
+
+        let second = try importChainAccount(rawSeed: aliceRawSeed, path: "", into: first, keystore: keystore)
+
+        XCTAssertEqual(second.chainAccounts, first.chainAccounts)
+        XCTAssertEqual(
+            try exports(of: second, keystore: keystore).seed,
+            VerifiedSeedExport(seed: try Data(hexStringSSF: developmentRawSeed), derivationPath: "//Alice")
+        )
+    }
+
+    /// Up to 4.2 the import above left the child seed next to the first import's path.
+    func testSeedOrWordsNextToAnotherImportsPath_whenExported_thenTheyAreShownWithoutIt() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: chainPhrase, path: "", keystore: keystore)
+        let seeded = try importChainAccount(rawSeed: aliceRawSeed, path: "", into: wallet, keystore: keystore)
+        try storePath("//Alice", of: seeded, keystore: keystore)
+        XCTAssertEqual(
+            try exports(of: seeded, keystore: keystore).seed,
+            VerifiedSeedExport(seed: try Data(hexStringSSF: aliceRawSeed), derivationPath: nil)
+        )
+
+        let worded = try importChainAccount(phrase: walletPhrase, path: "", into: wallet, keystore: keystore)
+        let miniSeed = try exports(of: worded, keystore: keystore).seed
+        try storePath("//Alice", of: worded, keystore: keystore)
+        let export = try exports(of: worded, keystore: keystore)
+        XCTAssertEqual(export.phrase, walletPhrase)
+        XCTAssertNil(export.phrasePath)
+        XCTAssertEqual(export.seed, miniSeed)
+
+        // A path that opens nothing is never shown, and neither are words of another account.
+        try storePath("//Alice", of: worded, keystore: keystore)
+        try keystore.saveKey(
+            IRMnemonicCreator().mnemonic(fromList: chainPhrase).entropy(),
+            with: fearless.KeystoreTagV2.entropyTagForMetaId(
+                worded.metaId, accountId: XCTUnwrap(worded.chainAccounts.first { $0.chainId == chainId }).accountId
+            )
+        )
+        XCTAssertNil(try exports(of: worded, keystore: keystore).phrase)
+    }
+
+    /// The words stay because an import that is still being saved wrote them. When that one fails, the
+    /// account the second import saved keeps its words.
+    func testWordsKeptByASecondImport_whenTheFirstOneIsRolledBack_thenTheyStay() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(phrase: chainPhrase, path: "", keystore: keystore)
+        let firstOperation = try chainImport(phrase: walletPhrase, path: "//Alice//b", into: wallet, keystore: keystore)
+        firstOperation.start()
+        _ = try firstOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+
+        let second = try importChainAccount(rawSeed: aliceRawSeed, path: "//b", into: wallet, keystore: keystore)
+        try XCTUnwrap(firstOperation as? PersistenceBoundKeychainOperation).rollbackKeychainChanges()
+
+        let after = try exports(of: second, keystore: keystore)
+        XCTAssertEqual(after.phrase, walletPhrase)
+        XCTAssertEqual(after.phrasePath, "//Alice//b")
+        XCTAssertNotNil(after.seed)
+    }
+
+    func testRawSeedImport_whenTheEthereumKeyIsUnreadable_thenItIsRefusedAndNothingIsStored() throws {
+        let keystore = WriteRejectingKeystore(InMemoryKeychain())
+        XCTAssertThrowsError(try importWallet(rawSeed: walletRawSeed, ethereumSeed: "0xnot a key", keystore: keystore))
+        XCTAssertEqual(keystore.writeAttempts, 0)
+    }
+
     func testReader_whenItRejectsOrShowsASeed_thenItNeverWritesOrRemovesKeys() throws {
         let keystore = InMemoryKeychain()
         let wallet = try importWallet(phrase: walletPhrase, path: "", keystore: keystore)
@@ -331,6 +444,70 @@ private extension VerifiedSeedExportReaderTests {
         return try run(MetaAccountOperationFactory(keystore: keystore).newMetaAccountOperation(
             request: request, isBackuped: true
         ))
+    }
+
+    func chainImport(
+        phrase: String? = nil,
+        rawSeed: String? = nil,
+        path: String,
+        ethereum: Bool = false,
+        into wallet: MetaAccountModel,
+        keystore: KeystoreProtocol
+    ) throws -> BaseOperation<MetaAccountModel> {
+        let factory = MetaAccountOperationFactory(keystore: keystore)
+        let chain = ethereum ? ethereumChainId : chainId
+        let cryptoType: CryptoType = ethereum ? .ecdsa : .sr25519
+        if let phrase {
+            return factory.importChainAccountOperation(request: ChainAccountImportMnemonicRequest(
+                mnemonic: try IRMnemonicCreator().mnemonic(fromList: phrase),
+                username: wallet.name, derivationPath: path, cryptoType: cryptoType,
+                isEthereum: ethereum, meta: wallet, chainId: chain
+            ))
+        }
+        return factory.importChainAccountOperation(request: ChainAccountImportSeedRequest(
+            seed: try XCTUnwrap(rawSeed), username: wallet.name, derivationPath: path, cryptoType: cryptoType,
+            isEthereum: ethereum, meta: wallet, chainId: chain
+        ))
+    }
+
+    func importChainAccount(
+        phrase: String? = nil,
+        rawSeed: String? = nil,
+        path: String,
+        ethereum: Bool = false,
+        into wallet: MetaAccountModel,
+        keystore: KeystoreProtocol
+    ) throws -> MetaAccountModel {
+        try run(chainImport(
+            phrase: phrase, rawSeed: rawSeed, path: path, ethereum: ethereum, into: wallet, keystore: keystore
+        ))
+    }
+
+    /// What the export screens show for the network account of `wallet`; nil where they refuse.
+    func exports(
+        of wallet: MetaAccountModel,
+        ethereum: Bool = false,
+        keystore: KeystoreProtocol
+    ) throws -> (phrase: String?, phrasePath: String?, seed: VerifiedSeedExport?) {
+        let chain = ChainAccountRecordsFixture.chain(id: ethereum ? ethereumChainId : chainId, ethereumBased: ethereum)
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        XCTAssertTrue(account.isChainAccount)
+        let words = try? VerifiedMnemonicExportReader(keystore: keystore).fetch(
+            wallet: wallet, info: ChainAccountInfo(chain: chain, account: account)
+        )
+        let seed = try? reader(keystore).fetchSeed(
+            metaId: wallet.metaId, accountId: account.accountId, publicKey: account.publicKey,
+            cryptoType: account.cryptoType, ethereumBased: ethereum
+        )
+        return (words?.mnemonic.toString(), words?.derivationPath, seed)
+    }
+
+    func storePath(_ path: String, of wallet: MetaAccountModel, keystore: KeystoreProtocol) throws {
+        let account = try XCTUnwrap(wallet.chainAccounts.first { $0.chainId == chainId })
+        try keystore.saveKey(
+            Data(path.utf8),
+            with: fearless.KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: account.accountId)
+        )
     }
 
     /// Imports a per-chain account with the app's own code, then leaves its seed where 4.0.x
