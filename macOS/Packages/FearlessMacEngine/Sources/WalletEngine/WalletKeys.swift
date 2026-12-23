@@ -154,7 +154,7 @@ struct WalletSecret: Codable {
         let key = try universalWalletKey(children: [44, 617, 0, 0])
         let publicKey = key.publicKey.rawRepresentation
         let accountID = try challenge.network.accountAddress(publicKey: publicKey)
-        let signature = try key.signature(for: challenge.preimage(accountID: accountID))
+        let signature = try key.signature(for: challenge.preimage(accountID: accountID, publicKey: publicKey))
         return IrohaConnectionProof(accountID: accountID, publicKey: publicKey, signature: signature)
     }
 
@@ -696,8 +696,11 @@ enum WalletKeys {
             return TonNode.validate(address, network: network)
         }
         if let deployment = chain.iroha {
-            return deployment.accepts(address: address) ? .valid(normalized: address)
-                : .wrongNetwork(reason: "Use an address formatted for " + chain.name + ".")
+            if deployment.accepts(address: address) { return .valid(normalized: address) }
+            if deployment.isFromOtherDataModel(address), let reason = deployment.recipientProblem(address) {
+                return .invalid(reason: reason)
+            }
+            return .wrongNetwork(reason: "Use an address formatted for " + chain.name + ".")
         }
         if chain.ecosystem == .solana {
             return SolanaWire.decode(address) == nil ? .invalid(reason: "Enter a valid Solana address.") : .valid(normalized: address)

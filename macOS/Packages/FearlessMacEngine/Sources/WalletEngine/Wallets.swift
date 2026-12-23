@@ -208,14 +208,18 @@ extension EngineStore: WalletServicing {
             return try tonAccount(for: id).displayAddress(on: network)
         }
         if let deployment = chain.iroha {
-            guard record.hasRecoveryPhrase else { throw WalletError.unsupportedChain }
-            // The key the user chose for Nexus. The Receive sheet shows the account of one
-            // that cannot sign on this Mac as view-only.
-            return try deployment.accountAddress(publicKey: unlockedSecret(id).nexusPublicKey())
+            return try deployment.accountAddress(publicKey: nexusPublicKey(of: id))
         }
         guard let account = record.account(for: chain.ecosystem)
         else { throw WalletError.unsupportedChain }
         return try WalletKeys.address(account, prefix: chain.prefix)
+    }
+
+    /// The key the user chose for Nexus. The Receive sheet shows the account of one that
+    /// cannot sign on this Mac as view-only.
+    func nexusPublicKey(of id: WalletID) throws -> Data {
+        guard try wallet(id).hasRecoveryPhrase else { throw WalletError.unsupportedChain }
+        return try unlockedSecret(id).nexusPublicKey()
     }
 
     func bitcoinDescriptor(of id: WalletID) throws -> BitcoinKeyDerivation.AccountDescriptor {

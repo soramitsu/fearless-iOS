@@ -164,7 +164,7 @@ final class UniversalWalletIdentityTests: XCTestCase {
             UniversalWalletIdentity.PublicAccount(
                 accountId: "iroha-taira",
                 ecosystem: .iroha,
-                address: "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱﾇﾆｲMﾒSﾏﾑヱﾇJヱFmJﾇMs6YN687Y",
+                address: "testQﾌｹﾛ3ﾁwMﾘJPTﾉyk5ﾗDﾅｴxｳW9RﾐdEDjZyﾇ3ｼﾘﾂLfbﾘijｺcxyヱr8Sc8ﾖnjujf4KGWM1",
                 chainId: "iroha3-taira",
                 derivationPath: UniversalWalletDerivationPaths.irohaDefault,
                 publicKeyHex: hex32

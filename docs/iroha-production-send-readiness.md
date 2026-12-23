@@ -126,9 +126,29 @@ value in `crates/iroha_cli/src/taira_public_reset.rs` at Iroha commit
 `eea7925c0634f020d37b0db2d748c6a484ddeffb`. Local wallet accounts and balances
 retain their `iroha3-taira` storage key. The app accepts the UUID and `taira-testnet` as
 aliases for those records. Iroha Connect v1 uses the genesis block hash for its
-network ID. Torii returned the pinned hash
-`hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774`
-for block 1 on 2 December 2026 UTC. The canonical public XOR definition is
+network ID. Taira restarted on 22 December 2026 with data model 5. Its genesis is
+`hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5`
+(`GET /v1/accounts/capabilities` and `GET /v1/node/capabilities`, 23 December 2026).
+SORA Nexus still runs data model 4 with genesis
+`hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85`.
+
+`IrohaPinnedLedger` pins the genesis, address prefix and data model of each network
+together. The data model decides the account ID and the shape of the transaction:
+
+- Data model 4: the address holds the public key (`sorauﾛ1…`).
+- Data model 5: the address is a digest of the key (`testQ…`), so nothing can read a key
+  from it, and a signed transaction carries the signer's key in `authority_witness`.
+
+The app reads both capability routes before it shows a balance, sends an address or signs,
+and stops when any of the three values differs. One network's format is never signed for the
+other. An address in the other format is refused as a recipient with its own message, and a
+payment in progress keeps its record when both addresses change format.
+
+After a network reset or migration, change `IrohaPinnedLedger` once: the genesis, and the
+data model if it changed. Then run `IrohaAccountIDTests`, `IrohaPaymentFormatTests` and the
+Connect vectors.
+
+The canonical public XOR definition is
 `6TEAJqbb8oEPmLncoNiMRbLEK6tw`, alias `xor#universal`, with fixed scale `9`.
 The registry and canonical-XOR balance validation now agree with the read-only
 public catalogue response. Missing or different canonical XOR scales are

@@ -1,4 +1,5 @@
 import Foundation
+import WalletCore
 
 enum RelayMessage {
     case open(IrohaConnectOpenFrame)
@@ -11,7 +12,9 @@ enum RelayMessage {
 /// Torii's bare ConnectFrameV1 encodes fixed arrays as individually length-prefixed bytes.
 /// The NetworkId in Constraints and the encrypted byte buffer use packed bytes instead.
 extension IrohaConnectWireCodec {
-    static func relayMessage(_ bytes: Data, sessionID: Data) throws -> (sequence: UInt64, message: RelayMessage) {
+    static func relayMessage(
+        _ bytes: Data, sessionID: Data, network: IrohaConnectNetwork
+    ) throws -> (sequence: UInt64, message: RelayMessage) {
         guard bytes.count <= maximumFrameSize else { throw IrohaConnectError.messageTooLarge }
         var frame = IrohaConnectCursor(bytes)
         guard try frame.readArray32() == sessionID else { throw IrohaConnectError.sessionIDMismatch }
@@ -31,14 +34,16 @@ extension IrohaConnectWireCodec {
             try content.expectEnd()
             switch control {
             case 0:
-                let key = try body.readArray32()
+                // Torii relays a 32-byte key element-framed and an ML-KEM key as one string.
+                let key = try network.hasCommittedAccounts ? body.readField(maximumLength: network.appKeyBytes) : body.readArray32()
+                guard network.acceptsAppKey(key) else { throw IrohaConnectError.invalidLength }
                 let meta = try decodeAppMetadata(body.readField(maximumLength: 2048))
                 var constraints = try IrohaConnectCursor(body.readField(maximumLength: 40))
-                let network = try constraints.readField(maximumLength: 32)
+                let networkID = try constraints.readField(maximumLength: 32)
                 try constraints.expectEnd()
                 let permissions = try decodePermissionsOption(body.readField(maximumLength: 65536))
                 try body.expectEnd()
-                return (sequence, .open(.init(appPublicKey: key, appMetadata: meta, networkID: network, permissions: permissions)))
+                return (sequence, .open(.init(appPublicKey: key, appMetadata: meta, networkID: networkID, permissions: permissions)))
             case 3:
                 return (sequence, .closed)
             case 4:
@@ -67,13 +72,21 @@ extension IrohaConnectWireCodec {
 
     static let reviewedTransactions = IrohaConnectPermissions(methods: ["sign_transaction"], events: [], resources: nil)
 
-    static func relayApproval(sessionID: Data, sequence: UInt64, walletKey: Data, account: String, signature: Data,
-                              permissions: IrohaConnectPermissions = accountOnly) -> Data {
-        let signatureBytes = encodeUInt64(UInt64(signature.count)) + relayArray(signature)
-        let signatureFields = encodeStruct([encodeUInt32(0), signatureBytes])
-        let body = encodeStruct([relayArray(walletKey), encodeString(account),
-                                 encodeOption(encodePermissionsValue(permissions)), encodeOption(nil), signatureFields])
+    static func relayApproval(network: IrohaConnectNetwork, sessionID: Data, sequence: UInt64, walletShare: Data,
+                              proof: IrohaConnectionProof, permissions: IrohaConnectPermissions = accountOnly) -> Data {
+        // Data model 5 also sends the account's key: its suite number, 0 for Ed25519, then its bytes.
+        let key = Data([0]) + proof.publicKey
+        let opening = network.hasCommittedAccounts
+            ? [walletShare, encodeString(proof.accountID), encodeUInt64(UInt64(key.count)) + relayArray(key)]
+            : [relayArray(walletShare), encodeString(proof.accountID)]
+        let body = encodeStruct(opening + [encodeOption(encodePermissionsValue(permissions)), encodeOption(nil),
+                                           relaySignature(proof.signature)])
         return relayControl(sessionID, sequence, tag: 1, body: body)
+    }
+
+    /// An Ed25519 signature as Torii relays it: a u32 suite number and counted, element-framed bytes.
+    static func relaySignature(_ signature: Data) -> Data {
+        encodeStruct([encodeUInt32(0), encodeUInt64(UInt64(signature.count)) + relayArray(signature)])
     }
 
     static func relayPong(sessionID: Data, sequence: UInt64, nonce: UInt64) -> Data {

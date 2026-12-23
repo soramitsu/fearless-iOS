@@ -7,7 +7,6 @@ import SSFUtils
 enum IrohaConnectWireCodec {
     static let fixedBytes = 32
     static let elementFrameBytes = 9
-    static let signatureBytes = 64
 
     private static let frameKindControl: UInt32 = 0
     private static let frameKindCiphertext: UInt32 = 1
@@ -25,14 +24,17 @@ enum IrohaConnectWireCodec {
     private static let payloadSignResultError: UInt32 = 4
     private static let afterKeyClose: UInt32 = 0
     private static let afterKeyReject: UInt32 = 1
-    private static let algorithmEd25519: UInt32 = 0
     private static let approveDomain = Data("iroha-connect|approve|v1".utf8)
     private static let relayAuthDomain = Data("iroha-connect|relay-auth|v1".utf8)
     private static let envelopeTypeName = "iroha_torii_shared::connect::EnvelopeV1"
+    private static let publicKeyTypeName = "iroha_crypto::PublicKey"
+    private static let compactLengths: UInt8 = 0x02
 
     // MARK: - Inbound frames
 
-    static func decodeFrame(_ data: Data, sessionID: Data) throws -> IrohaConnectFrame {
+    static func decodeFrame(
+        _ data: Data, sessionID: Data, agreement: IrohaConnectKeyAgreement
+    ) throws -> IrohaConnectFrame {
         guard !data.isEmpty, data.count <= IrohaConnectLimits.frameBytes else {
             throw IrohaConnectError.invalidFrame("frame size is invalid")
         }
@@ -53,7 +55,7 @@ enum IrohaConnectWireCodec {
         try kind.done()
 
         if kindTag == frameKindControl {
-            return IrohaConnectFrame(direction: direction, sequence: sequence, kind: .control(try decodeControl(body)))
+            return IrohaConnectFrame(direction: direction, sequence: sequence, kind: .control(try decodeControl(body, agreement: agreement)))
         }
         guard kindTag == frameKindCiphertext else {
             throw IrohaConnectError.invalidFrame("unsupported frame kind \(kindTag)")
@@ -74,7 +76,7 @@ enum IrohaConnectWireCodec {
         return IrohaConnectFrame(direction: direction, sequence: sequence, kind: .ciphertext(aead))
     }
 
-    private static func decodeControl(_ data: Data) throws -> IrohaConnectControl {
+    private static func decodeControl(_ data: Data, agreement: IrohaConnectKeyAgreement) throws -> IrohaConnectControl {
         var outer = IrohaConnectReader(data, label: "control")
         let tag = try outer.readU32("tag")
         let body = try outer.readField("body")
@@ -83,10 +85,7 @@ enum IrohaConnectWireCodec {
 
         switch tag {
         case controlOpen:
-            let appPublicKey = try decodeFixed32(
-                reader.readField("app_pk", maximum: fixedBytes * elementFrameBytes),
-                label: "app_pk"
-            )
+            let appPublicKey = try decodeAppPublicKey(&reader, agreement: agreement)
             let appMetadata = try decodeAppMetadata(reader.readField("app_meta", maximum: 8192))
             var constraints = IrohaConnectReader(try reader.readField("constraints", maximum: 64), label: "constraints")
             let networkID = try constraints.readField("network_id", maximum: fixedBytes)
@@ -117,6 +116,20 @@ enum IrohaConnectWireCodec {
         default:
             throw IrohaConnectError.invalidFrame("the wallet does not accept control tag \(tag)")
         }
+    }
+
+    /// Torii relays a 32-byte key element-framed and an ML-KEM key as one string.
+    private static func decodeAppPublicKey(
+        _ reader: inout IrohaConnectReader, agreement: IrohaConnectKeyAgreement
+    ) throws -> Data {
+        guard agreement == .mlKEM768 else {
+            return try decodeFixed32(reader.readField("app_pk", maximum: fixedBytes * elementFrameBytes), label: "app_pk")
+        }
+        let key = try reader.readField("app_pk", maximum: agreement.appKeyBytes)
+        guard agreement.accepts(appPublicKey: key) else {
+            throw IrohaConnectError.invalidFrame("app_pk is not a public key of the network")
+        }
+        return key
     }
 
     private static func decodeClose(
@@ -324,8 +337,11 @@ enum IrohaConnectWireCodec {
         let sessionID: Data
         let networkID: Data
         let appPublicKey: Data
-        let walletPublicKey: Data
+        let agreement: IrohaConnectKeyAgreement
+        let walletShare: Data
         let accountID: String
+        /// Data model 5 signs and sends the account's key. The address of data model 4 holds it.
+        let accountKey: IrohaConnectAccountKey
         /// The Open frame's exact `Option<Permissions>` field.
         let permissionsField: Data
         let relayToken: String
@@ -342,13 +358,17 @@ enum IrohaConnectWireCodec {
         }
         _ = try encodeText(input.accountID, label: "accountId", maximum: IrohaConnectLimits.accountIDBytes)
         let permissions = try unwrapOption(input.permissionsField, label: "permissions")
+        let walletShare = try requireWalletShare(input.walletShare, agreement: input.agreement)
+        let hasKEM = input.agreement == .mlKEM768
         var preimage = taggedApprovalField("domain", approveDomain)
+        if hasKEM { preimage += taggedApprovalField("kem", Data(IrohaConnectKeyAgreement.kemName.utf8)) }
         preimage += taggedApprovalField("network_id", input.networkID)
         preimage += taggedApprovalField("constraints", try blake2b256(IrohaConnectNorito.structure([input.networkID])))
         preimage += taggedApprovalField("sid", input.sessionID)
         preimage += taggedApprovalField("app_pk", input.appPublicKey)
-        preimage += taggedApprovalField("wallet_pk", input.walletPublicKey)
+        preimage += taggedApprovalField(hasKEM ? "wallet_ct" : "wallet_pk", walletShare)
         preimage += taggedApprovalField("account_id", Data(input.accountID.utf8))
+        if hasKEM { preimage += taggedApprovalField("account_public_key", try publicKeyFrame(input.accountKey)) }
         if let permissions {
             preimage += taggedApprovalField("permissions", try blake2b256(permissions))
         }
@@ -359,28 +379,67 @@ enum IrohaConnectWireCodec {
     static func encodeApproveFrame(
         sessionID: Data,
         sequence: UInt64,
-        walletPublicKey: Data,
+        agreement: IrohaConnectKeyAgreement,
+        walletShare: Data,
         accountID: String,
+        accountKey: IrohaConnectAccountKey,
         permissionsField: Data,
-        signature: Data
+        signature: IrohaConnectSignature
     ) throws -> Data {
-        guard signature.count == signatureBytes else {
-            throw IrohaConnectError.invalidFrame("approval signature must be 64 bytes")
+        guard signature.algorithm == accountKey.algorithm else {
+            throw IrohaConnectError.invalidFrame("the account key must sign the approval")
+        }
+        guard agreement == .mlKEM768 || accountKey.algorithm == .ed25519 else {
+            throw IrohaConnectError.invalidFrame("this network approves only with Ed25519")
         }
         _ = try unwrapOption(permissionsField, label: "permissions")
-        // The wallet signature is a u32 algorithm plus a counted, element-framed byte sequence.
-        let encodedSignature = IrohaConnectNorito.structure([
-            IrohaConnectNorito.u32(algorithmEd25519),
-            IrohaConnectNorito.u64(UInt64(signature.count)) + IrohaConnectNorito.elementFramed(signature)
-        ])
-        let body = IrohaConnectNorito.structure([
-            try fixed32(walletPublicKey, label: "walletPublicKey"),
-            try encodeText(accountID, label: "accountId", maximum: IrohaConnectLimits.accountIDBytes),
-            permissionsField,
-            Data([0]),
-            encodedSignature
-        ])
+        let share = try requireWalletShare(walletShare, agreement: agreement)
+        let key = try taggedKey(accountKey)
+        let account = try encodeText(accountID, label: "accountId", maximum: IrohaConnectLimits.accountIDBytes)
+        let opening = agreement == .x25519 ? [try fixed32(share, label: "walletShare"), account] : [
+            share, account, IrohaConnectNorito.u64(UInt64(key.count)) + IrohaConnectNorito.elementFramed(key)
+        ]
+        let body = IrohaConnectNorito.structure(
+            opening + [permissionsField, Data([0]), try relaySignature(signature)]
+        )
         return try controlFrame(sessionID: sessionID, sequence: sequence, tag: controlApprove, body: body)
+    }
+
+    private static func requireWalletShare(_ share: Data, agreement: IrohaConnectKeyAgreement) throws -> Data {
+        guard share.count == agreement.walletShareBytes else {
+            throw IrohaConnectError.invalidFrame("the wallet share does not match the key agreement")
+        }
+        return share
+    }
+
+    /// The suite's wire number, then the key.
+    private static func taggedKey(_ key: IrohaConnectAccountKey) throws -> Data {
+        guard key.bytes.count == key.algorithm.keyLength else {
+            throw IrohaConnectError.invalidFrame("the account key does not match its algorithm")
+        }
+        return Data([key.algorithm.wireTag]) + key.bytes
+    }
+
+    /// A signature as Torii relays it: a u32 algorithm and a counted, element-framed byte sequence.
+    private static func relaySignature(_ signature: IrohaConnectSignature) throws -> Data {
+        guard signature.bytes.count == signature.algorithm.signatureLength else {
+            throw IrohaConnectError.invalidFrame("the signature length does not match its algorithm")
+        }
+        return IrohaConnectNorito.structure([
+            IrohaConnectNorito.u32(UInt32(signature.algorithm.wireTag)),
+            IrohaConnectNorito.u64(UInt64(signature.bytes.count)) + IrohaConnectNorito.elementFramed(signature.bytes)
+        ])
+    }
+
+    /// The canonical frame of the account's `PublicKey`, which the approval signs: each byte follows its length, 1.
+    static func publicKeyFrame(_ accountKey: IrohaConnectAccountKey) throws -> Data {
+        let key = try taggedKey(accountKey)
+        let elements = Data(key.flatMap { [UInt8(1), $0] })
+        return frameNorito(
+            IrohaConnectNorito.u64(UInt64(key.count)) + elements,
+            schemaHash: schemaHash(publicKeyTypeName),
+            flags: compactLengths
+        )
     }
 
     static func encodeRejectFrame(
@@ -522,7 +581,7 @@ enum IrohaConnectWireCodec {
     ) throws -> Data {
         let plaintext = frameNorito(IrohaConnectNorito.structure([
             IrohaConnectNorito.u64(sequence),
-            try encodeWalletPayload(payload)
+            try encodeWalletPayload(payload, agreement: keys.agreement)
         ]))
         guard let aead = keys.sealWallet(plaintext, sessionID: sessionID, sequence: sequence) else {
             throw IrohaConnectError.invalidFrame("envelope could not be sealed")
@@ -592,14 +651,22 @@ enum IrohaConnectWireCodec {
         return value
     }
 
-    private static func encodeWalletPayload(_ payload: IrohaConnectWalletPayload) throws -> Data {
+    static func encodeWalletPayload(
+        _ payload: IrohaConnectWalletPayload, agreement: IrohaConnectKeyAgreement
+    ) throws -> Data {
         switch payload {
         case let .signResultOK(signature):
-            guard signature.count == signatureBytes else {
-                throw IrohaConnectError.invalidFrame("signature must be 64 bytes")
+            let relayed = try relaySignature(signature)
+            guard agreement == .x25519 else {
+                return IrohaConnectNorito.u32(payloadSignResultOK) + IrohaConnectNorito.field(relayed)
+            }
+            guard signature.algorithm == .ed25519 else {
+                throw IrohaConnectError.invalidFrame("this network signs only with Ed25519")
             }
             return IrohaConnectNorito.u32(payloadSignResultOK) + IrohaConnectNorito.field(
-                IrohaConnectNorito.structure([Data([UInt8(algorithmEd25519)]), IrohaConnectNorito.field(signature)])
+                IrohaConnectNorito.structure([
+                    Data([signature.algorithm.wireTag]), IrohaConnectNorito.field(signature.bytes)
+                ])
             )
         case let .signResultError(code, message):
             return IrohaConnectNorito.u32(payloadSignResultError) +
@@ -618,8 +685,11 @@ enum IrohaConnectWireCodec {
 
     // MARK: - Norito NRT0
 
-    static let envelopeSchemaHash = Data(SHA256.hash(data: Data("norito:v1:type-name\0\(envelopeTypeName)".utf8)))
-        .prefix(16)
+    static let envelopeSchemaHash = schemaHash(envelopeTypeName)
+
+    private static func schemaHash(_ typeName: String) -> Data {
+        Data(SHA256.hash(data: Data("norito:v1:type-name\0\(typeName)".utf8))).prefix(16)
+    }
 
     static func frameNorito(_ payload: Data, schemaHash: Data = envelopeSchemaHash, flags: UInt8 = 0) -> Data {
         var output = Data("NRT0".utf8)

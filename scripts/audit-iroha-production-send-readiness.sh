@@ -272,7 +272,7 @@ for marker in \
   'func testLostSubmissionResponseNeverResendsOrReportsAppliedWithoutReceipt()' \
   'func testInterruptedReservationAndCorruptStorageBlockNewPost()' \
   'func testInvalidLocalTransactionHashDoesNotReachTorii()' \
-  'func testDeploymentBindsBothNetworkIDAndPrefix()'; do
+  'func testDeploymentBindsNetworkIDPrefixAndDataModel()'; do
   require_fixed "$TORII_TEST" "$marker" "settlement test '$marker'"
 done
 for marker in \
@@ -283,6 +283,16 @@ for marker in \
   'matches(hash: hash, reported: signed) && (legacy == nil || matches(hash: hash, reported: legacy))'; do
   require_fixed "$XOR_CODEC" "$marker" "external receipt hash equality '$marker'"
 done
+# The ledger's genesis and data model are pinned together, and an account ID of the other format is never paid.
+for marker in \
+  'guard capabilities.data_model_version == ledger.dataModel.rawValue,' \
+  'guard Self.isPayable(recipient, on: ledger), Self.accountField(recipient) != source else { throw Failure.invalidPayment }' \
+  'if ledger.dataModel == .committed { transaction.append(Self.authorityWitness(sender)) }'; do
+  require_fixed "$XOR_CODEC" "$marker" "data model guard '$marker'"
+done
+require_fixed "$ROOT_DIR/fearless/Common/Model/IrohaAccountID.swift" \
+  'case .taira: return "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5"' \
+  "pinned Taira genesis of data model 5"
 node - "$TORII_CLIENT" <<'NODE'
 const client = require('node:fs').readFileSync(process.argv[2], 'utf8');
 function requireSteps(start, steps) {
@@ -306,6 +316,7 @@ requireSteps('func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) asyn
   'origin.absoluteString == ledger.origin', 'network.chainDiscriminant == ledger.prefix',
   'origin.appendingPathComponent("v1/accounts/capabilities")',
   'guard identity.networkID == ledger.genesis, identity.networkPrefix == ledger.prefix else',
+  'origin.appendingPathComponent("v1/node/capabilities")', 'NativeXorTransfer.verify(ledger: ledger, capabilities: node)',
 ]);
 requireSteps('func reserve(_ key:', [
   'if let previous = try existing(key) { return previous }',
@@ -319,12 +330,15 @@ requireSteps('func clear(_ key:', [
   'entry.appliedWithoutReceipt = true', 'try replace(entry)', 'throw missingReceipt', 'try FileManager.default.removeItem(',
 ]);
 requireSteps('func reconcilePendingPayment(', [
-  'guard let previous = try await PendingXorPayments.shared.existing(identity.key) else { return nil }',
-  'return try await waitForSettlement(previous, origin: identity.ledger.origin, key: identity.key)',
+  'for key in [identity.key, identity.earlierKey] {', 'if let previous = try await PendingXorPayments.shared.existing(key) {',
+  'return try await waitForSettlement(previous, origin: identity.ledger.origin, key: key)',
 ]);
 requireSteps('func submitAndConfirm(', [
   'guard !payment.signedTransaction.isEmpty, let hash = payment.transactionHashHex,',
-  'NativeXorTransfer.isTransactionHash(hash) else', 'PendingXorPayments.shared.reserve(key, hash: hash)',
+  'NativeXorTransfer.isTransactionHash(hash) else',
+  'if let previous = try await PendingXorPayments.shared.existing(identity.earlierKey) {',
+  'return try await waitForSettlement(previous, origin: ledger.origin, key: identity.earlierKey)',
+  'PendingXorPayments.shared.reserve(key, hash: hash)',
   'return try await waitForSettlement(previous, origin: ledger.origin, key: key)',
   'let receipt = try await submitTransaction(noritoBytes: payment.signedTransaction, baseURL: ledger.origin)',
   'guard NativeXorTransfer.matchesReceipt(', 'hash: hash, entrypoint: receipt.payload.entrypointHash,',

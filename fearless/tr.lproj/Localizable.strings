@@ -1661,3 +1661,5 @@ ait olduğundan emin olun.";
 "protected.recovery.later" = "Şimdi değil";
 "protected.keychain.read.reason" = "Cüzdan anahtarlarınıza erişimi onaylayın";
 "protected.keychain.migration.reason" = "Cüzdan anahtarlarınızı cihaz parolanızla koruyun";
+"iroha.recipient.retired.message" = "Bu adres ağ güncellemesinden öncesine ait. Alıcıdan yeni adresini isteyin.";
+"iroha.recipient.newer.message" = "Bu adres için Fearless'ın daha yeni bir sürümü gerekiyor. Uygulamayı güncelleyip tekrar deneyin.";

@@ -134,7 +134,7 @@ final class CovFMiscIrohaSessionTests: IrohaSessionContractCase {
         fixture.service.rejectConnection()
 
         XCTAssertTrue(CovJWait.until { fixture.delegate.closes.count == 1 })
-        let frame = try IrohaConnectWireCodec.decodeFrame(XCTUnwrap(fixture.transport.sent.first), sessionID: fixture.service.handoff.sessionID)
+        let frame = try IrohaConnectWireCodec.decodeFrame(XCTUnwrap(fixture.transport.sent.first), sessionID: fixture.service.handoff.sessionID, agreement: .mlKEM768)
         guard case let .control(.reject(code, codeID, _)) = frame.kind else {
             return XCTFail("expected Reject")
         }
@@ -172,7 +172,7 @@ final class CovFMiscIrohaSessionTests: IrohaSessionContractCase {
 
         XCTAssertTrue(CovJWait.until { fixture.delegate.closes.count == 1 })
         XCTAssertNil(fixture.delegate.closes.first ?? nil)
-        let last = try IrohaConnectWireCodec.decodeFrame(XCTUnwrap(fixture.transport.sent.last), sessionID: fixture.service.handoff.sessionID)
+        let last = try IrohaConnectWireCodec.decodeFrame(XCTUnwrap(fixture.transport.sent.last), sessionID: fixture.service.handoff.sessionID, agreement: .mlKEM768)
         guard case .ciphertext = last.kind else {
             return XCTFail("expected the sealed Close")
         }

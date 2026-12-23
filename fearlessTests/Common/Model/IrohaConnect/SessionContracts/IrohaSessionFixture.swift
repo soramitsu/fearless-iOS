@@ -105,15 +105,11 @@ extension IrohaSessionContractCase.Fixture {
         let account = IrohaConnectWebVectors.sessionAccount
         let walletFrames = IrohaSessionVectors.walletFrames
         let queue = DispatchQueue(label: "iroha.test.session")
-        let walletKeyPair = { () -> IrohaConnectWalletKeyPair in
-            // swiftlint:disable:next force_try
-            try! IrohaConnectWalletKeyPair(rawPrivateKey: IrohaConnectWebVectors.bytes("session", "walletPrivateKeyHex"))
-        }
         let signer = IrohaConnectFixedSigner(account: account)
         // The web wallet's signatures, keyed by the bytes the iOS wallet must ask to sign.
         let engine = IrohaConnectProtocolEngine(link: IrohaConnectWebVectors.sessionLink)
         _ = try? engine.receive(IrohaSessionVectors.appFrames[0]) { account }
-        if let preimage = try? engine.approvalPreimage(walletKeyPair: walletKeyPair()) {
+        if let preimage = try? engine.approvalPreimage(walletShare: IrohaConnectWebVectors.walletShare()) {
             signer.signatures[preimage] = IrohaConnectWebVectors.approveSignature(walletFrames[0])
         }
         signer.signatures[Data(irohaConnectHex: IrohaConnectWebVectors.string("session", "transferPayloadHashHex")) ?? Data()] =
@@ -123,7 +119,7 @@ extension IrohaSessionContractCase.Fixture {
             accountProvider: signer,
             transport: transport,
             timings: timings,
-            makeWalletKeyPair: walletKeyPair,
+            makeWalletShare: { _ in IrohaConnectWebVectors.walletShare() },
             makeRequestID: { UUID().uuidString },
             queue: queue
         )

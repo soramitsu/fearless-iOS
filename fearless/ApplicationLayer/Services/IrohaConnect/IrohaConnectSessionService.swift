@@ -66,7 +66,7 @@ final class IrohaConnectSessionService {
     private let engine: IrohaConnectProtocolEngine
     private let transport: IrohaConnectTransport
     private let timings: IrohaConnectSessionTimings
-    private let makeWalletKeyPair: () -> IrohaConnectWalletKeyPair
+    private let makeWalletShare: (IrohaConnectProtocolEngine) throws -> IrohaConnectWalletShare
     private let queue: DispatchQueue
     private var connectTimeout: DispatchWorkItem?
     private var keepAlive: DispatchWorkItem?
@@ -79,7 +79,9 @@ final class IrohaConnectSessionService {
         accountProvider: IrohaConnectAccountProviding = KeychainIrohaConnectAccountProvider(),
         transport: IrohaConnectTransport? = nil,
         timings: IrohaConnectSessionTimings = IrohaConnectSessionTimings(),
-        makeWalletKeyPair: @escaping () -> IrohaConnectWalletKeyPair = { IrohaConnectWalletKeyPair() },
+        makeWalletShare: @escaping (IrohaConnectProtocolEngine) throws -> IrohaConnectWalletShare = {
+            try $0.makeWalletShare()
+        },
         makeRequestID: @escaping () -> String = { UUID().uuidString.lowercased() },
         queue: DispatchQueue = DispatchQueue(label: "jp.co.soramitsu.fearlesswallet.irohaconnect.session")
     ) {
@@ -88,7 +90,7 @@ final class IrohaConnectSessionService {
         self.accountProvider = accountProvider
         self.transport = transport ?? URLSessionIrohaConnectTransport(handoff: handoff)
         self.timings = timings
-        self.makeWalletKeyPair = makeWalletKeyPair
+        self.makeWalletShare = makeWalletShare
         engine = IrohaConnectProtocolEngine(link: handoff, makeRequestID: makeRequestID)
     }
 
@@ -230,10 +232,10 @@ final class IrohaConnectSessionService {
             guard engine.approvedAccount == requestedAccount else {
                 throw IrohaConnectAccountProviderError.accountMismatch
             }
-            let walletKeyPair = makeWalletKeyPair()
-            let preimage = try engine.approvalPreimage(walletKeyPair: walletKeyPair)
+            let walletShare = try makeWalletShare(engine)
+            let preimage = try engine.approvalPreimage(walletShare: walletShare)
             let signature = try accountProvider.sign(preimage, for: requestedAccount)
-            let frame = try engine.approveSession(walletKeyPair: walletKeyPair, signature: signature)
+            let frame = try engine.approveSession(walletShare: walletShare, signature: signature)
             send(frame) { [weak self] in
                 guard let self else { return }
                 dispatchDelegate { $0.irohaConnectSessionDidApprove(self) }

@@ -15,7 +15,7 @@ private struct BrowserFixture: Decodable {
     }
 
     func startSession() throws -> IrohaPairingSession {
-        try IrohaPairingSession(IrohaPairingInput.handoff(walletURI), ephemeralPrivateKey: Data(repeating: 0x55, count: 32))
+        try IrohaPairingSession(IrohaPairingInput.handoff(walletURI), entropy: Data(repeating: 0x55, count: 32))
     }
 
     var proof: IrohaConnectionProof {
@@ -39,7 +39,7 @@ final class IrohaRelayTests: XCTestCase {
             XCTAssertEqual(site, "demo.example")
             let challenge = try session.challenge()
             XCTAssertEqual(challenge.network, network)
-            XCTAssertEqual(try challenge.preimage(accountID: fixture.accountID), fixture.preimage)
+            XCTAssertEqual(try challenge.preimage(accountID: fixture.accountID, publicKey: fixture.publicKey), fixture.preimage)
             XCTAssertEqual(try session.approve(fixture.proof), fixture.approved)
             guard case let .reply(denied) = try session.receive(fixture.sign) else { return XCTFail("Expected signing request denial") }
             XCTAssertEqual(denied, fixture.denied)
@@ -52,7 +52,7 @@ final class IrohaRelayTests: XCTestCase {
         let session = try test.startSession()
         _ = try session.receive(test.open)
         XCTAssertTrue(session.transactionPermissionRequested)
-        let preimage = try session.challenge(allowTransactions: true).preimage(accountID: test.accountID)
+        let preimage = try session.challenge(allowTransactions: true).preimage(accountID: test.accountID, publicKey: test.publicKey)
         XCTAssertNotEqual(preimage, test.preimage)
         XCTAssertThrowsError(try session.approve(test.proof))
         let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 0x77, count: 32))
@@ -91,37 +91,100 @@ final class IrohaRelayTests: XCTestCase {
         XCTAssertThrowsError(try session.receive(tampered))
     }
 
-    func testDiscoveryChecksBothSourcesAndAllowsNewTairaGenesis() throws {
-        let literal = "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774"
-        let network = try IrohaConnectNetworkID.parse(literal)
-        let capabilities = try JSONSerialization.data(withJSONObject: ["network_id": literal, "network_prefix": 369])
-        let block = try JSONSerialization.data(withJSONObject: ["hash": literal, "height": 1, "prev_block_hash": NSNull()])
-        XCTAssertNoThrow(try IrohaNetworkDiscovery.validate(deployment: .taira, network: network, capabilities: capabilities, genesis: block))
-        XCTAssertThrowsError(try IrohaNetworkDiscovery.validate(deployment: .taira, network: .taira, capabilities: capabilities, genesis: block))
-        for invalid in [["hash": literal, "height": 1], ["hash": literal, "height": 2, "prev_block_hash": NSNull()],
-                        ["hash": IrohaConnectNetworkID.tairaLiteral, "height": 1, "prev_block_hash": NSNull()]] {
-            let bytes = try JSONSerialization.data(withJSONObject: invalid)
-            XCTAssertThrowsError(try IrohaNetworkDiscovery.validate(deployment: .taira, network: network, capabilities: capabilities, genesis: bytes))
+    /// What a node reports about itself, and its first block.
+    private func node(_ network: IrohaConnectNetwork, genesis: String? = nil, prefix: Int? = nil,
+                      dataModel: Any? = nil) throws -> (capabilities: Data, genesis: Data, node: Data) {
+        let literal = genesis ?? network.genesis
+        return try (
+            JSONSerialization.data(withJSONObject: ["network_id": literal, "network_prefix": prefix ?? network.addressPrefix]),
+            JSONSerialization.data(withJSONObject: ["hash": literal, "height": 1, "prev_block_hash": NSNull()] as [String: Any]),
+            JSONSerialization.data(withJSONObject: ["data_model_version": dataModel ?? network.dataModelVersion])
+        )
+    }
+
+    func testDiscoveryNeedsThePinnedGenesisPrefixAndDataModel() throws {
+        for deployment in IrohaConnectNetwork.allCases {
+            let network = try IrohaConnectNetworkID.parse(deployment.genesis)
+            func check(_ answers: (capabilities: Data, genesis: Data, node: Data), network: IrohaConnectNetworkID = network) throws {
+                try IrohaNetworkDiscovery.validate(deployment: deployment, network: network, capabilities: answers.capabilities,
+                                                   genesis: answers.genesis, node: answers.node)
+            }
+            let answers = try node(deployment)
+            XCTAssertNoThrow(try check(answers))
+            // Taira's ledger before its reset of 22 December 2026, reported by the node and asked for by the link.
+            let retired = "hash:82531CE8EAE8BFF6BEECA4698BFD13A3BC8BEC5F0EE0D23D428C97FC17AB0F3B#3E94"
+            XCTAssertThrowsError(try check(node(deployment, genesis: retired)))
+            XCTAssertThrowsError(try check(node(deployment, genesis: retired), network: IrohaConnectNetworkID.parse(retired)))
+            XCTAssertThrowsError(try check(node(deployment, prefix: deployment == .taira ? 753 : 369)))
+            for version: Any in [deployment == .taira ? 4 : 5, 6, "\(deployment.dataModelVersion)", NSNull()] {
+                XCTAssertThrowsError(try check(node(deployment, dataModel: version)))
+            }
+            XCTAssertThrowsError(try check((answers.capabilities, answers.genesis, Data("{}".utf8))))
+            for invalid: [String: Any] in [["hash": deployment.genesis, "height": 1],
+                                           ["hash": deployment.genesis, "height": 2, "prev_block_hash": NSNull()]] {
+                XCTAssertThrowsError(try check((answers.capabilities, JSONSerialization.data(withJSONObject: invalid), answers.node)))
+            }
         }
-        let wrongPrefix = try JSONSerialization.data(withJSONObject: ["network_id": literal, "network_prefix": 753])
-        XCTAssertThrowsError(try IrohaNetworkDiscovery.validate(deployment: .taira, network: network, capabilities: wrongPrefix, genesis: block))
+    }
+
+    /// `fixtures/connect` of hyperledger-iroha: the protocol of data model 5, with an ML-DSA account.
+    func testReproducesThePublishedVectorsOfDataModelFive() throws {
+        func vector(_ name: String) throws -> [String: Any] {
+            var folder = URL(fileURLWithPath: #filePath)
+            for _ in 0..<6 { folder.deleteLastPathComponent() }
+            let file = folder.appendingPathComponent("fearlessTests/Fixtures/Iroha/\(name).json")
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        }
+        let session = try vector("session_vectors"), frames = try vector("relay_frames_v1")
+        let approval = try XCTUnwrap(session["approval"] as? [String: Any]), open = try XCTUnwrap(frames["open"] as? [String: Any])
+        let tokens = try XCTUnwrap(session["tokens"] as? [String: Any])
+        func hex(_ value: Any?) throws -> Data {
+            let digits = try Array(XCTUnwrap(value as? String))
+            return try Data(stride(from: 0, to: digits.count, by: 2).map { try XCTUnwrap(UInt8(String(digits[$0...$0 + 1]), radix: 16)) })
+        }
+        let appKey = try hex(session["app_pk_hex"]), identifier = try hex(session["sid_hex"])
+        XCTAssertTrue(IrohaConnectNetwork.taira.acceptsAppKey(appKey))
+        XCTAssertFalse(IrohaConnectNetwork.minamoto.acceptsAppKey(appKey))
+        let sealed = try IrohaMLKEM768.encapsulate(to: appKey, entropy: hex(session["wallet_encapsulation_coins_hex"]))
+        XCTAssertEqual(sealed.ciphertext, try hex(approval["wallet_ct_hex"]))
+        XCTAssertEqual(sealed.sharedSecret.withUnsafeBytes { Data($0) }, try hex(session["shared_secret_hex"]))
+
+        guard case let .open(request) = try IrohaConnectWireCodec.relayMessage(hex(open["hex"]), sessionID: identifier, network: .taira).message
+        else { return XCTFail("Expected the website's opening") }
+        XCTAssertEqual(request.appPublicKey, appKey)
+        XCTAssertThrowsError(try IrohaConnectWireCodec.relayMessage(hex(open["hex"]), sessionID: identifier, network: .minamoto))
+
+        // The approval up to the account, whose ML-DSA key this wallet cannot hold, and its last field.
+        let relay = try Data("iroha-connect|relay-auth|v1".utf8) + identifier + Data(XCTUnwrap(tokens["relay"] as? String).utf8)
+        let relayHash = Data(SHA256.hash(data: relay))
+        XCTAssertEqual(relayHash, try hex(session["relay_auth_hash_hex"]))
+        let networkID = try hex(session["network_id_hex"])
+        let fixture = try BrowserFixture.load()
+        let challenge = try IrohaConnectionChallenge(
+            network: .taira, networkID: networkID, constraintsHash: hex(approval["constraints_hash_hex"]), sessionID: identifier,
+            appPublicKey: appKey, walletShare: sealed.ciphertext, permissionsHash: relayHash, relayHash: relayHash
+        )
+        let ours = try challenge.preimage(accountID: fixture.accountID, publicKey: fixture.publicKey)
+        let theirs = try hex(approval["approve_preimage_hex"])
+        let account = try XCTUnwrap(theirs.range(of: Data("account_id".utf8))).lowerBound
+        XCTAssertEqual(ours.prefix(account), theirs.prefix(account))
+        XCTAssertEqual(ours.suffix(52), theirs.suffix(52))
     }
 
     func testMainnetRejectsCrossNetworkAndAlternateOrigins() throws {
         let main = try BrowserFixture.load("minamoto")
         let test = try BrowserFixture.load()
-        XCTAssertThrowsError(try IrohaConnectWalletURI.parse(main.walletURI)) // iOS default policy.
         let session = try main.startSession()
         XCTAssertThrowsError(try session.receive(test.open))
         _ = try session.receive(main.open)
         XCTAssertThrowsError(try session.approve(test.proof))
-        let literal = session.handoff.networkID.literal
-        let capabilities = try JSONSerialization.data(withJSONObject: ["network_id": literal, "network_prefix": 753])
-        let genesis = try JSONSerialization.data(withJSONObject: ["hash": literal, "height": 1, "prev_block_hash": NSNull()])
-        XCTAssertNoThrow(try IrohaNetworkDiscovery.validate(deployment: .minamoto, network: session.handoff.networkID,
-                                                            capabilities: capabilities, genesis: genesis))
-        XCTAssertThrowsError(try IrohaNetworkDiscovery.validate(deployment: .taira, network: session.handoff.networkID,
-                                                                capabilities: capabilities, genesis: genesis))
+        XCTAssertEqual(session.handoff.networkID.literal, IrohaConnectNetwork.minamoto.genesis)
+        // A link that names one network's node and the other's ledger.
+        for (link, other) in [(main, IrohaConnectNetwork.taira), (test, .minamoto)] {
+            XCTAssertThrowsError(try IrohaPairingInput.link(link.walletURI.replacingOccurrences(
+                of: try XCTUnwrap(URL(string: (other == .taira ? IrohaConnectNetwork.minamoto : .taira).rawValue)?.host),
+                with: try XCTUnwrap(URL(string: other.rawValue)?.host))))
+        }
         for suffix in ["minamoto.sora.org.example", "minamoto.sora.org%3A443", "minamoto.sora.org%2F",
                        "minamoto.sora.org%40taira.sora.org", "minamoto%252Esora.org"] {
             let input = main.walletURI.replacingOccurrences(of: "minamoto.sora.org", with: suffix)
@@ -142,8 +205,8 @@ final class IrohaRelayTests: XCTestCase {
         XCTAssertThrowsError(try IrohaPairingInput.link(uri.replacingOccurrences(of: "irohaconnect://connect", with: "fearless://wc")))
         for value in [uri + "&sid=x", uri + "#token", uri.replacingOccurrences(of: "role=wallet", with: "role=app"),
                       uri.replacingOccurrences(of: "taira.sora.org", with: "example.com"),
-                      uri.replacingOccurrences(of: "82531CE8", with: "82531CE9"),
-                      uri.replacingOccurrences(of: "sid=y", with: "sid=x")] {
+                      uri.replacingOccurrences(of: "2536F596", with: "2536F597"),
+                      uri.replacingOccurrences(of: "sid=7", with: "sid=x")] {
             XCTAssertThrowsError(try IrohaPairingInput.link(value))
         }
     }
@@ -179,7 +242,7 @@ private actor SuspendedSigner: IrohaConnectSigning {
         await withCheckedContinuation { continuation = $0 }
         let fixture = try BrowserFixture.load(challenge.network == .taira ? "browser" : "minamoto")
         let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 0x77, count: 32))
-        let signature = try key.signature(for: challenge.preimage(accountID: fixture.accountID))
+        let signature = try key.signature(for: challenge.preimage(accountID: fixture.accountID, publicKey: fixture.publicKey))
         return IrohaConnectionProof(accountID: fixture.accountID, publicKey: fixture.publicKey, signature: signature)
     }
 

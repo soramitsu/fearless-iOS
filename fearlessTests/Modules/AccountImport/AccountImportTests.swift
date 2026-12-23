@@ -522,7 +522,7 @@ class AccountImportTests: XCTestCase {
                 for: UniversalWalletRegistry.taira.chainId,
                 publicKey: firstTaira.publicKey
             ),
-            "testuﾛ1NﾍﾖﾁﾘﾗoEuKﾗﾁK2ｴA9ｸxmxBﾈｴDﾋﾐﾐﾅｴjuXvｾﾍｵn5FAXTS3"
+            "testQｹヱﾜｵｻXjhMﾚｸPヱG7zｻｴmX4KqｳTctｴqxヱｶヱｹﾌUUqﾒﾏヰｾ9XQCuﾃﾗbjｱｸWARｸQX16YLC"
         )
         XCTAssertEqual(
             try KeychainUniversalWalletMnemonicProvider(

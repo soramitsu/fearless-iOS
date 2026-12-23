@@ -8,14 +8,12 @@ public struct NativeXorTransfer: Sendable {
     public enum Ledger: String, CaseIterable, Sendable {
         case taira, minamoto
 
-        public var genesis: String {
-            switch self {
-            case .taira: return "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774"
-            case .minamoto: return "hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85"
-            }
-        }
+        private var pinned: IrohaPinnedLedger { self == .taira ? .taira : .minamoto }
+        public var genesis: String { pinned.genesis }
+        public var balancesOrigin: String { pinned.balancesOrigin }
         public var networkID: Data { NativeXorTransfer.bytes(String(genesis.dropFirst(5).prefix(64))) }
-        public var prefix: Int { self == .taira ? 369 : 753 }
+        public var prefix: Int { pinned.prefix }
+        var dataModel: IrohaDataModel { pinned.dataModel }
         public var origin: String { self == .taira ? "https://taira.sora.org" : "https://minamoto.sora.org" }
         public var xor: String { self == .taira ? "6TEAJqbb8oEPmLncoNiMRbLEK6tw" : "6QkzMtaz7jvBUWnMcuqmR59X4JU2" }
         // The 16-byte definition IDs inside the two pinned, checksummed v1 asset literals.
@@ -41,16 +39,22 @@ public struct NativeXorTransfer: Sendable {
         let custom: Custom
     }
 
-    /// One Transfer instruction costs 180 gas on the reviewed v4 deployment.
+    /// One Transfer instruction costs 180 gas on both reviewed deployments.
     /// Never sign under changed pricing or an unrecognized transaction schema.
     public static let feeLimit = "0.01"
     public static let feeUnits: UInt64 = 10_000_000
 
-    public static func verify(ledger: Ledger, capabilities: Capabilities, parameters: Parameters) throws {
-        guard capabilities.data_model_version == 4,
+    /// The node must report the data model pinned with the ledger's genesis: it decides the account IDs and the shape of
+    /// the transaction, so a payment is never signed in one ledger's format for another. Both reviewed deployments
+    /// report the same schema hash.
+    public static func verify(ledger: Ledger, capabilities: Capabilities) throws {
+        guard capabilities.data_model_version == ledger.dataModel.rawValue,
               capabilities.signed_transaction_schema_hash_hex == "7ab5ff9c572efb316deac478f19209c5" else {
             throw Failure.unsupportedDeployment
         }
+    }
+
+    public static func verify(ledger: Ledger, parameters: Parameters) throws {
         let policy = parameters.custom.root_fees_v1
         let terms = policy.payload
         guard policy.id == "root_fees_v1", terms.fee_asset_id == ledger.xor, terms.base_fee == "0",
@@ -87,7 +91,9 @@ public struct NativeXorTransfer: Sendable {
     public enum Failure: Error { case invalidPayment, incorrectSignature, expired, unsupportedDeployment, unavailableFee }
     public let ledger: Ledger
     public let payload: Data
+    /// The Ed25519 key that signs.
     public let sender: Data
+    /// The account ID that is paid, in the bytes its address holds.
     public let recipient: Data
     public let amount: String
     public let fee: String
@@ -96,22 +102,24 @@ public struct NativeXorTransfer: Sendable {
     public let transactionHash: String
     public static let ttl: UInt64 = 60_000
 
+    /// `sender` is the signing key and `recipient` the account ID in the recipient's address. Only an Ed25519 account
+    /// in the ledger's own format is paid: an ID of the other data model is refused, never converted.
     public init(ledger: Ledger, sender: Data, recipient: Data, amount: String, fee: String, created: UInt64) throws {
-        guard sender.count == 32, recipient.count == 32, sender != recipient, !sender.allSatisfy({ $0 == 0 }),
-              !recipient.allSatisfy({ $0 == 0 }), created > 0, created <= UInt64.max - Self.ttl else {
+        guard sender.count == 32, !sender.allSatisfy({ $0 == 0 }), created > 0, created <= UInt64.max - Self.ttl else {
             throw Failure.invalidPayment
         }
+        let source = Self.accountField(Self.accountID(of: sender, on: ledger))
+        guard Self.isPayable(recipient, on: ledger), Self.accountField(recipient) != source else { throw Failure.invalidPayment }
         self.ledger = ledger
         self.sender = sender
         self.recipient = recipient
         self.created = created
         self.amount = amount
         self.fee = fee
-        let source = Self.account(sender)
         let asset = Self.byteFields(ledger.definition)
         let zero = Self.le(UInt32(0))
         let holding = Self.fields([source, asset, zero])
-        let transfer = try Self.fields([holding, Self.quantity(amount), Self.account(recipient)])
+        let transfer = try Self.fields([holding, Self.quantity(amount), Self.accountField(recipient)])
         let body = Self.le(UInt32(2)) + Self.field(transfer)
         let header = Self.bytes("4e5254300000a4174c78d6341f8f98fc2adae8ed67b900")
         let frame = header + Self.le(UInt64(body.count)) + Self.le(Self.crc(body)) + Data([2]) + body
@@ -133,7 +141,33 @@ public struct NativeXorTransfer: Sendable {
               try Curve25519.Signing.PublicKey(rawRepresentation: sender).isValidSignature(signature, for: payloadHash)
         else { throw Failure.incorrectSignature }
         let archive = Self.field(Self.le(UInt64(64)) + Self.byteFields(signature))
-        return Data([1]) + Self.fields([archive, payload, Data([0])])
+        var transaction = [archive, payload, Data([0])]
+        // An account ID of data model 5 is a digest of the key, so the transaction states the key next to the signature.
+        // The field is outside the signed payload and its hash.
+        if ledger.dataModel == .committed { transaction.append(Self.authorityWitness(sender)) }
+        return Data([1]) + Self.fields(transaction)
+    }
+
+    /// `Single(PublicKey)`. The key is Ed25519: wire algorithm 0.
+    private static func authorityWitness(_ key: Data) -> Data {
+        let ed25519 = le(UInt32(0))
+        return le(UInt32(0)) + field(ed25519) + field(le(UInt64(key.count)) + key)
+    }
+
+    /// The account ID of an Ed25519 key on a ledger.
+    public static func accountID(of publicKey: Data, on ledger: Ledger) -> Data {
+        ledger.dataModel == .committed ? IrohaAccountID.ed25519(publicKey) : keyedAccountPrefix + publicKey
+    }
+
+    private static let keyedAccountPrefix = Data([0x02, 0x00, 0x01, 0x20])
+
+    private static func isPayable(_ account: Data, on ledger: Ledger) -> Bool {
+        switch ledger.dataModel {
+        case .keyed:
+            return account.count == 36 && account.prefix(4) == keyedAccountPrefix && !account.dropFirst(4).allSatisfy { $0 == 0 }
+        case .committed:
+            return account.count == IrohaAccountID.byteCount && account.prefix(2) == Data([IrohaAccountID.singleHeader, 0x01])
+        }
     }
 
     public static func digest(_ value: Data) throws -> Data {
@@ -165,8 +199,10 @@ public struct NativeXorTransfer: Sendable {
     }
     private static func fields(_ values: [Data]) -> Data { values.reduce(into: Data()) { $0.append(field($1)) } }
     private static func byteFields(_ data: Data) -> Data { Data(data.flatMap { [UInt8(1), $0] }) }
-    private static func account(_ key: Data) -> Data {
-        le(UInt32(0)) + field(le(UInt64(33)) + byteFields(Data([0]) + key))
+    /// Data model 4 writes a controller with the key, data model 5 the account ID itself.
+    private static func accountField(_ account: Data) -> Data {
+        if account.count == IrohaAccountID.byteCount { return le(UInt64(account.count)) + account }
+        return le(UInt32(0)) + field(le(UInt64(33)) + byteFields(Data([0]) + account.dropFirst(keyedAccountPrefix.count)))
     }
     private static func le<T: FixedWidthInteger>(_ value: T) -> Data {
         var little = value.littleEndian

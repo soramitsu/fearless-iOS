@@ -77,9 +77,11 @@ enum HoldRule {
         status == .pending && told != .replaceable && told != .unverified
     }
 
-    /// EVM addresses differ in the case of their letters.
+    /// EVM addresses differ in the case of their letters. An Iroha account gets another address when its ledger moves to
+    /// data model 5, and a payment recorded under the earlier one still belongs to it.
     static func sameAccount(_ left: String, _ right: String) -> Bool {
         left == right || (left.hasPrefix("0x") && left.lowercased() == right.lowercased())
+            || IrohaConnectNetwork.sameAccount(left, right)
     }
 
     /// True once a record is `limit` seconds old. One from the near future is

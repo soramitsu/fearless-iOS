@@ -222,7 +222,11 @@ enum IrohaConnectTransactionReviewer {
         guard rebuilt == payload else {
             throw IrohaConnectTransactionError.invalid("payload is not the canonical encoding of its fields")
         }
-        guard authority.publicKey == expectation.signingPublicKey else {
+        guard IrohaAddressCodec.accountHasKey(
+            authority.literal,
+            publicKeyHex: expectation.signingPublicKey.irohaConnectHex,
+            chainDiscriminant: prefix
+        ) else {
             throw IrohaConnectTransactionError.invalid("payload does not validate: the signing key does not control authority")
         }
 
@@ -257,7 +261,10 @@ enum IrohaConnectTransactionReviewer {
 
     struct Account: Equatable {
         let literal: String
-        let publicKey: Data
+        /// The bytes of the account ID, as the address holds them.
+        let id: Data
+        /// Nil on data model 5, whose account IDs do not hold the key.
+        let publicKey: Data?
     }
 
     struct Quantity: Equatable {
@@ -397,6 +404,36 @@ enum IrohaConnectTransactionReviewer {
     }
 
     private static func readAccount(_ archive: Data, label: String, prefix: Int) throws -> Account {
+        guard let dataModel = IrohaAddressCodec.dataModel(chainDiscriminant: prefix) else {
+            throw IrohaConnectTransactionError.unsupported("\(label) is on a network this wallet does not know")
+        }
+        return try dataModel == .committed
+            ? readAccountID(archive, label: label, prefix: prefix)
+            : readKeyedAccount(archive, label: label, prefix: prefix)
+    }
+
+    /// Data model 5: a counted string with the bytes of the account ID. The key is not in it.
+    private static func readAccountID(_ archive: Data, label: String, prefix: Int) throws -> Account {
+        var reader = IrohaPayloadReader(archive, label: label)
+        guard try reader.readU64("length") == UInt64(IrohaAccountID.byteCount) else {
+            throw IrohaConnectTransactionError.invalid("\(label) must be \(IrohaAccountID.byteCount) bytes")
+        }
+        let id = try reader.readBytes(IrohaAccountID.byteCount, "id")
+        try reader.done()
+        guard let account = try? IrohaAddressCodec.parseAccountID([UInt8](id)),
+              let literal = try? IrohaAddressCodec.encodeCanonicalHex(id.irohaConnectHex, chainDiscriminant: prefix) else {
+            throw IrohaConnectTransactionError.invalid("\(label) is not an account ID")
+        }
+        guard account.accountClass == .single else {
+            throw IrohaConnectTransactionError.unsupported("\(label) is not a single-key account")
+        }
+        guard account.algorithm == .ed25519 else {
+            throw IrohaConnectTransactionError.unsupported("\(label) is not an Ed25519 account")
+        }
+        return Account(literal: literal, id: id, publicKey: nil)
+    }
+
+    private static func readKeyedAccount(_ archive: Data, label: String, prefix: Int) throws -> Account {
         var reader = IrohaPayloadReader(archive, label: label)
         guard try reader.readU32("controller") == 0 else {
             throw IrohaConnectTransactionError.unsupported("\(label) is not a single-key account")
@@ -412,13 +449,12 @@ enum IrohaConnectTransactionReviewer {
         }
         let publicKey = Data(key.dropFirst())
         guard IrohaEd25519PublicKey.isValid(publicKey),
-              let literal = try? IrohaAddressCodec.encode(
-                  publicKeyHex: publicKey.irohaConnectHex,
-                  chainDiscriminant: prefix
+              let address = try? IrohaAddressCodec.parse(
+                  IrohaAddressCodec.encode(publicKeyHex: publicKey.irohaConnectHex, chainDiscriminant: prefix)
               ) else {
             throw IrohaConnectTransactionError.invalid("\(label) has an invalid public key")
         }
-        return Account(literal: literal, publicKey: publicKey)
+        return Account(literal: address.i105, id: address.accountID, publicKey: publicKey)
     }
 
     private static func readAssetDefinition(_ archive: Data, label: String) throws -> (Data, IrohaConnectReviewAsset) {

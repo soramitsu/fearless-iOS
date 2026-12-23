@@ -1113,7 +1113,7 @@ final class RepeatedPaymentTests: XCTestCase {
         try await makeWallet()
         let chain = IrohaConnectNetwork.taira.chainID
         let sender = try await store.address(of: wallet.id, on: chain)
-        let recipient = "testuﾛ1Pn4Z3ﾁeｸZzXmﾆWdhﾌyｾﾓTﾐTﾆaUﾚSﾙ1ｶﾛｹCｷe8ｳﾋ154C93"
+        let recipient = "testQｹaAdoexHヰXfKｵﾜVｴヱxﾏuAｦTM9ｼｾﾄ28XｱSｷpﾈSﾇﾛtvﾄﾃﾒﾇ6GiFVKｳpnｦﾛﾉr5QC54C"
         let xor = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"
         let node = Locked(Taira())
         EngineStubURLProtocol.install { request in
@@ -1121,11 +1121,11 @@ final class RepeatedPaymentTests: XCTestCase {
             XCTAssertFalse(url.path.contains("mcp"))
             switch url.path.components(separatedBy: "/v1/").last {
             case "accounts/capabilities":
-                return ["network_id": "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774",
+                return ["network_id": "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5",
                         "network_prefix": IrohaConnectNetwork.taira.addressPrefix] as [String: Any]
             case "assets/definitions/" + xor: return ["id": xor, "alias": "xor#universal", "spec": ["scale": 9]] as [String: Any]
             case "node/capabilities":
-                return ["data_model_version": 4, "signed_transaction_schema_hash_hex": "7ab5ff9c572efb316deac478f19209c5"] as [String: Any]
+                return ["data_model_version": 5, "signed_transaction_schema_hash_hex": "7ab5ff9c572efb316deac478f19209c5"] as [String: Any]
             case "parameters":
                 let terms = ["fee_asset_id": xor, "base_fee": "0", "per_byte_fee": "0", "per_gas_unit_fee": "0.00005", "per_instruction_fee": "0.001"]
                 return ["custom": ["root_fees_v1": ["id": "root_fees_v1", "payload": terms] as [String: Any]]]

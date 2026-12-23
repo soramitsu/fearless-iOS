@@ -8,8 +8,14 @@ final class IrohaAddressCodecTests: XCTestCase {
             let taira = try XCTUnwrap(iroha["taira"].flatMap(dictionary))
             let nexus = try XCTUnwrap(iroha["nexus"].flatMap(dictionary))
 
-            XCTAssertEqual(try IrohaAddressCodec.canonicalHex(publicKeyHex: string(taira["publicKeyHex"])), string(taira["canonicalHex"]))
-            XCTAssertEqual(try IrohaAddressCodec.canonicalHex(publicKeyHex: string(nexus["publicKeyHex"])), string(nexus["canonicalHex"]))
+            XCTAssertEqual(
+                try IrohaAddressCodec.canonicalHex(publicKeyHex: string(taira["publicKeyHex"]), dataModel: .committed),
+                string(taira["canonicalHex"])
+            )
+            XCTAssertEqual(
+                try IrohaAddressCodec.canonicalHex(publicKeyHex: string(nexus["publicKeyHex"]), dataModel: .keyed),
+                string(nexus["canonicalHex"])
+            )
             XCTAssertEqual(
                 try IrohaAddressCodec.encode(
                     publicKeyHex: string(taira["publicKeyHex"]),
@@ -25,32 +31,27 @@ final class IrohaAddressCodecTests: XCTestCase {
                 string(nexus["i105"])
             )
 
-            XCTAssertEqual(
-                try IrohaAddressCodec.parse(
-                    string(taira["i105"]),
-                    expectedDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
-                ),
-                IrohaAddressDetails(
-                    chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant,
-                    network: .taira,
-                    canonicalHex: string(taira["canonicalHex"]),
-                    publicKeyHex: string(taira["publicKeyHex"]),
-                    i105: string(taira["i105"])
-                )
+            let current = try IrohaAddressCodec.parse(
+                string(taira["i105"]), expectedDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
             )
-            XCTAssertEqual(
-                try IrohaAddressCodec.parse(
-                    string(nexus["i105"]),
-                    expectedDiscriminant: UniversalWalletRegistry.nexus.chainDiscriminant
-                ),
-                IrohaAddressDetails(
-                    chainDiscriminant: UniversalWalletRegistry.nexus.chainDiscriminant,
-                    network: .nexus,
-                    canonicalHex: string(nexus["canonicalHex"]),
-                    publicKeyHex: string(nexus["publicKeyHex"]),
-                    i105: string(nexus["i105"])
-                )
+            XCTAssertEqual(current.network, .taira)
+            XCTAssertEqual(current.dataModel, .committed)
+            XCTAssertEqual(current.canonicalHex, string(taira["canonicalHex"]))
+            XCTAssertNil(current.publicKeyHex, "no key can be read from this address")
+            XCTAssertEqual(current.i105, string(taira["i105"]))
+            XCTAssertTrue(IrohaAddressCodec.accountHasKey(
+                string(taira["i105"]), publicKeyHex: string(taira["publicKeyHex"]),
+                chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
+            ))
+
+            let keyed = try IrohaAddressCodec.parse(
+                string(nexus["i105"]), expectedDiscriminant: UniversalWalletRegistry.nexus.chainDiscriminant
             )
+            XCTAssertEqual(keyed.network, .nexus)
+            XCTAssertEqual(keyed.dataModel, .keyed)
+            XCTAssertEqual(keyed.canonicalHex, string(nexus["canonicalHex"]))
+            XCTAssertEqual(keyed.publicKeyHex, string(nexus["publicKeyHex"]))
+            XCTAssertEqual(keyed.i105, string(nexus["i105"]))
         }
     }
 
@@ -95,15 +96,20 @@ final class IrohaAddressCodecTests: XCTestCase {
         let vectors = try loadVectors()
         let iroha = try dictionary(vectors[0]["expected"])["iroha"].flatMap(dictionary) ?? [:]
         let publicKeyHex = string(try XCTUnwrap(iroha["taira"].flatMap(dictionary))["publicKeyHex"])
-        let custom = try IrohaAddressCodec.encode(publicKeyHex: publicKeyHex, chainDiscriminant: 42)
+        let custom = try IrohaAddressCodec.encode(publicKeyHex: publicKeyHex, chainDiscriminant: 42, dataModel: .committed)
 
         XCTAssertTrue(custom.hasPrefix("n42"))
-        XCTAssertEqual(try IrohaAddressCodec.parse(custom, expectedDiscriminant: 42).network, .custom)
+        XCTAssertEqual(try IrohaAddressCodec.parse(custom, expectedDiscriminant: 42, dataModel: .committed).network, .custom)
+        // The wallet pins no ledger there, so it does not guess the format.
+        assertError(.unknownDataModel) { try IrohaAddressCodec.parse(custom, expectedDiscriminant: 42) }
+        assertError(.unknownDataModel) { _ = try IrohaAddressCodec.encode(publicKeyHex: publicKeyHex, chainDiscriminant: 42) }
         assertError(.unexpectedNetworkPrefix) {
             try IrohaAddressCodec.parse(custom, expectedDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant)
         }
         assertError(.unsupportedAddressFormat) {
-            try IrohaAddressCodec.parse(custom.replacingOccurrences(of: "n42", with: "n00042", options: [.anchored]), expectedDiscriminant: 42)
+            try IrohaAddressCodec.parse(
+                custom.replacingOccurrences(of: "n42", with: "n00042", options: [.anchored]), expectedDiscriminant: 42, dataModel: .committed
+            )
         }
     }
 
@@ -132,8 +138,9 @@ final class IrohaAddressCodecTests: XCTestCase {
     func testRejectsChecksumValidPayloadsOutsideSingleKeyEd25519Shape() throws {
         let vectors = try loadVectors()
         let iroha = try dictionary(vectors[0]["expected"])["iroha"].flatMap(dictionary) ?? [:]
-        let canonicalHex = string(try XCTUnwrap(iroha["taira"].flatMap(dictionary))["canonicalHex"])
-        let discriminant = UniversalWalletRegistry.taira.chainDiscriminant
+        // The embedded-key layout of data model 4. IrohaAccountIDTests covers the committed layout.
+        let canonicalHex = string(try XCTUnwrap(iroha["nexus"].flatMap(dictionary))["canonicalHex"])
+        let discriminant = UniversalWalletRegistry.nexus.chainDiscriminant
 
         assertError(.invalidHeaderVersion) {
             try IrohaAddressCodec.parse(IrohaAddressCodec.encodeCanonicalHex("0x22\(canonicalHex.dropFirst(4))", chainDiscriminant: discriminant))

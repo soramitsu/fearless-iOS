@@ -520,9 +520,13 @@ final class SendPresenter {
         }
     }
 
-    private func showInvalidAddressAlert() {
+    private func showInvalidAddressAlert(for chain: ChainModel) {
+        let irohaMessage = UniversalWalletRegistry.irohaNetwork(for: chain.chainId).flatMap { network in
+            IrohaRecipientProblem.find(in: recipientAddress ?? "", chainDiscriminant: network.chainDiscriminant)?
+                .localizedMessage(for: selectedLocale)
+        }
         router.present(
-            message: R.string.localizable.errorInvalidAddress(preferredLanguages: selectedLocale.rLanguages),
+            message: irohaMessage ?? R.string.localizable.errorInvalidAddress(preferredLanguages: selectedLocale.rLanguages),
             title: R.string.localizable.commonWarning(preferredLanguages: selectedLocale.rLanguages),
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             from: view
@@ -725,7 +729,7 @@ final class SendPresenter {
             successCompletion(address)
         case let .invalid(address):
             guard let address = address else {
-                showInvalidAddressAlert()
+                showInvalidAddressAlert(for: chainAsset.chain)
                 return
             }
             Task {
@@ -733,7 +737,7 @@ final class SendPresenter {
                 await MainActor.run {
                     guard isCurrentFormReceipt(formReceipt) else { return }
                     guard let possibleChains = possibleChains, possibleChains.isNotEmpty else {
-                        showInvalidAddressAlert()
+                        showInvalidAddressAlert(for: chainAsset.chain)
                         return
                     }
 
@@ -1523,5 +1527,20 @@ extension SendPresenter: SolanaSendFormScopeManaging {
 
     func ownsSendFormPresentation(_ identifier: UUID) -> Bool {
         formScope.ownsPresentation(identifier)
+    }
+}
+
+extension IrohaRecipientProblem {
+    /// What to do about an address of the network's other data model. Nil when it is simply not an address.
+    func localizedMessage(for locale: Locale) -> String? {
+        let bundle = Bundle.localizationBundle(for: locale)
+        switch self {
+        case .retired:
+            return NSLocalizedString("iroha.recipient.retired.message", bundle: bundle, value: reason, comment: "")
+        case .newer:
+            return NSLocalizedString("iroha.recipient.newer.message", bundle: bundle, value: reason, comment: "")
+        case .invalid, .unsupported:
+            return nil
+        }
     }
 }

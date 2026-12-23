@@ -81,7 +81,9 @@ final class IrohaConnectProtocolEngine {
         guard phase != .closed else {
             return Reaction()
         }
-        let frame = try IrohaConnectWireCodec.decodeFrame(data, sessionID: link.sessionID)
+        let frame = try IrohaConnectWireCodec.decodeFrame(
+            data, sessionID: link.sessionID, agreement: link.profile.keyAgreement
+        )
 
         if case .control(.serverEvent) = frame.kind {
             guard frame.sequence == serverSequence + 1 else {
@@ -233,7 +235,7 @@ final class IrohaConnectProtocolEngine {
     // MARK: - Wallet decisions
 
     /// The wallet-built bytes the account key signs to approve the session; never dApp-chosen bytes.
-    func approvalPreimage(walletKeyPair: IrohaConnectWalletKeyPair) throws -> Data {
+    func approvalPreimage(walletShare: IrohaConnectWalletShare) throws -> Data {
         guard phase == .sessionApproval, let open, let account else {
             throw IrohaConnectError.invalidFrame("That IrohaConnect action is not available.")
         }
@@ -241,30 +243,38 @@ final class IrohaConnectProtocolEngine {
             sessionID: link.sessionID,
             networkID: link.networkID.bytes,
             appPublicKey: link.appPublicKey,
-            walletPublicKey: walletKeyPair.publicKey,
+            agreement: link.profile.keyAgreement,
+            walletShare: walletShare.publicShare,
             accountID: account.accountID,
+            accountKey: .ed25519(account.publicKey),
             permissionsField: open.permissionsField,
             relayToken: link.relayToken
         ))
     }
 
-    func approveSession(walletKeyPair: IrohaConnectWalletKeyPair, signature: Data) throws -> Data {
+    /// The wallet's share of the key agreement for this link's app key.
+    func makeWalletShare() throws -> IrohaConnectWalletShare {
+        try IrohaConnectWalletShare(agreement: link.profile.keyAgreement, appPublicKey: link.appPublicKey)
+    }
+
+    func approveSession(walletShare: IrohaConnectWalletShare, signature: Data) throws -> Data {
         guard phase == .sessionApproval, let open, let account else {
             throw IrohaConnectError.invalidFrame("That IrohaConnect action is not available.")
         }
-        let keys = try IrohaConnectDirectionKeys(
-            walletKeyPair: walletKeyPair,
-            appPublicKey: link.appPublicKey,
-            sessionID: link.sessionID
-        )
+        guard walletShare.agreement == link.profile.keyAgreement else {
+            throw IrohaConnectError.invalidFrame("the wallet share does not match the key agreement")
+        }
+        let keys = try IrohaConnectDirectionKeys(share: walletShare, sessionID: link.sessionID)
         let frame = try nextFrame { sequence in
             try IrohaConnectWireCodec.encodeApproveFrame(
                 sessionID: link.sessionID,
                 sequence: sequence,
-                walletPublicKey: walletKeyPair.publicKey,
+                agreement: walletShare.agreement,
+                walletShare: walletShare.publicShare,
                 accountID: account.accountID,
+                accountKey: .ed25519(account.publicKey),
                 permissionsField: open.permissionsField,
-                signature: signature
+                signature: .ed25519(signature)
             )
         }
         self.keys = keys
@@ -293,7 +303,7 @@ final class IrohaConnectProtocolEngine {
         guard phase == .requestApproval, let pending, pending.requestID == requestID else {
             throw IrohaConnectError.invalidFrame("The signature request is no longer available.")
         }
-        let frame = try sealed(.signResultOK(signature: signature))
+        let frame = try sealed(.signResultOK(.ed25519(signature)))
         self.pending = nil
         phase = .connected
         return frame

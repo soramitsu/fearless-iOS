@@ -128,8 +128,9 @@ struct IrohaLedger {
     func verifyTerms() async throws {
         guard deployment.walletSendEnabled else { throw WalletError.unsupportedChain }
         let capabilities: NativeXorTransfer.Capabilities = try await request("node/capabilities")
+        try NativeXorTransfer.verify(ledger: ledger, capabilities: capabilities)
         let parameters: NativeXorTransfer.Parameters = try await request("parameters")
-        try NativeXorTransfer.verify(ledger: ledger, capabilities: capabilities, parameters: parameters)
+        try NativeXorTransfer.verify(ledger: ledger, parameters: parameters)
     }
 
     func submit(_ bytes: Data, hash: String) async throws {
@@ -288,12 +289,13 @@ struct ReviewedXorPayment {
     let payment: NativeXorTransfer
     let review: IrohaReviewedTransaction
 
-    init(network: IrohaConnectNetwork, from: String, recipient: String, amount: String, fee: String, now: Date) throws {
+    /// `publicKey` is the wallet's key for `from`. An address of data model 5 does not hold it.
+    init(network: IrohaConnectNetwork, publicKey: Data, from: String, recipient: String, amount: String, fee: String, now: Date) throws {
         let ledger: NativeXorTransfer.Ledger = network == .taira ? .taira : .minamoto
         let time = now.timeIntervalSince1970 * 1000
         guard time.isFinite, time > 0, time < Double(UInt64.max) else { throw NativeXorTransfer.Failure.expired }
-        payment = try NativeXorTransfer(ledger: ledger, sender: network.accountKey(address: from),
-                                        recipient: network.accountKey(address: recipient), amount: amount, fee: fee, created: UInt64(time))
+        payment = try NativeXorTransfer(ledger: ledger, sender: publicKey, recipient: network.accountID(address: recipient),
+                                        amount: amount, fee: fee, created: UInt64(time))
         review = try IrohaReviewedTransaction(payload: payment.payload, network: network, networkID: ledger.networkID,
                                               publicKey: payment.sender, account: from, now: now, irohaHash: NativeXorTransfer.digest)
         guard case let .transfer(transfer) = review.operation, transfer.recipient == recipient,

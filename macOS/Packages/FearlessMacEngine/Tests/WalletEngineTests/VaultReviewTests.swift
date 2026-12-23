@@ -60,7 +60,7 @@ final class VaultReviewTests: XCTestCase {
         XCTAssertEqual(ton.rawAddress, "0:f101415a7505c377711719add32c5fc417aea031cf61dff699d23d335cda0861")
         let taira = try await services.wallets.address(of: restored.id, on: IrohaConnectNetwork.taira.chainID)
         let minamoto = try await services.wallets.address(of: restored.id, on: IrohaConnectNetwork.minamoto.chainID)
-        XCTAssertEqual(taira, "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
+        XCTAssertEqual(taira, "testQﾌｹﾛ3ﾁwMﾘJPTﾉyk5ﾗDﾅｴxｳW9RﾐdEDjZyﾇ3ｼﾘﾂLfbﾘijｺcxyヱr8Sc8ﾖnjujf4KGWM1")
         XCTAssertEqual(minamoto, "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
         for account in restored.accounts {
             let address = try WalletKeys.address(account, prefix: account.ecosystem == .substrate ? 0 : nil)

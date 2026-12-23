@@ -1,5 +1,5 @@
 import Foundation
-import WalletCore
+@testable import WalletCore
 import CryptoKit
 import SSFUtils
 import XCTest
@@ -7,7 +7,8 @@ import XCTest
 
 final class IrohaLedgerTests: XCTestCase {
     private let mainnet = "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
-    private let testnet = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
+    private let testnet = "testQﾌｹﾛ3ﾁwMﾘJPTﾉyk5ﾗDﾅｴxｳW9RﾐdEDjZyﾇ3ｼﾘﾂLfbﾘijｺcxyヱr8Sc8ﾖnjujf4KGWM1"
+    private let retiredTestnet = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
     private let minamotoXor = "6QkzMtaz7jvBUWnMcuqmR59X4JU2"
     private let tairaXor = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"
 
@@ -97,20 +98,29 @@ final class IrohaLedgerTests: XCTestCase {
             words: Array(repeating: "abandon", count: 11) + ["about"], options: .standard
         ))
         let signer = try XCTUnwrap(app.irohaConnect)
-        let second = try IrohaConnectNetwork.taira.accountKey(address: "testuﾛ1Pn4Z3ﾁeｸZzXmﾆWdhﾌyｾﾓTﾐTﾆaUﾚSﾙ1ｶﾛｹCｷe8ｳﾋ154C93")
+        let second = try IrohaConnectNetwork.minamoto.accountID(address: "sorauﾛ1Pn4Z3ﾁeｸZzXmﾆWdhﾌyｾﾓTﾐTﾆaUﾚSﾙ1ｶﾛｹCｷe8ｳﾋ154C93").suffix(32)
+        let key = try IrohaConnectNetwork.minamoto.accountID(address: mainnet).suffix(32)
         for network in IrohaConnectNetwork.allCases {
             let from = network == .taira ? testnet : mainnet
             let to = try network.accountAddress(publicKey: second)
-            let fixed = try ReviewedXorPayment(network: network, from: from, recipient: to, amount: "0.5", fee: "0.01",
+            // The web wallet writes the same transactions: tests/unit/iroha-native-transfer-parity.spec.ts.
+            let fixed = try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.5", fee: "0.01",
                                                now: Date(timeIntervalSince1970: 1797033600))
-            XCTAssertEqual(fixed.payment.transactionHash, network == .taira ? "0d13b33099738791e497d16c64d90115d3ddab50abffff887821ffd3c6d4ccd5" : "da852fde6ccab6a8b39c4afade04d37d71df4e6038bb8d43964aa0bf3a1dbf93")
+            XCTAssertEqual(fixed.payment.transactionHash, network == .taira ? "b30ef0d29b10d8e0090e882a498f1fd07b808ce3edd19a4022c4289b74652efb" : "da852fde6ccab6a8b39c4afade04d37d71df4e6038bb8d43964aa0bf3a1dbf93")
             XCTAssertThrowsError(try fixed.payment.finalize(signature: Data(repeating: 0, count: 64), now: fixed.payment.created))
-            XCTAssertThrowsError(try ReviewedXorPayment(network: network, from: from, recipient: from, amount: "1", fee: "0.01", now: Date()))
-            XCTAssertThrowsError(try ReviewedXorPayment(network: network, from: from, recipient: to, amount: "0.0000000001", fee: "0.01", now: Date()))
-            let current = try ReviewedXorPayment(network: network, from: from, recipient: to, amount: "0.5", fee: "0.01", now: Date())
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: from, amount: "1", fee: "0.01", now: Date()))
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: second, from: from, recipient: to, amount: "1", fee: "0.01", now: Date()))
+            let earlier = try IrohaAddressCodec.encode(publicKeyHex: second.map { String(format: "%02x", $0) }.joined(),
+                                                       chainDiscriminant: network.addressPrefix, dataModel: network == .taira ? .keyed : .committed)
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: earlier, amount: "1", fee: "0.01", now: Date()))
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.0000000001", fee: "0.01", now: Date()))
+            let current = try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.5", fee: "0.01", now: Date())
             let signed = try await current.authorize(wallet: wallet.id, signer: signer, approval: .password(password))
             XCTAssertEqual(signed.first, 1)
             XCTAssertNotNil(signed.range(of: current.payment.payload))
+            // Data model 5 adds the signer's key after the payload; its address does not hold the key.
+            let witness = Data([0, 0, 0, 0, 4, 0, 0, 0, 0, 40, 32, 0, 0, 0, 0, 0, 0, 0]) + key
+            XCTAssertEqual(signed.suffix(52) == Data([0, 50]) + witness, network == .taira)
             XCTAssertThrowsError(try current.payment.finalize(signature: Data(), now: current.payment.created + 60_000))
         }
     }
@@ -187,12 +197,21 @@ final class IrohaLedgerTests: XCTestCase {
         configuration.protocolClasses = [EngineStubURLProtocol.self]
         let ledger = IrohaLedger(deployment: .taira, session: URLSession(configuration: configuration))
         let hash = String(repeating: "ab", count: 32)
+        for dataModel in [4, 6] {
+            EngineStubURLProtocol.install { _ in
+                ["data_model_version": dataModel, "signed_transaction_schema_hash_hex": "7ab5ff9c572efb316deac478f19209c5"] as [String: Any]
+            }
+            do {
+                try await ledger.verifyTerms()
+                XCTFail("Accepted a node of another data model")
+            } catch {}
+        }
         for valid in [true, false] {
             EngineStubURLProtocol.install { request in
                 let url = try XCTUnwrap(request.url)
                 switch url.lastPathComponent {
                 case "capabilities":
-                    return ["data_model_version": 4, "signed_transaction_schema_hash_hex": "7ab5ff9c572efb316deac478f19209c5"] as [String: Any]
+                    return ["data_model_version": 5, "signed_transaction_schema_hash_hex": "7ab5ff9c572efb316deac478f19209c5"] as [String: Any]
                 case "parameters":
                     let terms = ["fee_asset_id": "6TEAJqbb8oEPmLncoNiMRbLEK6tw", "base_fee": "0", "per_byte_fee": "0",
                                  "per_gas_unit_fee": valid ? "0.00005" : "0.00006", "per_instruction_fee": "0.001"]
@@ -230,7 +249,7 @@ final class IrohaLedgerTests: XCTestCase {
             }
         }
         XCTAssertFalse(IrohaConnectNetwork.minamoto.walletSendEnabled)
-        XCTAssertTrue(NativeXorTransfer.matches(hash: "4978d0bd15fc32b834672b27bbd8a03653b1df060a1eee7e9374d29af3886d91",
+        XCTAssertTrue(NativeXorTransfer.matches(hash: "2536f59628ad89451c8b54a43ad37d59c7a002381d38041a682624624ffaee5b",
                                                 reported: NativeXorTransfer.Ledger.taira.genesis))
     }
 
@@ -307,10 +326,11 @@ final class IrohaLedgerTests: XCTestCase {
             XCTAssertEqual(address, deployment == .minamoto ? mainnet : testnet)
             XCTAssertTrue(deployment.accepts(address: address))
             XCTAssertFalse(deployment.accepts(address: deployment == .minamoto ? testnet : mainnet))
+            XCTAssertFalse(deployment.accepts(address: retiredTestnet))
             let definition = deployment == .minamoto ? minamotoXor : tairaXor
             let genesis = deployment == .minamoto
                 ? "hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85"
-                : "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774"
+                : "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5"
             EngineStubURLProtocol.install { request in
                 let url = try XCTUnwrap(request.url)
                 XCTAssertEqual(request.httpMethod, "GET")
@@ -354,7 +374,7 @@ final class IrohaLedgerTests: XCTestCase {
             let url = try XCTUnwrap(request.url)
             switch url.lastPathComponent {
             case "capabilities":
-                return ["network_id": "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774",
+                return ["network_id": "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5",
                         "network_prefix": 369] as [String: Any]
             case xor: return ["id": xor, "alias": "xor#universal", "spec": ["scale": 9]] as [String: Any]
             case "history":

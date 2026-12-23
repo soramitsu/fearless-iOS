@@ -148,14 +148,15 @@ extension NetworkServices: TransferServicing {
         if request.amount.isZero { result.issues.append(.amountIsZero) }
         if units > balance { result.issues.append(.insufficientBalance(available: available)) }
         else if units + cost > balance { result.issues.append(.insufficientBalanceForFee(fee: fee)) }
-        if !network.accepts(address: request.recipient) || NexusKeyAlgorithm.forAddress(request.recipient) != .ed25519 {
-            result.issues.append(.invalidRecipient("Use an Ed25519 address for " + network.displayName + "."))
+        if let problem = network.recipientProblem(request.recipient) {
+            result.issues.append(.invalidRecipient(problem))
         } else if request.recipient == sender { result.issues.append(.recipientIsSender) }
         guard result.canSubmit else {
             return (result, .failure(.transferRejected("Review the transfer issues before submitting.")))
         }
-        let draft = try ReviewedXorPayment(network: network, from: sender, recipient: request.recipient,
-                                           amount: request.amount.plainString, fee: NativeXorTransfer.feeLimit, now: Date())
+        let draft = try await ReviewedXorPayment(network: network, publicKey: store.nexusPublicKey(of: request.walletID), from: sender,
+                                                 recipient: request.recipient, amount: request.amount.plainString,
+                                                 fee: NativeXorTransfer.feeLimit, now: Date())
         if let review {
             guard case let .iroha(previous) = review.quote, previous.payment.ledger == draft.payment.ledger,
                   previous.payment.sender == draft.payment.sender, previous.payment.recipient == draft.payment.recipient,

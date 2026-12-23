@@ -1649,3 +1649,5 @@ akan muncul di sini";
 "protected.recovery.later" = "Nanti saja";
 "protected.keychain.read.reason" = "Setujui akses ke kunci dompet Anda";
 "protected.keychain.migration.reason" = "Lindungi kunci dompet Anda dengan kode sandi perangkat";
+"iroha.recipient.retired.message" = "Alamat ini berasal dari sebelum pembaruan jaringan. Minta alamat baru kepada penerima.";
+"iroha.recipient.newer.message" = "Alamat ini memerlukan versi Fearless yang lebih baru. Perbarui aplikasi, lalu coba lagi.";

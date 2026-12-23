@@ -2254,11 +2254,13 @@ struct ReviewedIrohaTransferSigner: IrohaTransferSigning {
               request.derivationPath == UniversalWalletDerivationPaths.irohaDefault else { throw invalid }
         let recipient = try IrohaAddressCodec.parse(request.destinationAccountId, expectedDiscriminant: ledger.prefix)
         let source = try IrohaAddressCodec.parse(request.sourceAccountId, expectedDiscriminant: ledger.prefix)
-        guard source.publicKeyHex == request.signingPublicKeyHex, source.i105 == request.authority,
-              recipient.i105 == request.destinationAccountId, let sender = Data(irohaConnectHex: source.publicKeyHex),
-              let destination = Data(irohaConnectHex: recipient.publicKeyHex) else { throw invalid }
+        guard source.i105 == request.authority, recipient.i105 == request.destinationAccountId,
+              IrohaAddressCodec.accountHasKey(
+                  source.i105, publicKeyHex: request.signingPublicKeyHex, chainDiscriminant: ledger.prefix
+              ),
+              let sender = Data(irohaConnectHex: request.signingPublicKeyHex) else { throw invalid }
         let payment = try NativeXorTransfer(
-            ledger: ledger, sender: sender, recipient: destination, amount: request.amount, fee: approvedFee, created: clock()
+            ledger: ledger, sender: sender, recipient: recipient.accountID, amount: request.amount, fee: approvedFee, created: clock()
         )
         let checked = try IrohaConnectTransactionReviewer.review(
             payment.payload, expectation: .init(
@@ -2511,29 +2513,23 @@ final class IrohaTransferService: TransferServiceProtocol {
             failure: failure
         )
 
-        guard let sourceAddress = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) else {
+        // The key comes from the wallet's account. An address may be only a digest of it.
+        guard let account = wallet.fetch(for: chain.accountRequest()), let sourceAddress = account.toAddress() else {
             throw failure("Iroha account address is unavailable for \(chain.chainId)")
         }
-
-        let sourceDetails: IrohaAddressDetails
-        do {
-            sourceDetails = try IrohaAddressCodec.parse(
-                sourceAddress,
-                expectedDiscriminant: network.chainDiscriminant
-            )
-        } catch {
+        let signingPublicKeyHex = account.publicKey.map { String(format: "%02x", $0) }.joined()
+        guard IrohaAddressCodec.accountHasKey(
+            sourceAddress, publicKeyHex: signingPublicKeyHex, chainDiscriminant: network.chainDiscriminant
+        ) else {
             throw failure("Iroha source address is invalid")
         }
 
-        let destinationAddress: String
-        do {
-            destinationAddress = try IrohaAddressCodec.parse(
-                transfer.receiver,
-                expectedDiscriminant: network.chainDiscriminant
-            ).i105
-        } catch {
-            throw failure("Iroha recipient address is invalid")
+        if let problem = IrohaRecipientProblem.find(
+            in: transfer.receiver, chainDiscriminant: network.chainDiscriminant
+        ) {
+            throw failure(problem.reason)
         }
+        let destinationAddress = transfer.receiver
 
         let assetDefinitionId: String
         if signer is ReviewedIrohaTransferSigner {
@@ -2558,15 +2554,15 @@ final class IrohaTransferService: TransferServiceProtocol {
             signingRequest: IrohaTransferSigningRequest(
                 amount: amount,
                 assetDefinitionId: assetDefinitionId,
-                authority: sourceDetails.i105,
+                authority: sourceAddress,
                 chainId: network.protocolChainId,
                 derivationPath: UniversalWalletDerivationPaths.irohaDefault,
                 destinationAccountId: destinationAddress,
                 metadata: metadata,
                 network: Self.networkKey(for: network),
-                signingPublicKeyHex: sourceDetails.publicKeyHex,
-                sourceAccountId: sourceDetails.i105,
-                sourceAssetId: "\(assetDefinitionId)#\(sourceDetails.i105)"
+                signingPublicKeyHex: signingPublicKeyHex,
+                sourceAccountId: sourceAddress,
+                sourceAssetId: "\(assetDefinitionId)#\(sourceAddress)"
             )
         )
     }

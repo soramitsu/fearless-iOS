@@ -10,8 +10,10 @@ final class IrohaConnectionSigningTests: XCTestCase {
     private func challenge(network: IrohaConnectNetwork = .taira, sessionBytes: Int = 32) -> IrohaConnectionChallenge {
         let field = Data(repeating: 1, count: 32)
         let networkID = Data(repeating: network == .minamoto ? 3 : 4, count: 32)
+        // X25519 keys on data model 4; an ML-KEM-768 key and ciphertext on data model 5.
+        let share = { Data(repeating: 1, count: network == .taira ? $0 : 32) }
         return IrohaConnectionChallenge(network: network, networkID: networkID, constraintsHash: field,
-            sessionID: Data(repeating: 2, count: sessionBytes), appPublicKey: field, walletPublicKey: field,
+            sessionID: Data(repeating: 2, count: sessionBytes), appPublicKey: share(1184), walletShare: share(1088),
             permissionsHash: field, relayHash: field)
     }
 
@@ -32,19 +34,22 @@ final class IrohaConnectionSigningTests: XCTestCase {
 
         let proof = try await signer.approveConnection(walletID: wallet.id, approval: .password(password), challenge: taira)
         // Universal Wallet V2, import12 fixture. Confirm that the proof binds the address and session.
-        XCTAssertEqual(proof.accountID, "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
+        XCTAssertEqual(proof.accountID, "testQﾌｹﾛ3ﾁwMﾘJPTﾉyk5ﾗDﾅｴxｳW9RﾐdEDjZyﾇ3ｼﾘﾂLfbﾘijｺcxyヱr8Sc8ﾖnjujf4KGWM1")
         XCTAssertEqual(proof.publicKey.map { String(format: "%02x", $0) }.joined(),
                        "8dea60946dd00558e61254c7aadeccabd1e39d5b9a12a45b678e22209f19426f")
         let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: proof.publicKey)
-        XCTAssertTrue(publicKey.isValidSignature(proof.signature, for: try taira.preimage(accountID: proof.accountID)))
-        XCTAssertFalse(publicKey.isValidSignature(proof.signature, for: try taira.preimage(accountID: "other")))
+        XCTAssertTrue(publicKey.isValidSignature(proof.signature, for: try taira.preimage(accountID: proof.accountID, publicKey: proof.publicKey)))
+        XCTAssertFalse(publicKey.isValidSignature(proof.signature, for: try taira.preimage(accountID: "other", publicKey: proof.publicKey)))
+        // The proof on data model 5 also names the key, which the address does not hold.
+        XCTAssertFalse(publicKey.isValidSignature(proof.signature, for: try taira.preimage(
+            accountID: proof.accountID, publicKey: Data(repeating: 7, count: 32))))
         let minamoto = challenge(network: .minamoto)
         let mainnetProof = try await signer.approveConnection(walletID: wallet.id, approval: .password(password), challenge: minamoto)
         XCTAssertEqual(mainnetProof.accountID, "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y")
         XCTAssertEqual(mainnetProof.publicKey, proof.publicKey)
-        XCTAssertTrue(publicKey.isValidSignature(mainnetProof.signature, for: try minamoto.preimage(accountID: mainnetProof.accountID)))
-        XCTAssertFalse(publicKey.isValidSignature(mainnetProof.signature, for: try taira.preimage(accountID: mainnetProof.accountID)))
-        XCTAssertFalse(publicKey.isValidSignature(proof.signature, for: try minamoto.preimage(accountID: proof.accountID)))
+        XCTAssertTrue(publicKey.isValidSignature(mainnetProof.signature, for: try minamoto.preimage(accountID: mainnetProof.accountID, publicKey: proof.publicKey)))
+        XCTAssertFalse(publicKey.isValidSignature(mainnetProof.signature, for: try taira.preimage(accountID: mainnetProof.accountID, publicKey: proof.publicKey)))
+        XCTAssertFalse(publicKey.isValidSignature(proof.signature, for: try minamoto.preimage(accountID: proof.accountID, publicKey: proof.publicKey)))
 
         let rawWallet = try await services.wallets.addWallet(name: "Raw key", source: .seed(
             hex: String(repeating: "01", count: 32), ecosystem: .solana, options: .standard
@@ -164,8 +169,10 @@ final class IrohaConnectionSigningTests: XCTestCase {
         }
         XCTAssertEqual(try account(options), try account(fallback))
         XCTAssertNotEqual(try account(options), try account(.standard))
-        XCTAssertThrowsError(try challenge(sessionBytes: 31).preimage(accountID: "test"))
-        XCTAssertThrowsError(try challenge().preimage(accountID: ""))
+        let key = Data(repeating: 7, count: 32)
+        XCTAssertNoThrow(try challenge().preimage(accountID: "test", publicKey: key))
+        XCTAssertThrowsError(try challenge(sessionBytes: 31).preimage(accountID: "test", publicKey: key))
+        XCTAssertThrowsError(try challenge().preimage(accountID: "", publicKey: key))
     }
 }
 
@@ -218,7 +225,7 @@ extension IrohaConnectionSigningTests {
                 XCTAssertEqual(NexusKeyAlgorithm.forAddress(address), algorithm)
                 if algorithm != .ed25519 {
                     XCTAssertThrowsError(try secret.proveIrohaConnection(challenge(network: network)))
-                    XCTAssertThrowsError(try network.accountKey(address: address))
+                    XCTAssertThrowsError(try network.accountID(address: address))
                 }
             }
         }

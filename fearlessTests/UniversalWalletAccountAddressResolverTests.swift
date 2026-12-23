@@ -169,7 +169,12 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertEqual(account.cryptoType, CryptoType.ed25519.rawValue)
         XCTAssertEqual(account.accountId, account.publicKey)
         XCTAssertEqual(account.publicKey.count, 32)
-        XCTAssertEqual(parsed.publicKeyHex, account.publicKey.hexString())
+        // An address of data model 5 names no key; the key makes the address.
+        XCTAssertNil(parsed.publicKeyHex)
+        XCTAssertTrue(IrohaAddressCodec.accountHasKey(
+            address, publicKeyHex: account.publicKey.hexString(),
+            chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
+        ))
         XCTAssertEqual(provisioned, reprovisioned)
     }
 
@@ -602,12 +607,12 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         let parsed = try IrohaAddressCodec.parse(
             address, expectedDiscriminant: UniversalWalletRegistry.nexus.chainDiscriminant
         )
-        let tairaParsed = try IrohaAddressCodec.parse(
-            tairaAddress, expectedDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
-        )
 
         XCTAssertEqual(row.chain.chainId, UniversalWalletRegistry.nexus.chainId)
-        XCTAssertEqual(parsed.publicKeyHex, tairaParsed.publicKeyHex)
+        XCTAssertTrue(IrohaAddressCodec.accountHasKey(
+            tairaAddress, publicKeyHex: try XCTUnwrap(parsed.publicKeyHex),
+            chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
+        ))
         XCTAssertNotEqual(address, tairaAddress)
         XCTAssertEqual(row.account?.toAddress(), address, "The copy action must receive the Nexus address")
         XCTAssertFalse(row.accountMissing)
@@ -1451,14 +1456,11 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             )
         )
 
-        XCTAssertTrue(address.hasPrefix("test"))
-        XCTAssertEqual(
-            try IrohaAddressCodec.parse(
-                address,
-                expectedDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
-            ).publicKeyHex,
-            account.publicKeyHex
-        )
+        XCTAssertTrue(address.hasPrefix("testQ"))
+        XCTAssertTrue(IrohaAddressCodec.accountHasKey(
+            address, publicKeyHex: account.publicKeyHex,
+            chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
+        ))
     }
 
     func testTairaStorageAndProtocolIdentitiesResolveTheSameAccount() throws {

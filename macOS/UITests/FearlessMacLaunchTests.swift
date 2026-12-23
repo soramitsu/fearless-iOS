@@ -299,9 +299,27 @@ final class FearlessMacLaunchTests: XCTestCase {
         let minamoto = try fixture(scheme: "irohaconnect", node: "minamoto.sora.org",
             networkID: "hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85",
             sid: "kyHxW9CQDbITIuKDCD-acERtuu_2dgidKXKil0kKmv0")
-        let taira = try fixture(scheme: "iroha", node: "taira.sora.org",
-            networkID: "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774",
-            sid: "AmTA6hpVeJeYeLqmZ-aowogb985j4chD5RyLDuFD6fE")
+        // Data model 5: the link of FearlessMacConnect's browser.json, whose ML-KEM-768 key the wallet checks.
+        let taira = try XCTUnwrap(URL(string: [
+            "iroha://connect?sid=7pG0XtYXY-DfnsiohO7c6EOWLFvFNZtqpwVnT53z7W8&network_id=hash%3A2536F59628AD89451C8B54A43AD3",
+            "7D59C7A002381D38041A682624624FFAEE5B%2321F5&app_pk=AQjM6uNz-0thb_UrvGI63_V63CzJALJHk8IQPmAjV5p5fCeMnfAOkWtEAKW",
+            "2e1Bgk6KsVaAX_6lZ29anPkgnR-VQr7OX4dWQJTQEiVkG8FRJpWmAGcldsjMF4yeec1d5CEdYeXCG06ZcEzLLQuszHyi-55sAw2ZHhUWoIOdK0",
+            "DdP54VI0DJ_FBrGQPcvaPudEUJpRcEa_SUuDYNFjuyYCGOp80PKcxuoo1x2DKxCb9AynTkrzBcN1uPNFXGQrUBkpOmydbhWfPOx0YrIymxCsCu",
+            "JnAYcY8Gu7Rkx5pus4mq3dTLH6lkDSrxR-kCaXYSDPey8vAepDSyTsGzC81d82KtC0sfNBTgk6KdDrBSDh4RQlRW30LI-FCENCmUehNpjiakdn",
+            "PSbGIw4oZkkuckpXDo5oiqbZhcIC3oZx4sbY7OjBMTF7wedYQAYrrdC3jiMPXF4mmExmkatPmGaY9HMeHUOygRy1HdZ2GUVfKp8JEEzq1WzquB",
+            "RM5SxO8tqGbSO71q9GkLKkPmDs0MqNDOIlBBMDDqek0NcgOa9tguWo8y9t-vIuCCdGomBAoF29oEPMKetedNUe_lM7GtbSRbJ3VObyvIf7Zp8W",
+            "4Wg0sKqWkWOXmJ0ZjWtwCivyke9fsnAljNQ9Ddu2_jLz8Avb9a4EwMhwHsQj4tgQiW-7hwl--C7Nbe4SlqpgDCbzKJwJZDK7YpSJRektDVLs3E",
+            "XwTZm5uM9BckXeaMiOxlo7pxx6jfEHcysFrtqSmyidYbI2md_AMiJJDOABSJWV3tL0xbNAgu7yQJxzPld6owBSqibIcYi-tsT4GV0AEk1N2UKq",
+            "SA39vljU6SvDDJYlMo5Kiu-sgZ0yFwM9TvFb9wOPsGICtLHtmMNyaiztiY8WBiojhewOiq-lYea0eZnybVlhIZDrJDHNTcfa7GE7EkAwAKuShY",
+            "ifBpQ6PKfILZ8t7aD91ZzIYl1WOtpwBxyPYQIQSxFK5abD5s6CRgAvDCrbGG0BNZXg9YPAEMJU-KhQWMWdJMl2KW7t_ylSTeD7NgauLBP-VEj3",
+            "azKiQiCl4UmJZhwqjNeUMBu6lGRpQzBXVxFV4l-5BdkhHx0DXVKQymIqoAXSRMbRCOEfMwkt1MdopqF9xAo49Jdb-wLZluww8Nkj5h3FSZ5s6l",
+            "DznCS2nFJ9uJA_vcGteEunkwB85GdtjMvc3c6BskuZUo1MMVUJ9zA4lWa1Zsc_FodlTFub8TDXSqDXZBYAPJ0O_UQ_jBMgemyU_dupdI04UIyW",
+            "xa3b8pbFwePcZwvdSJ23-OT01kbI8G2qQwGy7Np-7OWGiuEE1wqTPRVmKhpvzE578OkyFOvmrqKvHxrEzOO1JsDJDacK-JgyLUDxEu3Hfadg8o",
+            "4a8MIhOlkjJk4ZzR78CAgnTgqfndr2GRZw2srkiGWt0MbOGVM-EEGy_UJzxYf8LltOkGuY8Fe9ugeKRbEK6VTYCwdNttt1ZNrVtJ6ksVm_WsIE",
+            "OwtrQwSyeR-h2TIRwOMUcMLesElEXtSVkFVtlEnlAiM1HKQ4Kif5aAnxkNF3rWlKamLdlhS6o0Nivp4cEQQvTrdlc0&nonce=ERERERERERERE",
+            "REREREREQ&v=1&role=wallet&node=https%3A%2F%2Ftaira.sora.org&token=IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI&",
+            "relay=REREREREREREREREREREREREREREREREREREREREREQ"
+        ].joined()))
         var targeted = try XCTUnwrap(URLComponents(url: minamoto, resolvingAgainstBaseURL: false))
         targeted.scheme = "fearless"
         let types = try XCTUnwrap(Bundle(url: instance)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])

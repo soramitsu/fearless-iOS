@@ -193,8 +193,12 @@ enum IrohaPayloadEncoder {
         return u32(1) + field(structure([programID, u64(fee.programRevision ?? 0), chargeLimits, gasLimit]))
     }
 
+    /// Data model 4 writes a controller with the key, data model 5 the bytes of the account ID.
     private static func account(_ account: Reviewer.Account) -> Data {
-        let key = Data([0]) + account.publicKey
+        guard let publicKey = account.publicKey else {
+            return u64(UInt64(account.id.count)) + account.id
+        }
+        let key = Data([0]) + publicKey
         return u32(0) + field(u64(UInt64(key.count)) + elementBytes(key))
     }
 

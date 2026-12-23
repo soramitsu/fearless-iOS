@@ -1663,3 +1663,5 @@ thuộc đúng mạng";
 "protected.recovery.later" = "Để sau";
 "protected.keychain.read.reason" = "Cho phép truy cập khóa ví của bạn";
 "protected.keychain.migration.reason" = "Bảo vệ khóa ví của bạn bằng mật mã thiết bị";
+"iroha.recipient.retired.message" = "Địa chỉ này có từ trước khi mạng được cập nhật. Hãy hỏi người nhận địa chỉ mới.";
+"iroha.recipient.newer.message" = "Địa chỉ này cần phiên bản Fearless mới hơn. Hãy cập nhật ứng dụng rồi thử lại.";

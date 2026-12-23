@@ -186,7 +186,11 @@ actor PendingXorPayments {
 /// A retry uses the same key even if a new timestamp would change the signed hash.
 struct IrohaPaymentIdentity {
     let ledger: NativeXorTransfer.Ledger
+    /// Names both accounts by their data model 5 address and the ledger by the origin of its balances. The same payment
+    /// keeps this key when the ledger migrates and its accounts get new addresses.
     let key: String
+    /// The key of a payment left open by an earlier version of the app, which used the addresses as written.
+    let earlierKey: String
 
     init(
         ledger: NativeXorTransfer.Ledger,
@@ -197,14 +201,20 @@ struct IrohaPaymentIdentity {
         metadata: IrohaTransactionMetadata = .none
     ) {
         self.ledger = ledger
-        var fields = [ledger.genesis, asset, sender, recipient, amount]
+        let account = { IrohaAddressCodec.committedAddress($0) ?? $0 }
+        key = Self.key([ledger.balancesOrigin, asset, account(sender), account(recipient), amount], metadata)
+        earlierKey = Self.key([ledger.genesis, asset, sender, recipient, amount], metadata)
+    }
+
+    private static func key(_ payment: [String], _ metadata: IrohaTransactionMetadata) -> String {
+        var fields = payment
         let values = metadata.values
         for name in values.keys.sorted() {
             fields.append(name)
             fields.append(values[name] ?? "")
         }
         let details = fields.joined(separator: "\u{0}")
-        key = "iroha.pending." + Data(SHA256.hash(data: Data(details.utf8))).base64EncodedString()
+        return "iroha.pending." + Data(SHA256.hash(data: Data(details.utf8))).base64EncodedString()
     }
 }
 
@@ -252,8 +262,12 @@ extension IrohaToriiClientProtocol {
 
     /// A pending payment must be resolved before asking the wallet to sign again.
     func reconcilePendingPayment(_ identity: IrohaPaymentIdentity) async throws -> String? {
-        guard let previous = try await PendingXorPayments.shared.existing(identity.key) else { return nil }
-        return try await waitForSettlement(previous, origin: identity.ledger.origin, key: identity.key)
+        for key in [identity.key, identity.earlierKey] {
+            if let previous = try await PendingXorPayments.shared.existing(key) {
+                return try await waitForSettlement(previous, origin: identity.ledger.origin, key: key)
+            }
+        }
+        return nil
     }
 
     func submitAndConfirm(_ payment: IrohaSignedTransfer, identity: IrohaPaymentIdentity) async throws -> String {
@@ -262,6 +276,9 @@ extension IrohaToriiClientProtocol {
         let ledger = identity.ledger
         let key = identity.key
         try Task.checkCancellation()
+        if let previous = try await PendingXorPayments.shared.existing(identity.earlierKey) {
+            return try await waitForSettlement(previous, origin: ledger.origin, key: identity.earlierKey)
+        }
         if let previous = try await PendingXorPayments.shared.reserve(key, hash: hash) {
             // A retry only checks the earlier payment, even after relaunch.
             return try await waitForSettlement(previous, origin: ledger.origin, key: key)
@@ -382,6 +399,9 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         guard identity.networkID == ledger.genesis, identity.networkPrefix == ledger.prefix else {
             throw ConvenienceError(error: "Unexpected SORA network")
         }
+        // An address is written in the format of the ledger's data model. Never send one the node would read otherwise.
+        let node: NativeXorTransfer.Capabilities = try await get(origin.appendingPathComponent("v1/node/capabilities"))
+        try NativeXorTransfer.verify(ledger: ledger, capabilities: node)
     }
 
     func health(baseURL: String? = nil) async throws -> Data {
@@ -426,9 +446,8 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         guard definition.id == ledger.xor, definition.alias == "xor#universal", definition.spec?.scale == 9 else {
             throw IrohaToriiRouteError.invalidAsset
         }
-        let capabilities: NativeXorTransfer.Capabilities = try await get(origin.appendingPathComponent("v1/node/capabilities"))
         let parameters: NativeXorTransfer.Parameters = try await get(origin.appendingPathComponent("v1/parameters"))
-        try NativeXorTransfer.verify(ledger: ledger, capabilities: capabilities, parameters: parameters)
+        try NativeXorTransfer.verify(ledger: ledger, parameters: parameters)
     }
 
     func accountAssets(

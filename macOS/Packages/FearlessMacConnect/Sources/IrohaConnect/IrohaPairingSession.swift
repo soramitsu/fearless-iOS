@@ -47,8 +47,8 @@ public enum IrohaPairingInput {
             throw IrohaConnectError.invalidURI
         }
         let canonical = "irohaconnect://connect" + input[query...]
-        let link = try IrohaConnectWalletURI.parse(canonical, expectedNetwork: nil, allowedNodes: IrohaConnectNetwork.allCases.map(\.rawValue))
-        guard link.nonce.contains(where: { $0 != 0 }), link.appPublicKey.contains(where: { $0 != 0 }) else {
+        let link = try IrohaConnectWalletURI.parse(canonical)
+        guard link.nonce.contains(where: { $0 != 0 }) else {
             throw IrohaConnectError.invalidURI
         }
         return link
@@ -65,7 +65,7 @@ final class IrohaPairingSession {
     }
 
     let handoff: IrohaConnectWalletURI
-    let network: IrohaConnectNetwork
+    var network: IrohaConnectNetwork { handoff.network }
     private let crypto: IrohaConnectCryptoContext
     private(set) var transactionPermissionRequested = false
     private var permissions = IrohaConnectWireCodec.accountOnly
@@ -77,17 +77,13 @@ final class IrohaPairingSession {
     private var walletSequence: UInt64 = 1
     private var serverSequence: UInt64 = 1
 
-    init(_ handoff: IrohaConnectWalletURI, ephemeralPrivateKey: Data? = nil) throws {
-        guard let network = IrohaConnectNetwork(rawValue: handoff.nodeURL.absoluteString) else {
-            throw IrohaConnectError.unsupportedNode
-        }
-        self.network = network
+    init(_ handoff: IrohaConnectWalletURI, entropy: Data? = nil) throws {
         self.handoff = handoff
-        crypto = try IrohaConnectCryptoContext(handoff: handoff, ephemeralPrivateKey: ephemeralPrivateKey)
+        crypto = try IrohaConnectCryptoContext(handoff: handoff, entropy: entropy)
     }
 
     func receive(_ data: Data) throws -> Event {
-        let (sequence, message) = try IrohaConnectWireCodec.relayMessage(data, sessionID: handoff.sessionID)
+        let (sequence, message) = try IrohaConnectWireCodec.relayMessage(data, sessionID: handoff.sessionID, network: network)
         if case .serverEvent = message {
             guard sequence == serverSequence else { throw IrohaConnectError.invalidSequence }
             serverSequence += 1
@@ -146,19 +142,22 @@ final class IrohaPairingSession {
         let relay = Data("iroha-connect|relay-auth|v1".utf8) + handoff.sessionID + Data(handoff.relayToken.utf8)
         return try IrohaConnectionChallenge(network: network, networkID: networkBytes,
             constraintsHash: (IrohaConnectWireCodec.encodeConstraints(networkID: networkBytes) as NSData).blake2b(32),
-            sessionID: handoff.sessionID, appPublicKey: handoff.appPublicKey, walletPublicKey: crypto.walletPublicKey,
+            sessionID: handoff.sessionID, appPublicKey: handoff.appPublicKey, walletShare: crypto.walletShare,
             permissionsHash: (IrohaConnectWireCodec.encodePermissionsValue(permissions) as NSData).blake2b(32),
             relayHash: Data(SHA256.hash(data: relay)))
     }
 
     func approve(_ proof: IrohaConnectionProof) throws -> Data {
-        let preimage = try challenge(allowTransactions: permissions == IrohaConnectWireCodec.reviewedTransactions).preimage(accountID: proof.accountID)
+        // On data model 5 the website learns the key from the approval alone, so it must be the account's own.
+        guard try network.accountAddress(publicKey: proof.publicKey) == proof.accountID else { throw IrohaConnectError.invalidAccount }
+        let preimage = try challenge(allowTransactions: permissions == IrohaConnectWireCodec.reviewedTransactions)
+            .preimage(accountID: proof.accountID, publicKey: proof.publicKey)
         let key = try Curve25519.Signing.PublicKey(rawRepresentation: proof.publicKey)
         guard key.isValidSignature(proof.signature, for: preimage) else { throw IrohaConnectError.invalidSignature }
         state = .approved
         approvedAccount = proof
-        return IrohaConnectWireCodec.relayApproval(sessionID: handoff.sessionID, sequence: takeSequence(),
-            walletKey: crypto.walletPublicKey, account: proof.accountID, signature: proof.signature, permissions: permissions)
+        return IrohaConnectWireCodec.relayApproval(network: network, sessionID: handoff.sessionID, sequence: takeSequence(),
+            walletShare: crypto.walletShare, proof: proof, permissions: permissions)
     }
 
     func completeTransaction(_ transaction: IrohaReviewedTransaction, signature: Data) throws -> Data {
@@ -166,7 +165,7 @@ final class IrohaPairingSession {
         try transaction.checkTime()
         let key = try Curve25519.Signing.PublicKey(rawRepresentation: proof.publicKey)
         guard try key.isValidSignature(signature, for: Self.hash(transaction.payload)) else { throw IrohaConnectError.invalidSignature }
-        let result = try encrypted { try IrohaConnectWireCodec.encodeSignResultEnvelope(sequence: $0, signature: signature) }
+        let result = try encrypted { try IrohaConnectWireCodec.encodeSignResultEnvelope(sequence: $0, signature: signature, network: network) }
         pendingTransaction = nil
         return result
     }

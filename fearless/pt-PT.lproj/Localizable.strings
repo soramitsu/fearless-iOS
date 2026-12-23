@@ -1633,3 +1633,5 @@ pertence à rede certa";
 "protected.recovery.later" = "Agora não";
 "protected.keychain.read.reason" = "Autorize o acesso às chaves da sua carteira";
 "protected.keychain.migration.reason" = "Proteja as chaves da sua carteira com o código do dispositivo";
+"iroha.recipient.retired.message" = "Este endereço é anterior à atualização da rede. Peça o novo endereço ao destinatário.";
+"iroha.recipient.newer.message" = "Este endereço requer uma versão mais recente do Fearless. Atualize a aplicação e tente novamente.";

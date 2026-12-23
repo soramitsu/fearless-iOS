@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import WalletCore
 
 enum IrohaConnectWireCodec {
     static let maximumFrameSize = 131_072
@@ -131,12 +132,14 @@ enum IrohaConnectWireCodec {
         return IrohaConnectSignRawRequest(domain: domain, message: message)
     }
 
-    static func encodeSignResultEnvelope(sequence: UInt64, signature: Data) throws -> Data {
+    static func encodeSignResultEnvelope(sequence: UInt64, signature: Data, network: IrohaConnectNetwork) throws -> Data {
         guard sequence > 0, signature.count == 64 else {
             throw IrohaConnectError.invalidSignature
         }
 
-        let payload = encodeUInt32(3) + encodeField(encodeWalletSignature(signature))
+        let payload = encodeUInt32(3) + encodeField(
+            network.hasCommittedAccounts ? relaySignature(signature) : encodeWalletSignature(signature)
+        )
         return encodeNoritoFrame(encodeStruct([encodeUInt64(sequence), payload]))
     }
 

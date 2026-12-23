@@ -1682,3 +1682,5 @@
 "protected.recovery.later" = "今はしない";
 "protected.keychain.read.reason" = "ウォレットの鍵へのアクセスを承認してください";
 "protected.keychain.migration.reason" = "ウォレットの鍵をデバイスのパスコードで保護します";
+"iroha.recipient.retired.message" = "これはネットワーク更新前のアドレスです。受取人に新しいアドレスを確認してください。";
+"iroha.recipient.newer.message" = "このアドレスには新しいバージョンの Fearless が必要です。アプリを更新してからもう一度お試しください。";

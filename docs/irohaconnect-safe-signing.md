@@ -15,7 +15,8 @@ The account's Ed25519 key signs exactly two kinds of bytes, both built by the wa
 
 1. **The session approval preimage.** A tagged structure that starts with the domain
    `iroha-connect|approve|v1` and binds the NetworkId, the constraints hash, the sid, the app's
-   and the wallet's X25519 keys, the account id, the hash of the requested permissions (when the
+   ML-KEM-768 key and the wallet's ciphertext, the account id and its public key (the address of
+   data model 5 is only a digest of it), the hash of the requested permissions (when the
    app sent any) and the relay-auth hash `SHA-256("iroha-connect|relay-auth|v1" ‖ sid ‖ relay)`.
    It never decodes as a transaction payload.
 2. **`HashOf<TransactionPayload>` of a reviewed transaction:** Blake2b-256 with Iroha's last-bit
@@ -37,7 +38,7 @@ the `iroha.transfer` frame container keeps a u64 length.
 A payload is reviewable only when:
 
 - it targets the paired network: its NetworkId equals the pinned Taira genesis
-  (`hash:4978D0BD…6D91#6774`). A payload for SORA Nexus or any other network is refused, so the
+  (`hash:2536F596…EE5B#21F5`). A payload for SORA Nexus or any other network is refused, so the
   shared Taira/Nexus key cannot be used across networks through Connect;
 - its authority is the connected account, a single-key Ed25519 account, and the signing key is
   that account's key;
@@ -61,8 +62,10 @@ needs the wallet PIN or biometrics.
 ## Transport
 
 - Links: `iroha://connect?…` and `irohaconnect://connect?…` with exactly `sid`, `network_id`,
-  `app_pk`, `nonce`, `node`, `v=1`, `role=wallet`, `token` and `relay`. The sid must equal
-  `blake2b-256("iroha-connect|sid|" ‖ NetworkId ‖ app_pk ‖ nonce)`, `node` must be exactly
+  `app_pk`, `nonce`, `node`, `v=1`, `role=wallet`, `token` and `relay`. On data model 5 (Taira)
+  the sid must equal `blake2b-256("iroha-connect|sid|ml-kem-768|" ‖ NetworkId ‖ app_pk ‖ nonce)`
+  and `app_pk` is a canonical ML-KEM-768 key; data model 4 uses X25519 and
+  `"iroha-connect|sid|"`. The network of the link picks the protocol, never a frame. `node` must be exactly
   `https://taira.sora.org`, and retired links (`chain_id`) are refused. SORA Nexus links are
   refused until its NetworkId is pinned.
 - Socket: `wss://taira.sora.org/v1/connect/ws?sid=…&role=wallet` with the subprotocol
@@ -70,7 +73,7 @@ needs the wallet PIN or biometrics.
   Connect socket on any text frame**, so the keepalive is a sequenced Connect Ping every 20 s.
 - Frames use u64 length prefixes and element-frame every `[u8; 32]`. After approval, payloads
   travel in Norito NRT0 envelopes sealed with ChaCha20-Poly1305 under direction-separated keys
-  (X25519 → HKDF-SHA256 session key → HKDF per direction with the sid-bound salt). Sequences are
+  (ML-KEM-768 secret → HKDF-SHA256 per direction with the sid-bound salt). Sequences are
   strict in both directions; a replayed, reordered or early frame ends the session.
 
 Entry points: the IrohaConnect row in Settings → Connections (scan a QR code or paste a link)
@@ -90,6 +93,10 @@ states.
 
 `fearlessTests/Common/Model/IrohaConnect/IrohaConnectWebVectors.swift` embeds JSON written by a
 vitest harness that runs the web wallet's own `wire.ts`, `transactionReview.ts` and service with
-the iroha-js 0.0.3 app SDK over an in-memory relay. The harness and its output are kept with the
-lane's evidence (`build/reports/ios-iroha-connect-v1-20261121/vectors/` in the workspace); run it
-against a checkout of the web branch with its `node_modules`.
+the iroha-js app SDK of data model 5 over an in-memory relay. The harness is kept with the
+lane's evidence (`build/reports/iroha-dm5-20261223/apple/iroha-connect-ios-vectors.spec.ts` in the
+workspace); run it from `tests/unit/` of the web branch `feature/iroha-data-model-5`.
+
+`IrohaConnectPublishedVectorTests` replays the official vectors of `hyperledger-iroha/iroha`
+(`fixtures/connect`), and `IrohaConnectEarlierProtocolTests` keeps the X25519 frames of data
+model 4, which SORA Nexus still speaks, unchanged.

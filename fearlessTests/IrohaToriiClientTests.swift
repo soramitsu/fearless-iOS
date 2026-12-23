@@ -1,3 +1,4 @@
+import CryptoKit
 import SSFUtils
 import XCTest
 @testable import fearless
@@ -298,23 +299,31 @@ extension IrohaToriiClientTests {
         }
     }
 
-    func testDeploymentBindsBothNetworkIDAndPrefix() async throws {
+    func testDeploymentBindsNetworkIDPrefixAndDataModel() async throws {
         for ledger in NativeXorTransfer.Ledger.allCases {
             let other: NativeXorTransfer.Ledger = ledger == .taira ? .minamoto : .taira
             let transport = FakeIrohaToriiTransport()
             let client = IrohaToriiClient(transport: transport)
-            for (id, prefix) in [(ledger.genesis, ledger.prefix), (other.genesis, ledger.prefix), (ledger.genesis, other.prefix)] {
+            let model = ledger == .taira ? 5 : 4
+            for (id, prefix, node) in [
+                (ledger.genesis, ledger.prefix, model), (other.genesis, ledger.prefix, model), (ledger.genesis, other.prefix, model),
+                (ledger.genesis, ledger.prefix, 9 - model), (ledger.genesis, ledger.prefix, 6)
+            ] {
+                let before = transport.requestedURLs.count
+                let sameLedger = id == ledger.genesis && prefix == ledger.prefix
                 transport.enqueue(Data("""
                 {"network_id":"\(id)","network_prefix":\(prefix)}
                 """.utf8))
+                if sameLedger { transport.enqueue(Self.nodeCapabilities(node)) }
                 do {
                     try await client.verifyPaymentNetwork(ledger)
-                    XCTAssertEqual(id, ledger.genesis)
-                    XCTAssertEqual(prefix, ledger.prefix)
+                    XCTAssertTrue(sameLedger && node == model)
                 } catch {
-                    XCTAssertTrue(id != ledger.genesis || prefix != ledger.prefix)
+                    XCTAssertFalse(sameLedger && node == model)
                 }
-                XCTAssertEqual(transport.lastRequest?.url?.absoluteString, ledger.origin + "/v1/accounts/capabilities")
+                XCTAssertEqual(transport.requestedURLs.dropFirst(before).map(\.absoluteString), [
+                    ledger.origin + "/v1/accounts/capabilities", ledger.origin + "/v1/node/capabilities"
+                ].prefix(sameLedger ? 2 : 1).map { $0 })
             }
         }
     }
@@ -368,12 +377,9 @@ extension IrohaToriiClientTests {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
         for valid in [true, false] {
-            transport.enqueue(Self.tairaCapabilities)
+            transport.enqueueNetwork(.taira)
             transport.enqueue(Data("""
             {"id":"6TEAJqbb8oEPmLncoNiMRbLEK6tw","alias":"xor#universal","spec":{"scale":9}}
-            """.utf8))
-            transport.enqueue(Data("""
-            {"data_model_version":4,"signed_transaction_schema_hash_hex":"7ab5ff9c572efb316deac478f19209c5"}
             """.utf8))
             let byteFee = valid ? "0" : "1"
             transport.enqueue(Data("""
@@ -488,7 +494,7 @@ extension IrohaToriiClientTests {
         XCTAssertEqual(transport.lastRequest?.httpMethod, "GET")
         XCTAssertEqual(accounts.nextCursor, Self.nextCursor)
 
-        transport.enqueue(Self.tairaCapabilities)
+        transport.enqueueNetwork(.taira)
         transport.enqueue(Self.accountAssetsJSON)
         let assets = try await client.accountAssets(accountID: Self.account, limit: 500, cursor: Self.cursor)
         XCTAssertEqual(
@@ -497,7 +503,7 @@ extension IrohaToriiClientTests {
         )
         XCTAssertNil(assets.nextCursor)
 
-        transport.enqueue(Self.tairaCapabilities)
+        transport.enqueueNetwork(.taira)
         transport.enqueue(Self.accountHistoryJSON)
         let history = try await client.accountHistory(
             accountID: Self.account,
@@ -592,7 +598,7 @@ extension IrohaToriiClientTests {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
 
-        transport.enqueue(Self.minamotoCapabilities)
+        transport.enqueueNetwork(.minamoto)
         transport.enqueue(Self.accountHistoryJSON)
         _ = try await client.accountHistory(
             accountID: Self.nexusAccount,
@@ -642,7 +648,7 @@ extension IrohaToriiClientTests {
         } catch IrohaToriiRouteError.invalidBaseURL {
             XCTAssertNil(transport.lastRequest)
         }
-        transport.enqueue(Self.minamotoCapabilities)
+        transport.enqueueNetwork(.minamoto)
         transport.enqueue(Self.accountListItemJSON(account: Self.nexusAccount))
         _ = try await client.account(
             accountID: Self.nexusAccount,
@@ -666,12 +672,23 @@ extension IrohaToriiClientTests {
             queuedResponses.append(data)
         }
 
+        /// The ledger's identity, then its data model: a read sends an address only after both match.
+        func enqueueNetwork(_ ledger: NativeXorTransfer.Ledger) {
+            enqueue(ledger == .taira ? IrohaToriiClientTests.tairaCapabilities : IrohaToriiClientTests.minamotoCapabilities)
+            enqueue(IrohaToriiClientTests.nodeCapabilities(ledger == .taira ? 5 : 4))
+        }
+
         func perform(_ request: URLRequest) async throws -> Data {
             lastRequest = request
             request.url.map { requestedURLs.append($0) }
             if losePostResponse, request.httpMethod == "POST" { throw URLError(.timedOut) }
             return queuedResponses.isEmpty ? Data("{}".utf8) : queuedResponses.removeFirst()
         }
+    }
+
+    /// What a node of a data model answers to `GET /v1/node/capabilities`.
+    private static func nodeCapabilities(_ dataModel: Int) -> Data {
+        Data(#"{"data_model_version":\#(dataModel),"signed_transaction_schema_hash_hex":"7ab5ff9c572efb316deac478f19209c5"}"#.utf8)
     }
 
     private final class IrohaTransportURLProtocol: URLProtocol {
@@ -692,11 +709,11 @@ extension IrohaToriiClientTests {
         override func stopLoading() {}
     }
 
-    private static let account = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
+    private static let account = "testQﾌｹﾛ3ﾁwMﾘJPTﾉyk5ﾗDﾅｴxｳW9RﾐdEDjZyﾇ3ｼﾘﾂLfbﾘijｺcxyヱr8Sc8ﾖnjujf4KGWM1"
     private static let encodedAccount =
-        "testu%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1" +
-        "%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF" +
-        "%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
+        "testQ%EF%BE%8C%EF%BD%B9%EF%BE%9B3%EF%BE%81wM%EF%BE%98JPT%EF%BE%89yk5%EF%BE%97D%EF%BE%85%" +
+        "EF%BD%B4x%EF%BD%B3W9R%EF%BE%90dEDjZy%EF%BE%873%EF%BD%BC%EF%BE%98%EF%BE%82Lfb%EF%BE%98ij%" +
+        "EF%BD%BAcxy%E3%83%B1r8Sc8%EF%BE%96njujf4KGWM1"
     private static let nexusAccount = "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
     private static let encodedNexusAccount =
         "sorau%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1" +
@@ -814,5 +831,84 @@ extension IrohaToriiClientTests {
 private extension Data {
     var jsonObject: [String: Any]? {
         (try? JSONSerialization.jsonObject(with: self)) as? [String: Any]
+    }
+}
+
+final class IrohaPaymentFormatTests: XCTestCase {
+    private let sender = IrohaFixture.bytes("8dea60946dd00558e61254c7aadeccabd1e39d5b9a12a45b678e22209f19426f")
+    private let recipient = IrohaFixture.bytes("9a676c350154f7b7183c5b2f44a49f926a75967260840f43062afdcf4259b995")
+
+    /// The web wallet writes these transactions byte for byte (tests/unit/iroha-native-transfer-parity.spec.ts). Its
+    /// Ed25519 signatures are deterministic, so they are given here.
+    func testSignedTransferMatchesTheWebWalletOnBothLedgers() throws {
+        let web: [(NativeXorTransfer.Ledger, signature: String, hash: String, digest: String)] = [
+            (
+                .taira,
+                "a4fb60718baaccb1b4cb8693e85882f3b4951dcb99ab2596b6d5a3d7a8c4dda22129fcbbbab48489f0a579368c84664511b7223a6206b355c4ea29a5950b8e07",
+                "b30ef0d29b10d8e0090e882a498f1fd07b808ce3edd19a4022c4289b74652efb",
+                "82553f5cc11e454fe7157cb4e62369c0445a687b40370dd5be09511964d0405b"
+            ),
+            (
+                .minamoto,
+                "89b9a42182962c32250811f150be99e9a2bb1e3fab0556ffc4a0b3e665b8c91db351e1be6586e5cffd0c66eca1c57d4e20d519e7dc9d8df446efe5108e9aee0e",
+                "da852fde6ccab6a8b39c4afade04d37d71df4e6038bb8d43964aa0bf3a1dbf93",
+                "5162f631cd46186c28a235dab5323c380647e64cc5753a27779eecb1d09b384c"
+            )
+        ]
+        for (ledger, signature, hash, digest) in web {
+            let account = NativeXorTransfer.accountID(of: recipient, on: ledger)
+            let payment = try NativeXorTransfer(
+                ledger: ledger, sender: sender, recipient: account, amount: "0.5", fee: "0.01", created: 1_797_033_600_000
+            )
+            XCTAssertEqual(payment.transactionHash, hash)
+            let signed = try payment.finalize(signature: IrohaFixture.bytes(signature), now: payment.created)
+            XCTAssertEqual(IrohaFixture.hex(SHA256.hash(data: signed)), digest)
+
+            // An account of the other data model is refused, never converted.
+            let other: NativeXorTransfer.Ledger = ledger == .taira ? .minamoto : .taira
+            XCTAssertThrowsError(try NativeXorTransfer(
+                ledger: ledger, sender: sender, recipient: NativeXorTransfer.accountID(of: recipient, on: other),
+                amount: "0.5", fee: "0.01", created: payment.created
+            ))
+        }
+    }
+
+    /// A payment in progress stays recognised when its ledger migrates and both accounts get new addresses.
+    func testPaymentKeepsItsKeyWhenTheAddressesChangeFormat() throws {
+        for (ledger, prefix) in [(NativeXorTransfer.Ledger.minamoto, 753), (.taira, 369)] {
+            func identity(_ dataModel: IrohaDataModel, amount: String = "0.5") throws -> IrohaPaymentIdentity {
+                let address = { try IrohaAddressCodec.encode(
+                    publicKeyHex: IrohaFixture.hex($0 as Data), chainDiscriminant: prefix, dataModel: dataModel
+                ) }
+                return try IrohaPaymentIdentity(
+                    ledger: ledger, asset: ledger.xor, sender: address(sender), recipient: address(recipient), amount: amount
+                )
+            }
+            XCTAssertEqual(try identity(.keyed).key, try identity(.committed).key)
+            XCTAssertNotEqual(try identity(.keyed).earlierKey, try identity(.committed).earlierKey)
+            XCTAssertNotEqual(try identity(.keyed).key, try identity(.keyed, amount: "0.6").key)
+        }
+    }
+
+    func testRecipientInAnotherFormatGetsAClearMessage() throws {
+        let key = IrohaFixture.hex(recipient)
+        for (prefix, retired) in [(369, true), (753, false)] {
+            let other = try IrohaAddressCodec.encode(
+                publicKeyHex: key, chainDiscriminant: prefix, dataModel: retired ? .keyed : .committed
+            )
+            let problem = try XCTUnwrap(IrohaRecipientProblem.find(in: other, chainDiscriminant: prefix))
+            XCTAssertEqual(problem, retired ? .retired : .newer)
+            XCTAssertNil(IrohaRecipientProblem.find(
+                in: try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: prefix), chainDiscriminant: prefix
+            ))
+            XCTAssertEqual(problem.localizedMessage(for: Locale(identifier: "en")), problem.reason)
+            for language in ["id", "ja", "pt", "pt-PT", "ru", "tr", "vi", "zh-Hans"] {
+                let message = try XCTUnwrap(problem.localizedMessage(for: Locale(identifier: language)), language)
+                XCTAssertFalse(message.isEmpty, language)
+                XCTAssertNotEqual(message, problem.reason, "\(language) is not translated")
+            }
+        }
+        XCTAssertEqual(IrohaRecipientProblem.find(in: "not an address", chainDiscriminant: 369), .invalid)
+        XCTAssertNil(IrohaRecipientProblem.invalid.localizedMessage(for: Locale(identifier: "en")))
     }
 }

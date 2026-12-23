@@ -62,14 +62,15 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
         guard (1...65_536).contains(payload.count) else { throw IrohaTransactionReviewError.invalid }
         var tx = ReviewBytes(payload)
         guard try tx.field().variant(0).data == networkID else { throw IrohaTransactionReviewError.accountMismatch }
-        guard try tx.field().accountKey() == publicKey else { throw IrohaTransactionReviewError.accountMismatch }
+        let signer = try network.accountID(publicKey: publicKey)
+        guard try tx.field().accountID(on: network) == signer else { throw IrohaTransactionReviewError.accountMismatch }
         let created = try tx.field().number(8)
         var executable = try tx.field()
         let tag = try executable.word(4)
         let body = try executable.field()
         try executable.finish()
         switch tag {
-        case 0: operation = try .transfer(Self.transfer(body, network: network, sender: publicKey))
+        case 0: operation = try .transfer(Self.transfer(body, network: network, sender: signer))
         case 1 where network == .taira: operation = try .swap(Self.swap(body, irohaHash: irohaHash))
         default: throw IrohaTransactionReviewError.unsupported
         }
@@ -157,7 +158,7 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
         let frame = try content.countedBytes().frame(schema: "a4174c78d6341f8f98fc2adae8ed67b9", flags: 2)
         var transfer = try frame.variant(2) // TransferBox::Asset
         var source = try transfer.field()
-        guard try source.field().accountKey() == sender else { throw IrohaTransactionReviewError.accountMismatch }
+        guard try source.field().accountID(on: network) == sender else { throw IrohaTransactionReviewError.accountMismatch }
         let assetID = try source.field().assetDefinition()
         var scope = try source.field()
         let dataspace: UInt64?
@@ -169,7 +170,7 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
         try scope.finish()
         try source.finish()
         let amount = try transfer.field().quantity()
-        let recipient = try network.accountAddress(publicKey: transfer.field().accountKey())
+        let recipient = try network.accountAddress(accountID: transfer.field().accountID(on: network))
         try transfer.finish()
         return Transfer(recipient: recipient, assetID: assetID, amount: amount, dataspaceID: dataspace)
     }
@@ -258,13 +259,24 @@ private struct ReviewBytes {
         for _ in 0..<count { result.append(UInt8(try field().number(1))) }
         return result
     }
-    func accountKey() throws -> Data {
+    /// The ID of an Ed25519 account in the bytes its address holds. Data model 4 writes a controller with the key, data
+    /// model 5 the ID itself.
+    func accountID(on network: IrohaConnectNetwork) throws -> Data {
+        if network.hasCommittedAccounts {
+            var reader = self
+            guard try reader.word(8) == UInt64(IrohaAccountID.byteCount) else { throw IrohaTransactionReviewError.invalid }
+            let id = try reader.bytes(IrohaAccountID.byteCount)
+            try reader.finish()
+            guard let account = try? IrohaAddressCodec.parseAccountID([UInt8](id)) else { throw IrohaTransactionReviewError.invalid }
+            guard account.accountClass == .single, account.algorithm == .ed25519 else { throw IrohaTransactionReviewError.unsupported }
+            return id
+        }
         var controller = try variant(0)
         guard try controller.word(8) == 33 else { throw IrohaTransactionReviewError.unsupported }
         let taggedKey = try controller.byteFields(33)
         try controller.finish()
         guard taggedKey.first == 0 else { throw IrohaTransactionReviewError.unsupported }
-        return Data(taggedKey.dropFirst())
+        return try network.accountID(publicKey: Data(taggedKey.dropFirst()))
     }
     func assetDefinition() throws -> String {
         var reader = self
@@ -300,12 +312,7 @@ private struct ReviewBytes {
         guard size <= UInt64(data.count), try frame.word(1) == flags else { throw IrohaTransactionReviewError.invalid }
         let payload = try frame.bytes(Int(size))
         try frame.finish()
-        var crc = UInt64.max
-        for byte in payload {
-            crc ^= UInt64(byte)
-            for _ in 0..<8 { crc = (crc >> 1) ^ (crc & 1 == 1 ? 0xc96c5795d7870f42 : 0) }
-        }
-        guard ~crc == checksum else { throw IrohaTransactionReviewError.invalid }
+        guard noritoChecksum(payload) == checksum else { throw IrohaTransactionReviewError.invalid }
         return ReviewBytes(payload)
     }
     func numericAtom(quantity: Bool, hash: (Data) throws -> Data) throws -> String {

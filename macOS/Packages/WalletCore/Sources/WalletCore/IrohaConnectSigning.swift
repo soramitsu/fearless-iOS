@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Canonical Torii origins and I105 address discriminants supported by the Mac wallet.
@@ -23,14 +24,57 @@ public enum IrohaConnectNetwork: String, CaseIterable, Sendable {
         IrohaAddressCodec.isValid(address, expectedDiscriminant: addressPrefix)
     }
 
-    public func accountKey(address: String) throws -> Data {
-        let key = try IrohaAddressCodec.parse(address, expectedDiscriminant: addressPrefix).publicKeyHex
-        guard key.count == 64 else { throw IrohaTransactionReviewError.accountMismatch }
-        let bytes = Data(stride(from: 0, to: key.count, by: 2).compactMap { UInt8(key.dropFirst($0).prefix(2), radix: 16) })
-        guard bytes.count == 32, try accountAddress(publicKey: bytes) == address else {
-            throw IrohaTransactionReviewError.accountMismatch
+    private var ledger: IrohaPinnedLedger { self == .taira ? .taira : .minamoto }
+
+    /// The only genesis this app connects to or signs for on this network.
+    public var genesis: String { ledger.genesis }
+
+    /// What the node must report for the pinned genesis. It decides the account IDs, the transaction and the Connect frames.
+    public var dataModelVersion: Int { ledger.dataModel.rawValue }
+
+    /// On data model 5 an account ID is a digest of the key. Nothing can read the key from it, so a transaction and a
+    /// Connect approval state the key next to it.
+    public var hasCommittedAccounts: Bool { ledger.dataModel == .committed }
+
+    /// The account ID of a payable address, in the bytes a transaction writes. Only an Ed25519 account in the network's
+    /// present format has one here.
+    public func accountID(address: String) throws -> Data {
+        guard recipientProblem(address) == nil else { throw IrohaTransactionReviewError.accountMismatch }
+        return try IrohaAddressCodec.parse(address, expectedDiscriminant: addressPrefix).accountID
+    }
+
+    /// Why this address cannot be paid, or nil.
+    public func recipientProblem(_ address: String) -> String? {
+        switch IrohaRecipientProblem.find(in: address, chainDiscriminant: addressPrefix) {
+        case nil: nil
+        case .invalid: "Use an address formatted for " + displayName + "."
+        case .unsupported: "Use an Ed25519 address for " + displayName + "."
+        case let problem?: problem.reason
         }
-        return bytes
+    }
+
+    /// Whether the address was written for the network's other data model.
+    public func isFromOtherDataModel(_ address: String) -> Bool {
+        switch IrohaAddressCodec.format(of: address, chainDiscriminant: addressPrefix) {
+        case .retired, .newer: true
+        case .current, nil: false
+        }
+    }
+
+    /// Whether two addresses of one network belong to the same key, also when one is from before the ledger moved to
+    /// data model 5.
+    public static func sameAccount(_ left: String, _ right: String) -> Bool {
+        guard let account = IrohaAddressCodec.committedAddress(left) else { return false }
+        return account == IrohaAddressCodec.committedAddress(right)
+    }
+
+    func accountID(publicKey: Data) throws -> Data {
+        try IrohaAddressCodec.parse(accountAddress(publicKey: publicKey), expectedDiscriminant: addressPrefix).accountID
+    }
+
+    func accountAddress(accountID: Data) throws -> String {
+        try IrohaAddressCodec.encodeCanonicalHex(accountID.map { String(format: "%02x", $0) }.joined(),
+                                                 chainDiscriminant: addressPrefix)
     }
 
     public var displayName: String {
@@ -72,36 +116,42 @@ public struct IrohaConnectionChallenge: Sendable {
     private let constraintsHash: Data
     private let sessionID: Data
     private let appPublicKey: Data
-    private let walletPublicKey: Data
+    private let walletShare: Data
     private let permissionsHash: Data
     private let relayHash: Data
 
+    /// `walletShare` is what the wallet adds to the key agreement: its X25519 public key on data model 4, its ML-KEM-768
+    /// ciphertext on data model 5.
     public init(network: IrohaConnectNetwork = .taira, networkID: Data, constraintsHash: Data, sessionID: Data, appPublicKey: Data,
-                walletPublicKey: Data, permissionsHash: Data, relayHash: Data) {
+                walletShare: Data, permissionsHash: Data, relayHash: Data) {
         self.network = network
         self.networkID = networkID
         self.constraintsHash = constraintsHash
         self.sessionID = sessionID
         self.appPublicKey = appPublicKey
-        self.walletPublicKey = walletPublicKey
+        self.walletShare = walletShare
         self.permissionsHash = permissionsHash
         self.relayHash = relayHash
     }
 
-    public func preimage(accountID: String) throws -> Data {
-        guard !accountID.isEmpty, accountID.utf8.count <= 512,
-              [networkID, constraintsHash, sessionID, appPublicKey, walletPublicKey, permissionsHash, relayHash]
-                .allSatisfy({ $0.count == 32 }) else {
+    public func preimage(accountID: String, publicKey: Data) throws -> Data {
+        let committed = network.hasCommittedAccounts
+        guard !accountID.isEmpty, accountID.utf8.count <= 512, publicKey.count == 32,
+              appPublicKey.count == (committed ? 1184 : 32), walletShare.count == (committed ? 1088 : 32),
+              [networkID, constraintsHash, sessionID, permissionsHash, relayHash].allSatisfy({ $0.count == 32 }) else {
             throw IrohaConnectionApprovalError.invalidChallenge
         }
 
-        // Connect v1 signs tagged fields, each prefixed by its little-endian byte length.
-        let fields = [
-            ("domain", Data("iroha-connect|approve|v1".utf8)), ("network_id", networkID),
-            ("constraints", constraintsHash), ("sid", sessionID), ("app_pk", appPublicKey),
-            ("wallet_pk", walletPublicKey), ("account_id", Data(accountID.utf8)),
-            ("permissions", permissionsHash), ("relay_auth", relayHash)
+        // Connect v1 signs tagged fields, each prefixed by its little-endian byte length. Data model 5 adds the name of
+        // the key agreement and the account's key, which its address no longer holds.
+        var fields = [("domain", Data("iroha-connect|approve|v1".utf8))]
+        if committed { fields.append(("kem", Data("ml-kem-768".utf8))) }
+        fields += [
+            ("network_id", networkID), ("constraints", constraintsHash), ("sid", sessionID), ("app_pk", appPublicKey),
+            (committed ? "wallet_ct" : "wallet_pk", walletShare), ("account_id", Data(accountID.utf8))
         ]
+        if committed { fields.append(("account_public_key", Self.frame(ed25519: publicKey))) }
+        fields += [("permissions", permissionsHash), ("relay_auth", relayHash)]
         var result = Data()
         for (tag, value) in fields {
             withUnsafeBytes(of: UInt16(tag.utf8.count).littleEndian) { result.append(contentsOf: $0) }
@@ -111,6 +161,26 @@ public struct IrohaConnectionChallenge: Sendable {
         }
         return result
     }
+
+    /// The canonical Norito frame of `PublicKey`: a header, then the key with its suite number, 0 for Ed25519. Each byte
+    /// follows its length, 1.
+    private static func frame(ed25519 key: Data) -> Data {
+        let little = { (value: UInt64) in withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        let payload = little(UInt64(key.count + 1)) + Data([1, 0]) + Data(key.flatMap { [UInt8(1), $0] })
+        let schema = Data(SHA256.hash(data: Data("norito:v1:type-name\0iroha_crypto::PublicKey".utf8))).prefix(16)
+        return Data("NRT0".utf8) + Data([0, 0]) + schema + Data([0]) + little(UInt64(payload.count))
+            + little(noritoChecksum(payload)) + Data([2]) + payload
+    }
+}
+
+/// CRC-64/XZ, the checksum in a Norito header.
+func noritoChecksum(_ data: Data) -> UInt64 {
+    var crc = UInt64.max
+    for byte in data {
+        crc ^= UInt64(byte)
+        for _ in 0..<8 { crc = (crc >> 1) ^ (crc & 1 == 1 ? 0xc96c5795d7870f42 : 0) }
+    }
+    return ~crc
 }
 
 public struct IrohaConnectionProof: Sendable {

@@ -72,15 +72,10 @@ enum IrohaConnectLimits {
 struct IrohaConnectNetworkID: Equatable {
     static let byteCount = 32
 
-    /// Genesis of the deployed Taira ledger (2026-10-22 reset), as pinned by the web wallet.
+    /// Genesis of the deployed Taira ledger, pinned with its data model.
     static let taira = IrohaConnectNetworkID(
-        literal: "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774",
-        bytes: Data([
-            0x49, 0x78, 0xD0, 0xBD, 0x15, 0xFC, 0x32, 0xB8,
-            0x34, 0x67, 0x2B, 0x27, 0xBB, 0xD8, 0xA0, 0x36,
-            0x53, 0xB1, 0xDF, 0x06, 0x0A, 0x1E, 0xEE, 0x7E,
-            0x93, 0x74, 0xD2, 0x9A, 0xF3, 0x88, 0x6D, 0x91
-        ])
+        literal: IrohaPinnedLedger.taira.genesis,
+        bytes: Data(irohaConnectHex: String(IrohaPinnedLedger.taira.genesis.dropFirst(5).prefix(64))) ?? Data()
     )
 
     let literal: String
@@ -137,6 +132,9 @@ struct IrohaConnectProfile: Equatable {
     let networkID: IrohaConnectNetworkID?
     let toriiBaseURL: String
     let networkPrefix: Int
+
+    var dataModel: IrohaDataModel { (network == .taira ? IrohaPinnedLedger.taira : .minamoto).dataModel }
+    var keyAgreement: IrohaConnectKeyAgreement { IrohaConnectKeyAgreement(dataModel) }
 
     static let taira = IrohaConnectProfile(
         network: .taira,
@@ -244,13 +242,21 @@ struct IrohaConnectWalletURI: Equatable {
 
         let sessionIDLiteral = values["sid"] ?? ""
         let sessionID = try decodeCanonicalBase64URL(sessionIDLiteral, label: "sid", count: 32)
-        let appPublicKey = try decodeCanonicalBase64URL(values["app_pk"] ?? "", label: "app_pk", count: 32)
+        let agreement = profile.keyAgreement
+        let appPublicKey = try decodeCanonicalBase64URL(
+            values["app_pk"] ?? "", label: "app_pk", count: agreement.appKeyBytes
+        )
+        guard agreement.accepts(appPublicKey: appPublicKey) else {
+            throw IrohaConnectError.invalidLink("app_pk is not a public key of the network")
+        }
         let nonce = try decodeCanonicalBase64URL(values["nonce"] ?? "", label: "nonce", count: 16)
         let token = values["token"] ?? ""
         let relayToken = values["relay"] ?? ""
         _ = try decodeCanonicalBase64URL(token, label: "token", count: 32)
         _ = try decodeCanonicalBase64URL(relayToken, label: "relay", count: 32)
-        guard deriveSessionID(networkID: networkID.bytes, appPublicKey: appPublicKey, nonce: nonce) == sessionID else {
+        guard deriveSessionID(
+            agreement: agreement, networkID: networkID.bytes, appPublicKey: appPublicKey, nonce: nonce
+        ) == sessionID else {
             throw IrohaConnectError.invalidLink("sid is not bound to network_id, app_pk, and nonce")
         }
 
@@ -286,9 +292,11 @@ struct IrohaConnectWalletURI: Equatable {
         "iroha-connect.token.v1.\(Data(token.utf8).irohaConnectBase64URL)"
     }
 
-    /// blake2b-256("iroha-connect|sid|" || NetworkId || app_pk || nonce): the sid binds the network and app key.
-    static func deriveSessionID(networkID: Data, appPublicKey: Data, nonce: Data) -> Data? {
-        try? (Data("iroha-connect|sid|".utf8) + networkID + appPublicKey + nonce).blake2b32()
+    /// blake2b-256(prefix || NetworkId || app_pk || nonce): the sid binds the key agreement, the network and the app key.
+    static func deriveSessionID(
+        agreement: IrohaConnectKeyAgreement, networkID: Data, appPublicKey: Data, nonce: Data
+    ) -> Data? {
+        try? (agreement.sessionIDPrefix + networkID + appPublicKey + nonce).blake2b32()
     }
 
     private static func decodeCanonicalBase64URL(_ value: String, label: String, count: Int) throws -> Data {
@@ -370,9 +378,25 @@ enum IrohaConnectAppPayload: Equatable {
     case unknown(tag: UInt32)
 }
 
+/// The key that controls an account, with its suite.
+struct IrohaConnectAccountKey: Equatable {
+    let algorithm: NexusKeyAlgorithm
+    let bytes: Data
+
+    static func ed25519(_ bytes: Data) -> Self { Self(algorithm: .ed25519, bytes: bytes) }
+}
+
+/// A signature with the suite that made it.
+struct IrohaConnectSignature: Equatable {
+    let algorithm: NexusKeyAlgorithm
+    let bytes: Data
+
+    static func ed25519(_ bytes: Data) -> Self { Self(algorithm: .ed25519, bytes: bytes) }
+}
+
 /// A wallet-to-app payload sealed into a ciphertext frame.
 enum IrohaConnectWalletPayload: Equatable {
-    case signResultOK(signature: Data)
+    case signResultOK(IrohaConnectSignature)
     case signResultError(code: String, message: String)
     case close(code: UInt16, reason: String, retryable: Bool)
 }

@@ -1695,3 +1695,5 @@ belongs to the right network";
 "protected.recovery.later" = "Not now";
 "protected.keychain.read.reason" = "Approve access to your wallet keys";
 "protected.keychain.migration.reason" = "Protect your wallet keys with your device passcode";
+"iroha.recipient.retired.message" = "This address is from before the network update. Ask the recipient for their new address.";
+"iroha.recipient.newer.message" = "This address needs a newer version of Fearless. Update the app and try again.";

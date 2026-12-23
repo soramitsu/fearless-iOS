@@ -1,5 +1,6 @@
 import Foundation
 import IrohaCrypto
+import WalletCore
 
 enum IrohaConnectError: LocalizedError, Equatable {
     case invalidURI
@@ -68,17 +69,6 @@ enum IrohaConnectError: LocalizedError, Equatable {
 
 struct IrohaConnectNetworkID: Equatable {
     static let byteCount = 32
-    static let tairaLiteral = "hash:82531CE8EAE8BFF6BEECA4698BFD13A3BC8BEC5F0EE0D23D428C97FC17AB0F3B#3E94"
-
-    static let taira = IrohaConnectNetworkID(
-        literal: tairaLiteral,
-        bytes: Data([
-            0x82, 0x53, 0x1C, 0xE8, 0xEA, 0xE8, 0xBF, 0xF6,
-            0xBE, 0xEC, 0xA4, 0x69, 0x8B, 0xFD, 0x13, 0xA3,
-            0xBC, 0x8B, 0xEC, 0x5F, 0x0E, 0xE0, 0xD2, 0x3D,
-            0x42, 0x8C, 0x97, 0xFC, 0x17, 0xAB, 0x0F, 0x3B
-        ])
-    )
 
     let literal: String
     let bytes: Data
@@ -121,8 +111,6 @@ struct IrohaConnectNetworkID: Equatable {
 }
 
 struct IrohaConnectWalletURI: Equatable {
-    static let tairaNodeLiteral = "https://taira.sora.org"
-
     private static let maximumURILength = 4096
     private static let fields: Set<String> = [
         "sid",
@@ -136,6 +124,7 @@ struct IrohaConnectWalletURI: Equatable {
         "relay"
     ]
 
+    let network: IrohaConnectNetwork
     let sessionIDLiteral: String
     let sessionID: Data
     let networkID: IrohaConnectNetworkID
@@ -151,13 +140,9 @@ struct IrohaConnectWalletURI: Equatable {
         try parse(url.absoluteString)
     }
 
-    // The mobile release pins its reviewed deployment. macOS independently verifies the
-    // network against the selected canonical node before presenting a credential.
-    static func parse(
-        _ literal: String,
-        expectedNetwork: IrohaConnectNetworkID? = .taira,
-        allowedNodes: [String] = [tairaNodeLiteral]
-    ) throws -> IrohaConnectWalletURI {
+    // The link names its network by the genesis this app pins, together with the network's own node. The node must
+    // report the same genesis and the pinned data model before it receives a credential.
+    static func parse(_ literal: String) throws -> IrohaConnectWalletURI {
         guard literal.utf8.count <= maximumURILength else {
             throw IrohaConnectError.uriTooLarge
         }
@@ -190,20 +175,22 @@ struct IrohaConnectWalletURI: Equatable {
             throw IrohaConnectError.invalidVersionOrRole
         }
 
-        let sessionIDLiteral = try required("sid", in: query)
-        let sessionID = try decodeBase64URL(sessionIDLiteral, expectedCount: 32)
-        let appPublicKey = try decodeBase64URL(try required("app_pk", in: query), expectedCount: 32)
-        let nonce = try decodeBase64URL(try required("nonce", in: query), expectedCount: 16)
+        guard let network = IrohaConnectNetwork(rawValue: try required("node", in: query)),
+              let nodeURL = URL(string: network.rawValue), nodeURL.scheme == "https", let host = nodeURL.host else {
+            throw IrohaConnectError.unsupportedNode
+        }
         let networkID = try IrohaConnectNetworkID.parse(try required("network_id", in: query))
-        if let expectedNetwork, networkID != expectedNetwork {
+        guard networkID.literal == network.genesis else {
             throw IrohaConnectError.unsupportedNetwork
         }
 
-        let nodeLiteral = try required("node", in: query)
-        guard let knownNode = allowedNodes.first(where: { $0 == nodeLiteral }),
-              let nodeURL = URL(string: knownNode), nodeURL.scheme == "https", let host = nodeURL.host else {
-            throw IrohaConnectError.unsupportedNode
+        let sessionIDLiteral = try required("sid", in: query)
+        let sessionID = try decodeBase64URL(sessionIDLiteral, expectedCount: 32)
+        let appPublicKey = try decodeBase64URL(try required("app_pk", in: query), expectedCount: network.appKeyBytes)
+        guard network.acceptsAppKey(appPublicKey) else {
+            throw IrohaConnectError.invalidURI
         }
+        let nonce = try decodeBase64URL(try required("nonce", in: query), expectedCount: 16)
 
         let token = try required("token", in: query)
         let relayToken = try required("relay", in: query)
@@ -212,7 +199,7 @@ struct IrohaConnectWalletURI: Equatable {
 
         let expectedSessionID: Data
         do {
-            let binding = Data("iroha-connect|sid|".utf8) + networkID.bytes + appPublicKey + nonce
+            let binding = Data(("iroha-connect|sid|" + network.connectLabel).utf8) + networkID.bytes + appPublicKey + nonce
             expectedSessionID = try (binding as NSData).blake2b(32)
         } catch {
             throw IrohaConnectError.cryptographyFailed
@@ -234,6 +221,7 @@ struct IrohaConnectWalletURI: Equatable {
         }
 
         return IrohaConnectWalletURI(
+            network: network,
             sessionIDLiteral: sessionIDLiteral,
             sessionID: sessionID,
             networkID: networkID,

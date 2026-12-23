@@ -1660,3 +1660,5 @@
 "protected.recovery.later" = "以后再说";
 "protected.keychain.read.reason" = "批准访问你的钱包密钥";
 "protected.keychain.migration.reason" = "用设备密码保护你的钱包密钥";
+"iroha.recipient.retired.message" = "此地址是网络更新前的地址。请向收款人索取新地址。";
+"iroha.recipient.newer.message" = "此地址需要更新版本的 Fearless。请更新应用后重试。";

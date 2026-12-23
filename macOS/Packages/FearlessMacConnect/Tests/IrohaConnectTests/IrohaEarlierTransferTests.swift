@@ -56,11 +56,11 @@ private final class TestSite: IrohaSocket {
         bytes.replaceSubrange(6..<38, with: network)
         let created = try XCTUnwrap(bytes.range(of: IrohaConnectWireCodec.encodeUInt64(UInt64(transfer.created))))
         bytes.replaceSubrange(created, with: IrohaConnectWireCodec.encodeUInt64(UInt64(Date().timeIntervalSince1970 * 1000)))
-        // The sender (twice) and the recipient change places. Each is a 75-byte public key field.
+        // The sender (twice) and the recipient change places. Each is a 59-byte account ID field.
         var keys: [Range<Data.Index>] = []
-        let start = Data([0x4a, 0x21, 0, 0, 0, 0, 0, 0, 0, 1, 0])
+        let start = Data([0x3a, 50, 0, 0, 0, 0, 0, 0, 0, 4, 1])
         while let next = bytes.range(of: start, in: (keys.last?.upperBound ?? 0)..<bytes.endIndex) {
-            keys.append(next.lowerBound..<next.lowerBound + 75)
+            keys.append(next.lowerBound..<next.lowerBound + 59)
         }
         XCTAssertEqual(keys.count, 3)
         let sender = Data(bytes[keys[0]]), recipient = Data(bytes[keys[2]])
@@ -114,30 +114,15 @@ private final class TestSite: IrohaSocket {
             + [UInt8(direction.rawValue)] + IrohaConnectWireCodec.encodeUInt64(sequence) + [1]
     }
 
-    /// The session's keys, from the wallet's public key in its approval.
+    /// The session's keys, from the ML-KEM ciphertext in the wallet's approval.
     private func keys() throws -> (app: SymmetricKey, wallet: SymmetricKey) {
+        guard #available(macOS 26, *) else { throw XCTSkip("CryptoKit opens ML-KEM from macOS 26") }
         let approval = try XCTUnwrap(frames.first)
         let session = try IrohaPairingInput.handoff(handoff.walletURI).sessionID
-        let unit = Data([1, 0, 0, 0, 0, 0, 0, 0])
-        // Arrays carry a length before every byte: the session's identifier, then the wallet's key.
-        var arrays: [Data] = []
-        var index = approval.startIndex
-        while index + 288 <= approval.endIndex, arrays.count < 2 {
-            let bytes = (0..<32).compactMap { step -> UInt8? in
-                approval[(index + step * 9)..<(index + step * 9 + 8)] == unit ? approval[index + step * 9 + 8] : nil
-            }
-            if bytes.count == 32 {
-                arrays.append(Data(bytes))
-                index += 288
-            } else { index += 1 }
-        }
-        XCTAssertEqual(arrays.first, session)
-        let wallet = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: XCTUnwrap(arrays.last))
-        let shared = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: 0x33, count: 32))
-            .sharedSecretFromKeyAgreement(with: wallet)
-            .hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("iroha:x25519:hkdf:v1".utf8),
-                                     sharedInfo: Data("iroha:x25519:session-key".utf8), outputByteCount: 32)
-        let salt = try ((Data("iroha-connect|salt|".utf8) + session) as NSData).blake2b(32)
+        let start = try XCTUnwrap(approval.range(of: IrohaConnectWireCodec.encodeUInt64(1088))).upperBound
+        let shared = try MLKEM768.PrivateKey(seedRepresentation: Data(repeating: 0x33, count: 64), publicKey: nil)
+            .decapsulate(approval[start..<start + 1088])
+        let salt = try ((Data("iroha-connect|salt|ml-kem-768|".utf8) + session) as NSData).blake2b(32)
         func key(_ name: String) -> SymmetricKey {
             HKDF<SHA256>.deriveKey(inputKeyMaterial: shared, salt: salt, info: Data("iroha-connect|\(name)".utf8), outputByteCount: 32)
         }
@@ -161,7 +146,7 @@ private actor TestSigner: IrohaConnectSigning {
 
     func approveConnection(walletID: WalletID, approval: UserApproval, challenge: IrohaConnectionChallenge) async throws -> IrohaConnectionProof {
         try IrohaConnectionProof(accountID: accountID, publicKey: key.publicKey.rawRepresentation,
-                                 signature: key.signature(for: challenge.preimage(accountID: accountID)))
+                                 signature: key.signature(for: challenge.preimage(accountID: accountID, publicKey: key.publicKey.rawRepresentation)))
     }
 
     func signTransaction(walletID: WalletID, approval: UserApproval, transaction: IrohaReviewedTransaction) async throws -> Data {
