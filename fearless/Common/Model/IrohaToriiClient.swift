@@ -392,6 +392,11 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
     }
 
     func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {
+        try NativeXorTransfer.verify(ledger: ledger, capabilities: await nodeCapabilities(ledger))
+    }
+
+    /// What the node reports about its data model and schema, after it proved to be the pinned network.
+    private func nodeCapabilities(_ ledger: NativeXorTransfer.Ledger) async throws -> NativeXorTransfer.Capabilities {
         let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
         guard let origin = network.toriiBaseURL, origin.absoluteString == ledger.origin,
               network.chainDiscriminant == ledger.prefix else { throw IrohaToriiRouteError.invalidBaseURL }
@@ -400,8 +405,7 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
             throw ConvenienceError(error: "Unexpected SORA network")
         }
         // An address is written in the format of the ledger's data model. Never send one the node would read otherwise.
-        let node: NativeXorTransfer.Capabilities = try await get(origin.appendingPathComponent("v1/node/capabilities"))
-        try NativeXorTransfer.verify(ledger: ledger, capabilities: node)
+        return try await get(origin.appendingPathComponent("v1/node/capabilities"))
     }
 
     func health(baseURL: String? = nil) async throws -> Data {
@@ -578,7 +582,8 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
               baseURL == nil || baseURL == network.toriiBaseURL?.absoluteString else {
             throw IrohaToriiRouteError.invalidBaseURL
         }
-        try await verifyPaymentNetwork(network == UniversalWalletRegistry.taira ? .taira : .minamoto)
+        let ledger: NativeXorTransfer.Ledger = network == UniversalWalletRegistry.taira ? .taira : .minamoto
+        try NativeXorTransfer.verifyReads(ledger: ledger, capabilities: await nodeCapabilities(ledger))
     }
 
     private func normalizeWalletAccountID(

@@ -171,6 +171,17 @@ final class IrohaRelayTests: XCTestCase {
         XCTAssertEqual(ours.suffix(52), theirs.suffix(52))
     }
 
+    /// The code for systems before iOS 26 and macOS 26 against Apple's: CryptoKit opens what it seals.
+    func testCryptoKitOpensWhatTheCodeForEarlierSystemsSeals() throws {
+        guard #available(macOS 26, *) else { throw XCTSkip("CryptoKit has no ML-KEM here") }
+        for _ in 0 ..< 50 {
+            let app = try MLKEM768.PrivateKey()
+            let entropy = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+            let sealed = try IrohaMLKEM768.encapsulate(to: app.publicKey.rawRepresentation, entropy: entropy)
+            XCTAssertEqual(try app.decapsulate(sealed.ciphertext), sealed.sharedSecret)
+        }
+    }
+
     func testMainnetRejectsCrossNetworkAndAlternateOrigins() throws {
         let main = try BrowserFixture.load("minamoto")
         let test = try BrowserFixture.load()

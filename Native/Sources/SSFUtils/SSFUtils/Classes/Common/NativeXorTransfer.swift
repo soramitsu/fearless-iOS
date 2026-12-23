@@ -48,10 +48,16 @@ public struct NativeXorTransfer: Sendable {
     /// the transaction, so a payment is never signed in one ledger's format for another. Both reviewed deployments
     /// report the same schema hash.
     public static func verify(ledger: Ledger, capabilities: Capabilities) throws {
-        guard capabilities.data_model_version == ledger.dataModel.rawValue,
-              capabilities.signed_transaction_schema_hash_hex == "7ab5ff9c572efb316deac478f19209c5" else {
+        try verifyReads(ledger: ledger, capabilities: capabilities)
+        guard capabilities.signed_transaction_schema_hash_hex == "7ab5ff9c572efb316deac478f19209c5" else {
             throw Failure.unsupportedDeployment
         }
+    }
+
+    /// A read sends only an address, and the data model alone decides how that is written. A new transaction schema stops
+    /// payments, not balances and history.
+    public static func verifyReads(ledger: Ledger, capabilities: Capabilities) throws {
+        guard capabilities.data_model_version == ledger.dataModel.rawValue else { throw Failure.unsupportedDeployment }
     }
 
     public static func verify(ledger: Ledger, parameters: Parameters) throws {

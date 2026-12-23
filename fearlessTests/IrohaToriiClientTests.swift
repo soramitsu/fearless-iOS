@@ -328,6 +328,39 @@ extension IrohaToriiClientTests {
         }
     }
 
+    /// A new transaction schema stops payments. It does not change how an address is written, so reads go on.
+    func testAnUnknownTransactionSchemaStopsPaymentsButNotReads() async throws {
+        let schema = String(repeating: "0", count: 32)
+        for (ledger, network, account) in [
+            (NativeXorTransfer.Ledger.taira, UniversalWalletRegistry.taira, Self.account),
+            (.minamoto, UniversalWalletRegistry.nexus, Self.nexusAccount)
+        ] {
+            let transport = FakeIrohaToriiTransport()
+            let client = IrohaToriiClient(transport: transport)
+            let identity = ledger == .taira ? Self.tairaCapabilities : Self.minamotoCapabilities
+            let model = ledger == .taira ? 5 : 4
+            transport.enqueue(identity)
+            transport.enqueue(Self.nodeCapabilities(model, schema: schema))
+            do {
+                try await client.verifyPaymentNetwork(ledger)
+                XCTFail("A payment must know the transaction schema")
+            } catch NativeXorTransfer.Failure.unsupportedDeployment {}
+            transport.enqueue(identity)
+            transport.enqueue(Self.nodeCapabilities(model, schema: schema))
+            transport.enqueue(Self.accountListItemJSON(account: account))
+            _ = try await client.account(accountID: account, network: network)
+            // The other data model still stops a read before it sends the address.
+            let before = transport.requestedURLs.count
+            transport.enqueue(identity)
+            transport.enqueue(Self.nodeCapabilities(9 - model, schema: schema))
+            do {
+                _ = try await client.account(accountID: account, network: network)
+                XCTFail("A read must know the data model")
+            } catch NativeXorTransfer.Failure.unsupportedDeployment {}
+            XCTAssertEqual(transport.requestedURLs.count, before + 2)
+        }
+    }
+
     func testSettlementRejectsWrongScopeOrHashAndNeverRepostsAnAmbiguousPayment() async throws {
         for (scope, hash) in [("local", Self.hash), ("global", String(repeating: "f", count: 64))] {
             let transport = FakeIrohaToriiTransport()
@@ -687,8 +720,8 @@ extension IrohaToriiClientTests {
     }
 
     /// What a node of a data model answers to `GET /v1/node/capabilities`.
-    private static func nodeCapabilities(_ dataModel: Int) -> Data {
-        Data(#"{"data_model_version":\#(dataModel),"signed_transaction_schema_hash_hex":"7ab5ff9c572efb316deac478f19209c5"}"#.utf8)
+    private static func nodeCapabilities(_ dataModel: Int, schema: String = "7ab5ff9c572efb316deac478f19209c5") -> Data {
+        Data(#"{"data_model_version":\#(dataModel),"signed_transaction_schema_hash_hex":"\#(schema)"}"#.utf8)
     }
 
     private final class IrohaTransportURLProtocol: URLProtocol {

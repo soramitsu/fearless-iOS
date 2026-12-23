@@ -140,7 +140,8 @@ together. The data model decides the account ID and the shape of the transaction
   from it, and a signed transaction carries the signer's key in `authority_witness`.
 
 The app reads both capability routes before it shows a balance, sends an address or signs,
-and stops when any of the three values differs. One network's format is never signed for the
+and stops when any of the three values differs. A payment also stops when the node reports an
+unknown transaction schema; balances and history do not. One network's format is never signed for the
 other. An address in the other format is refused as a recipient with its own message, and a
 payment in progress keeps its record when both addresses change format.
 

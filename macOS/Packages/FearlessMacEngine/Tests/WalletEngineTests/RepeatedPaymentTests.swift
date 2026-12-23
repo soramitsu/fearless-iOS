@@ -1170,6 +1170,14 @@ final class RepeatedPaymentTests: XCTestCase {
             try files.write(records, "activity.json")
             let held = try await store.heldTransfers(on: chain, sender: sender)
             XCTAssertEqual(held.count, holds ? 1 : 0)
+            // Recorded by a wallet that is deleted now: Activity lists it exactly when it stops this one.
+            let signer = records[0].item.walletID
+            records[0].item.walletID = WalletID()
+            try files.write(records, "activity.json")
+            let listed = try await store.localActivity(wallet.id)
+            XCTAssertEqual(listed.count, holds ? 1 : 0)
+            records[0].item.walletID = signer
+            try files.write(records, "activity.json")
             guard holds else { continue }
             let stop = try await send(different)
             XCTAssertEqual(stop?.reasons, [.mayStillLand])

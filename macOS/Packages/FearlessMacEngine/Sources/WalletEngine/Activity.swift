@@ -119,7 +119,8 @@ extension EngineStore {
     /// password rules shares its Ethereum account) list each other's sends
     /// there. A record keeps the wallet that signed it, which updates and
     /// reconciliation use. It also names the sending account, so a restored
-    /// account sees its payments after the original wallet was deleted. Records
+    /// account sees its payments after the original wallet was deleted. The accounts
+    /// are compared as the hold does, so every payment that stops one is listed. Records
     /// of 1.0.1 and 1.0.2 (except Solana's) resolve the signer from the wallet list.
     func localTransfers(shownIn id: WalletID) throws -> [LocalTransfer] {
         let records = try localTransfers()
@@ -143,7 +144,7 @@ extension EngineStore {
                 let chainID = item.assetID.chainID
                 guard !own.contains(item.id),
                       let sender = record.sender ?? signers[item.walletID].flatMap({ account($0, on: chainID) }),
-                      account(viewer, on: chainID) == sender else { return false }
+                      let viewed = account(viewer, on: chainID), HoldRule.sameAccount(viewed, sender) else { return false }
             }
             return listed.insert(item.id).inserted
         }

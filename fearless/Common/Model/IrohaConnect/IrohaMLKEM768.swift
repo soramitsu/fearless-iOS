@@ -34,7 +34,8 @@ enum IrohaMLKEM768 {
             let result = try MLKEM768.PublicKey(rawRepresentation: publicKey).encapsulate()
             return Encapsulation(ciphertext: result.encapsulated, sharedSecret: result.sharedSecret)
         }
-        let entropy = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        var entropy = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        defer { entropy.resetBytes(in: entropy.startIndex ..< entropy.endIndex) }
         return try encapsulate(to: publicKey, entropy: entropy)
     }
 
@@ -42,9 +43,18 @@ enum IrohaMLKEM768 {
     static func encapsulate(to publicKey: Data, entropy: Data) throws -> Encapsulation {
         guard isValidPublicKey(publicKey) else { throw Failure.invalidPublicKey }
         guard entropy.count == entropyBytes else { throw Failure.invalidEntropy }
-        let key = [UInt8](publicKey), message = [UInt8](entropy)
-        let digest = IrohaKeccak.sha3(message + IrohaKeccak.sha3(key, bytes: 32), bytes: 64)
-        let ciphertext = encrypt(message, to: key, randomness: Array(digest[32...]))
+        let key = [UInt8](publicKey)
+        var message = [UInt8](entropy)
+        var input = message + IrohaKeccak.sha3(key, bytes: 32)
+        var digest = IrohaKeccak.sha3(input, bytes: 64)
+        var randomness = Array(digest[32...])
+        defer {
+            eraseSecret(&message)
+            eraseSecret(&input)
+            eraseSecret(&digest)
+            eraseSecret(&randomness)
+        }
+        let ciphertext = encrypt(message, to: key, randomness: randomness)
         return Encapsulation(ciphertext: Data(ciphertext), sharedSecret: SymmetricKey(data: digest[..<32]))
     }
 
@@ -53,30 +63,45 @@ enum IrohaMLKEM768 {
         typealias Field = IrohaMLKEMField
         let publicVector = (0 ..< rank).map { decode12(key, at: $0 * polynomialBytes) }
         let seed = Array(key[(rank * polynomialBytes)...])
-        let noise = (0 ... 2 * rank).map { index in
-            sampleNoise(IrohaKeccak.shake256(randomness + [UInt8(index)], bytes: 128))
+        var noise = (0 ... 2 * rank).map { index -> [UInt32] in
+            var input = randomness + [UInt8(index)]
+            var bytes = IrohaKeccak.shake256(input, bytes: 128)
+            defer {
+                eraseSecret(&input)
+                eraseSecret(&bytes)
+            }
+            return sampleNoise(bytes)
         }
-        let secret = noise[..<rank].map(Field.transform)
+        var secret = noise[..<rank].map(Field.transform)
+        defer {
+            for index in noise.indices { eraseSecret(&noise[index]) }
+            for index in secret.indices { eraseSecret(&secret[index]) }
+        }
 
         var ciphertext = [UInt8]()
         ciphertext.reserveCapacity(ciphertextBytes)
         for column in 0 ..< rank {
             // Row `row`, column `column` of the transposed matrix is `matrix[row][column]`, sampled from `column, row`.
-            var sum = Field.zero
+            var part = [UInt32](repeating: 0, count: 256)
+            defer { eraseSecret(&part) }
             for row in 0 ..< rank {
-                sum = Field.add(sum, Field.multiply(sampleUniform(seed + [UInt8(column), UInt8(row)]), secret[row]))
+                Field.addProduct(sampleUniform(seed + [UInt8(column), UInt8(row)]), secret[row], to: &part)
             }
-            let part = Field.add(Field.inverse(sum), noise[rank + column])
+            Field.invert(&part)
+            Field.add(noise[rank + column], to: &part)
             ciphertext += encode(part.map(compress10), bits: 10)
         }
 
-        var sum = Field.zero
-        for row in 0 ..< rank { sum = Field.add(sum, Field.multiply(publicVector[row], secret[row])) }
-        let encodedMessage = (0 ..< 256).map { index -> UInt32 in
+        var part = [UInt32](repeating: 0, count: 256)
+        defer { eraseSecret(&part) }
+        for row in 0 ..< rank { Field.addProduct(publicVector[row], secret[row], to: &part) }
+        Field.invert(&part)
+        Field.add(noise[2 * rank], to: &part)
+        for index in 0 ..< 256 {
             // All ones for a set bit, without a branch on the message.
-            (0 &- UInt32((message[index / 8] >> UInt8(index % 8)) & 1)) & ((Field.modulus + 1) / 2)
+            let mask = 0 &- UInt32((message[index / 8] >> UInt8(index % 8)) & 1)
+            part[index] = Field.reduceOnce(part[index] + (mask & ((Field.modulus + 1) / 2)))
         }
-        let part = Field.add(Field.add(Field.inverse(sum), noise[2 * rank]), encodedMessage)
         return ciphertext + encode(part.map(compress4), bits: 4)
     }
 
@@ -144,10 +169,18 @@ enum IrohaMLKEM768 {
     }
 }
 
-/// Arithmetic of polynomials with 256 coefficients modulo 3329. Coefficients are always fully reduced.
+/// Overwrites a secret before its memory is freed. The compiler may not leave `memset_s` out.
+private func eraseSecret<Element: FixedWidthInteger>(_ values: inout [Element]) {
+    values.withUnsafeMutableBytes { bytes in
+        guard let start = bytes.baseAddress else { return }
+        _ = memset_s(start, bytes.count, 0, bytes.count)
+    }
+}
+
+/// Arithmetic of polynomials with 256 coefficients modulo 3329. Coefficients are always fully reduced. Results go into
+/// the caller's array, so that no copy of a secret stays behind.
 private enum IrohaMLKEMField {
     static let modulus: UInt32 = 3329
-    static let zero = [UInt32](repeating: 0, count: 256)
 
     /// Powers of 17 in bit-reversed order (FIPS 203, appendix A).
     private static let roots = (0 ..< 128).map { power(17, of: reversed($0)) }
@@ -174,8 +207,8 @@ private enum IrohaMLKEMField {
         return reduceOnce(product - quotient * modulus)
     }
 
-    static func add(_ left: [UInt32], _ right: [UInt32]) -> [UInt32] {
-        zip(left, right).map { reduceOnce($0 + $1) }
+    static func add(_ other: [UInt32], to values: inout [UInt32]) {
+        for index in 0 ..< 256 { values[index] = reduceOnce(values[index] + other[index]) }
     }
 
     /// The number-theoretic transform, algorithm 9.
@@ -199,8 +232,7 @@ private enum IrohaMLKEMField {
     }
 
     /// Algorithm 10.
-    static func inverse(_ transformed: [UInt32]) -> [UInt32] {
-        var values = transformed
+    static func invert(_ values: inout [UInt32]) {
         var next = 127
         var length = 2
         while length <= 128 {
@@ -215,19 +247,19 @@ private enum IrohaMLKEMField {
             }
             length *= 2
         }
-        return values.map { multiply($0, 3303) }
+        for index in 0 ..< 256 { values[index] = multiply(values[index], 3303) }
     }
 
-    /// Algorithm 11: a product of two transformed polynomials.
-    static func multiply(_ left: [UInt32], _ right: [UInt32]) -> [UInt32] {
-        var output = zero
+    /// Algorithm 11: adds a product of two transformed polynomials.
+    static func addProduct(_ left: [UInt32], _ right: [UInt32], to values: inout [UInt32]) {
         for index in 0 ..< 128 {
             let a0 = left[2 * index], a1 = left[2 * index + 1]
             let b0 = right[2 * index], b1 = right[2 * index + 1]
-            output[2 * index] = reduceOnce(multiply(a0, b0) + multiply(multiply(a1, b1), squaredRoots[index]))
-            output[2 * index + 1] = reduceOnce(multiply(a0, b1) + multiply(a1, b0))
+            let even = reduceOnce(multiply(a0, b0) + multiply(multiply(a1, b1), squaredRoots[index]))
+            let odd = reduceOnce(multiply(a0, b1) + multiply(a1, b0))
+            values[2 * index] = reduceOnce(values[2 * index] + even)
+            values[2 * index + 1] = reduceOnce(values[2 * index + 1] + odd)
         }
-        return output
     }
 }
 
@@ -239,11 +271,13 @@ struct IrohaKeccak {
 
     static func sha3(_ message: [UInt8], bytes: Int) -> [UInt8] {
         var sponge = IrohaKeccak(rate: 200 - 2 * bytes, suffix: 0x06, message: message)
+        defer { eraseSecret(&sponge.state) }
         return sponge.squeeze(bytes)
     }
 
     static func shake256(_ message: [UInt8], bytes: Int) -> [UInt8] {
         var sponge = IrohaKeccak(rate: 136, suffix: 0x1F, message: message)
+        defer { eraseSecret(&sponge.state) }
         return sponge.squeeze(bytes)
     }
 
@@ -299,9 +333,17 @@ struct IrohaKeccak {
     private mutating func permute() {
         func rotate(_ value: UInt64, _ bits: UInt64) -> UInt64 { (value << bits) | (value >> (64 - bits)) }
         for constant in Self.roundConstants {
-            let columns = (0 ..< 5).map { state[$0] ^ state[$0 + 5] ^ state[$0 + 10] ^ state[$0 + 15] ^ state[$0 + 20] }
-            for index in 0 ..< 25 {
-                state[index] ^= columns[(index + 4) % 5] ^ rotate(columns[(index + 1) % 5], 1)
+            /// Local values and not arrays: they hold parts of a state that may be secret.
+            func column(_ index: Int) -> UInt64 {
+                state[index] ^ state[index + 5] ^ state[index + 10] ^ state[index + 15] ^ state[index + 20]
+            }
+            let (sum0, sum1, sum2, sum3, sum4) = (column(0), column(1), column(2), column(3), column(4))
+            for row in stride(from: 0, to: 25, by: 5) {
+                state[row] ^= sum4 ^ rotate(sum1, 1)
+                state[row + 1] ^= sum0 ^ rotate(sum2, 1)
+                state[row + 2] ^= sum1 ^ rotate(sum3, 1)
+                state[row + 3] ^= sum2 ^ rotate(sum4, 1)
+                state[row + 4] ^= sum3 ^ rotate(sum0, 1)
             }
             var carried = state[1]
             for (lane, bits) in zip(Self.lanes, Self.rotations) {
@@ -310,8 +352,12 @@ struct IrohaKeccak {
                 carried = next
             }
             for row in stride(from: 0, to: 25, by: 5) {
-                let copy = Array(state[row ..< row + 5])
-                for index in 0 ..< 5 { state[row + index] = copy[index] ^ (~copy[(index + 1) % 5] & copy[(index + 2) % 5]) }
+                let (old0, old1, old2, old3, old4) = (state[row], state[row + 1], state[row + 2], state[row + 3], state[row + 4])
+                state[row] = old0 ^ (~old1 & old2)
+                state[row + 1] = old1 ^ (~old2 & old3)
+                state[row + 2] = old2 ^ (~old3 & old4)
+                state[row + 3] = old3 ^ (~old4 & old0)
+                state[row + 4] = old4 ^ (~old0 & old1)
             }
             state[0] ^= constant
         }
