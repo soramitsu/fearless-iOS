@@ -10,7 +10,7 @@ final class SoraAccountHistoryTests: XCTestCase {
     private let transactionHash = "0x" + String(repeating: "a", count: 64)
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        try removeStorage(directory)
     }
 
     private func service() -> NetworkServices {

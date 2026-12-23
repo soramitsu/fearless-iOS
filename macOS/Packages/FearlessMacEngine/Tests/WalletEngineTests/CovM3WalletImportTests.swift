@@ -10,9 +10,7 @@ final class CovM3WalletImportTests: XCTestCase {
     private let words = Array(repeating: "abandon", count: 11) + ["about"]
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        try removeStorage(directory)
     }
 
     private func store() -> EngineStore {

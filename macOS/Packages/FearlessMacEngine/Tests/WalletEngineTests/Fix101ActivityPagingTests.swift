@@ -118,9 +118,7 @@ final class Fix101ActivityPagingTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        try removeStorage(directory)
     }
 
     private func incoming(_ id: String, _ timestamp: Int64, on chain: String = "Polkadot") -> Fix101Indexer.Row {

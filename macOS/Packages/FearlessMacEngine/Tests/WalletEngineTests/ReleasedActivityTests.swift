@@ -19,7 +19,7 @@ final class ReleasedActivityTests: XCTestCase {
     }()
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        try removeStorage(directory)
     }
 
     private func fixture(_ version: String, wallet: WalletID? = nil) throws -> Data {

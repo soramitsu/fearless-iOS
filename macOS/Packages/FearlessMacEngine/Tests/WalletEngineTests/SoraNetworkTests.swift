@@ -8,9 +8,7 @@ final class SoraNetworkTests: XCTestCase {
     private let xor = AssetID.native(.soraMainnet)
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        try removeStorage(directory)
     }
 
     func testReceiveExistingSubstrateAccountOnSora() async throws {

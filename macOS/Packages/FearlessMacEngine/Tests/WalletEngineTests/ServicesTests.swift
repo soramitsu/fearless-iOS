@@ -76,9 +76,7 @@ final class ServicesTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        try removeStorage(directory)
     }
 
     func testSubscriptionIDsPreserveTheirJSONType() throws {

@@ -28,7 +28,7 @@ final class RepeatedPaymentTests: XCTestCase {
 
     override func tearDown() async throws {
         try await Task.sleep(for: .milliseconds(300))
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        try removeStorage(directory)
     }
 
     /// The app as it is after a launch: only its files remain.

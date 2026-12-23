@@ -26,9 +26,7 @@ final class CovM3SubstrateWatchTests: XCTestCase {
 
     override func tearDownWithError() throws {
         server?.stop()
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        try removeStorage(directory)
     }
 
     private struct Setup {

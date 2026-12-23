@@ -40,7 +40,7 @@ final class RepeatedSubstratePaymentTests: XCTestCase {
     override func tearDown() async throws {
         server?.stop()
         try await Task.sleep(for: .milliseconds(300))
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        try removeStorage(directory)
     }
 
     private func start() async throws -> Locked<Node> {

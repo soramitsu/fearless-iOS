@@ -19,9 +19,7 @@ final class Fix101EngineTransferTests: XCTestCase {
     override func tearDownWithError() throws {
         servers.forEach { $0.stop() }
         servers.removeAll()
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        try removeStorage(directory)
     }
 
     private func stubbedNetwork() -> (EngineStore, NetworkServices) {

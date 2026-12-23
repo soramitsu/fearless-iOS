@@ -18,9 +18,7 @@ final class VaultReviewTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: root.path) {
-            try FileManager.default.removeItem(at: root)
-        }
+        try removeStorage(root)
     }
 
     private func legacySecret(_ secret: WalletSecret) throws -> WalletSecret {

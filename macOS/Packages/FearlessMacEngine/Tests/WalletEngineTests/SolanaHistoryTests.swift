@@ -9,7 +9,7 @@ final class SolanaHistoryTests: XCTestCase {
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        try removeStorage(directory)
     }
 
     private func services(live: Bool = false) -> WalletServices {

@@ -28,6 +28,15 @@ struct Stop {
     }
 }
 
+/// Deletes a test's folder. An unlock looks up earlier payments in the background and can still be saving one here, which
+/// puts a file back while the folder is being removed. Once the folder is gone, nothing can write to it.
+func removeStorage(_ directory: URL) throws {
+    for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: directory.path) {
+        do { try FileManager.default.removeItem(at: directory) } catch { usleep(50000) }
+    }
+    if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+}
+
 extension TrackingSchedule {
     /// Gives up on a payment at once, so that a test can confirm the next one.
     static let impatient = TrackingSchedule(evmDeadline: 0.2, substrateDeadline: 0.2, bitcoinDeadline: 0.2, shortDeadline: 0.2,

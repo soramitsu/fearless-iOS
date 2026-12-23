@@ -12,9 +12,7 @@ final class VaultTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: root.path) {
-            try FileManager.default.removeItem(at: root)
-        }
+        try removeStorage(root)
     }
 
     func testVaultLifecycleWalletPersistenceAndProtectedExports() async throws {

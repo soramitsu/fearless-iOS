@@ -10,7 +10,7 @@ final class PolkaswapTests: XCTestCase {
     private let head = "0x" + String(repeating: "12", count: 32)
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        try removeStorage(directory)
     }
 
     private func request(_ id: WalletID = WalletID(), input: PolkaswapAsset = .val, output: PolkaswapAsset = .pswap,

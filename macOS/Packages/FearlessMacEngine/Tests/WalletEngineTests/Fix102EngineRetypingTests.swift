@@ -21,9 +21,7 @@ final class Fix102EngineRetypingTests: XCTestCase {
     private let words = Array(repeating: "abandon", count: 11) + ["about"]
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: root.path) {
-            try FileManager.default.removeItem(at: root)
-        }
+        try removeStorage(root)
     }
 
     private func unlockedStore() async throws -> EngineStore {

@@ -12,9 +12,7 @@ final class CovM3EngineEdgeTests: XCTestCase {
     private let polkadotAddress = "165GUHN1DS7cSeJWA6VPQNnVcKGuyBB7F48PaEb2bcSLnYur"
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        try removeStorage(directory)
     }
 
     private func stubbedNetwork() -> (EngineStore, NetworkServices) {
