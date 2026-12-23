@@ -221,6 +221,8 @@ struct IrohaPaymentIdentity {
 protocol IrohaToriiClientProtocol {
     func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws
     func verifyXorTerms(ledger: NativeXorTransfer.Ledger) async throws
+    /// The fee of the next payment from `accountID`, under the verified terms.
+    func paymentFee(ledger: NativeXorTransfer.Ledger, accountID: String) async throws -> NativeXorTransfer.Fee
     func health(baseURL: String?) async throws -> Data
     func accounts(baseURL: String?, limit: Int?, cursor: String?) async throws -> IrohaAccountListResponse
     func account(accountID: String, baseURL: String?, network: UniversalWalletRegistry.IrohaNetwork) async throws -> IrohaAccountListItem
@@ -257,6 +259,10 @@ extension IrohaToriiClientProtocol {
     }
 
     func verifyXorTerms(ledger _: NativeXorTransfer.Ledger) async throws {
+        throw NativeXorTransfer.Failure.unavailableFee
+    }
+
+    func paymentFee(ledger _: NativeXorTransfer.Ledger, accountID _: String) async throws -> NativeXorTransfer.Fee {
         throw NativeXorTransfer.Failure.unavailableFee
     }
 
@@ -452,6 +458,18 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         }
         let parameters: NativeXorTransfer.Parameters = try await get(origin.appendingPathComponent("v1/parameters"))
         try NativeXorTransfer.verify(ledger: ledger, parameters: parameters)
+    }
+
+    func paymentFee(ledger: NativeXorTransfer.Ledger, accountID: String) async throws -> NativeXorTransfer.Fee {
+        guard ledger.recordsKeys else { return .transfer }
+        do {
+            let account: NativeXorTransfer.Account = try await get(
+                IrohaToriiRoutes.accountURL(accountID: accountID, baseURL: ledger.origin)
+            )
+            return NativeXorTransfer.fee(ledger: ledger, account: account)
+        } catch UniversalWalletHTTPTransportError.httpStatusCode(404, _) {
+            return NativeXorTransfer.fee(ledger: ledger, account: nil)
+        }
     }
 
     func accountAssets(

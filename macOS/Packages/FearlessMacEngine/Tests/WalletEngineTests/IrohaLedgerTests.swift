@@ -104,17 +104,22 @@ final class IrohaLedgerTests: XCTestCase {
             let from = network == .taira ? testnet : mainnet
             let to = try network.accountAddress(publicKey: second)
             // The web wallet writes the same transactions: tests/unit/iroha-native-transfer-parity.spec.ts.
-            let fixed = try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.5", fee: "0.01",
+            let fixed = try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.5", fee: .transfer,
                                                now: Date(timeIntervalSince1970: 1797033600))
             XCTAssertEqual(fixed.payment.transactionHash, network == .taira ? "b30ef0d29b10d8e0090e882a498f1fd07b808ce3edd19a4022c4289b74652efb" : "da852fde6ccab6a8b39c4afade04d37d71df4e6038bb8d43964aa0bf3a1dbf93")
             XCTAssertThrowsError(try fixed.payment.finalize(signature: Data(repeating: 0, count: 64), now: fixed.payment.created))
-            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: from, amount: "1", fee: "0.01", now: Date()))
-            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: second, from: from, recipient: to, amount: "1", fee: "0.01", now: Date()))
+            if network == .taira {
+                let first = try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.5",
+                                                   fee: .transferAndKey, now: Date(timeIntervalSince1970: 1797033600))
+                XCTAssertEqual(first.payment.transactionHash, "89c14c01804c189e687e0246a57eba4562bacd9ee639689fce4fcbbae4d44103")
+            }
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: from, amount: "1", fee: .transfer, now: Date()))
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: second, from: from, recipient: to, amount: "1", fee: .transfer, now: Date()))
             let earlier = try IrohaAddressCodec.encode(publicKeyHex: second.map { String(format: "%02x", $0) }.joined(),
                                                        chainDiscriminant: network.addressPrefix, dataModel: network == .taira ? .keyed : .committed)
-            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: earlier, amount: "1", fee: "0.01", now: Date()))
-            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.0000000001", fee: "0.01", now: Date()))
-            let current = try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.5", fee: "0.01", now: Date())
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: earlier, amount: "1", fee: .transfer, now: Date()))
+            XCTAssertThrowsError(try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.0000000001", fee: .transfer, now: Date()))
+            let current = try ReviewedXorPayment(network: network, publicKey: key, from: from, recipient: to, amount: "0.5", fee: .transfer, now: Date())
             let signed = try await current.authorize(wallet: wallet.id, signer: signer, approval: .password(password))
             XCTAssertEqual(signed.first, 1)
             XCTAssertNotNil(signed.range(of: current.payment.payload))
@@ -151,7 +156,7 @@ final class IrohaLedgerTests: XCTestCase {
             let request = TransferRequest(walletID: wallet.id, assetID: .native(network.chainID), recipient: input.to,
                                           amount: try XCTUnwrap(TokenAmount(units: "500000000", decimals: 9)))
             let quote = await app.transfers.prepare(request)
-            guard quote.canSubmit, quote.fee?.amount.units == "10000000", quote.maxSendable?.units == "24999990000000" else {
+            guard quote.canSubmit, quote.fee?.amount.units == "17150000", quote.maxSendable?.units == "24999982850000" else {
                 throw WalletError.network("Unexpected faucet balance or fee. " + String(describing: quote.issues))
             }
             var finalized = false
@@ -190,6 +195,34 @@ final class IrohaLedgerTests: XCTestCase {
                 XCTFail("Incomplete or conflicting submission identity")
             } catch WalletError.network {}
         }
+    }
+
+    func testFirstTairaPaymentPaysForTheKeyItWrites() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [EngineStubURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let path = "/v1/accounts/" + testnet
+        for (answer, limit, units) in [("recorded", "0.01", UInt64(10_000_000)), ("absent", "0.01715", 17_150_000), (nil, "0.01715", 17_150_000)] {
+            EngineStubURLProtocol.install { request in
+                XCTAssertEqual(request.url?.path, path)
+                guard let answer else {
+                    return EngineStubURLProtocol.Response(status: 404, body: ["code": "not_found"], headers: Self.publicRoute)
+                }
+                return ["controller": ["status": answer]] as [String: Any]
+            }
+            let fee = try await IrohaLedger(deployment: .taira, session: session).paymentFee(from: testnet)
+            XCTAssertEqual(fee.limit, limit)
+            XCTAssertEqual(fee.units, units)
+        }
+        EngineStubURLProtocol.install { _ in EngineStubURLProtocol.Response(status: 503, body: [:], headers: Self.publicRoute) }
+        do {
+            _ = try await IrohaLedger(deployment: .taira, session: session).paymentFee(from: testnet)
+            XCTFail("Guessed the fee without an answer")
+        } catch {}
+        // An address of data model 4 holds the key, so there is nothing to ask or to write.
+        EngineStubURLProtocol.install { _ in throw WalletError.unsupportedChain }
+        let nexus = try await IrohaLedger(deployment: .minamoto, session: session).paymentFee(from: mainnet)
+        XCTAssertEqual(nexus.limit, "0.01")
     }
 
     func testVerifiedXorFeeAndSettlementMustMatchTheReviewedDeployment() async throws {
@@ -270,6 +303,11 @@ final class IrohaLedgerTests: XCTestCase {
             for item in page.rows.compactMap(\.item) {
                 XCTAssertEqual(item.assetID, .native(deployment.chainID))
             }
+            if deployment.walletSendEnabled { try await ledger.verifyTerms() }
+            let unused = try IrohaAddressCodec.encode(publicKeyHex: String(repeating: "11", count: 32), chainDiscriminant: deployment.addressPrefix,
+                                                      dataModel: deployment == .taira ? .committed : .keyed)
+            let first = try await ledger.paymentFee(from: unused)
+            XCTAssertEqual(first, deployment == .taira ? .transferAndKey : .transfer)
             print("Verified public XOR balance and activity on \(deployment.displayName)")
         }
     }

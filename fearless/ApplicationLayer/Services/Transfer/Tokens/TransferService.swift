@@ -2308,18 +2308,25 @@ final class IrohaTransferService: TransferServiceProtocol {
         self.mnemonicProvider = mnemonicProvider
     }
 
-    private func verifyTerms(_ context: IrohaTransferContext) async throws {
-        guard let reviewed = signer as? ReviewedIrohaTransferSigner else { return }
+    /// The fee that the ledger charges the sender now. The caller approves it before a payment is signed.
+    private func verifiedFee(
+        _ context: IrohaTransferContext, signer reviewed: ReviewedIrohaTransferSigner
+    ) async throws -> NativeXorTransfer.Fee {
         // Mainnet vectors may be checked offline. The service must never
         // authorize a mainnet transaction with the testnet adapter.
         guard reviewed.ledger == .taira,
               context.toriiBaseURL == reviewed.ledger.origin,
-              context.signingRequest.assetDefinitionId == reviewed.ledger.xor,
-              reviewed.approvedFee == NativeXorTransfer.feeLimit else { throw NativeXorTransfer.Failure.unavailableFee }
+              context.signingRequest.assetDefinitionId == reviewed.ledger.xor else {
+            throw NativeXorTransfer.Failure.unavailableFee
+        }
         try await toriiClient.verifyXorTerms(ledger: reviewed.ledger)
+        let sender = context.signingRequest.sourceAccountId
+        return try await toriiClient.paymentFee(ledger: reviewed.ledger, accountID: sender)
     }
 
-    private func verifySpendableXor(_ request: IrohaTransferSigningRequest, amount: BigUInt) async throws {
+    private func verifySpendableXor(
+        _ request: IrohaTransferSigningRequest, amount: BigUInt, fee: NativeXorTransfer.Fee
+    ) async throws {
         let ledger = NativeXorTransfer.Ledger.taira
         var cursor: String?
         var seen = Set<String>()
@@ -2345,7 +2352,7 @@ final class IrohaTransferService: TransferServiceProtocol {
                 }
             }
         } while cursor != nil
-        guard let balance, balance >= amount + BigUInt(NativeXorTransfer.feeUnits) else {
+        guard let balance, balance >= amount + BigUInt(fee.units) else {
             throw TransferServiceError.transferFailed(reason: "Insufficient global XOR for the payment and fee.")
         }
     }
@@ -2353,14 +2360,13 @@ final class IrohaTransferService: TransferServiceProtocol {
     func estimateFee(for transfer: Transfer) async throws -> BigUInt {
         let context = try resolveContext(for: transfer, failure: TransferServiceError.cannotEstimateFee(reason:))
         // The disabled production adapter still has no authoritative fee quote.
-        guard signer is ReviewedIrohaTransferSigner else {
+        guard let reviewed = signer as? ReviewedIrohaTransferSigner else {
             throw TransferServiceError.cannotEstimateFee(reason: "Verified SORA fee unavailable")
         }
         guard transfer.chainAsset.asset.precision == 9, transfer.chainAsset.chain.chainId == chain.chainId else {
             throw NativeXorTransfer.Failure.invalidPayment
         }
-        try await verifyTerms(context)
-        return BigUInt(NativeXorTransfer.feeUnits)
+        return try await BigUInt(verifiedFee(context, signer: reviewed).units)
     }
 
     func submit(transfer: Transfer) async throws -> String {
@@ -2374,8 +2380,9 @@ final class IrohaTransferService: TransferServiceProtocol {
             }
             let identity = context.paymentIdentity
             if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }
-            try await verifyTerms(context)
-            try await verifySpendableXor(context.signingRequest, amount: transfer.amount)
+            let fee = try await verifiedFee(context, signer: reviewed)
+            guard reviewed.approvedFee == fee.limit else { throw NativeXorTransfer.Failure.unavailableFee }
+            try await verifySpendableXor(context.signingRequest, amount: transfer.amount, fee: fee)
             try Task.checkCancellation()
             let payment = try await reviewed.buildAndSignTransfer(context.signingRequest) { digest in
                 let key = try self.signingKey(for: context.signingRequest)

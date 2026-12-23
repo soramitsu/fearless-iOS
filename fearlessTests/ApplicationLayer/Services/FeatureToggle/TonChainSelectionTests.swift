@@ -3274,13 +3274,15 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount(with: [account])
         let client = IrohaToriiClient()
         let service = IrohaTransferService(wallet: wallet, chain: chain, toriiClient: client,
-                                           signer: ReviewedIrohaTransferSigner(ledger: ledger, approvedFee: "0.01"),
+                                           signer: ReviewedIrohaTransferSigner(
+                                               ledger: ledger, approvedFee: NativeXorTransfer.Fee.transferAndKey.limit
+                                           ),
                                            mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: phrase))
         let asset = AssetModel(id: ledger.xor, name: "XOR", symbol: "XOR", precision: 9, isUtility: true, isNative: true)
         let transfer = Transfer(chainAsset: ChainAsset(chain: chain, asset: asset), amount: BigUInt(500_000_000),
                                 receiver: to, tip: nil, appId: nil)
         let fee = try await service.estimateFee(for: transfer)
-        guard fee == 10_000_000 else { return XCTFail("Unexpected Taira fee.") }
+        guard fee == 17_150_000 else { return XCTFail("Unexpected fee of a first Taira payment.") }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(run)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -3340,6 +3342,51 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         } catch NativeXorTransfer.Failure.unavailableFee {}
         XCTAssertEqual(provider.callCount, 1)
         XCTAssertEqual(client.settlementChecks, 1)
+    }
+
+    /// On data model 5 the first transaction of an account also writes its key, and the node refuses a lower fee limit.
+    func testReviewedXorServiceApprovesTheKeyRecordOfAFirstPayment() async throws {
+        try removePendingXorPayments()
+        defer { try? removePendingXorPayments() }
+        let ledger = NativeXorTransfer.Ledger.taira
+        let chain = makeIrohaChain(chainId: UniversalWalletRegistry.taira.chainId, historyBaseURL: ledger.origin)
+        let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+        let asset = AssetModel(id: ledger.xor, name: "XOR", symbol: "XOR", precision: 9, isUtility: true, isNative: true)
+        let client = IrohaSubmitClientStub()
+        let expected = "89c14c01804c189e687e0246a57eba4562bacd9ee639689fce4fcbbae4d44103"
+        client.reviewedHash = expected
+        client.fee = .transferAndKey
+        let provider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+        let recipient = try IrohaAddressCodec.encode(
+            publicKeyHex: "9a676c350154f7b7183c5b2f44a49f926a75967260840f43062afdcf4259b995", chainDiscriminant: ledger.prefix
+        )
+        let transfer = Transfer(chainAsset: ChainAsset(chain: chain, asset: asset), amount: BigUInt(500_000_000),
+                                receiver: recipient, tip: nil, appId: nil)
+        func service(approving fee: String) -> IrohaTransferService {
+            IrohaTransferService(
+                wallet: wallet, chain: chain, toriiClient: client,
+                signer: ReviewedIrohaTransferSigner(ledger: ledger, approvedFee: fee, clock: { 1_797_033_600_000 }),
+                mnemonicProvider: provider
+            )
+        }
+        let quoted = try await service(approving: "0.01").estimateFee(for: transfer)
+        XCTAssertEqual(quoted, 17_150_000)
+        do {
+            _ = try await service(approving: "0.01").submit(transfer: transfer)
+            XCTFail("Signed a limit that the node refuses")
+        } catch NativeXorTransfer.Failure.unavailableFee {}
+        client.quantity = "0.517149999"
+        do {
+            _ = try await service(approving: "0.01715").submit(transfer: transfer)
+            XCTFail("Paid without the balance for the key record")
+        } catch TransferServiceError.transferFailed {}
+        XCTAssertEqual(provider.callCount, 0)
+        XCTAssertEqual(client.submitCount, 0)
+        client.quantity = "0.51715"
+        let hash = try await service(approving: "0.01715").submit(transfer: transfer)
+        XCTAssertEqual(hash, expected)
+        XCTAssertEqual(provider.callCount, 1)
+        XCTAssertEqual(client.submitCount, 1)
     }
 
     func testReviewedXorChecksGlobalBalanceBeforeKeysAndRetriesWithoutSigning() async throws {
@@ -4192,6 +4239,12 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         func verifyXorTerms(ledger: NativeXorTransfer.Ledger) async throws {
             guard ledger == .taira, reviewedHash != nil else { throw NativeXorTransfer.Failure.unavailableFee }
             termChecks += 1
+        }
+
+        var fee = NativeXorTransfer.Fee.transfer
+        func paymentFee(ledger _: NativeXorTransfer.Ledger, accountID: String) async throws -> NativeXorTransfer.Fee {
+            XCTAssertTrue(accountID.hasPrefix("testQ"))
+            return fee
         }
 
         func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {

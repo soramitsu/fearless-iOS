@@ -13,6 +13,8 @@ public struct NativeXorTransfer: Sendable {
         public var balancesOrigin: String { pinned.balancesOrigin }
         public var networkID: Data { NativeXorTransfer.bytes(String(genesis.dropFirst(5).prefix(64))) }
         public var prefix: Int { pinned.prefix }
+        /// An account ID of data model 5 does not hold its key. The first transaction the account signs writes it.
+        public var recordsKeys: Bool { dataModel == .committed }
         var dataModel: IrohaDataModel { pinned.dataModel }
         public var origin: String { self == .taira ? "https://taira.sora.org" : "https://minamoto.sora.org" }
         public var xor: String { self == .taira ? "6TEAJqbb8oEPmLncoNiMRbLEK6tw" : "6QkzMtaz7jvBUWnMcuqmR59X4JU2" }
@@ -39,10 +41,29 @@ public struct NativeXorTransfer: Sendable {
         let custom: Custom
     }
 
-    /// One Transfer instruction costs 180 gas on both reviewed deployments.
+    /// What one payment costs on both reviewed deployments: 0.001 for its instruction and 0.00005 for each unit of gas.
     /// Never sign under changed pricing or an unrecognized transaction schema.
-    public static let feeLimit = "0.01"
-    public static let feeUnits: UInt64 = 10_000_000
+    public enum Fee: Sendable {
+        /// 180 gas for the transfer.
+        case transfer
+        /// The transfer, and 143 gas for writing the account's key to the ledger: 64, and one for each of the 79 bytes of
+        /// an Ed25519 controller. The node refuses a lower limit before it writes the key.
+        case transferAndKey
+
+        public var limit: String { self == .transfer ? "0.01" : "0.01715" }
+        public var units: UInt64 { self == .transfer ? 10_000_000 : 17_150_000 }
+    }
+
+    /// What `GET /v1/accounts/{id}` tells about an account's key.
+    public struct Account: Decodable {
+        struct Controller: Decodable { let status: String }
+        let controller: Controller?
+    }
+
+    /// `account` is nil when the ledger does not know it. A key is never removed, so the fee cannot rise after this read.
+    public static func fee(ledger: Ledger, account: Account?) -> Fee {
+        ledger.recordsKeys && account?.controller?.status != "recorded" ? .transferAndKey : .transfer
+    }
 
     /// The node must report the data model pinned with the ledger's genesis: it decides the account IDs and the shape of
     /// the transaction, so a payment is never signed in one ledger's format for another. Both reviewed deployments

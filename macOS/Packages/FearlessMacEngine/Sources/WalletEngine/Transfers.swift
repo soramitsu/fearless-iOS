@@ -38,7 +38,7 @@ enum Quote {
         case let .evm(tx): return tx.cost
         case let .solana(_, fee, _): return BigUInt(fee)
         case let .ton(payment): return BigUInt(payment.fee.units) ?? 0
-        case .iroha: return BigUInt(NativeXorTransfer.feeUnits)
+        case let .iroha(draft): return BigUInt(draft.fee.units)
         case let .bitcoin(tx): return BigUInt(tx.selection.feeSats)
         }
     }
@@ -139,7 +139,8 @@ extension NetworkServices: TransferServicing {
         let ledger = IrohaLedger(deployment: network, session: session)
         let balance = try await ledger.funds(address: sender).transferable
         try await ledger.verifyTerms()
-        let cost = BigUInt(NativeXorTransfer.feeUnits)
+        let terms = try await ledger.paymentFee(from: sender)
+        let cost = BigUInt(terms.units)
         let fee = try Self.amount(cost, decimals: 9)
         let available = try Self.amount(balance > cost ? balance - cost : 0, decimals: 9)
         var result = TransferPreparation(request: request, fee: .init(assetID: request.assetID, amount: fee),
@@ -156,7 +157,7 @@ extension NetworkServices: TransferServicing {
         }
         let draft = try await ReviewedXorPayment(network: network, publicKey: store.nexusPublicKey(of: request.walletID), from: sender,
                                                  recipient: request.recipient, amount: request.amount.plainString,
-                                                 fee: NativeXorTransfer.feeLimit, now: Date())
+                                                 fee: terms, now: Date())
         if let review {
             guard case let .iroha(previous) = review.quote, previous.payment.ledger == draft.payment.ledger,
                   previous.payment.sender == draft.payment.sender, previous.payment.recipient == draft.payment.recipient,

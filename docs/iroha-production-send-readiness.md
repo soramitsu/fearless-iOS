@@ -172,7 +172,11 @@ regardless of the now-correct configured UUID and read-only asset scale.
 
 Production Send remains disabled. An unavailable fee now raises a typed
 estimation error. The injected Taira adapter verifies the live deployment,
-definition, scale and fee parameters. Before accessing the selected key it
+definition, scale and fee parameters. On data model 5 it also reads whether the
+ledger holds the sender's key (`controller.status` of `GET /v1/accounts/{id}`).
+An account's first transaction writes the key and pays 143 gas more, so its fee
+is 0.01715 XOR instead of 0.01, and the node refuses a lower limit. Before
+accessing the selected key it
 checks paginated global XOR holdings against the amount plus the fee.
 A repeated cursor, another owner or duplicate global balance fails closed.
 The Torii transport rejects partial routed pages. Wallet balance and history

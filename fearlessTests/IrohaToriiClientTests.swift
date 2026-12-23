@@ -406,6 +406,35 @@ extension IrohaToriiClientTests {
         }
     }
 
+    func testFirstTairaPaymentPaysForTheKeyItWrites() async throws {
+        let transport = FakeIrohaToriiTransport()
+        let client = IrohaToriiClient(transport: transport)
+        let url = try XCTUnwrap(URL(string: NativeXorTransfer.Ledger.taira.origin + "/v1/accounts/" + Self.encodedAccount))
+        for (status, limit, units) in [("recorded", "0.01", UInt64(10_000_000)), ("absent", "0.01715", 17_150_000)] {
+            transport.enqueue(Data(#"{"account_id":"\#(Self.account)","controller":{"status":"\#(status)"}}"#.utf8))
+            let fee = try await client.paymentFee(ledger: .taira, accountID: Self.account)
+            XCTAssertEqual(fee.limit, limit)
+            XCTAssertEqual(fee.units, units)
+            XCTAssertEqual(transport.lastRequest?.url, url)
+        }
+        // A ledger that does not know the account yet has no key of it either. Any other failure is no answer.
+        transport.failure = .httpStatusCode(404, Data())
+        let unknown = try await client.paymentFee(ledger: .taira, accountID: Self.account)
+        XCTAssertEqual(unknown.limit, "0.01715")
+        for failure in [UniversalWalletHTTPTransportError.httpStatusCode(500, Data()), .rateLimited(statusCode: 429, retryAfter: nil)] {
+            transport.failure = failure
+            do {
+                _ = try await client.paymentFee(ledger: .taira, accountID: Self.account)
+                XCTFail("Guessed the fee without an answer")
+            } catch let error as UniversalWalletHTTPTransportError { XCTAssertEqual(error, failure) }
+        }
+        // An address of data model 4 holds the key, so there is nothing to ask or to write.
+        let asked = transport.requestedURLs.count
+        let nexus = try await client.paymentFee(ledger: .minamoto, accountID: Self.nexusAccount)
+        XCTAssertEqual(nexus.limit, "0.01")
+        XCTAssertEqual(transport.requestedURLs.count, asked)
+    }
+
     func testVerifiedXorTermsAndGlobalReceipt() async throws {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
@@ -700,6 +729,7 @@ extension IrohaToriiClientTests {
         private var queuedResponses: [Data] = []
         private(set) var lastRequest: URLRequest?
         private(set) var requestedURLs: [URL] = []
+        var failure: UniversalWalletHTTPTransportError?
 
         func enqueue(_ data: Data) {
             queuedResponses.append(data)
@@ -715,6 +745,7 @@ extension IrohaToriiClientTests {
             lastRequest = request
             request.url.map { requestedURLs.append($0) }
             if losePostResponse, request.httpMethod == "POST" { throw URLError(.timedOut) }
+            if let failure { throw failure }
             return queuedResponses.isEmpty ? Data("{}".utf8) : queuedResponses.removeFirst()
         }
     }

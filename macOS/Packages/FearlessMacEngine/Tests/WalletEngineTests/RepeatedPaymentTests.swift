@@ -1102,18 +1102,18 @@ final class RepeatedPaymentTests: XCTestCase {
 
     // MARK: Taira
 
+    private let tairaPayee = "testQｹaAdoexHヰXfKｵﾜVｴヱxﾏuAｦTM9ｼｾﾄ28XｱSｷpﾈSﾇﾛtvﾄﾃﾒﾇ6GiFVKｳpnｦﾛﾉr5QC54C"
+
     private struct Taira {
         var sent = 0
         var losesReply = false
         var outcome: (kind: String, origin: String)?
         var lastHash = ""
+        var key = "recorded"
+        var quantity = "9"
     }
 
-    func testALostTairaReplyHoldsTheAccountUntilTheLedgerAnswers() async throws {
-        try await makeWallet()
-        let chain = IrohaConnectNetwork.taira.chainID
-        let sender = try await store.address(of: wallet.id, on: chain)
-        let recipient = "testQｹaAdoexHヰXfKｵﾜVｴヱxﾏuAｦTM9ｼｾﾄ28XｱSｷpﾈSﾇﾛtvﾄﾃﾒﾇ6GiFVKｳpnｦﾛﾉr5QC54C"
+    private func startTaira(sender: String) -> Locked<Taira> {
         let xor = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"
         let node = Locked(Taira())
         EngineStubURLProtocol.install { request in
@@ -1129,6 +1129,7 @@ final class RepeatedPaymentTests: XCTestCase {
             case "parameters":
                 let terms = ["fee_asset_id": xor, "base_fee": "0", "per_byte_fee": "0", "per_gas_unit_fee": "0.00005", "per_instruction_fee": "0.001"]
                 return ["custom": ["root_fees_v1": ["id": "root_fees_v1", "payload": terms] as [String: Any]]]
+            case "accounts/" + sender: return ["account_id": sender, "controller": ["status": node.value.key]] as [String: Any]
             case "pipeline/transactions":
                 node.mutate { $0.sent += 1 }
                 if node.value.losesReply { throw URLError(.networkConnectionLost) }
@@ -1142,12 +1143,43 @@ final class RepeatedPaymentTests: XCTestCase {
             default:
                 guard url.lastPathComponent == "assets" else { throw URLError(.unsupportedURL) }
                 return EngineStubURLProtocol.Response(status: 200, body: [
-                    "items": [["account_id": sender, "asset": xor, "scope": "global", "quantity": "9"]], "next_cursor": NSNull()
+                    "items": [["account_id": sender, "asset": xor, "scope": "global", "quantity": node.value.quantity]], "next_cursor": NSNull()
                 ] as [String: Any], headers: ["Content-Type": "application/json", "X-Iroha-Route-Lane-Id": "0",
                                               "X-Iroha-Route-Dataspace-Id": "0", "X-Iroha-Routed-By": "local"])
             }
         }
-        let first = try request(chain, to: recipient, "500000000", 9), different = try request(chain, to: recipient, "400000000", 9)
+        return node
+    }
+
+    /// On data model 5 the first transaction of an account also writes its key, and the node refuses a lower fee limit.
+    func testAFirstTairaPaymentPaysForTheKeyItWrites() async throws {
+        try await makeWallet()
+        let chain = IrohaConnectNetwork.taira.chainID
+        let node = try await startTaira(sender: store.address(of: wallet.id, on: chain))
+        let payment = try request(chain, to: tairaPayee, "500000000", 9)
+        let fee = try XCTUnwrap(TokenAmount(units: "17150000", decimals: 9))
+        node.mutate { $0.key = "absent"; $0.quantity = "0.51" }
+        let short = await network.prepare(payment)
+        XCTAssertEqual(short.fee?.amount, fee)
+        XCTAssertEqual(short.maxSendable?.units, "492850000")
+        XCTAssertEqual(short.issues, [.insufficientBalanceForFee(fee: fee)])
+        node.mutate { $0.quantity = "0.51715" }
+        let first = await network.prepare(payment)
+        XCTAssertTrue(first.canSubmit)
+        XCTAssertEqual(first.fee?.amount, fee)
+        try await send(payment)
+        XCTAssertEqual(node.value.sent, 1)
+        node.mutate { $0.key = "recorded" }
+        let next = await network.prepare(payment)
+        XCTAssertEqual(next.fee?.amount.units, "10000000")
+    }
+
+    func testALostTairaReplyHoldsTheAccountUntilTheLedgerAnswers() async throws {
+        try await makeWallet()
+        let chain = IrohaConnectNetwork.taira.chainID
+        let sender = try await store.address(of: wallet.id, on: chain)
+        let node = startTaira(sender: sender)
+        let first = try request(chain, to: tairaPayee, "500000000", 9), different = try request(chain, to: tairaPayee, "400000000", 9)
         node.mutate { $0.losesReply = true }
         try await send(first)
         node.mutate { $0.losesReply = false }

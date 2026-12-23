@@ -285,7 +285,9 @@ for marker in \
 done
 # The ledger's genesis and data model are pinned together, and an account ID of the other format is never paid.
 for marker in \
-  'guard capabilities.data_model_version == ledger.dataModel.rawValue,' \
+  'guard capabilities.data_model_version == ledger.dataModel.rawValue else { throw Failure.unsupportedDeployment }' \
+  'try verifyReads(ledger: ledger, capabilities: capabilities)' \
+  'guard capabilities.signed_transaction_schema_hash_hex == "7ab5ff9c572efb316deac478f19209c5" else {' \
   'guard Self.isPayable(recipient, on: ledger), Self.accountField(recipient) != source else { throw Failure.invalidPayment }' \
   'if ledger.dataModel == .committed { transaction.append(Self.authorityWitness(sender)) }'; do
   require_fixed "$XOR_CODEC" "$marker" "data model guard '$marker'"
@@ -313,10 +315,13 @@ requireSteps('private struct IrohaPaymentCapabilities: Decodable {', [
   'case networkID = "network_id"', 'case networkPrefix = "network_prefix"',
 ]);
 requireSteps('func verifyPaymentNetwork(_ ledger: NativeXorTransfer.Ledger) async throws {', [
+  'try NativeXorTransfer.verify(ledger: ledger, capabilities: await nodeCapabilities(ledger))',
+]);
+requireSteps('func nodeCapabilities(_ ledger: NativeXorTransfer.Ledger) async throws -> NativeXorTransfer.Capabilities {', [
   'origin.absoluteString == ledger.origin', 'network.chainDiscriminant == ledger.prefix',
   'origin.appendingPathComponent("v1/accounts/capabilities")',
   'guard identity.networkID == ledger.genesis, identity.networkPrefix == ledger.prefix else',
-  'origin.appendingPathComponent("v1/node/capabilities")', 'NativeXorTransfer.verify(ledger: ledger, capabilities: node)',
+  'return try await get(origin.appendingPathComponent("v1/node/capabilities"))',
 ]);
 requireSteps('func reserve(_ key:', [
   'if let previous = try existing(key) { return previous }',
@@ -485,13 +490,14 @@ if (!ordinarySubmit.includes(ordinaryConfirm) || !submit.includes(ordinaryConfir
       !path.includes(reconcile) || path.indexOf(reconcile) > path.indexOf('signingKey(for:'))) {
   fail('all submission paths must reconcile before signing and use verified settlement');
 }
-const checks = ['try await verifyTerms(context)', 'try await verifySpendableXor(context.signingRequest, amount: transfer.amount)',
+const checks = ['let fee = try await verifiedFee(context, signer: reviewed)', 'guard reviewed.approvedFee == fee.limit else',
+  'try await verifySpendableXor(context.signingRequest, amount: transfer.amount, fee: fee)',
   'reviewed.buildAndSignTransfer(', 'signingKey(for:', ordinaryConfirm].map(step => ordinarySubmit.indexOf(step));
 if (checks.some((position, i) => position < 0 || (i > 0 && position <= checks[i - 1]))) {
   fail('fee and spendable balance must be verified before signing');
 }
 const fee = service.slice(service.indexOf('func estimateFee('), service.indexOf('func submit(transfer:'));
-if (!fee.includes('guard signer is ReviewedIrohaTransferSigner else {') ||
+if (!fee.includes('guard let reviewed = signer as? ReviewedIrohaTransferSigner else {') ||
     !fee.includes('throw TransferServiceError.cannotEstimateFee(') || fee.includes('return .zero')) {
   fail('unverified fees must fail closed');
 }
