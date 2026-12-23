@@ -5,7 +5,8 @@ qualified locally but never uploaded, so the latest consumed 4.2.5 build is stil
 2026.11.25.
 
 This build combines the TON release line (12d46d87e) with the December Solana, SORA and
-contacts work.
+contacts work, the payment and key-storage fixes of 20 to 23 December and support for
+Iroha data model 5. Mac 1.0.3 (2026.12.19) comes from the same commit.
 
 ## What's New
 
@@ -15,6 +16,14 @@ contacts work.
   retired bridge use the current bridge.
 - Amounts, network choices and history stay with the asset you opened.
 - Network status on the wallet screen, plus contacts and network selection fixes.
+- When the result of a payment is unknown, the wallet checks with the network before it
+  signs another one from the same account, and tells you if the earlier one may have gone
+  through.
+- A TON message signed for a website lasts at most five minutes.
+- An Ethereum key file that does not hold the key of its account is refused on import.
+- SORA Taira Testnet works again after its restart on 22 December 2026. Your Taira address
+  is new; your words and other addresses are the same. An address from before the restart
+  is refused as a recipient.
 - View XOR balance, activity and a receive address on SORA Minamoto Mainnet. Sending
   on Minamoto is not available yet.
 
@@ -27,11 +36,13 @@ contacts work.
 
 ## Local validation
 
-- iOS: the full `fearlessTests` suite on an iOS 27.0 simulator with ad hoc signing passed
-  at f8372232b: 13,864 tests, 13,791 passed, 73 skipped, 0 failures. Ten
-  `IrohaToriiClientTests` cases missing from that run were restored afterwards and run
-  separately on the final source.
-- Mac 1.0.3: Swift package tests and a Debug app build passed.
+- iOS: the full `fearlessTests` suite on iOS 27.0 simulators with ad hoc signing passed at
+  7e3325d8f: 14,222 tests, 14,129 passed, 93 skipped, none failed. Only Mac tests and this file change after that commit.
+- Mac 1.0.3 at cf894f11b: 292 engine tests (17 of them opt-in and skipped), 738 interface
+  tests, 31 core tests and the website connection tests passed.
+- Not checked: a phone or tablet, and a live SORA payment on the restarted Taira network.
+  The Mac app can send there; the iOS app cannot yet.
 
-Evidence, commits and hashes are under `build/reports/integration-20261219/apple/` in the
-Fearless workspace.
+Evidence, commits and hashes are under `build/reports/integration-20261219/apple/`,
+`build/reports/iroha-dm5-20261223/apple/` and `output/release-4.2.5-20261223/` in the Fearless
+workspace.
