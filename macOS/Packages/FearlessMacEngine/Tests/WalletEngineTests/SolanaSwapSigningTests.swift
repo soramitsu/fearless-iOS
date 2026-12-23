@@ -5,6 +5,9 @@ import XCTest
 @testable import WalletEngine
 
 final class SolanaSwapSigningTests: XCTestCase {
+    /// A swap is followed for a moment after its test ended. The next test's node must not get those questions.
+    override func tearDown() async throws { try await Task.sleep(for: .milliseconds(300)) }
+
     private func fixture(_ name: String) throws -> [String: Any] {
         let file = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json"))
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
