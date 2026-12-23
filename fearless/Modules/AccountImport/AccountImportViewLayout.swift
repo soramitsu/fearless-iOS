@@ -134,6 +134,7 @@ final class AccountImportViewLayout: UIView {
 
     var textView: UITextView = {
         let view = UITextView()
+        view.backgroundColor = .clear
         view.textColor = R.color.colorWhite()
         view.font = .p1Paragraph
         view.tintColor = R.color.colorWhite()
@@ -296,7 +297,7 @@ final class AccountImportViewLayout: UIView {
 
     let expandableControl: ExpandableActionControl = {
         let view = UIFactory().createExpandableActionControl()
-        view.backgroundColor = .black
+        view.backgroundColor = R.color.colorBlack()
         view.translatesAutoresizingMaskIntoConstraints = false
         return view
     }()

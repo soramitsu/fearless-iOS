@@ -152,6 +152,25 @@ final class ImportUILayoutContractTests: XCTestCase {
         )
     }
 
+    // The design's darkest colour is navy. A view with a pure black background shows as a box, or as a page of another colour.
+    func testNoViewPaintsBlackOverThePageColour() throws {
+        let fixture = try ImportUIFixture()
+        fixture.bindTextSource()
+        fixture.showAdvanced()
+        XCTAssertEqual(blackViews(in: fixture.root), [])
+        XCTAssertEqual(blackViews(in: AddCustomNodeViewLayout()), [])
+        XCTAssertEqual(blackViews(in: NodeSelectionViewLayout()), [])
+        XCTAssertEqual(blackViews(in: WarningAlertViewLayout()), [])
+    }
+
+    private func blackViews(in view: UIView) -> [String] {
+        let dark = UITraitCollection(userInterfaceStyle: .dark)
+        var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 0
+        view.backgroundColor?.resolvedColor(with: dark).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        let isBlack = alpha == 1 && max(red, green, blue) == 0
+        return (isBlack ? [String(describing: type(of: view))] : []) + view.subviews.flatMap(blackViews)
+    }
+
     func testKeyboardFrameWithoutAResponderPreservesExistingScrollInsets() throws {
         let fixture = try ImportUIFixture()
         fixture.layout()
