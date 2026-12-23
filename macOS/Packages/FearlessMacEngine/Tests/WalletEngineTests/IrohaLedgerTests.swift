@@ -274,6 +274,23 @@ final class IrohaLedgerTests: XCTestCase {
         }
     }
 
+    func testOneAccountHasTwoAddressesAcrossTheDataModels() throws {
+        XCTAssertTrue(HoldRule.sameAccount(testnet, retiredTestnet))
+        XCTAssertTrue(HoldRule.sameAccount(retiredTestnet, testnet))
+        XCTAssertTrue(HoldRule.sameAccount(mainnet, mainnet))
+        // The same key on another ledger is another account, and so is another key on this one.
+        XCTAssertFalse(HoldRule.sameAccount(testnet, mainnet))
+        XCTAssertFalse(HoldRule.sameAccount(retiredTestnet, mainnet))
+        for model in [IrohaDataModel.keyed, .committed] {
+            let other = try IrohaAddressCodec.encode(publicKeyHex: String(repeating: "11", count: 32), chainDiscriminant: 369, dataModel: model)
+            XCTAssertFalse(HoldRule.sameAccount(testnet, other))
+            XCTAssertFalse(HoldRule.sameAccount(retiredTestnet, other))
+        }
+        for text in ["", "test", String(testnet.dropLast()), "0x" + String(repeating: "35", count: 20)] {
+            XCTAssertFalse(HoldRule.sameAccount(testnet, text))
+        }
+    }
+
     func testAmountsAreExactAndNeverRounded() throws {
         XCTAssertEqual(try IrohaLedger.units("0.000000001"), 1)
         XCTAssertEqual(try IrohaLedger.units("9007199254740993.01").description, "9007199254740993010000000")

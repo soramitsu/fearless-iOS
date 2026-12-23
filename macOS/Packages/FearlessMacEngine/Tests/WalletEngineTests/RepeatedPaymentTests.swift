@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import SSFCrypto
 import TonSwift
-import WalletCore
+@testable import WalletCore
 import XCTest
 @testable import WalletEngine
 
@@ -1157,6 +1157,26 @@ final class RepeatedPaymentTests: XCTestCase {
             XCTAssertEqual(stop?.reasons, [.mayStillLand])
             XCTAssertEqual(stop?.hashes, [node.value.lastHash])
         }
+        // The account had another address before the ledger moved to data model 5. A payment recorded under it still counts,
+        // and one of another key does not.
+        let files = EngineFiles(directory: directory)
+        let spellings = try (await store.nexusPublicKey(of: wallet.id), Data(repeating: 0x11, count: 32))
+        for (key, holds) in [(spellings.0, true), (spellings.1, false)] {
+            let earlier = try IrohaAddressCodec.encode(publicKeyHex: key.map { String(format: "%02x", $0) }.joined(),
+                                                       chainDiscriminant: IrohaConnectNetwork.taira.addressPrefix, dataModel: .keyed)
+            XCTAssertNotEqual(earlier, sender)
+            var records = try await store.localTransfers()
+            records[0].slot?.sender = earlier
+            try files.write(records, "activity.json")
+            let held = try await store.heldTransfers(on: chain, sender: sender)
+            XCTAssertEqual(held.count, holds ? 1 : 0)
+            guard holds else { continue }
+            let stop = try await send(different)
+            XCTAssertEqual(stop?.reasons, [.mayStillLand])
+        }
+        var records = try await store.localTransfers()
+        records[0].slot?.sender = sender
+        try files.write(records, "activity.json")
         node.mutate { $0.outcome = ("Expired", "cache") }
         let cached = try await send(different)
         XCTAssertEqual(cached?.reasons, [.mayStillLand], "a cache is not the ledger")
