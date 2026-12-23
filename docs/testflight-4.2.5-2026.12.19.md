@@ -1,8 +1,8 @@
 # Fearless iOS 4.2.5 (2026.12.19)
 
-Status: **local release candidate**. Not uploaded to App Store Connect. 2026.12.14 was
-qualified locally but never uploaded, so the latest consumed 4.2.5 build is still
-2026.11.25.
+Status: **on TestFlight** since 23 December 2026, for the internal group and the public
+beta group. Not submitted to the App Store. [2026.12.24](testflight-4.2.5-2026.12.24.md)
+replaces it.
 
 This build combines the TON release line (12d46d87e) with the December Solana, SORA and
 contacts work, the payment and key-storage fixes of 20 to 23 December and support for
