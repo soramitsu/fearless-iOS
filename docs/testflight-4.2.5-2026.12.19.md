@@ -6,7 +6,8 @@ qualified locally but never uploaded, so the latest consumed 4.2.5 build is stil
 
 This build combines the TON release line (12d46d87e) with the December Solana, SORA and
 contacts work, the payment and key-storage fixes of 20 to 23 December and support for
-Iroha data model 5. Mac 1.0.3 (2026.12.19) comes from the same commit.
+Iroha data model 5. Mac 1.0.3 (2026.12.19) comes from the same commit;
+its build 2026.12.23 adds the fee of an account's first SORA Taira payment.
 
 ## What's New
 
