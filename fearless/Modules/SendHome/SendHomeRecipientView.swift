@@ -177,6 +177,8 @@ final class SendHomeRecipientView: UIView {
         statusLabel.accessibilityIdentifier = "sendHome.status"
         statusIcon.contentMode = .scaleAspectFit
         statusIcon.setContentHuggingPriority(.required, for: .horizontal)
+        // A list of networks that takes two lines must not squeeze the icon.
+        statusIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
         statusIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote)
         statusRow.addArrangedSubview(statusIcon)
         statusRow.addArrangedSubview(statusLabel)

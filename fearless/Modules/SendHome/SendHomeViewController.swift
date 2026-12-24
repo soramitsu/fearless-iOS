@@ -235,6 +235,8 @@ final class SendHomeViewController: UIViewController, HiddableBarWhenPushed, Scr
         tableView.dataSource = self
         tableView.delegate = self
         tableView.accessibilityIdentifier = "sendHome.coins"
+        // Without rows a table reads as one element, which would hide the address field and its buttons from VoiceOver.
+        tableView.isAccessibilityElement = false
         tableView.register(SendHomeCoinCell.self, forCellReuseIdentifier: SendHomeCoinCell.reuseIdentifier)
         tableView.tableHeaderView = header
         tableView.tableFooterView = noteView

@@ -332,6 +332,32 @@ final class SendHomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.header.frame.maxY, controller.tableView.rectForRow(at: IndexPath(row: 0, section: 0)).minY, accuracy: 1)
     }
 
+    func testAListOfNetworksOverTwoLinesKeepsItsIcon() throws {
+        let controller = try screen()
+        let view = controller.header.recipientView
+        let networks = ["Polkadot", "Polkadot AssetHub", "Polkadot BridgeHub", "Polkadot Coretime", "Polkadot People"]
+        view.show(
+            recipient: SendHomeRecipient(address: "to-alpha"), status: .accepted(networks: networks),
+            locale: Locale(identifier: "ja")
+        )
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
+        let icon = try XCTUnwrap(view.statusRow.arrangedSubviews.first as? UIImageView)
+        XCTAssertGreaterThan(view.statusLabel.bounds.height, view.statusLabel.font.lineHeight * 1.5, "Two lines")
+        XCTAssertGreaterThanOrEqual(icon.bounds.width, icon.intrinsicContentSize.width - 0.5)
+    }
+
+    func testTheScreenIsNeverOneVoiceOverElement() throws {
+        let controller = try screen()
+        store.onUpdate?(.success(try SendHomeFixtures.snapshot()))
+        XCTAssertFalse(controller.tableView.isAccessibilityElement)
+        store.onUpdate?(.success(SendHomeSnapshot(
+            wallet: CovDFixtures.wallet(), chainAssets: [], unsendable: [], accountInfos: [:], contacts: []
+        )))
+        XCTAssertEqual(controller.tableView.numberOfRows(inSection: 0), 0)
+        XCTAssertFalse(controller.tableView.isAccessibilityElement)
+    }
+
     func testContactsFillTheRecipientAndASecondTapTakesItBack() throws {
         let contacts = [
             Contact(name: "Aiko", address: "to-both", chainId: "send-home-beta"),
