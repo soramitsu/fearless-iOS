@@ -244,17 +244,39 @@ final class CovJUiProfileWireframeTests: XCTestCase {
         XCTAssertTrue(CovJWait.until(timeout: 3) { host.presented == nil })
     }
 
-    func testTonConnectWithoutTonAccountExplainsHowToAddOne() throws {
+    func testWalletPhraseImportOpensTheVerifiedEntryForTheWholeWallet() throws {
         let host = try CovJHostedView()
         defer { host.close() }
-        ProfileWireframe().showTonConnectCapability(from: host, hasTonAccount: false)
+        let wallet = AccountGenerator.generateMetaAccount()
+        CovJAcctURLHandling.withKeystoreService {
+            ProfileWireframe().showWalletPhraseImport(from: host, wallet: wallet)
+        }
 
-        XCTAssertTrue(CovJWait.until { host.presented is UIAlertController })
-        let alert = try XCTUnwrap(host.presented as? UIAlertController)
-        XCTAssertEqual(alert.title, "TonConnect")
-        XCTAssertEqual(alert.message, "Select or restore your TON wallet in Wallets & Accounts to connect applications.")
-        XCTAssertEqual(alert.actions.map(\.title), ["OK"])
-        XCTAssertEqual(alert.actions.first?.style, .default)
+        XCTAssertTrue(CovJWait.until { host.presented is UINavigationController })
+        let navigation = try XCTUnwrap(host.presented as? UINavigationController)
+        let controller = try XCTUnwrap(navigation.viewControllers.first as? AccountImportViewController)
+        let presenter = try XCTUnwrap(
+            Mirror(reflecting: controller).descendant("presenter") as? AccountImportPresenterProtocol
+        )
+        guard case let .chain(model) = presenter.flow else {
+            return XCTFail("The phrase is checked against an existing wallet")
+        }
+        XCTAssertEqual(model.meta, wallet)
+        XCTAssertEqual(model.chain.chainId, UniversalWalletRegistry.bitcoinMainnet.chainId)
+    }
+
+    func testAddingAccountsAsksForThePinAndReportsARefusal() throws {
+        let host = try CovJHostedView()
+        defer { host.close() }
+        var cancellable: [Bool] = []
+        let wireframe = ProfileWireframe { _, allowsCancel in
+            cancellable.append(allowsCancel)
+            return nil
+        }
+        var results: [Bool] = []
+        wireframe.authorizeAddingAccounts(from: CovJUiProfileView(controller: host.controller)) { results.append($0) }
+        XCTAssertEqual(cancellable, [true])
+        XCTAssertEqual(results, [false], "Without a PIN screen nothing is authorized")
     }
 
     func testLanguageAndAboutArePushedOnlyInsideANavigationStack() throws {

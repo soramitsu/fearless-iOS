@@ -49,8 +49,8 @@ final class ServiceCoordinator {
     private let authorizedUnlock: WalletAuthorizedUnlock
     private let allWallets: () async -> [MetaAccountModel]
     private let notificationCenter: NotificationCenter
-    private let descriptorBackfillLock = NSLock()
-    private var isBackfillingDescriptors = false
+    private let otherWalletsLock = NSLock()
+    private var isProvisioningOtherWallets = false
     private let appOwnedProvisioningLock = NSLock()
     private var appOwnedProvisioningWalletIds = Set<MetaAccountId>()
     private var appOwnedProvisioningObservers: [NSObjectProtocol] = []
@@ -122,7 +122,7 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
         if let selectedMetaAccount = walletSettings.value {
             provisionAppOwnedAccountsIfNeeded(for: selectedMetaAccount)
         }
-        backfillDescriptorsOfAllWallets()
+        provisionOtherWallets()
     }
 
     func throttle() {
@@ -146,13 +146,12 @@ private extension ServiceCoordinator {
             guard let self else {
                 return
             }
+            if let wallet = self.walletSettings.value {
+                self.provisionAppOwnedAccountsIfNeeded(for: wallet)
+            }
             if notification.name == .walletAuthorizedUnlock {
-                self.backfillDescriptorsOfAllWallets()
+                self.provisionOtherWallets()
             }
-            guard let wallet = self.walletSettings.value else {
-                return
-            }
-            self.provisionAppOwnedAccountsIfNeeded(for: wallet)
         }
         appOwnedProvisioningObservers = [
             notificationCenter.addObserver(
@@ -209,18 +208,20 @@ private extension ServiceCoordinator {
                     finishAppOwnedProvisioning(for: wallet.metaId)
                     return
                 }
-                guard needsProvisioning,
+                // First, because neither a failure below nor a slow network check may put them off.
+                if needsDescriptors {
+                    backfillDescriptorsAndRefresh(wallet)
+                }
+                guard needsProvisioning, authorizedUnlock.isWindowOpen,
                       let root = try WalletSecretAuthorization.withoutPrompt({
                           try appOwnedMnemonicProvider.rootSecret(for: wallet)
                       }) else {
-                    backfillDescriptorsAndRefresh(wallet)
                     finishAppOwnedProvisioning(for: wallet.metaId)
                     return
                 }
 
                 let updatedWallet = try await environment.provisionAccounts(wallet, root, universalWalletFundsProbe())
                 guard updatedWallet != wallet else {
-                    backfillDescriptorsAndRefresh(wallet)
                     finishAppOwnedProvisioning(for: wallet.metaId)
                     return
                 }
@@ -251,7 +252,7 @@ private extension ServiceCoordinator {
                     }
                 }
                 if !accepted {
-                    finishAppOwnedProvisioning(for: wallet.metaId)
+                    addProvisionedAccounts(of: updatedWallet, to: wallet)
                 }
             } catch {
                 finishAppOwnedProvisioning(for: wallet.metaId)
@@ -283,30 +284,58 @@ private extension ServiceCoordinator {
         }
     }
 
-    /// Every wallet's balance is refreshed from public data, the wallets not selected too, so
-    /// each one's missing Bitcoin descriptors are made right after an unlock.
-    func backfillDescriptorsOfAllWallets() {
+    /// Saves the accounts made for a wallet that is not selected, or that was selected, switched away
+    /// from or edited while they were made. Only the missing accounts are added to what is stored now.
+    func addProvisionedAccounts(of updatedWallet: MetaAccountModel, to wallet: MetaAccountModel) {
+        walletSettings.addMissingAccounts(from: updatedWallet) { [weak self] result in
+            guard let self else {
+                return
+            }
+
+            self.finishAppOwnedProvisioning(for: wallet.metaId)
+            switch result {
+            case let .success(savedWallet):
+                let missingBefore = UniversalWalletAccountProvisioning.missingSlots(in: wallet)
+                guard UniversalWalletAccountProvisioning.missingSlots(in: savedWallet)
+                    .isStrictSubset(of: missingBefore) else {
+                    return
+                }
+                if let selected = self.walletSettings.value, selected.metaId == savedWallet.metaId {
+                    self.accountInfoService.update(selectedMetaAccount: selected)
+                    self.walletAssetsObserver.update(wallet: selected)
+                }
+                EventCenter.shared.notify(with: MetaAccountModelChangedEvent(account: savedWallet))
+            case let .failure(error):
+                Logger.shared.error(
+                    "App-owned account provisioning failed: \(error.localizedDescription)"
+                )
+            }
+        }
+    }
+
+    /// Every wallet shows its networks and balances, the wallets not selected too, so each one's
+    /// missing accounts and Bitcoin descriptors are made right after an unlock. Waiting until a
+    /// wallet is selected would miss the window. Each wallet is its own task: one that fails, or
+    /// waits for a network check, holds up no other.
+    func provisionOtherWallets() {
         guard authorizedUnlock.isWindowOpen else {
             return
         }
-        descriptorBackfillLock.lock()
-        guard !isBackfillingDescriptors else {
-            descriptorBackfillLock.unlock()
+        let isFirst = otherWalletsLock.withLock {
+            defer { isProvisioningOtherWallets = true }
+            return !isProvisioningOtherWallets
+        }
+        guard isFirst else {
             return
         }
-        isBackfillingDescriptors = true
-        descriptorBackfillLock.unlock()
 
-        Task.detached(priority: .utility) { [self] in
-            for wallet in await allWallets() where !descriptorBackfill.missingSlots(in: wallet).isEmpty {
-                guard authorizedUnlock.isWindowOpen else {
-                    break
-                }
-                backfillDescriptorsAndRefresh(wallet)
+        environment.launchProvisioning { [self] in
+            let wallets = await allWallets()
+            let selectedId = walletSettings.value?.metaId
+            for wallet in wallets where wallet.metaId != selectedId {
+                provisionAppOwnedAccountsIfNeeded(for: wallet)
             }
-            descriptorBackfillLock.lock()
-            isBackfillingDescriptors = false
-            descriptorBackfillLock.unlock()
+            otherWalletsLock.withLock { isProvisioningOtherWallets = false }
         }
     }
 

@@ -1110,6 +1110,7 @@
 		65A5F619AF1E77BE93F619AE /* UnbondConfirmationRelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE8C3E29E9BC207F25F6035F /* UnbondConfirmationRelayTests.swift */; };
 		65B0731761675E1E9405BDC4 /* ExtrinsicGenesisHashError+Presentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19AFE8BBEE3C626EE71410F /* ExtrinsicGenesisHashError+Presentable.swift */; };
 		65C8AA08C6589BD29F6D5EA5 /* UniversalWalletPassword.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4180B7F82985942B2852A8C8 /* UniversalWalletPassword.swift */; };
+		7E0A20261224000000000001 /* UniversalWalletAccountEnroller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E0A20261224000000000002 /* UniversalWalletAccountEnroller.swift */; };
 		65E0BC7A96EDE5E52D32A11B /* AllDoneViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A5A7C701EF966BF48D6B9E /* AllDoneViewController.swift */; };
 		65EB662C80CF80E5C4C5CD6B /* PolkaswapContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8481E691DCCF56C5A3ABFC11 /* PolkaswapContractFixture.swift */; };
 		660783A49954B82CF5D67F82 /* SendConfirmationPresenterCoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9278062930C2C0BEDF82331 /* SendConfirmationPresenterCoverageTests.swift */; };
@@ -1147,6 +1148,7 @@
 		69F8BF9FA88A9CED550C7A1F /* CovHChainAccountPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2636CE906186ABA02308364 /* CovHChainAccountPresenterTests.swift */; };
 		6A01F4A04F3D81C521B147CF /* SendDependencyGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED59705CE72028ACEEDF7F97 /* SendDependencyGateTests.swift */; };
 		6A138155172CBB490323E52D /* CoordinatorProvisioningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13CF0221C42A8FF2F5BC26F0 /* CoordinatorProvisioningTests.swift */; };
+		7E0A20261224000000000003 /* AccountEnrollmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E0A20261224000000000004 /* AccountEnrollmentTests.swift */; };
 		6A16194632D42862692CC067 /* PolkaswapSwapConfirmationInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9B5FD28F2B9A0B0D8ED3607 /* PolkaswapSwapConfirmationInteractor.swift */; };
 		6A505203FBAF172C37FB5834 /* CovHSendPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20E7F8B48542A55DEAEAC60F /* CovHSendPresenterTests.swift */; };
 		6A895389D78655DD5EC55CDD /* StartSelectValidatorsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C316BE4F5A0342D379F783E8 /* StartSelectValidatorsTests.swift */; };
@@ -5097,6 +5099,7 @@
 		1324B8B5B43748630718FB6C /* WalletConnectSheetVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletConnectSheetVisibility.swift; sourceTree = "<group>"; };
 		134F3AB914295905D554EAC6 /* AccountCreateScreenContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountCreateScreenContractTests.swift; sourceTree = "<group>"; };
 		13CF0221C42A8FF2F5BC26F0 /* CoordinatorProvisioningTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CoordinatorProvisioningTests.swift; sourceTree = "<group>"; };
+		7E0A20261224000000000004 /* AccountEnrollmentTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountEnrollmentTests.swift; sourceTree = "<group>"; };
 		145929CEDC466F666E1755E8 /* NetworkIssueScreenTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NetworkIssueScreenTests.swift; sourceTree = "<group>"; };
 		14611E105279789A149B3755 /* AssetNetworksProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetNetworksProtocols.swift; sourceTree = "<group>"; };
 		146A0E6785136FCFF3B042FC /* RetainedStoreSetAsideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetainedStoreSetAsideTests.swift; sourceTree = "<group>"; };
@@ -5510,6 +5513,7 @@
 		41496D4A56BF4D984A4CDE5F /* CovFExtrinsicCallbacksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovFExtrinsicCallbacksTests.swift; sourceTree = "<group>"; };
 		416B78DE8FE97C84E824E2BB /* CovHWalletMainContainerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovHWalletMainContainerTests.swift; sourceTree = "<group>"; };
 		4180B7F82985942B2852A8C8 /* UniversalWalletPassword.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletPassword.swift; sourceTree = "<group>"; };
+		7E0A20261224000000000002 /* UniversalWalletAccountEnroller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletAccountEnroller.swift; sourceTree = "<group>"; };
 		418137DC1BFEEDC263C55E96 /* CovCPJPoolRewardCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovCPJPoolRewardCalculatorTests.swift; sourceTree = "<group>"; };
 		4190C7F427447199CC66D31A /* RemoteContractFixture.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RemoteContractFixture.swift; sourceTree = "<group>"; };
 		4191E0055768541F6A3D8A61 /* StakingRewardPayoutsInteractor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingRewardPayoutsInteractor.swift; sourceTree = "<group>"; };
@@ -14372,6 +14376,7 @@
 				07A73B2F71F7ACD4F47CF3C2 /* UniversalWalletFundsProbe.swift */,
 				AC98BEFF28AA30414DA4EE6A /* UniversalWalletPasswordSwitcher.swift */,
 				4180B7F82985942B2852A8C8 /* UniversalWalletPassword.swift */,
+				7E0A20261224000000000002 /* UniversalWalletAccountEnroller.swift */,
 				9F603E347C1D3193440CC232 /* SubstratePasswordRule.swift */,
 				FAE601072ECA700100000001 /* UniversalWalletDerivationPaths.swift */,
 				FAE601092ECA700100000001 /* IrohaAddressCodec.swift */,
@@ -16567,6 +16572,7 @@
 			isa = PBXGroup;
 			children = (
 				13CF0221C42A8FF2F5BC26F0 /* CoordinatorProvisioningTests.swift */,
+				7E0A20261224000000000004 /* AccountEnrollmentTests.swift */,
 				8B65326C28419C031B198E6E /* CoordinatorLifecycleTests.swift */,
 				54793C247E81D755440EF97E /* CoordinatorLifecycleFixture.swift */,
 			);
@@ -23480,6 +23486,7 @@
 				962E09CACE90EB7D56DEBDFF /* UniversalWalletFundsProbe.swift in Sources */,
 				BDAAD6E39E6B3F92A5E21E62 /* UniversalWalletPasswordSwitcher.swift in Sources */,
 				65C8AA08C6589BD29F6D5EA5 /* UniversalWalletPassword.swift in Sources */,
+				7E0A20261224000000000001 /* UniversalWalletAccountEnroller.swift in Sources */,
 				6E68B95DF2AD8124370DFBEE /* SubstratePasswordRule.swift in Sources */,
 				FAE601082ECA700100000001 /* UniversalWalletDerivationPaths.swift in Sources */,
 				FAE6010A2ECA700100000001 /* IrohaAddressCodec.swift in Sources */,
@@ -26336,6 +26343,7 @@
 				191FF3D1C8CACF12BCDFAF52 /* IrohaCoordinatorAuthorizationTests.swift in Sources */,
 				9663FE170E931DC9850C2CE5 /* IrohaPromptViewContracts.swift in Sources */,
 				6A138155172CBB490323E52D /* CoordinatorProvisioningTests.swift in Sources */,
+				7E0A20261224000000000003 /* AccountEnrollmentTests.swift in Sources */,
 				EDF9EE00FFF7238229318DE5 /* CoordinatorLifecycleTests.swift in Sources */,
 				AF5FB8A1A08EBAD364ECC612 /* CoordinatorLifecycleFixture.swift in Sources */,
 				42A02FE2EA074270CE79442E /* IrohaSessionVectors.swift in Sources */,

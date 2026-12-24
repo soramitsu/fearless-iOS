@@ -36,7 +36,8 @@ final class ProfileWorkflowContractTests: XCTestCase {
     }
 
     func testEveryNavigationOptionRoutesToItsOwnDestination() async throws {
-        let f = try ProfileWorkflowFixture(); await f.ready()
+        let f = try ProfileWorkflowFixture(); f.display.wallet.legacyTonAccount = try LegacyNativeTonFixture.account()
+        await f.ready()
         for option in ProfileOption.allCases {
             f.presenter.activateOption(option)
         }
@@ -62,15 +63,100 @@ final class ProfileWorkflowContractTests: XCTestCase {
         XCTAssertEqual(f.wireframe.wallets.map(\.metaId), [next.metaId])
     }
 
-    func testMissingTonAccountShowsTheCapabilityRequirement() async throws {
+    /// The shown wallet with a TON account of its own.
+    private func withTonAccount(_ wallet: MetaAccountModel) -> MetaAccountModel {
+        wallet.replacingChainAccounts([ChainAccountModel(
+            chainId: UniversalWalletRegistry.tonMainnetRegistryEntry.chainId, accountId: Data(repeating: 3, count: 32),
+            publicKey: Data(repeating: 3, count: 32), cryptoType: 1, ethereumBased: false
+        )])
+    }
+
+    func testMissingTonAccount_whenAuthorized_thenIsAddedAndTonConnectOpens() async throws {
+        let f = try ProfileWorkflowFixture(); await f.ready()
+        XCTAssertEqual(try f.display.row(.tonConnect, in: f.lastModel()).accessoryTitle, "TON account required")
+        f.presenter.activateOption(.tonConnect)
+        f.presenter.activateOption(.tonConnect)
+        XCTAssertEqual(f.wireframe.events, ["authorizeAccounts"], "A second tap waits for the first")
+        XCTAssertEqual(f.enroller.wallets, [f.display.wallet])
+
+        f.enroller.completions[0](.success(withTonAccount(f.display.wallet))); await f.drain()
+        XCTAssertEqual(f.wireframe.events, ["authorizeAccounts", "ton"])
+        XCTAssertNil(try f.display.row(.tonConnect, in: f.lastModel()).accessoryTitle)
+        f.presenter.activateOption(.tonConnect)
+        XCTAssertEqual(f.wireframe.events, ["authorizeAccounts", "ton", "ton"], "Nothing is missing any more")
+    }
+
+    func testMissingTonAccount_whenAuthorizationIsDeclined_thenNothingIsRead() async throws {
+        let f = try ProfileWorkflowFixture(); await f.ready(); f.wireframe.accountAuthorization = false
+        f.presenter.activateOption(.tonConnect)
+        XCTAssertEqual(f.wireframe.events, ["authorizeAccounts"])
+        XCTAssertTrue(f.enroller.wallets.isEmpty)
+    }
+
+    func testMissingTonAccount_whenTheUnlockAddsItFirst_thenTonConnectOpensAtOnce() async throws {
+        let f = try ProfileWorkflowFixture(); await f.ready()
+        let completed = withTonAccount(f.display.wallet)
+        f.wireframe.onAccountAuthorization = {
+            f.presenter.processMetaAccountChanged(event: MetaAccountModelChangedEvent(account: completed))
+        }
+        f.presenter.activateOption(.tonConnect)
+        XCTAssertEqual(f.wireframe.events, ["authorizeAccounts", "ton"])
+        XCTAssertTrue(f.enroller.wallets.isEmpty)
+    }
+
+    func testMissingTonAccount_whenNoPhraseIsStored_thenThePhraseOrAnotherWalletIsOffered() async throws {
+        let f = try ProfileWorkflowFixture(); await f.ready()
+        for (index, expected) in ["phraseImport", "wallets"].enumerated() {
+            f.presenter.activateOption(.tonConnect)
+            f.enroller.completions[index](.failure(UniversalWalletStoredSeedAdopter.AdoptionError.storedWalletSeedUnavailable))
+            let sheet = try XCTUnwrap(f.wireframe.sheets.last)
+            XCTAssertTrue(sheet.message?.contains("TON") == true)
+            XCTAssertEqual(sheet.actions.count, 2)
+            sheet.actions[index].handler?(); sheet.dismissCompletion?()
+            XCTAssertEqual(f.wireframe.events.last, expected)
+        }
+        XCTAssertEqual(f.wireframe.phraseImportWallets, [f.display.wallet])
+        XCTAssertFalse(f.wireframe.events.contains("ton")); XCTAssertTrue(f.wireframe.errors.isEmpty)
+    }
+
+    func testMissingTonAccount_whenTheWalletIsAnEthereumKeyAlone_thenSaysSoWithoutAuthorization() async throws {
+        let f = try ProfileWorkflowFixture(); f.display.wallet = CovHAssetListFixture.evmOnlyWallet(); await f.ready()
+        f.presenter.activateOption(.tonConnect)
+        let sheet = try XCTUnwrap(f.wireframe.sheets.last)
+        XCTAssertEqual(sheet.message, R.string.localizable.tonAccountUnsupportedMessage(preferredLanguages: ["en"]))
+        XCTAssertTrue(f.wireframe.events.isEmpty); XCTAssertTrue(f.enroller.wallets.isEmpty)
+        sheet.actions.first?.handler?(); sheet.dismissCompletion?()
+        XCTAssertEqual(f.wireframe.events, ["wallets"])
+    }
+
+    func testMissingTonAccount_whenTheKeychainFails_thenShowsAnErrorAndCanBeRetried() async throws {
         let f = try ProfileWorkflowFixture(); await f.ready(); f.presenter.activateOption(.tonConnect)
-        XCTAssertEqual(f.wireframe.tonCapabilities, [false])
+        f.enroller.completions[0](.failure(NSError(domain: "keychain", code: 1)))
+        XCTAssertEqual(f.wireframe.errors.count, 1); XCTAssertTrue(f.wireframe.sheets.isEmpty)
+        f.presenter.activateOption(.tonConnect)
+        XCTAssertEqual(f.enroller.wallets.count, 2)
+    }
+
+    func testMissingTonAccount_whenTheWalletIsSwitchedMeanwhile_thenNothingOpensForTheOther() async throws {
+        let f = try ProfileWorkflowFixture(); await f.ready(); f.presenter.activateOption(.tonConnect)
+        let next = AccountGenerator.generateMetaAccount(); f.presenter.didReceive(wallet: next)
+        f.enroller.completions[0](.success(withTonAccount(f.display.wallet))); await f.drain()
+        XCTAssertEqual(f.wireframe.events, ["authorizeAccounts"])
+        f.presenter.activateAccountDetails()
+        XCTAssertEqual(f.wireframe.wallets.map(\.metaId), [next.metaId])
+    }
+
+    func testTonAccountAddedInTheBackground_whenProfileIsShown_thenTheRowIsRefreshed() async throws {
+        let f = try ProfileWorkflowFixture(); await f.ready()
+        let completed = withTonAccount(f.display.wallet)
+        f.presenter.processMetaAccountChanged(event: MetaAccountModelChangedEvent(account: completed)); await f.drain()
+        XCTAssertNil(try f.display.row(.tonConnect, in: f.lastModel()).accessoryTitle)
     }
 
     func testLegacyTonAccountEnablesTheTonDestination() async throws {
         let f = try ProfileWorkflowFixture(); f.display.wallet.legacyTonAccount = try LegacyNativeTonFixture.account()
         await f.ready(); f.presenter.activateOption(.tonConnect)
-        XCTAssertEqual(f.wireframe.tonCapabilities, [true])
+        XCTAssertEqual(f.wireframe.events, ["ton"])
     }
 
     func testCanonicalAndUniversalTonAccountsEnableTheDestination() throws {
@@ -79,7 +165,7 @@ final class ProfileWorkflowContractTests: XCTestCase {
             let account = ChainAccountModel(chainId: chainId, accountId: Data(repeating: 3, count: 32), publicKey: Data(repeating: 4, count: 32), cryptoType: 0, ethereumBased: false)
             f.presenter.didReceive(wallet: AccountGenerator.generateMetaAccount(with: [account]))
             f.presenter.activateOption(.tonConnect)
-            XCTAssertEqual(f.wireframe.tonCapabilities, [true], chainId)
+            XCTAssertEqual(f.wireframe.events, ["ton"], chainId)
         }
     }
 

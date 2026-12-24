@@ -47,7 +47,9 @@ final class ProfileWorkflowWireframe: ProfileWireframeProtocol {
 
     var events: [String] = []
     var wallets: [MetaAccountModel] = []
-    var tonCapabilities: [Bool] = []
+    var accountAuthorization = true
+    var onAccountAuthorization: (() -> Void)?
+    var phraseImportWallets: [MetaAccountModel] = []
     var sheets: [SheetAlertPresentableViewModel] = []
     var errors: [Error] = []
     var errorHandled = true
@@ -103,8 +105,18 @@ final class ProfileWorkflowWireframe: ProfileWireframeProtocol {
         events.append("assets"); wallets.append(wallet)
     }
 
-    func showTonConnectCapability(from _: ControllerBackedProtocol?, hasTonAccount: Bool) {
-        events.append("ton"); tonCapabilities.append(hasTonAccount)
+    func showTonConnect(from _: ControllerBackedProtocol?) {
+        events.append("ton")
+    }
+
+    func authorizeAddingAccounts(from _: ProfileViewProtocol?, completion: @escaping (Bool) -> Void) {
+        events.append("authorizeAccounts")
+        onAccountAuthorization?()
+        completion(accountAuthorization)
+    }
+
+    func showWalletPhraseImport(from _: ControllerBackedProtocol?, wallet: MetaAccountModel) {
+        events.append("phraseImport"); phraseImportWallets.append(wallet)
     }
 
     func showPreviousData(from _: ControllerBackedProtocol?) {
@@ -160,11 +172,24 @@ final class ProfileWorkflowWireframe: ProfileWireframeProtocol {
     }
 }
 
+final class ProfileWorkflowEnroller: UniversalWalletAccountEnrolling {
+    var wallets: [MetaAccountModel] = []
+    var completions: [(Result<MetaAccountModel, Error>) -> Void] = []
+
+    func addMissingAccounts(
+        to wallet: MetaAccountModel,
+        completion: @escaping (Result<MetaAccountModel, Error>) -> Void
+    ) {
+        wallets.append(wallet); completions.append(completion)
+    }
+}
+
 @MainActor
 final class ProfileWorkflowFixture {
     let display = ProfileDisplayFixture()
     let interactor = ProfileWorkflowInteractor()
     let wireframe = ProfileWorkflowWireframe()
+    let enroller = ProfileWorkflowEnroller()
     let view = ProfileWorkflowView()
     let center = EventCenter()
     let localization: LocalizationManager
@@ -179,7 +204,8 @@ final class ProfileWorkflowFixture {
             logger: Logger.shared,
             settings: display.settings,
             eventCenter: center,
-            localizationManager: localization
+            localizationManager: localization,
+            accountEnroller: enroller
         )
         presenter.didLoad(view: view)
     }

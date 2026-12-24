@@ -5,8 +5,11 @@ import XCTest
 
 @MainActor
 class CoordinatorContractCase: XCTestCase {
-    func fixture(wallet: fearless.MetaAccountModel? = nil) throws -> CoordinatorLifecycleFixture {
-        let fixture = try CoordinatorLifecycleFixture(wallet: wallet)
+    func fixture(
+        wallet: fearless.MetaAccountModel? = nil,
+        others: [fearless.MetaAccountModel] = []
+    ) throws -> CoordinatorLifecycleFixture {
+        let fixture = try CoordinatorLifecycleFixture(wallet: wallet, others: others)
         addTeardownBlock { await fixture.cleanup() }
         return fixture
     }

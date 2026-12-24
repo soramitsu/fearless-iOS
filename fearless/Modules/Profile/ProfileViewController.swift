@@ -329,6 +329,8 @@ extension ProfileViewController: ProfileViewProtocol {
     }
 }
 
+extension ProfileViewController: LoadableViewProtocol {}
+
 extension ProfileViewController: Localizable {
     private func setupLocalization() {
         applyState()

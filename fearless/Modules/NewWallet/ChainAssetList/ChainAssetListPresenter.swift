@@ -279,6 +279,7 @@ final class ChainAssetListPresenter {
     static func makeUniversalWalletUnsupportedViewModel(
         wallet: MetaAccountModel,
         locale: Locale?,
+        message: String? = nil,
         openWalletList: @escaping () -> Void
     ) -> SheetAlertPresentableViewModel {
         let languages = locale?.rLanguages
@@ -292,9 +293,9 @@ final class ChainAssetListPresenter {
 
         return SheetAlertPresentableViewModel(
             title: R.string.localizable.universalUnsupportedTitle(preferredLanguages: languages),
-            message: UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts(to: wallet)
+            message: message ?? (UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts(to: wallet)
                 ? R.string.localizable.universalUnsupportedSourceMessage(preferredLanguages: languages)
-                : R.string.localizable.universalUnsupportedMessage(preferredLanguages: languages),
+                : R.string.localizable.universalUnsupportedMessage(preferredLanguages: languages)),
             actions: [walletListAction],
             closeAction: R.string.localizable.commonCancel(
                 preferredLanguages: languages

@@ -12,8 +12,10 @@ final class ProfilePresenter {
     private let viewModelFactory: ProfileViewModelFactoryProtocol
     private let eventCenter: EventCenter
     private let irohaConnectPolicy: IrohaConnectReleasePolicy
+    private let accountEnroller: UniversalWalletAccountEnrolling
 
     private var selectedWallet: MetaAccountModel?
+    private var isAddingTonAccount = false
     private var selectedCurrency: Currency?
     private var balance: WalletBalanceInfo?
     private var missingAccountIssue: [ChainIssue] = []
@@ -26,7 +28,8 @@ final class ProfilePresenter {
         settings: SettingsManagerProtocol,
         eventCenter: EventCenter,
         localizationManager: LocalizationManagerProtocol,
-        irohaConnectPolicy: IrohaConnectReleasePolicy = .production
+        irohaConnectPolicy: IrohaConnectReleasePolicy = .production,
+        accountEnroller: UniversalWalletAccountEnrolling = UniversalWalletAccountEnroller()
     ) {
         self.viewModelFactory = viewModelFactory
         self.interactor = interactor
@@ -35,6 +38,7 @@ final class ProfilePresenter {
         self.settings = settings
         self.eventCenter = eventCenter
         self.irohaConnectPolicy = irohaConnectPolicy
+        self.accountEnroller = accountEnroller
         self.localizationManager = localizationManager
 
         self.eventCenter.add(
@@ -106,13 +110,7 @@ extension ProfilePresenter: ProfilePresenterProtocol {
             wireframe.showNetworkAssets(from: view, wallet: selectedWallet)
         case .tonConnect:
             guard let selectedWallet else { return }
-            let hasTonAccount = selectedWallet.legacyTonAccount != nil || selectedWallet.chainAccounts.contains {
-                UniversalWalletChainAccountSupport.chainId(
-                    $0.chainId,
-                    matches: UniversalWalletRegistry.tonMainnetRegistryEntry.chainId
-                )
-            }
-            wireframe.showTonConnectCapability(from: view, hasTonAccount: hasTonAccount)
+            openTonConnect(for: selectedWallet)
         case .irohaConnect:
             guard irohaConnectPolicy.isEnabled else { return }
             wireframe.showIrohaConnect(from: view)
@@ -182,6 +180,113 @@ extension ProfilePresenter: ProfilePresenterProtocol {
         )
 
         wireframe.present(viewModel: viewModel, from: view)
+    }
+}
+
+// MARK: - TonConnect
+
+private extension ProfilePresenter {
+    static func hasTonAccount(_ wallet: MetaAccountModel) -> Bool {
+        !UniversalWalletAccountProvisioning.missingSlots(in: wallet).contains(.ton)
+    }
+
+    /// A wallet from an earlier release may not have its TON account yet. It is made from the
+    /// phrase stored for the wallet, after the PIN or biometrics.
+    func openTonConnect(for wallet: MetaAccountModel) {
+        guard !Self.hasTonAccount(wallet) else {
+            wireframe.showTonConnect(from: view)
+            return
+        }
+        guard UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts(to: wallet) else {
+            presentTonAccountUnsupported(for: wallet)
+            return
+        }
+        guard !isAddingTonAccount else { return }
+
+        wireframe.authorizeAddingAccounts(from: view) { [weak self] authorized in
+            guard authorized, let self, let current = self.selectedWallet, current.metaId == wallet.metaId else {
+                return
+            }
+            self.addTonAccount(to: current)
+        }
+    }
+
+    func addTonAccount(to wallet: MetaAccountModel) {
+        // The pass that follows every unlock may have added it already.
+        guard !Self.hasTonAccount(wallet) else {
+            wireframe.showTonConnect(from: view)
+            return
+        }
+
+        isAddingTonAccount = true
+        let loadingView = view as? LoadableViewProtocol
+        loadingView?.didStartLoading()
+        accountEnroller.addMissingAccounts(to: wallet) { [weak self, weak loadingView] result in
+            loadingView?.didStopLoading()
+            self?.didAddTonAccount(to: wallet, result: result)
+        }
+    }
+
+    func didAddTonAccount(to wallet: MetaAccountModel, result: Result<MetaAccountModel, Error>) {
+        isAddingTonAccount = false
+        if case let .success(savedWallet) = result {
+            eventCenter.notify(with: MetaAccountModelChangedEvent(account: savedWallet))
+        }
+        guard let current = selectedWallet, current.metaId == wallet.metaId else { return }
+
+        switch result {
+        case let .success(savedWallet) where Self.hasTonAccount(savedWallet):
+            // The event above shows the new state.
+            selectedWallet = savedWallet
+            wireframe.showTonConnect(from: view)
+        case .success:
+            presentTonAccountFailure(CommonError.undefined)
+        case .failure where Self.hasTonAccount(current):
+            wireframe.showTonConnect(from: view)
+        case let .failure(error) where ChainAssetListPresenter.requiresUniversalWalletRecoveryImport(for: error):
+            presentWalletPhraseRequired(for: current)
+        case let .failure(error):
+            logger.error("TON account was not added: \(error.localizedDescription)")
+            presentTonAccountFailure(
+                ChainAssetListPresenter.presentableStoredSeedAdoptionError(error, locale: selectedLocale)
+            )
+        }
+    }
+
+    func presentTonAccountFailure(_ error: Error) {
+        _ = wireframe.present(error: error, from: view, locale: selectedLocale)
+    }
+
+    /// Nothing stored derives the account. The wallet's own phrase, checked against the wallet, adds it.
+    func presentWalletPhraseRequired(for wallet: MetaAccountModel) {
+        let viewModel = ChainAssetListPresenter.makeUniversalWalletRecoveryViewModel(
+            locale: selectedLocale,
+            importWalletPhrase: { [weak self] in
+                self?.wireframe.showWalletPhraseImport(from: self?.view, wallet: wallet)
+            },
+            openWalletList: { [weak self] in
+                self?.showWalletList()
+            }
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
+    func presentTonAccountUnsupported(for wallet: MetaAccountModel) {
+        let viewModel = ChainAssetListPresenter.makeUniversalWalletUnsupportedViewModel(
+            wallet: wallet,
+            locale: selectedLocale,
+            message: R.string.localizable.tonAccountUnsupportedMessage(
+                preferredLanguages: selectedLocale.rLanguages
+            ),
+            openWalletList: { [weak self] in
+                self?.showWalletList()
+            }
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
+    func showWalletList() {
+        wireframe.showAccountSelection(from: view, moduleOutput: self)
     }
 }
 
@@ -258,12 +363,13 @@ extension ProfilePresenter: Localizable {
 extension ProfilePresenter: EventVisitorProtocol {
     func processMetaAccountChanged(event: MetaAccountModelChangedEvent) {
         guard selectedWallet?.metaId == event.account.metaId else { return }
-        if selectedCurrency != event.account.selectedCurrency {
-            selectedWallet = event.account
-            let currency = event.account.selectedCurrency
-            interactor.update(currency: currency)
-        }
         selectedWallet = event.account
+        if selectedCurrency != event.account.selectedCurrency {
+            // The interactor hands the currency back, which shows the new state.
+            interactor.update(currency: event.account.selectedCurrency)
+        } else {
+            receiveState()
+        }
     }
 }
 

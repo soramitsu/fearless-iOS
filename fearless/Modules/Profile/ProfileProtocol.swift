@@ -56,7 +56,10 @@ protocol ProfileWireframeProtocol: ErrorPresentable,
     func showPolkaswapDisclaimer(from view: ControllerBackedProtocol?)
     func showWalletConnect(from view: ControllerBackedProtocol?)
     func showNetworkAssets(from view: ControllerBackedProtocol?, wallet: MetaAccountModel)
-    func showTonConnectCapability(from view: ControllerBackedProtocol?, hasTonAccount: Bool)
+    func showTonConnect(from view: ControllerBackedProtocol?)
+    /// The PIN or biometrics before the wallet's stored phrase is read to add accounts.
+    func authorizeAddingAccounts(from view: ProfileViewProtocol?, completion: @escaping (Bool) -> Void)
+    func showWalletPhraseImport(from view: ControllerBackedProtocol?, wallet: MetaAccountModel)
     func showIrohaConnect(from view: ControllerBackedProtocol?)
     func showPreviousData(from view: ControllerBackedProtocol?)
     func showEmergencyMaterial(from view: ControllerBackedProtocol?)
@@ -76,6 +79,11 @@ extension ProfileWireframeProtocol {
     }
 
     func showNetworkAssets(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel) {}
-    func showTonConnectCapability(from _: ControllerBackedProtocol?, hasTonAccount _: Bool) {}
+    func showTonConnect(from _: ControllerBackedProtocol?) {}
+    func authorizeAddingAccounts(from _: ProfileViewProtocol?, completion: @escaping (Bool) -> Void) {
+        completion(false)
+    }
+
+    func showWalletPhraseImport(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel) {}
     func showIrohaConnect(from _: ControllerBackedProtocol?) {}
 }

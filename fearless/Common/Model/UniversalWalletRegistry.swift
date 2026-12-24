@@ -729,6 +729,25 @@ enum UniversalWalletAccountProvisioning {
         })
     }
 
+    /// `wallet` with the accounts of `enrolled` for the networks it lacks. `wallet` may be newer than
+    /// the copy `enrolled` was made from: everything it holds is kept, and a wallet with another
+    /// root gets nothing.
+    static func fillingMissingAccounts(
+        in wallet: MetaAccountModel,
+        from enrolled: MetaAccountModel
+    ) -> MetaAccountModel {
+        guard wallet.metaId == enrolled.metaId,
+              wallet.substrateAccountId == enrolled.substrateAccountId,
+              wallet.substratePublicKey == enrolled.substratePublicKey else {
+            return wallet
+        }
+        let additions = missingSlots(in: wallet).compactMap { $0.storedAccount(in: enrolled) }
+        guard !additions.isEmpty else {
+            return wallet
+        }
+        return wallet.replacingChainAccounts(wallet.chainAccounts.union(additions))
+    }
+
     static func addingAppOwnedAccounts(
         to wallet: MetaAccountModel,
         mnemonic: String,

@@ -80,7 +80,6 @@ final class CovJUiProfileWireframe: CovJSheetSpy, ProfileWireframeProtocol {
     private(set) var pincodeOutputs: [CheckPincodeModuleOutput] = []
     private(set) var currencyWallets: [MetaAccountModel] = []
     private(set) var networkWallets: [MetaAccountModel] = []
-    private(set) var tonAccounts: [Bool] = []
     private(set) var importSources: [AccountImportSource] = []
 
     override func present(error: Error, from view: ControllerBackedProtocol?, locale: Locale?) -> Bool {
@@ -109,7 +108,11 @@ final class CovJUiProfileWireframe: CovJSheetSpy, ProfileWireframeProtocol {
     func showPolkaswapDisclaimer(from _: ControllerBackedProtocol?) { routes.append("polkaswap") }
     func showWalletConnect(from _: ControllerBackedProtocol?) { routes.append("walletConnect") }
     func showNetworkAssets(from _: ControllerBackedProtocol?, wallet: MetaAccountModel) { networkWallets.append(wallet) }
-    func showTonConnectCapability(from _: ControllerBackedProtocol?, hasTonAccount: Bool) { tonAccounts.append(hasTonAccount) }
+    func showTonConnect(from _: ControllerBackedProtocol?) { routes.append("ton") }
+    func authorizeAddingAccounts(from _: ProfileViewProtocol?, completion: @escaping (Bool) -> Void) {
+        routes.append("authorizeAccounts")
+        completion(false)
+    }
     func showIrohaConnect(from _: ControllerBackedProtocol?) { routes.append("iroha") }
     func showCreateNewWallet(from _: ControllerBackedProtocol?) { routes.append("create") }
     func showImportWallet(defaultSource: AccountImportSource, from _: ControllerBackedProtocol?) { importSources.append(defaultSource) }
@@ -273,7 +276,7 @@ final class CovJUiProfilePresenterTests: XCTestCase {
         }
         XCTAssertTrue(f.wireframe.currencyWallets.isEmpty, "wallet options wait for a wallet")
         XCTAssertTrue(f.wireframe.networkWallets.isEmpty)
-        XCTAssertTrue(f.wireframe.tonAccounts.isEmpty)
+        XCTAssertTrue(f.wireframe.routes.isEmpty)
 
         let wallet = AccountGenerator.generateMetaAccount()
         f.presenter.didReceive(wallet: wallet)
@@ -284,12 +287,15 @@ final class CovJUiProfilePresenterTests: XCTestCase {
         ]
         options.forEach { f.presenter.activateOption($0) }
 
-        XCTAssertEqual(f.wireframe.routes, ["pincode", "language", "polkaswap", "about", "walletConnect"])
+        XCTAssertEqual(
+            f.wireframe.routes,
+            ["pincode", "language", "polkaswap", "about", "walletConnect", "authorizeAccounts"],
+            "this wallet has no TON account yet"
+        )
         XCTAssertEqual(f.wireframe.selectionOutputs.count, 1)
         XCTAssertTrue(f.wireframe.selectionOutputs.first === f.presenter)
         XCTAssertEqual(f.wireframe.currencyWallets.map(\.metaId), [wallet.metaId])
         XCTAssertEqual(f.wireframe.networkWallets.map(\.metaId), [wallet.metaId])
-        XCTAssertEqual(f.wireframe.tonAccounts, [false])
     }
 
     // IrohaConnectReleasePolicy.enabledForTests exists only in DEBUG builds.
@@ -307,8 +313,7 @@ final class CovJUiProfilePresenterTests: XCTestCase {
             f.presenter.didReceive(wallet: AccountGenerator.generateMetaAccount(with: [ton]))
             f.presenter.activateOption(.tonConnect)
             f.presenter.activateOption(.irohaConnect)
-            XCTAssertEqual(f.wireframe.tonAccounts, [true])
-            XCTAssertEqual(f.wireframe.routes, ["iroha"])
+            XCTAssertEqual(f.wireframe.routes, ["ton", "iroha"])
         }
     #endif
 

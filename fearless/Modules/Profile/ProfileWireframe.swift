@@ -149,26 +149,35 @@ final class ProfileWireframe: ProfileWireframeProtocol, AuthorizationPresentable
         view?.controller.present(module.view.controller, animated: true)
     }
 
-    func showTonConnectCapability(from view: ControllerBackedProtocol?, hasTonAccount: Bool) {
-        if hasTonAccount, let controller = view?.controller {
-            DispatchQueue.main.async {
-                LegacyTonConnectCoordinator.shared.presentSessions(from: controller)
-            }
+    func showTonConnect(from view: ControllerBackedProtocol?) {
+        guard let controller = view?.controller else { return }
+        DispatchQueue.main.async {
+            LegacyTonConnectCoordinator.shared.presentSessions(from: controller)
+        }
+    }
+
+    func authorizeAddingAccounts(from view: ProfileViewProtocol?, completion: @escaping (Bool) -> Void) {
+        authorize(animated: true, cancellable: true, from: view, with: completion)
+    }
+
+    func showWalletPhraseImport(from view: ControllerBackedProtocol?, wallet: MetaAccountModel) {
+        // The Bitcoin entry checks the phrase against the wallet, then adds every network the
+        // wallet lacks, TON too.
+        let uniqueChainModel = UniqueChainModel(
+            meta: wallet,
+            chain: UniversalWalletRegistry.bitcoinMainnetChainModel
+        )
+        guard let importController = AccountImportViewFactory.createViewForOnboarding(
+            defaultSource: .mnemonic,
+            flow: .chain(model: uniqueChainModel)
+        )?.controller else {
             return
         }
-        let message = "Select or restore your TON wallet in Wallets & Accounts to connect applications."
-        let alert = UIAlertController(
-            title: "TonConnect",
-            message: message,
-            preferredStyle: .alert
+
+        view?.controller.present(
+            FearlessNavigationController(rootViewController: importController),
+            animated: true
         )
-        alert.addAction(
-            UIAlertAction(
-                title: NSLocalizedString("common.ok", value: "OK", comment: ""),
-                style: .default
-            )
-        )
-        view?.controller.present(alert, animated: true)
     }
 
     func showIrohaConnect(from view: ControllerBackedProtocol?) {
