@@ -22,6 +22,17 @@ struct QRCodeCacheTests {
         #expect(QRCode.image(for: PreviewSampleData.evmAccount0) !== first)
     }
 
+    @Test func eachSizeIsDrawnForItsOwnPixels() throws {
+        QRCode.forgetDrawnCodes()
+        let address = PreviewSampleData.alice.polkadot
+        let small = try #require(QRCode.image(for: address, side: 184))
+        let large = try #require(QRCode.image(for: address, side: 416))
+        #expect(small.width == 184 && small.height == 184)
+        #expect(large.width == 416 && large.height == 416)
+        #expect(QRCode.image(for: address, side: 184) === small)
+        #expect(QRCode.image(for: address, side: 0) == nil)
+    }
+
     @Test func aKeptCodeIsTheSameImageAsAFreshOne() throws {
         let address = PreviewSampleData.alice.polkadot
         QRCode.forgetDrawnCodes()

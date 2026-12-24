@@ -8,19 +8,26 @@ public protocol QRService: AnyObject {
     func generate(with qrType: QRType, qrSize: CGSize) async throws -> UIImage
 }
 
+/// Draws an encoded payload. An app can bring its own look; without one the modules are plain black squares.
+public protocol QRRenderer {
+    func image(for payload: Data, size: CGSize) throws -> UIImage
+}
+
 public final class QRServiceDefault: QRService {
     // MARK: - Private properties
 
     private let encoder: QREncoder
     private let decoder: QRDecoder
     private let matchers: [QRMatcher]
+    private let renderer: QRRenderer?
 
     // MARK: - Public constructor
 
     public init(
         encoder: QREncoder? = nil,
         decoder: QRDecoder? = nil,
-        matchers: [QRMatcher]? = nil
+        matchers: [QRMatcher]? = nil,
+        renderer: QRRenderer? = nil
     ) {
         self.encoder = encoder ?? QREncoderDefault()
         self.decoder = decoder ?? QRDecoderDefault()
@@ -28,6 +35,7 @@ public final class QRServiceDefault: QRService {
             QRInfoMatcher(decoder: self.decoder),
             QRUriMatcherImpl(scheme: "ws"),
         ]
+        self.renderer = renderer
     }
 
     // MARK: - QRService
@@ -46,7 +54,7 @@ public final class QRServiceDefault: QRService {
 
     public func generate(with qrType: QRType, qrSize: CGSize) async throws -> UIImage {
         let payload = try encoder.encode(with: qrType)
-        return try createQR(for: payload, qrSize: qrSize)
+        return try renderer?.image(for: payload, size: qrSize) ?? createQR(for: payload, qrSize: qrSize)
     }
 
     // MARK: - Private methods

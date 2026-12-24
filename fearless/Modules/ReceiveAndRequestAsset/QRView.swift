@@ -1,13 +1,13 @@
 import UIKit
 
 /// The receive QR code: a white field, kept pure white for scanners, set into an inset well (sun-lit redesign).
+/// The brand badge and the quiet zone are part of the code's image (`WalletQRCodeRenderer`), so nothing covers it.
 final class QRView: UIView {
     private enum LayoutConstants {
         static let wellRadius: CGFloat = 30
         static let wellInset: CGFloat = 10
         static let fieldRadius: CGFloat = 20
-        static let fieldPadding: CGFloat = 18
-        static let imageSize = CGSize(width: 77, height: 34)
+        static let fieldPadding: CGFloat = 2
     }
 
     let qrImageView = UIImageView()
@@ -27,15 +27,9 @@ final class QRView: UIView {
         view.backgroundColor = FWSunlit.Palette.qrField
         view.layer.cornerRadius = LayoutConstants.fieldRadius
         view.layer.cornerCurve = .continuous
+        // The image's white corners reach past the field's round ones.
+        view.clipsToBounds = true
         return view
-    }()
-
-    private let fearlessIcon: UIImageView = {
-        let imageView = UIImageView()
-        imageView.image = R.image.qrFearless()
-        imageView.contentMode = .scaleAspectFit
-        imageView.backgroundColor = FWSunlit.Palette.qrField
-        return imageView
     }()
 
     override init(frame: CGRect) {
@@ -77,12 +71,6 @@ final class QRView: UIView {
         field.addSubview(qrImageView)
         qrImageView.snp.makeConstraints { make in
             make.edges.equalTo(field.safeAreaLayoutGuide).inset(LayoutConstants.fieldPadding)
-        }
-
-        field.addSubview(fearlessIcon)
-        fearlessIcon.snp.makeConstraints { make in
-            make.center.equalToSuperview()
-            make.size.equalTo(LayoutConstants.imageSize)
         }
     }
 }

@@ -37,6 +37,8 @@ enum FWSunlit {
         static let success = FWSunlit.color(0x3DF2B0)
         static let warning = FWSunlit.color(0xFFC452)
         static let danger = FWSunlit.color(0xFF6B5E)
+        /// The brand badge's plum, between its pink core and its ink edge.
+        static let badgePlum = FWSunlit.color(0x4A1160)
         /// QR codes keep a white field for scanners.
         static let qrField = UIColor.white
 

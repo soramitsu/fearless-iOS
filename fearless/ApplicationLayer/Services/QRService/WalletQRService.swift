@@ -15,7 +15,7 @@ final class WalletQRService: QRService {
     private lazy var soraService = QRServiceDefault(matchers: [soraMatcher])
     private lazy var walletConnectService = QRServiceDefault(matchers: [walletConnectMatcher])
 
-    init(standard: QRService = QRServiceDefault()) {
+    init(standard: QRService = QRServiceDefault(renderer: WalletQRCodeRenderer.brand)) {
         self.standard = standard
     }
 
@@ -65,6 +65,36 @@ final class WalletQRService: QRService {
             return result
         }
         throw QRDecoderError.brokenFormat
+    }
+}
+
+extension WalletQRCodeRenderer: QRRenderer {
+    /// Pixels per point: sharp on every iPhone, and in a shared picture.
+    private static let scale: CGFloat = 3
+
+    /// The badge's own light on the code: pink next to it, through its plum, to ink at the corners.
+    static let brand = WalletQRCodeRenderer(
+        glow: [
+            GlowStop(location: 0.32, color: FWSunlit.Palette.gradientStart.cgColor),
+            GlowStop(location: 0.66, color: FWSunlit.Palette.badgePlum.cgColor),
+            GlowStop(location: 1, color: FWSunlit.Palette.background.cgColor)
+        ],
+        field: FWSunlit.Palette.qrField.cgColor
+    )
+
+    func image(for payload: Data, size: CGSize) throws -> UIImage {
+        let side = Int((min(size.width, size.height) * Self.scale).rounded())
+        let code = try image(for: WalletQRCodeMatrix(payload: payload), side: side, badge: Self.badge(side: side))
+        return UIImage(cgImage: code, scale: Self.scale, orientation: .up)
+    }
+
+    private static func badge(side: Int) -> CGImage? {
+        guard let badge = R.image.fwCrestBadge() else { return nil }
+        let diameter = (CGFloat(side) * Layout.badgeDiameter).rounded(.up)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+        return UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in badge.draw(in: bounds) }.cgImage
     }
 }
 

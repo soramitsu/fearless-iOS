@@ -233,7 +233,7 @@ private struct AssetInspectorContent: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 10) {
                         QRCodeView(value)
-                            .frame(width: 92, height: 92)
+                            .frame(width: 104, height: 104)
                             .onTapGesture { app.presentReceive(chainID: row.chain.id) }
                             .help("Open Receive for a larger code")
                         FullAddressText(value)

@@ -2793,6 +2793,8 @@
 		C08557BCA32DD915A1B59B22 /* RewardSubscriptionFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCA8E3FDB6D78651A75AEC3 /* RewardSubscriptionFixture.swift */; };
 		C0D390240000000000000002 /* AndroidNativeTonPortableVector.json in Resources */ = {isa = PBXBuildFile; fileRef = C0D390240000000000000001 /* AndroidNativeTonPortableVector.json */; };
 		C0D3A1120000000000000001 /* WalletQRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A1120000000000000002 /* WalletQRService.swift */; };
+		C0D3A1120000000000000003 /* WalletQRCodeRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A1120000000000000004 /* WalletQRCodeRenderer.swift */; };
+		C0D3A1120000000000000005 /* WalletQRCodeRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A1120000000000000006 /* WalletQRCodeRendererTests.swift */; };
 		C0DE27A20000000000000002 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE27A20000000000000001 /* SceneDelegate.swift */; };
 		C0F708FF60F349E14DCD7622 /* WalletAccountLookupCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01BE194D0EC5F0D406C0CA4F /* WalletAccountLookupCompletionTests.swift */; };
 		C11E60B06C8C52B359C35DB1 /* AlchemyNftSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7FE7FCE631E9DE09F79E176 /* AlchemyNftSelectionTests.swift */; };
@@ -7550,6 +7552,8 @@
 		C0D094A9F87E2F3DA9B0050B /* TransactionHistoryItemCallPathRoundTripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionHistoryItemCallPathRoundTripTests.swift; sourceTree = "<group>"; };
 		C0D390240000000000000001 /* AndroidNativeTonPortableVector.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AndroidNativeTonPortableVector.json; sourceTree = "<group>"; };
 		C0D3A1120000000000000002 /* WalletQRService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRService.swift; sourceTree = "<group>"; };
+		C0D3A1120000000000000004 /* WalletQRCodeRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRCodeRenderer.swift; sourceTree = "<group>"; };
+		C0D3A1120000000000000006 /* WalletQRCodeRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRCodeRendererTests.swift; sourceTree = "<group>"; };
 		C0DE27A20000000000000001 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		C0EE58376751B23A9CEAEE1A /* StakingPoolCreateConfirmRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingPoolCreateConfirmRouter.swift; sourceTree = "<group>"; };
 		C157D1E50F97F02658DE71FF /* CanonicalTokenGroupCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalTokenGroupCatalogTests.swift; sourceTree = "<group>"; };
@@ -16041,6 +16045,7 @@
 				6F286F46C62C142FEFBD3400 /* WalletLocalRepositoryProbe.swift */,
 				7AA8A54559B88553F87BE8F0 /* WalletLocalObserverContractTests.swift */,
 				1AAC56579853D7BFE314E4E5 /* ReceiveRequestQRContractTests.swift */,
+				C0D3A1120000000000000006 /* WalletQRCodeRendererTests.swift */,
 				27BB9F14A100B5191F3FCC59 /* ReceiveRequestProbes.swift */,
 				E13027E269130C93C52261F2 /* ReceiveRequestFixture.swift */,
 				FE988D5A004E8BDC20241E6B /* ReceiveRequestAmountContractTests.swift */,
@@ -18895,6 +18900,7 @@
 			children = (
 				FA072C13277AE2FE00731718 /* QRCaptureService.swift */,
 				C0D3A1120000000000000002 /* WalletQRService.swift */,
+				C0D3A1120000000000000004 /* WalletQRCodeRenderer.swift */,
 			);
 			path = QRService;
 			sourceTree = "<group>";
@@ -23306,6 +23312,7 @@
 				FAF5E9E127E4A4C1005A3448 /* RootViewModel.swift in Sources */,
 				FA072C14277AE2FE00731718 /* QRCaptureService.swift in Sources */,
 				C0D3A1120000000000000001 /* WalletQRService.swift in Sources */,
+				C0D3A1120000000000000003 /* WalletQRCodeRenderer.swift in Sources */,
 				AEBE16E6262EA7C100DF257C /* StakingErrors.swift in Sources */,
 				FACD42B22A5BE8CE009975AA /* ChainAssetListDependencyContainer.swift in Sources */,
 				AEAC68F526E9F93B00346599 /* CoingeckoDefinitions.swift in Sources */,
@@ -26369,6 +26376,7 @@
 				7449236F5A9447CFCE228F1F /* WalletLocalRepositoryProbe.swift in Sources */,
 				091998D4D3C55EA0DF7955B4 /* WalletLocalObserverContractTests.swift in Sources */,
 				97D94F129DE903FA9717B75D /* ReceiveRequestQRContractTests.swift in Sources */,
+				C0D3A1120000000000000005 /* WalletQRCodeRendererTests.swift in Sources */,
 				51BC4C45D511CD1BFDF4F348 /* ReceiveRequestProbes.swift in Sources */,
 				00CA78CE76F3BD258FCB4E5C /* ReceiveRequestFixture.swift in Sources */,
 				4084F507FCD65C7C84A8DCA3 /* ReceiveRequestAmountContractTests.swift in Sources */,

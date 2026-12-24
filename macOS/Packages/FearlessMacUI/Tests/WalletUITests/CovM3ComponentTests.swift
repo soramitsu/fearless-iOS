@@ -257,14 +257,16 @@ struct CovM3ChartTests {
 
     @Test func qrCodesAreDarkModulesOnAWhiteCard() async throws {
         let address = PreviewSampleData.alice.polkadot
-        #expect(QRCode.moduleCount(for: address) == QRCode.image(for: address)?.width)
-        #expect(QRCode.moduleCount(for: "") == nil)
         let code = try #require(await CovM3Render.pixels(QRCodeView(address), size: CGSize(width: 200, height: 200)))
-        #expect(code.dark() > 2_000)
+        // The modules glow from pink to ink, so they are judged by brightness, as a scanner does.
+        func modules(_ pixels: CovM3Pixels, in rect: CGRect? = nil) -> Int {
+            pixels.count(in: rect) { $0.a > 200 && 299 * Int($0.r) + 587 * Int($0.g) + 114 * Int($0.b) < 100_000 }
+        }
+        #expect(modules(code) > 2_000)
         #expect(code.white() > 2_000)
-        #expect(code.dark(in: CGRect(x: 0, y: 0, width: 200, height: 10)) == 0, "a quiet zone surrounds the modules")
+        #expect(modules(code, in: CGRect(x: 0, y: 0, width: 200, height: 10)) == 0, "a quiet zone surrounds the modules")
         let none = try #require(await CovM3Render.pixels(QRCodeView(""), size: CGSize(width: 200, height: 200)))
-        #expect(none.dark() < code.dark() / 10, "no payload, no modules")
+        #expect(modules(none) < modules(code) / 10, "no payload, no modules")
         #expect(none.white() > 10_000)
 
         let window = CovM3Window(QRCodeView(address).frame(width: 120, height: 120), size: CGSize(width: 140, height: 140))

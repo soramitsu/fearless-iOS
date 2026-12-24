@@ -643,7 +643,6 @@ final class FWLockupViewTests: XCTestCase {
             (R.image.iconFearlessSmall(), CGSize(width: 24, height: 24)),
             (R.image.fearlessRoundedIconSmall(), CGSize(width: 16, height: 16)),
             (R.image.fearlessPink(), CGSize(width: 50, height: 26)),
-            (R.image.qrFearless(), CGSize(width: 96, height: 43)),
             (R.image.fearlessBanner(), CGSize(width: 175, height: 139)),
             (R.image.fwCrestBadgeGlow(), CGSize(width: 240, height: 240)),
             (R.image.backgroundImage(), CGSize(width: 375, height: 812))

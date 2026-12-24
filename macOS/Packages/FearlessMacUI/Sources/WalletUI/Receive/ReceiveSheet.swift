@@ -62,7 +62,7 @@ struct ReceiveSheet: View {
             .padding(.vertical, 14)
         }
         .frame(width: 460)
-        .frame(minHeight: 320, idealHeight: 564, maxHeight: 564)
+        .frame(minHeight: 320, idealHeight: 596, maxHeight: 596)
         .task { await model.load() }
     }
 
@@ -141,7 +141,7 @@ struct ReceiveSheet: View {
             .frame(maxWidth: 360, minHeight: 300)
         case .loaded(let address):
             QRCodeView(address)
-                .frame(width: 208, height: 208)
+                .frame(width: 240, height: 240)
             VStack(spacing: 8) {
                 Text("Your \(model.chain?.name ?? "") address")
                     .font(.callout)

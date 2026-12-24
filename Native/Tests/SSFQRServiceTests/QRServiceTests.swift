@@ -75,6 +75,21 @@ final class QRServiceTests: XCTestCase {
         }
     }
 
+    func testRendererDrawsTheEncodedPayload() async throws {
+        // arrange
+        let renderer = QRRendererStub()
+        let service = QRServiceDefault(renderer: renderer)
+        let qrSize = CGSize(width: 100, height: 100)
+
+        // act
+        let image = try await service.generate(with: .address("address"), qrSize: qrSize)
+
+        // assert
+        XCTAssertTrue(image === renderer.image)
+        XCTAssertEqual(renderer.payloads, [Data("address".utf8)])
+        XCTAssertEqual(renderer.sizes, [qrSize])
+    }
+
     func testGenerateMock() async throws {
         // arrange
         let qrService = QRServiceMock()
@@ -218,5 +233,17 @@ final class QRServiceTests: XCTestCase {
 
         // assert
         await fulfillment(of: [expectation], timeout: 3)
+    }
+}
+
+private final class QRRendererStub: QRRenderer {
+    let image = UIImage()
+    private(set) var payloads: [Data] = []
+    private(set) var sizes: [CGSize] = []
+
+    func image(for payload: Data, size: CGSize) throws -> UIImage {
+        payloads.append(payload)
+        sizes.append(size)
+        return image
     }
 }

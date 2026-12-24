@@ -178,7 +178,6 @@ const FIXED_SLOTS = [
   { name: 'fearlessPink', width: 50, height: 26, badge: 26 },
   { name: 'fearlessRoundedIconSmall', width: 16, height: 16, badge: 16 },
   { name: 'iconBirdGreen', width: 32, height: 32, badge: 32 },
-  { name: 'qrFearless', width: 96, height: 43, badge: 43 },
   // The backup banner's art sits in its bottom-right corner, clear of the banner's text and button.
   { name: 'FearlessBanner', width: 175, height: 139, badge: 64, glow: true, inset: 16 },
   // The NFT media placeholder: the badge in its own warm light.

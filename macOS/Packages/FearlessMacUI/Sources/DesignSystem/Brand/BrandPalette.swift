@@ -60,6 +60,8 @@ public enum BrandPalette {
     public static let ink = Color(hex: 0x120A2E)
     public static let night = Color(hex: 0x1A0E3E)
     public static let plum = Color(hex: 0x3A1060)
+    /// The app icon and badge gradient's plum.
+    public static let badgePlum = Color(hex: 0x4A1160)
     public static let pink = Color(hex: 0xE6006F)
     public static let pinkActive = Color(hex: 0xD6006A)
     public static let pinkPressed = Color(hex: 0xA8005A)
@@ -85,7 +87,7 @@ public enum BrandPalette {
             stops: [
                 .init(color: Color(hex: 0xFF7A2E), location: 0),
                 .init(color: Color(hex: 0xE0126E), location: 0.3),
-                .init(color: Color(hex: 0x4A1160), location: 0.66),
+                .init(color: badgePlum, location: 0.66),
                 .init(color: Color(hex: 0x120A2E), location: 1)
             ],
             center: UnitPoint(x: 0.5, y: 0.42),
