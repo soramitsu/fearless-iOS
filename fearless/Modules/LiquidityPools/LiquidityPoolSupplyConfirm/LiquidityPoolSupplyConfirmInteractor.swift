@@ -141,6 +141,7 @@ extension LiquidityPoolSupplyConfirmInteractor: LiquidityPoolSupplyConfirmIntera
 
     func fetchApy() {
         guard let reservesId = liquidityPair.reservesId else {
+            output?.didReceivePoolAPY(apyInfo: nil)
             return
         }
 

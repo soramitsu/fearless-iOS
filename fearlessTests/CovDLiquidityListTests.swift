@@ -134,11 +134,15 @@ final class CovDLiquidityListTests: XCTestCase {
         presenter.didReceivePoolsAPY(apy: [PoolApyInfo(poolId: try address(chain), apy: 15)])
         XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), 2)
         let first = try cell(controller, row: 0)
-        XCTAssertEqual(first.tokenPairNameLabel.text, "XOR-VAL")
+        XCTAssertEqual(first.tokenPairNameLabel.text, "XOR / VAL")
         XCTAssertTrue(first.reservesLabel.text?.contains("TVL") == true)
         XCTAssertNotNil(first.apyLabel.text)
-        XCTAssertEqual(try cell(controller, row: 1).tokenPairNameLabel.text, "XOR-PSWAP")
+        XCTAssertEqual(try cell(controller, row: 1).tokenPairNameLabel.text, "XOR / PSWAP")
 
+        for text in ["xor-pswap", "PSWAP xor", "xor/ps"] {
+            presenter.searchTextDidChanged(text)
+            XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), 1, text)
+        }
         presenter.searchTextDidChanged("pswap")
         XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), 1)
         presenter.searchTextDidChanged(nil)
@@ -223,8 +227,8 @@ final class CovDLiquidityListTests: XCTestCase {
         XCTAssertFalse(controller.rootView.moreButton.isHidden)
         XCTAssertTrue(controller.rootView.searchTextField.isHidden)
         let top = try cell(controller, row: 0)
-        XCTAssertEqual(top.tokenPairNameLabel.text, "XOR-VAL")
-        XCTAssertEqual(top.stakingStatusLabel.text, "1 VAL - 2 VAL")
+        XCTAssertEqual(top.tokenPairNameLabel.text, "XOR / VAL")
+        XCTAssertEqual(top.stakingStatusLabel.text, "1 XOR + 2 VAL")
         XCTAssertTrue(top.reservesLabel.text?.contains("TVL") == true)
 
         controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))

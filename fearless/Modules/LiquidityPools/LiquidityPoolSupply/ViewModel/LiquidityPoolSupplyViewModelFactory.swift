@@ -22,10 +22,7 @@ class LiquidityPoolSupplyViewModelFactoryDefault: LiquidityPoolSupplyViewModelFa
         let slippageString = NumberFormatter.percentPlain.stringFromDecimal(slippage)
         let slippageViewModel = TitleMultiValueViewModel(title: slippageString, subtitle: nil)
 
-        let apyString = apy?.apy.flatMap {
-            NumberFormatter.percentAPY.stringFromDecimal($0)
-        }
-        let apyViewModel = apyString.flatMap { TitleMultiValueViewModel(title: $0, subtitle: nil) }
+        let apyViewModel = apy.map { TitleMultiValueViewModel(title: $0.displayText, subtitle: nil) }
 
         let rewardAsset = chain.assets.first(where: { $0.currencyId == liquidityPair.rewardAssetId })
         let rewardAssetSymbol = rewardAsset?.symbol.uppercased()

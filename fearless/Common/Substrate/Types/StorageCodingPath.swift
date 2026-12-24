@@ -156,6 +156,10 @@ enum StorageCodingPath: Equatable, CaseIterable, StorageCodingPathProtocol {
             return (moduleName: "Polkamarkt", itemName: "Conditions")
         case .polkamarktConditionDetails:
             return (moduleName: "Polkamarkt", itemName: "ConditionDetails")
+        case .polkamarktMarketPositions:
+            return (moduleName: "Polkamarkt", itemName: "MarketPositions")
+        case .polkamarktMarketResolution:
+            return (moduleName: "Polkamarkt", itemName: "MarketResolution")
         case .demeterPools:
             return (moduleName: "DemeterFarmingPlatform", itemName: "Pools")
         case .demeterTokenInfos:
@@ -237,6 +241,8 @@ enum StorageCodingPath: Equatable, CaseIterable, StorageCodingPathProtocol {
     case polkamarktMarkets
     case polkamarktConditions
     case polkamarktConditionDetails
+    case polkamarktMarketPositions
+    case polkamarktMarketResolution
     case demeterPools
     case demeterTokenInfos
     case demeterUserInfos

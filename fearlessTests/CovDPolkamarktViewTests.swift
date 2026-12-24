@@ -142,7 +142,7 @@ final class CovDPolkamarktLiveServiceTests: XCTestCase {
         let noClaim = await noAccount.claimable(marketId: "1")
         XCTAssertNil(noClaim)
         do {
-            _ = try await noAccount.indexedActivityResult()
+            _ = try await noAccount.loadPositions()
             XCTFail("expected missing account")
         } catch {
             XCTAssertEqual(error.localizedDescription, "Add a SORA account to load Polkamarkt positions.")
@@ -152,7 +152,7 @@ final class CovDPolkamarktLiveServiceTests: XCTestCase {
 
         let noIndexer = Self.makeService(historyURL: nil)
         do {
-            _ = try await noIndexer.indexedActivityResult()
+            _ = try await noIndexer.loadPositions()
             XCTFail("expected missing indexer")
         } catch {
             XCTAssertEqual(error.localizedDescription, "The SORA account indexer is unavailable.")

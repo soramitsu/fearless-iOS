@@ -12,11 +12,16 @@ enum LocksProbeError: Error, Equatable {
 
 actor LocksStorageProbe: fearless.StorageRequestPerformer {
     private var values: [String: Data] = [:]
+    private var ledgers: [Data: Data] = [:]
     private var failures = Set<String>()
     private(set) var requests: [StorageRequest] = []
 
     func set(_ path: String, json: Any) throws {
         values[path] = try JSONSerialization.data(withJSONObject: json, options: .fragmentsAllowed)
+    }
+
+    func setLedger(of controller: Data, json: Any) throws {
+        ledgers[controller] = try JSONSerialization.data(withJSONObject: json)
     }
 
     func fail(_ path: String) { failures.insert(path) }
@@ -25,7 +30,8 @@ actor LocksStorageProbe: fearless.StorageRequestPerformer {
         requests.append(request)
         let path = request.storagePath.moduleName + "." + request.storagePath.itemName
         if failures.contains(path) { throw LocksProbeError.storage }
-        guard let value = values[path] else { return nil }
+        let ledger = (request as? StakingLedgerRequest).flatMap { ledgers[$0.accountId] }
+        guard let value = ledger ?? values[path] else { return nil }
         return try JSONDecoder().decode(T.self, from: value)
     }
 

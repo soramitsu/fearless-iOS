@@ -137,18 +137,82 @@ final class DeFiAggregationContractTests: XCTestCase {
         XCTAssertEqual(failed.rows.first?.freshness, .unavailable)
     }
 
-    func testCancelledRefreshDoesNotStartSubsequentProviders() async {
-        let entered = expectation(description: "first source started"); let gate = DeFiResponseGate()
-        let first = DeFiSourceProbe(
-            responses: [.success([alpha])],
-            gates: [gate],
-            callbacks: [{ entered.fulfill() }]
+    func testRefreshCancelledBeforeItStartsAsksNoProvider() async {
+        let gate = DeFiResponseGate()
+        let source = DeFiSourceProbe(responses: [.success([alpha])])
+        let subject = aggregator([source])
+        let cancelled = Task { await gate.wait(); return await subject.load() }
+        cancelled.cancel(); await gate.release(); _ = await cancelled.value
+        let calls = await source.calls; XCTAssertEqual(calls, 0)
+    }
+
+    func testSlowProviderDoesNotHideTheOthers() async {
+        let gate = DeFiResponseGate()
+        let slow = DeFiSourceProbe(feature: .polkamarkt, title: "Polkamarkt", responses: [.success([zeta])], gates: [gate])
+        let fast = DeFiSourceProbe(responses: [.success([alpha])])
+        let subject = aggregator([slow, fast])
+        let updates = DeFiSnapshotRecorder()
+        let shown = expectation(description: "the fast provider is shown")
+        let load = Task {
+            await subject.load { snapshot in
+                await updates.append(snapshot)
+                if snapshot.rows.contains(self.alpha) { shown.fulfill() }
+            }
+        }
+        await fulfillment(of: [shown], timeout: 2)
+        let partial = await updates.snapshots
+        XCTAssertEqual(partial.first?.rows, [.loadingPositions])
+        XCTAssertEqual(partial.last?.rows, [alpha, .loading("Polkamarkt")])
+        await gate.release()
+        let complete = await load.value
+        XCTAssertEqual(complete.rows, [alpha, zeta])
+    }
+
+    func testProviderThatNeverAnswersBecomesARetryableFailure() async {
+        let stuck = DeFiSourceProbe(
+            feature: .staking, title: "Dead node", responses: [.success([zeta])], gates: [DeFiResponseGate()]
         )
-        let next = DeFiSourceProbe(feature: .staking, title: "Stake", responses: [.success([zeta])])
-        let subject = aggregator([first, next]); let cancelled = Task { await subject.load() }
-        await fulfillment(of: [entered], timeout: 2); cancelled.cancel()
-        await gate.release(); _ = await cancelled.value
-        let calls = await next.calls; XCTAssertEqual(calls, 0)
+        let ready = DeFiSourceProbe(responses: [.success([alpha]), .success([alpha])])
+        let subject = DeFiPositionsAggregator(sourceTimeout: 0.2) { DeFiPositionProviders(sources: [stuck, ready]) }
+        let snapshot = await subject.load()
+        XCTAssertEqual(snapshot.rows.map(\.id), ["a", "status:staking:unavailable"])
+        let retried = await subject.load()
+        XCTAssertEqual(retried.rows.first, alpha)
+        XCTAssertFalse(retried.hasPartialFailure)
+    }
+
+    func testRefreshKeepsTheLastPositionsOnScreenWhileItRuns() async {
+        let subject = aggregator([DeFiSourceProbe(responses: [.success([alpha]), .success([zeta])])])
+        _ = await subject.load()
+        let updates = DeFiSnapshotRecorder()
+        let refreshed = await subject.load { await updates.append($0) }
+        let partial = await updates.snapshots
+        XCTAssertEqual(partial.map(\.rows), [[alpha, .loading("Farming")]])
+        XCTAssertEqual(refreshed.rows, [zeta])
+    }
+
+    func testProvidersAreRebuiltOnEveryRefresh() async {
+        var connected = false
+        let source = DeFiSourceProbe(responses: [.success([alpha])])
+        let subject = DeFiPositionsAggregator {
+            connected ? DeFiPositionProviders(sources: [source]) : DeFiPositionProviders(note: "offline")
+        }
+        let before = await subject.load(); connected = true; let after = await subject.load()
+        XCTAssertEqual(before.note, "offline"); XCTAssertEqual(before.rows.map(\.kind), [.empty])
+        XCTAssertNil(after.note); XCTAssertEqual(after.rows, [alpha])
+    }
+
+    func testSeveralFailuresShareOneRowThatNamesThem() async {
+        let failing = [DeFiFeature.staking, .polkamarkt, .staking].enumerated().map { index, feature in
+            DeFiSourceProbe(feature: feature, title: "Source \(index)", responses: [.failure(DeFiProbeError.offline)])
+        }
+        let snapshot = await aggregator(failing + [DeFiSourceProbe(responses: [.success([alpha])])]).load()
+        XCTAssertEqual(snapshot.rows.count, 4)
+        XCTAssertEqual(snapshot.displayRows.map(\.id), ["a", "status:unavailable"])
+        XCTAssertEqual(snapshot.displayRows.last?.subtitle, "Staking and Polkamarkt. Tap to try again.")
+
+        let single = await aggregator([failing[0]]).load()
+        XCTAssertEqual(single.displayRows, single.rows)
     }
 
     func testPreCancelledInvocationCannotInvalidateActiveRefreshCache() async {
@@ -176,4 +240,9 @@ final class DeFiAggregationContractTests: XCTestCase {
         let failed = await subject.load()
         XCTAssertEqual(failed.rows.filter { $0.kind == .position }, [alpha])
     }
+}
+
+private actor DeFiSnapshotRecorder {
+    private(set) var snapshots: [DeFiPositionsSnapshot] = []
+    func append(_ snapshot: DeFiPositionsSnapshot) { snapshots.append(snapshot) }
 }

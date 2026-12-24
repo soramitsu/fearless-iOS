@@ -144,7 +144,7 @@ final class PolkamarktSnapshotCoverageTests: XCTestCase {
     func testAbsentIndexerActivityFailsExplicitlyAndOptionalReadsAreEmpty() async {
         let value = service()
         do {
-            _ = try await value.indexedActivityResult()
+            _ = try await value.loadPositions()
             XCTFail("Missing indexer must fail")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("unavailable"))

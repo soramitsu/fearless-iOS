@@ -13,6 +13,17 @@ final class LiquiditySupplyValidationTests: XCTestCase {
         XCTAssertEqual(preview.availablePools?.first?.pairId, fixture.pair.pairId)
     }
 
+    /// They were dropped, and with no other change to report they never came again.
+    func testBalancesThatArriveBeforeTheScreenAppearsAreKept() throws {
+        let fixture = try LiquiditySupplyFixture(balancesArriveFirst: true)
+        fixture.presenter.didReceivePoolReserves(reserves: fixture.reserves())
+        fixture.presenter.updateFromAmount(2)
+        fixture.presenter.didReceiveFee(100)
+        fixture.presenter.didTapPreviewButton()
+        XCTAssertEqual(fixture.router.previews.last?.baseAssetAmount, 2)
+        XCTAssertEqual(fixture.router.previews.last?.targetAssetAmount, 4)
+    }
+
     func testNegativeBaseAmountCannotReachPreview() throws {
         let fixture = try LiquiditySupplyFixture(); fixture.ready()
         fixture.presenter.updateFromAmount(-1); fixture.presenter.didReceiveFee(100)

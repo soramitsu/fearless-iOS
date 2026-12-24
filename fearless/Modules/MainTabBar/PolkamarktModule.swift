@@ -425,9 +425,29 @@ struct PolkamarktPosition: Equatable, Decodable {
     let shares: String
     let netCollateralPaid: String
     let status: String
+    /// Known only when the position was read from the chain; the indexer does not return it.
+    let question: String?
 
     private enum CodingKeys: String, CodingKey {
         case id, marketId, outcome, shares, netCollateralPaid, status
+    }
+
+    init(
+        id: String,
+        marketId: String,
+        outcome: String,
+        shares: String,
+        netCollateralPaid: String,
+        status: String,
+        question: String?
+    ) {
+        self.id = id
+        self.marketId = marketId
+        self.outcome = outcome
+        self.shares = shares
+        self.netCollateralPaid = netCollateralPaid
+        self.status = status
+        self.question = question
     }
 
     init(from decoder: Decoder) throws {
@@ -438,6 +458,7 @@ struct PolkamarktPosition: Equatable, Decodable {
         shares = try container.polkamarktString(forKey: .shares) ?? "0"
         netCollateralPaid = try container.polkamarktString(forKey: .netCollateralPaid) ?? "0"
         status = try container.decodeIfPresent(String.self, forKey: .status) ?? ""
+        question = nil
     }
 }
 
@@ -1788,6 +1809,11 @@ protocol PolkamarktRuntimeCatalogProviding {
     func markets() async throws -> [PolkamarktRuntimeMarketEntry]
 }
 
+/// Reads one account's positions from the chain, so they stay available while the indexer is down.
+protocol PolkamarktRuntimePositionProviding {
+    func positions(accountId: AccountId) async throws -> [PolkamarktPosition]
+}
+
 struct EmptyPolkamarktRuntimeCatalogProvider: PolkamarktRuntimeCatalogProviding {
     func markets() async throws -> [PolkamarktRuntimeMarketEntry] { [] }
 }
@@ -1830,6 +1856,30 @@ private struct PolkamarktStoredMarket: Decodable {
     }
 }
 
+private struct PolkamarktStoredPosition: Decodable {
+    let yesShares: BigUInt
+    let noShares: BigUInt
+    let netCollateralPaid: BigUInt
+
+    private enum CodingKeys: String, CodingKey { case yesShares, noShares, netCollateralPaid }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        yesShares = try container.decode(StringScaleMapper<BigUInt>.self, forKey: .yesShares).value
+        noShares = try container.decode(StringScaleMapper<BigUInt>.self, forKey: .noShares).value
+        netCollateralPaid = try container.decode(StringScaleMapper<BigUInt>.self, forKey: .netCollateralPaid).value
+    }
+}
+
+private struct PolkamarktStoredOutcome: Decodable {
+    let name: String
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        name = try container.decode(String.self)
+    }
+}
+
 private struct PolkamarktStoredCondition: Decodable {
     let question: Data
 
@@ -1866,9 +1916,9 @@ final class PolkamarktRuntimeStorageCatalogProvider: PolkamarktRuntimeCatalogPro
 
     init?(
         chain: ChainModel,
+        chainRegistry registry: ChainRegistryProtocol = ChainRegistryFacade.sharedRegistry,
         storageFactory: AsyncStorageRequestFactory = AsyncStorageRequestDefault()
     ) {
-        let registry = ChainRegistryFacade.sharedRegistry
         guard let runtimeService = registry.getRuntimeProvider(for: chain.chainId),
               let connection = registry.getConnection(for: chain.chainId) else {
             return nil
@@ -1955,6 +2005,64 @@ final class PolkamarktRuntimeStorageCatalogProvider: PolkamarktRuntimeCatalogPro
                 question: question,
                 category: category
             )
+        }
+    }
+}
+
+extension PolkamarktRuntimeStorageCatalogProvider: PolkamarktRuntimePositionProviding {
+    func positions(accountId: AccountId) async throws -> [PolkamarktPosition] {
+        let factory = try await runtimeService.fetchCoderFactory()
+        guard factory.metadata.getStorageMetadata(in: "Polkamarkt", storageName: "MarketPositions") != nil else {
+            throw PolkamarktServiceError.unavailable("This SORA runtime does not store Polkamarkt positions.")
+        }
+        let markets = try await markets()
+        guard markets.isNotEmpty else { return [] }
+
+        let stored: [StorageResponse<PolkamarktStoredPosition>] = try await storageFactory.queryItems(
+            engine: connection,
+            keyParams: markets.map { [[NMapKeyParam(value: $0.marketId)], [NMapKeyParam(value: accountId)]] },
+            factory: factory,
+            storagePath: .polkamarktMarketPositions
+        )
+        // Rows are matched to markets by position, so a short answer must fail instead of naming the wrong market.
+        guard stored.count == markets.count else { throw PolkamarktServiceError.invalidResponse }
+        let held = zip(markets, stored).compactMap { market, response in response.value.map { (market, $0) } }
+        let winners = try await winningOutcomes(
+            of: held.map(\.0).filter { $0.status == PolkamarktStoredStatus.resolved.rawValue },
+            factory: factory
+        )
+
+        return held.flatMap { market, position -> [PolkamarktPosition] in
+            [("Yes", position.yesShares), ("No", position.noShares)].compactMap { outcome, shares in
+                // A resolved market keeps the losing shares in storage, but they can no longer be paid out.
+                guard shares > .zero, winners[market.marketId].map({ $0 == outcome }) ?? true else { return nil }
+                return PolkamarktPosition(
+                    id: "\(market.marketId)-\(outcome)",
+                    marketId: market.marketId,
+                    outcome: outcome,
+                    shares: String(shares),
+                    netCollateralPaid: String(position.netCollateralPaid),
+                    status: market.status ?? "",
+                    question: market.question
+                )
+            }
+        }
+    }
+
+    private func winningOutcomes(
+        of markets: [PolkamarktRuntimeMarketEntry],
+        factory: RuntimeCoderFactoryProtocol
+    ) async throws -> [String: String] {
+        guard markets.isNotEmpty else { return [:] }
+        let responses: [StorageResponse<PolkamarktStoredOutcome>] = try await storageFactory.queryItems(
+            engine: connection,
+            keyParams: markets.map(\.marketId),
+            factory: factory,
+            storagePath: .polkamarktMarketResolution
+        )
+        guard responses.count == markets.count else { throw PolkamarktServiceError.invalidResponse }
+        return zip(markets, responses).reduce(into: [:]) { result, item in
+            result[item.0.marketId] = item.1.value?.name
         }
     }
 }
@@ -2097,28 +2205,38 @@ final class PolkamarktLiveService {
     }
 
     func positions() async -> [PolkamarktPosition] {
-        guard let account = wallet.fetch(for: chain.accountRequest())?.toAddress() else { return [] }
-        return (try? await indexerClient?.positions(account: account)) ?? []
+        (try? await loadPositions()) ?? []
     }
 
-    func indexedActivity() async -> PolkamarktIndexedAccountActivity {
-        (try? await indexedActivityResult()) ?? PolkamarktIndexedAccountActivity(
-            positions: [],
-            trades: []
-        )
-    }
-
-    func indexedActivityResult() async throws -> PolkamarktIndexedAccountActivity {
-        guard let account = wallet.fetch(for: chain.accountRequest())?.toAddress() else {
+    /// The chain is asked first: it is the record of who holds what. The indexer answers only when the chain cannot.
+    func loadPositions() async throws -> [PolkamarktPosition] {
+        guard let account = wallet.fetch(for: chain.accountRequest()) else {
             throw PolkamarktServiceError.unavailable("Add a SORA account to load Polkamarkt positions.")
         }
-        guard let indexerClient else {
+        if let runtimePositions = runtimeCatalog as? PolkamarktRuntimePositionProviding {
+            do {
+                return try await runtimePositions.positions(accountId: account.accountId)
+            } catch {
+                try Task.checkCancellation()
+                guard indexerClient != nil else { throw error }
+            }
+        }
+        guard let indexerClient, let address = account.toAddress() else {
             throw PolkamarktServiceError.unavailable("The SORA account indexer is unavailable.")
         }
-        async let positions = indexerClient.positions(account: account)
-        async let trades = indexerClient.trades(account: account)
-        let values = try await(positions, trades)
-        return PolkamarktIndexedAccountActivity(positions: values.0, trades: values.1)
+        return try await indexerClient.positions(account: address)
+    }
+
+    /// Positions and trades are read apart, so a missing trade history never hides what the account holds.
+    func indexedActivity() async -> PolkamarktIndexedAccountActivity {
+        async let positions = positions()
+        async let trades = indexedTrades()
+        return await PolkamarktIndexedAccountActivity(positions: positions, trades: trades)
+    }
+
+    private func indexedTrades() async -> [PolkamarktTrade] {
+        guard let address = wallet.fetch(for: chain.accountRequest())?.toAddress() else { return [] }
+        return (try? await indexerClient?.trades(account: address)) ?? []
     }
 
     func claimable(marketId: String) async -> PolkamarktClaimable? {
@@ -2860,7 +2978,7 @@ final class PolkamarktPositionsViewController: UITableViewController {
                 config.secondaryText = "\(PolkamarktMarketDetailViewController.natural(position.shares)) shares · \(position.status)"
             } else {
                 config.text = "No Polkamarkt positions"
-                config.secondaryText = "Positions will appear after an indexed SORA trade."
+                config.secondaryText = "Shares you buy in a market appear here."
             }
         } else if let trade = trades[safe: indexPath.row] {
             config.text = "\(trade.side.capitalized) \(trade.outcome.uppercased()) · market #\(trade.marketId)"

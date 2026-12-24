@@ -51,7 +51,7 @@ final class CovDLiquiditySupplyTests: XCTestCase {
         return CovDModule(chain: chain, presenter: presenter, controller: controller, router: router, interactor: interactor)
     }
 
-    func testSupplyScreenLoadsTermsAndRequestsTheFirstFee() throws {
+    func testSupplyScreenLoadsTermsAndRequestsAFeeOnceAnAmountIsEntered() throws {
         let module = try makeModule()
         let layout = module.controller.rootView
         XCTAssertTrue(module.interactor.output === module.presenter)
@@ -60,10 +60,8 @@ final class CovDLiquiditySupplyTests: XCTestCase {
         module.presenter.didReceivePoolReserves(reserves: CovDLiquidityReserves.make(
             poolId: "\(CovDF.xor)-\(CovDF.val)", reserves: CovDF.planks(100), fee: CovDF.planks(200)
         ))
-        XCTAssertEqual(module.interactor.feeRequests.last?.baseAsset.id, CovDF.xor)
-        XCTAssertEqual(module.interactor.feeRequests.last?.targetAsset.id, CovDF.val)
-        XCTAssertEqual(module.interactor.feeRequests.last?.baseAssetAmount, .zero)
-        XCTAssertEqual(module.interactor.feeRequests.last?.slippage, Decimal(string: "0.5"))
+        XCTAssertTrue(module.interactor.feeRequests.isEmpty, "there is no fee to ask for before an amount is entered")
+        XCTAssertTrue(CovDFixtures.spin { layout.networkFeeView.valueTop.text == "—" })
         XCTAssertTrue(CovDFixtures.spin { layout.rewardTokenView.valueTop.text == "PSWAP" })
         XCTAssertEqual(layout.slippageView.valueTop.text, "0.50%")
         XCTAssertNil(layout.apyView.valueTop.text)
@@ -78,6 +76,13 @@ final class CovDLiquiditySupplyTests: XCTestCase {
         module.controller.didReceiveSwapQuoteReady()
         XCTAssertTrue(layout.swapFromInputView.textField.isUserInteractionEnabled)
         XCTAssertTrue(layout.swapToInputView.textField.isUserInteractionEnabled)
+
+        module.presenter.updateFromAmount(1)
+        XCTAssertEqual(module.interactor.feeRequests.count, 1)
+        XCTAssertEqual(module.interactor.feeRequests.last?.baseAsset.id, CovDF.xor)
+        XCTAssertEqual(module.interactor.feeRequests.last?.targetAsset.id, CovDF.val)
+        XCTAssertEqual(module.interactor.feeRequests.last?.baseAssetAmount, 1)
+        XCTAssertEqual(module.interactor.feeRequests.last?.slippage, Decimal(string: "0.5"))
     }
 
     func testAmountsFollowPoolReservesAndPreviewOpensConfirmation() throws {

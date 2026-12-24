@@ -69,8 +69,8 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     private var amountSource = AmountSource.base
     private var removeInfo: RemoveLiquidityInfo?
     private var reserves: PolkaswapPoolReservesInfo?
-    private var swapFromChainAsset: ChainAsset?
-    private var swapToChainAsset: ChainAsset?
+    private let swapFromChainAsset: ChainAsset?
+    private let swapToChainAsset: ChainAsset?
     private var baseAssetInputResult: AmountInputResult?
     private var baseAssetBalance: Decimal?
     private var targetAssetInputResult: AmountInputResult?
@@ -90,6 +90,10 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     private var dexId: String?
 
     private var loadingCollector = RemoveLiquidityLoadingCollector()
+    private let feeRetry = LiquidityFeeRetry()
+    /// False while there is no amount, or when the fee cannot be estimated until the user changes something.
+    private var isFeeExpected = true
+    private var feeError: ReviewedPolkaswapPoolSubmissionError?
 
     private var baseAssetResultAmount: Decimal? {
         guard let baseAssetInputResult else {
@@ -134,6 +138,9 @@ final class LiquidityPoolRemoveLiquidityPresenter {
         self.confirmViewModelFactory = confirmViewModelFactory
         self.removeInfo = removeInfo
         dexId = liquidityPair.dexId
+        // Known before anything loads: a balance that arrives before the screen appears belongs to one of them.
+        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
+        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
         self.didSubmitTransactionClosure = didSubmitTransactionClosure
 
         self.localizationManager = localizationManager
@@ -180,10 +187,17 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     }
 
     private func refreshFee() {
+        feeRetry.cancel()
         interactor.cancelFeeEstimate()
+        isFeeExpected = true
+        feeError = nil
         networkFee = nil
         loadingCollector.feeReady = false
         provideFeeViewModel()
+        guard removeInfo != nil || (baseAssetResultAmount ?? .zero > 0 && targetAssetResultAmount ?? .zero > 0) else {
+            stopWaitingForFee()
+            return
+        }
         guard let info = removeInfo ?? buildCallParameters() else {
             return
         }
@@ -193,8 +207,10 @@ final class LiquidityPoolRemoveLiquidityPresenter {
 
     private func checkLoadingState() {
         DispatchQueue.main.async { [weak self] in
-            self?.setupView?.setButtonLoadingState(isLoading: self?.loadingCollector.isReady == false)
-            self?.confirmView?.setButtonLoadingState(isLoading: self?.loadingCollector.isReady == false)
+            guard let self else { return }
+            let isLoading = self.isFeeExpected && !self.loadingCollector.isReady
+            self.setupView?.setButtonLoadingState(isLoading: isLoading)
+            self.confirmView?.setButtonLoadingState(isLoading: isLoading)
         }
     }
 
@@ -450,6 +466,29 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     }
 }
 
+// MARK: - Missing fee
+
+private extension LiquidityPoolRemoveLiquidityPresenter {
+    func stopWaitingForFee() {
+        isFeeExpected = false
+        DispatchQueue.main.async { [weak self] in
+            self?.setupView?.didReceiveNetworkFee(fee: BalanceViewModel.noFee)
+        }
+        checkLoadingState()
+    }
+
+    /// Tells why there is no fee, which is also why the action cannot go on.
+    func presentFeeError() -> Bool {
+        guard let feeError, feeError != .insufficientPosition else { return false }
+        router.presentInfo(
+            message: feeError.message(for: selectedLocale),
+            title: R.string.localizable.commonErrorGeneralTitle(preferredLanguages: selectedLocale.rLanguages),
+            from: setupView
+        )
+        return true
+    }
+}
+
 // MARK: - LiquidityPoolRemoveLiquidityConfirmViewOutput
 
 extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityConfirmViewOutput {
@@ -500,9 +539,6 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityCon
 
 extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityViewOutput {
     func handleViewAppeared() {
-        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
-        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
-
         DispatchQueue.main.async {
             self.setupView?.didReceiveNetworkFee(fee: nil)
             self.confirmView?.didReceiveNetworkFee(fee: nil)
@@ -545,8 +581,22 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityVie
         guard let info = buildCallParameters(), info.baseAssetAmount > 0, info.targetAssetAmount > 0 else {
             return
         }
+        guard !presentFeeError() else { return }
 
+        // No fee can be estimated for more than the position holds, so that comes first.
         let validators = [
+            dataValidatingFactory.canPayFeeAndAmount(
+                balanceType: .utility(balance: accountPoolInfo?.baseAssetPooled),
+                feeAndTip: .zero,
+                sendAmount: baseAssetResultAmount,
+                locale: selectedLocale
+            ),
+            dataValidatingFactory.canPayFeeAndAmount(
+                balanceType: .utility(balance: accountPoolInfo?.targetAssetPooled),
+                feeAndTip: .zero,
+                sendAmount: targetAssetResultAmount,
+                locale: selectedLocale
+            ),
             dataValidatingFactory.has(
                 fee: networkFee,
                 locale: selectedLocale,
@@ -558,18 +608,6 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityVie
                 balanceType: .utility(balance: xorBalance),
                 feeAndTip: networkFee,
                 sendAmount: .zero,
-                locale: selectedLocale
-            ),
-            dataValidatingFactory.canPayFeeAndAmount(
-                balanceType: .utility(balance: accountPoolInfo?.baseAssetPooled),
-                feeAndTip: .zero,
-                sendAmount: baseAssetResultAmount,
-                locale: selectedLocale
-            ),
-            dataValidatingFactory.canPayFeeAndAmount(
-                balanceType: .utility(balance: accountPoolInfo?.targetAssetPooled),
-                feeAndTip: .zero,
-                sendAmount: targetAssetResultAmount,
                 locale: selectedLocale
             )
         ]
@@ -669,6 +707,7 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
     }
 
     func didReceiveFee(_ fee: BigUInt) {
+        feeRetry.cancel()
         guard let utilityAsset = chain.utilityAssets().first else {
             return
         }
@@ -683,7 +722,13 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
         logger.customError(error)
         networkFee = nil
         loadingCollector.feeReady = false
+        if setupView != nil, let reason = error as? ReviewedPolkaswapPoolSubmissionError, !reason.isTemporary {
+            feeError = reason
+            stopWaitingForFee()
+            return
+        }
         provideFeeViewModel()
+        feeRetry.schedule { [weak self] in self?.refreshFee() }
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {

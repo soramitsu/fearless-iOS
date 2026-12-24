@@ -67,6 +67,7 @@ final class LiquidityPoolSupplyConfirmPresenter {
     private var submissionState: SubmissionState = .idle
     private var reviewId = UUID()
     private var loadingCollector = SupplyLiquidityConfirmLoadingCollector()
+    private let feeRetry = LiquidityFeeRetry()
 
     // MARK: - Constructors
 
@@ -106,6 +107,7 @@ final class LiquidityPoolSupplyConfirmPresenter {
     // MARK: - Private methods
 
     private func refreshFee() {
+        feeRetry.cancel()
         reviewId = UUID()
         if submissionState == .authorizing { submissionState = .idle }
         networkFee = nil
@@ -359,15 +361,18 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmViewOut
 
 extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInteractorOutput {
     func didReceivePoolAPY(apyInfo: PoolApyInfo?) {
-        self.apyInfo = apyInfo
+        self.apyInfo = apyInfo ?? .unavailable
         provideViewModel()
     }
 
     func didReceivePoolApyError(error: Error) {
         logger.customError(error)
+        apyInfo = apyInfo ?? .unavailable
+        provideViewModel()
     }
 
     func didReceiveFee(_ fee: BigUInt) {
+        feeRetry.cancel()
         guard let utilityAsset = chain.utilityAssets().first else {
             return
         }
@@ -384,6 +389,7 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInterac
         networkFee = nil
         loadingCollector.feeReady = false
         provideFeeViewModel()
+        feeRetry.schedule { [weak self] in self?.refreshFee() }
         checkLoadingState()
     }
 

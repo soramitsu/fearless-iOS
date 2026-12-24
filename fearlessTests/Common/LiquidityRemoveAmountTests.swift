@@ -110,8 +110,9 @@ final class LiquidityRemoveAmountTests: XCTestCase {
         fixture.ready()
         fixture.presenter.didReceiveUserPool(pool: nil)
         fixture.presenter.selectFromAmountPercentage(1)
-        let info = try XCTUnwrap(fixture.interactor.fees.last)
-        XCTAssertEqual(info.baseAssetAmount, 0)
-        XCTAssertEqual(info.targetAssetAmount, 0)
+        fixture.presenter.didReceiveFee(100)
+        fixture.presenter.didTapPreviewButton()
+        XCTAssertTrue(fixture.interactor.fees.isEmpty)
+        XCTAssertTrue(fixture.router.previews.isEmpty)
     }
 }

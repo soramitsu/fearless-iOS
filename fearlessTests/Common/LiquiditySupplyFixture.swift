@@ -14,7 +14,7 @@ final class LiquiditySupplyFixture {
     let presenter: LiquidityPoolSupplyPresenter
     let pair: LiquidityPair
 
-    init(availablePairs: Bool = true) throws {
+    init(availablePairs: Bool = true, balancesArriveFirst: Bool = false) throws {
         pair = LiquidityPair(
             pairId: "aaa-bbb",
             chainId: data.chain.chainId,
@@ -31,18 +31,23 @@ final class LiquiditySupplyFixture {
             availablePairs: availablePairs ? [pair] : nil, didSubmitTransactionClosure: { _ in }
         )
         presenter.didLoad(view: view)
+        if balancesArriveFirst { receiveBalances() }
         presenter.handleViewAppeared()
     }
 
     func ready() {
+        receiveBalances()
+        presenter.didReceivePoolReserves(reserves: reserves())
+        presenter.didReceiveFee(100)
+    }
+
+    func receiveBalances() {
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 100_000)), for: data.from)
         presenter.didReceiveAccountInfo(
             result: .success(AccountInfo(ethBalance: 2_000_000)),
             for: data.toAsset
         )
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 10000)), for: data.native)
-        presenter.didReceivePoolReserves(reserves: reserves())
-        presenter.didReceiveFee(100)
     }
 
     func readyForPreview() {

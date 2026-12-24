@@ -260,7 +260,7 @@ final class CovDLiquidityPositionLoaderTests: XCTestCase {
         let rows = try await source.loadPositions()
         XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(rows.first?.feature, .liquidityPools)
-        XCTAssertEqual(rows.first?.title, "XOR / VAL liquidity")
+        XCTAssertEqual(rows.first?.title, "XOR / VAL")
 
         harness.upstream.error = CovDTestError.offline
         do {

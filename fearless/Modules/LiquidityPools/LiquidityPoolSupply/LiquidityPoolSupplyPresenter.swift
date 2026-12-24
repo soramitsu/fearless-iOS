@@ -58,8 +58,8 @@ final class LiquidityPoolSupplyPresenter {
     private var didSubmitTransactionClosure: (String) -> Void
 
     private let wallet: MetaAccountModel
-    private var swapFromChainAsset: ChainAsset?
-    private var swapToChainAsset: ChainAsset?
+    private let swapFromChainAsset: ChainAsset?
+    private let swapToChainAsset: ChainAsset?
     private var prices: [PriceData]?
     private var pairs: [LiquidityPair]?
 
@@ -84,6 +84,10 @@ final class LiquidityPoolSupplyPresenter {
     private var swapVariant: SwapVariant = .desiredInput
 
     private var loadingCollector = SupplyLiquidityLoadingCollector()
+    private let feeRetry = LiquidityFeeRetry()
+    /// False while there is no amount, or when the fee cannot be estimated until the user changes something.
+    private var isFeeExpected = true
+    private var feeError: ReviewedPolkaswapPoolSubmissionError?
 
     private var baseAssetResultAmount: Decimal? {
         guard let baseAssetInputResult else {
@@ -126,6 +130,9 @@ final class LiquidityPoolSupplyPresenter {
         self.viewModelFactory = viewModelFactory
         pairs = availablePairs
         dexId = liquidityPair.dexId
+        // Known before anything loads: a balance that arrives before the screen appears belongs to one of them.
+        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
+        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
         self.didSubmitTransactionClosure = didSubmitTransactionClosure
 
         self.localizationManager = localizationManager
@@ -146,10 +153,17 @@ final class LiquidityPoolSupplyPresenter {
     }
 
     private func refreshFee() {
+        feeRetry.cancel()
         interactor.cancelFeeEstimate()
+        isFeeExpected = true
+        feeError = nil
         networkFee = nil
         loadingCollector.feeReady = false
         provideFeeViewModel()
+        guard baseAssetResultAmount ?? .zero > 0, targetAssetResultAmount ?? .zero > 0 else {
+            stopWaitingForFee()
+            return
+        }
         let chainAssets = Array(chain.assets)
         guard
             let dexId,
@@ -180,8 +194,28 @@ final class LiquidityPoolSupplyPresenter {
 
     private func checkLoadingState() {
         DispatchQueue.main.async { [weak self] in
-            self?.view?.setButtonLoadingState(isLoading: self?.loadingCollector.isReady == false)
+            guard let self else { return }
+            self.view?.setButtonLoadingState(isLoading: self.isFeeExpected && !self.loadingCollector.isReady)
         }
+    }
+
+    private func stopWaitingForFee() {
+        isFeeExpected = false
+        DispatchQueue.main.async { [weak self] in
+            self?.view?.didReceiveNetworkFee(fee: BalanceViewModel.noFee)
+        }
+        checkLoadingState()
+    }
+
+    /// Tells why there is no fee, which is also why the action cannot go on.
+    private func presentFeeError() -> Bool {
+        guard let feeError, feeError != .insufficientPosition else { return false }
+        router.presentInfo(
+            message: feeError.message(for: selectedLocale),
+            title: R.string.localizable.commonErrorGeneralTitle(preferredLanguages: selectedLocale.rLanguages),
+            from: view
+        )
+        return true
     }
 
     private func runLoadingState() {
@@ -306,9 +340,6 @@ final class LiquidityPoolSupplyPresenter {
     }
 
     private func provideInitialData() {
-        swapFromChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.baseAssetId })
-        swapToChainAsset = chain.chainAssets.first(where: { $0.asset.currencyId == liquidityPair.targetAssetId })
-
         if pairs == nil {
             interactor.fetchPools()
         }
@@ -432,6 +463,7 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyViewOutput {
               reserves?.reserves.fee ?? 0 > 0 else {
             return
         }
+        guard !presentFeeError() else { return }
         let baseAssetFee = swapFromChainAsset?.isUtility == true ? networkFee : .zero
         let targetAssetFee = swapToChainAsset?.isUtility == true ? networkFee : .zero
 
@@ -530,15 +562,18 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
     }
 
     func didReceivePoolAPY(apyInfo: PoolApyInfo?) {
-        self.apyInfo = apyInfo
+        self.apyInfo = apyInfo ?? .unavailable
         provideViewModel()
     }
 
     func didReceivePoolApyError(error: Error) {
         logger.customError(error)
+        apyInfo = apyInfo ?? .unavailable
+        provideViewModel()
     }
 
     func didReceiveFee(_ fee: BigUInt) {
+        feeRetry.cancel()
         guard let utilityAsset = chain.utilityAssets().first else {
             return
         }
@@ -554,7 +589,13 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
         logger.customError(error)
         networkFee = nil
         loadingCollector.feeReady = false
+        if let reason = error as? ReviewedPolkaswapPoolSubmissionError, !reason.isTemporary {
+            feeError = reason
+            stopWaitingForFee()
+            return
+        }
         provideFeeViewModel()
+        feeRetry.schedule { [weak self] in self?.refreshFee() }
     }
 
     func didReceivePricesData(result: Result<[PriceData], Error>) {

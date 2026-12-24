@@ -149,10 +149,14 @@ extension AvailableLiquidityPoolsListPresenter: AvailableLiquidityPoolsListInter
 
     func didReceivePoolsReservesError(error: Error) {
         logger.customError(error)
+        reserves = reserves ?? CachedStorageResponse(value: [], type: .remote)
+        provideViewModel()
     }
 
     func didReceivePoolsApyError(error: Error) {
         logger.customError(error)
+        apy = apy ?? []
+        provideViewModel()
     }
 }
 

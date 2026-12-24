@@ -143,8 +143,8 @@ final class CovDDeFiAggregatorTests: XCTestCase {
         XCTAssertEqual(source.feature, .liquidityPools)
         XCTAssertEqual(source.title, "Liquidity pools")
         let rows = try await source.loadPositions()
-        XCTAssertEqual(rows.first?.title, "XOR / VAL liquidity")
-        XCTAssertTrue(rows.first?.subtitle.hasPrefix("Pooled 1 XOR · 2 VAL · 0.5% share · SORA 0x02000000…000000 / 0x02000400…000000") == true)
+        XCTAssertEqual(rows.first?.title, "XOR / VAL")
+        XCTAssertEqual(rows.first?.subtitle, "1 XOR + 2 VAL")
 
         let errors: [SoraLiquidityPoolPositionError] = [
             .snapshotUnavailable, .assetUnavailable(assetId: "a"), .identityMismatch(poolId: "p"), .balanceUnavailable(poolId: "p")
@@ -175,7 +175,7 @@ final class CovDDeFiHubControllerTests: XCTestCase {
     func testHubListsLoadedPositionsAndAllOpportunities() throws {
         let stale = DeFiHubPositionRow(
             id: "status:farming:stale", feature: .farming, kind: .status, title: "Demeter positions are stale",
-            subtitle: "x", freshness: .stale
+            subtitle: "Showing your last loaded positions.", freshness: .stale
         )
         let source = CovDDeFiSourceStub(feature: .staking, title: "Staking", results: [.success([
             DeFiHubPositionRow(id: "p", feature: .polkamarkt, kind: .position, title: "Market #1 · YES", subtitle: "1 shares · Open")
@@ -197,14 +197,11 @@ final class CovDDeFiHubControllerTests: XCTestCase {
             NSLocalizedString("ux.explore_earn", value: "Explore ways to earn", comment: "")
         )
 
-        XCTAssertTrue(CovDFixtures.spin { CovDFixtures.cellTexts(table, section: 0).count == 2 })
+        XCTAssertTrue(CovDFixtures.spin { CovDFixtures.cellTexts(table, section: 0).first?.0 == "Market #1 · YES" })
         let positions = CovDFixtures.cellTexts(table, section: 0)
         XCTAssertEqual(positions.map(\.0), ["Market #1 · YES", "Demeter positions are stale"])
         XCTAssertEqual(positions[0].1, "1 shares · Open")
-        XCTAssertEqual(
-            positions[1].1,
-            NSLocalizedString("ux.positions_stale", value: "Showing your last loaded positions. Try again to update them.", comment: "")
-        )
+        XCTAssertEqual(positions[1].1, "Showing your last loaded positions.")
 
         let opportunities = CovDFixtures.cellTexts(table, section: 1)
         XCTAssertEqual(opportunities.map(\.0), ["Staking", "Nomination pools", "Liquidity pools", "Farming", "Polkamarkt"])
@@ -235,9 +232,9 @@ final class CovDDeFiHubControllerTests: XCTestCase {
         XCTAssertEqual(CovDFixtures.cellTexts(table, section: 1).count, 5)
         CovDFixtures.spin(timeout: 1) { CovDFixtures.cellTexts(table, section: 0).first?.0 != "Loading positions…" }
         let titles = CovDFixtures.cellTexts(table, section: 0).compactMap(\.0)
-        // The registry's own sources may still be loading; otherwise every row explains a missing provider.
+        // This wallet has no Substrate account, so there is nothing to read and the row must say so.
         XCTAssertTrue(
-            titles == ["Loading positions…"] || titles.allSatisfy { $0.hasSuffix("unavailable") || $0.hasSuffix("stale") },
+            titles == ["Loading positions…"] || titles == ["Positions were not checked"],
             titles.joined(separator: ", ")
         )
     }

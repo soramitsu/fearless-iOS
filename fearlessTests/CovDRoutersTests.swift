@@ -24,9 +24,17 @@ final class CovDRoutersTests: XCTestCase {
     private var window: UIWindow?
 
     override func tearDown() {
+        finishTransition()
         CovDFixtures.tearDown(window)
         window = nil
         super.tearDown()
+    }
+
+    /// Replacing a stack in the middle of a push keeps its screens in memory, where they go on reading and retrying.
+    private func finishTransition() {
+        guard let navigation = window?.rootViewController as? UINavigationController,
+              navigation.presentedViewController == nil else { return }
+        CovDFixtures.spin { navigation.transitionCoordinator == nil }
     }
 
     /// Hosts a fresh navigation stack in the test window and returns it with its root.
@@ -34,6 +42,7 @@ final class CovDRoutersTests: XCTestCase {
         let root = CovDHostController()
         let navigation = UINavigationController(rootViewController: root)
         if let window {
+            finishTransition()
             window.rootViewController?.dismiss(animated: false)
             window.rootViewController = navigation
             window.layoutIfNeeded()
@@ -62,13 +71,13 @@ final class CovDRoutersTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController is LiquidityPoolDetailsViewController)
 
         (navigation, root) = try freshStack()
-        LiquidityPoolDetailsRouter().showSupplyFlow(
+        LiquidityPoolDetailsRouter(isDisclaimerAccepted: { true }).showSupplyFlow(
             liquidityPair: pair, chain: chain, wallet: wallet, availablePairs: [pair], didSubmitTransactionClosure: { _ in }, from: root
         )
         XCTAssertTrue(navigation.topViewController is LiquidityPoolSupplyViewController)
 
         (navigation, root) = try freshStack()
-        LiquidityPoolDetailsRouter().showRemoveFlow(
+        LiquidityPoolDetailsRouter(isDisclaimerAccepted: { true }).showRemoveFlow(
             liquidityPair: pair, chain: chain, wallet: wallet, didSubmitTransactionClosure: { _ in }, from: root
         )
         XCTAssertTrue(navigation.topViewController is LiquidityPoolRemoveLiquidityViewController)
@@ -94,6 +103,35 @@ final class CovDRoutersTests: XCTestCase {
         (navigation, root) = try freshStack()
         LiquidityPoolsOverviewRouter().showAllUserPools(chain: chain, wallet: wallet, from: root, moduleOutput: nil)
         XCTAssertTrue(navigation.topViewController is LiquidityPoolsListViewController)
+    }
+
+    func testLiquidityFormOpensOnlyAfterTheDisclaimerIsAccepted() throws {
+        let chain = CovDLiquidityFixtures.chain(chainId: PolkamarktConstants.soraChainId)
+        let (navigation, root) = try freshStack()
+        let router = LiquidityPoolDetailsRouter(isDisclaimerAccepted: { false })
+        router.showRemoveFlow(
+            liquidityPair: CovDLiquidityFixtures.pair(chain), chain: chain, wallet: CovDFixtures.wallet(),
+            didSubmitTransactionClosure: { _ in }, from: root
+        )
+        let disclaimer = try XCTUnwrap(presented(by: root) as? PolkaswapDisclaimerViewController)
+        XCTAssertEqual(navigation.viewControllers, [root])
+
+        let closed = expectation(description: "disclaimer closed")
+        XCTAssertTrue(CovDFixtures.spin { !disclaimer.isBeingPresented })
+        PolkaswapDisclaimerRouter().dismiss(view: disclaimer) {
+            XCTAssertNil(root.presentedViewController)
+            router.disclaimerDidRead()
+            closed.fulfill()
+        }
+        XCTAssertEqual(navigation.viewControllers, [root])
+        wait(for: [closed], timeout: 10)
+        let form = try XCTUnwrap(navigation.topViewController as? LiquidityPoolRemoveLiquidityViewController)
+        XCTAssertTrue(
+            CovDFixtures.spin { CovDFixtures.allLabels(in: form.view).contains { $0.text == "XOR" } },
+            "the form fills in its tokens when it appears, which it does not notice under another screen"
+        )
+        router.disclaimerDidRead()
+        XCTAssertEqual(navigation.viewControllers.count, 2)
     }
 
     func testLiquidityRoutersStayPutWhenTheChainCannotHostTheFlow() throws {

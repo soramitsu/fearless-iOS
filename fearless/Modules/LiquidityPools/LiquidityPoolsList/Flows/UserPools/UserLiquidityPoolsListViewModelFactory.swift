@@ -53,14 +53,14 @@ final class UserLiquidityPoolsListViewModelFactoryDefault: UserLiquidityPoolsLis
             let targetAssetIconViewModel = RemoteImageViewModel(url: targetAsset.icon)
 
             let iconsViewModel = TokenPairsIconViewModel(firstTokenIconViewModel: baseAssetIconViewModel, secondTokenIconViewModel: targetAssetIconViewModel)
-            let tokenPairName = "\(baseAsset.symbol.uppercased())-\(targetAsset.symbol.uppercased())"
+            let tokenPairName = "\(baseAsset.symbol.uppercased()) / \(targetAsset.symbol.uppercased())"
 
             let reservesAddress = pair.reservesId
                 .flatMap { try? LiquidityPoolReservesId.address(from: $0, chain: chain) }
             let rewardTokenNameLabelText = R.string.localizable.lpRewardTokenText(rewardAsset.symbol.uppercased(), preferredLanguages: locale.rLanguages)
-            let apyInfo = apyInfos?.first(where: { $0.poolId == reservesAddress })
-            let apyValue = apyInfo?.apy
-            let apyLabelText = apyValue.flatMap { NumberFormatter.percentAPY.stringFromDecimal($0) }
+            let apyLabelText = apyInfos.map { infos in
+                (infos.first { $0.poolId == reservesAddress } ?? .unavailable).displayText
+            }
 
             let baseAssetPrice = baseAsset.getPrice(for: wallet.selectedCurrency)
             let targetAssetPrice = targetAsset.getPrice(for: wallet.selectedCurrency)
@@ -72,30 +72,23 @@ final class UserLiquidityPoolsListViewModelFactoryDefault: UserLiquidityPoolsLis
                 baseAssetPrice: baseAssetPrice,
                 targetAssetPrice: targetAssetPrice
             )
-            let reservesString = reservesValue.flatMap { fiatFormatter.stringFromDecimal($0) }
-            let reservesLabelText: String? = reservesString.flatMap { "\($0) TVL" }
+            let reservesLabelText = reserves.map { _ in
+                "\(reservesValue.flatMap { fiatFormatter.stringFromDecimal($0) } ?? DeFiAmountFormatting.unknown) TVL"
+            }
 
-            let numberFormatter = NumberFormatter.decimalFormatter(precision: 3, rounding: .floor)
-            let baseAssetPooledText = pair.baseAssetPooled
-                .flatMap {
-                    numberFormatter.stringFromDecimal($0)
-                }.flatMap {
-                    "\($0) \(targetAsset.symbol.uppercased())"
-                }
-
-            let targetAssetPooledText = pair.targetAssetPooled
-                .flatMap {
-                    numberFormatter.stringFromDecimal($0)
-                }.flatMap {
-                    "\($0) \(targetAsset.symbol.uppercased())"
-                }
+            let baseAssetPooledText = pair.baseAssetPooled.map {
+                "\(DeFiAmountFormatting.amount($0, locale: locale)) \(baseAsset.symbol.uppercased())"
+            }
+            let targetAssetPooledText = pair.targetAssetPooled.map {
+                "\(DeFiAmountFormatting.amount($0, locale: locale)) \(targetAsset.symbol.uppercased())"
+            }
 
             let stakingStatusLabelText: String? = baseAssetPooledText.flatMap {
                 guard let targetAssetPooledText = targetAssetPooledText else {
                     return nil
                 }
 
-                return "\($0) - \(targetAssetPooledText)"
+                return "\($0) + \(targetAssetPooledText)"
             }
 
             return LiquidityPoolListCellModel(
@@ -113,7 +106,7 @@ final class UserLiquidityPoolsListViewModelFactoryDefault: UserLiquidityPoolsLis
                 return true
             }
 
-            return $0.tokenPairNameLabelText?.lowercased().contains(searchText.lowercased()) == true
+            return $0.matches(searchText)
         }
 
         let filteredViewModels = type == .embed ? poolViewModels?.prefix(5).compactMap { $0 } : poolViewModels

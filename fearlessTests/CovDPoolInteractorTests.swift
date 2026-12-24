@@ -254,6 +254,41 @@ final class CovDPoolInteractorTests: XCTestCase {
         XCTAssertTrue(missingOutput.errors["users"]?.first is ChainAccountFetchingError)
         XCTAssertTrue(missingOutput.errors["issuance"]?.first is CommonError)
     }
+
+    /// A read that failed as the screen opened used to leave it without amounts until it was opened again.
+    func testLiquidityScreensRecoverFromAFailedRead() throws {
+        let normalDelay = LiquidityFeeRetry.delay
+        LiquidityFeeRetry.delay = 0.05
+        defer { LiquidityFeeRetry.delay = normalDelay }
+        let fixture = try CovDPoolHarness()
+        fixture.storage.error = CovDTestError.offline
+        fixture.upstream.error = CovDTestError.offline
+        let removalOutput = CovDPoolOutputSpy(), supplyOutput = CovDPoolOutputSpy()
+        let removal = LiquidityPoolRemoveLiquidityInteractor(
+            lpOperationService: CovDPoolOperationStub(), lpDataService: fixture.service, liquidityPair: fixture.pair,
+            chain: fixture.chain, accountInfoSubscriptionAdapter: CovDAccountSubscriptionSpy(), wallet: CovDFixtures.wallet()
+        )
+        let supply = LiquidityPoolSupplyInteractor(
+            lpOperationService: CovDPoolOperationStub(), lpDataService: fixture.service, liquidityPair: fixture.pair,
+            chain: fixture.chain, accountInfoSubscriptionAdapter: CovDAccountSubscriptionSpy()
+        )
+        removal.setup(with: removalOutput)
+        supply.setup(with: supplyOutput)
+        XCTAssertTrue(CovDFixtures.spin { removalOutput.errors.count == 3 && supplyOutput.errors["reserves"] != nil })
+        CovDFixtures.spin(timeout: 0.4) { false }
+        for errors in [removalOutput.errors["reserves"], removalOutput.errors["users"], removalOutput.errors["issuance"], supplyOutput.errors["reserves"]] {
+            XCTAssertEqual(errors?.count, 1, "the failure is reported once")
+        }
+
+        fixture.storage.error = nil
+        fixture.upstream.error = nil
+        XCTAssertTrue(CovDFixtures.spin {
+            !removalOutput.reserves.isEmpty && !removalOutput.users.isEmpty && !removalOutput.issuances.isEmpty && !supplyOutput.reserves.isEmpty
+        })
+        XCTAssertEqual(removalOutput.users.first??.first?.baseAssetPooled, 4)
+        XCTAssertEqual(removalOutput.issuances.first ?? nil, 500)
+    }
+
     func testSupplyConfirmationDeliversApyForNativeAvailablePoolAddressFormat() throws {
         let fixture = try CovDPoolHarness()
         let address = try fearless.AddressFactory.address(for: fixture.reserveId, chain: fixture.chain)

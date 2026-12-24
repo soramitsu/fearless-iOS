@@ -42,6 +42,7 @@ public final class PolkaswapAPYWorkerDefault: PolkaswapAPYWorker {
     enum Constants {
         static let pageSize = 100
         static let maximumPages = 50
+        static let maximumAttempts = 4
         static let maximumCursorBytes = 4096
         static let maximumIdentifierBytes = 256
         static let maximumValueBytes = 64
@@ -67,6 +68,7 @@ public final class PolkaswapAPYWorkerDefault: PolkaswapAPYWorker {
 
     private let endpoint: URL
     private let session: URLSession
+    private let retryDelay: TimeInterval
 
     /// One session for every worker: a URLSession keeps its delegate until invalidated, and
     /// screens build a new worker each time they open.
@@ -74,10 +76,12 @@ public final class PolkaswapAPYWorkerDefault: PolkaswapAPYWorker {
 
     public init(
         endpoint: URL = PolkaswapAPYWorkerDefault.soraIndexerURL,
-        session: URLSession? = nil
+        session: URLSession? = nil,
+        retryDelay: TimeInterval = 1.5
     ) {
         self.endpoint = endpoint
         self.session = session ?? Self.sharedSession
+        self.retryDelay = retryDelay
     }
 
     public func getAPYInfo() async throws -> [PolkaswapPoolStrategicBonusApy] {
@@ -85,6 +89,19 @@ public final class PolkaswapAPYWorkerDefault: PolkaswapAPYWorker {
             throw PolkaswapAPYWorkerError.invalidEndpoint
         }
 
+        // The indexer refuses to continue a list once its data has moved on, every few seconds,
+        // and asks for the list to be read again from the start.
+        for _ in 1 ..< Constants.maximumAttempts {
+            do {
+                return try await readAllPages()
+            } catch PolkaswapAPYWorkerError.indexerError {
+                try await Task.sleep(nanoseconds: UInt64(retryDelay * 1_000_000_000))
+            }
+        }
+        return try await readAllPages()
+    }
+
+    private func readAllPages() async throws -> [PolkaswapPoolStrategicBonusApy] {
         var values: [PolkaswapPoolStrategicBonusApy] = []
         var seenIdentifiers = Set<String>()
         var seenCursors = Set<String>()

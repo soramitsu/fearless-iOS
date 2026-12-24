@@ -55,6 +55,12 @@ class ConnectionPoolTests: XCTestCase {
         XCTAssertNil(pool.getConnection(for: chainId))
     }
 
+    /// Making it on first use is a race that ends in a crash, which a test could only catch by luck.
+    func testTheConnectionQueueExistsBeforeTheFirstConnection() {
+        let factory = Mirror(reflecting: ConnectionFactory(logger: SilentSubstrateLogger()))
+        XCTAssertTrue(factory.descendant("processingQueue") is DispatchQueue)
+    }
+
     func testAtomicConnectionLookupKeepsSnapshotDuringConcurrentReset() {
         let pool = ConnectionPool(connectionFactory: RecordingSubstrateFactory())
         let first = MockConnection()

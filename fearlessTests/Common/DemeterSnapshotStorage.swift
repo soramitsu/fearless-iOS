@@ -58,8 +58,8 @@ actor DemeterSnapshotStorage: AsyncStorageRequestFactory {
     func queryItems<T: Decodable>(
         engine _: JSONRPCEngine, keyParams _: [[[any NMapKeyParamProtocol]]],
         factory _: RuntimeCoderFactoryProtocol,
-        storagePath _: fearless.StorageCodingPath, at _: Data?
-    ) async throws -> [StorageResponse<T>] { throw unsupported() }
+        storagePath: fearless.StorageCodingPath, at _: Data?
+    ) async throws -> [StorageResponse<T>] { try response(storagePath) }
 
     // Required by AsyncStorageRequestFactory.
     // swiftlint:disable:next function_parameter_count

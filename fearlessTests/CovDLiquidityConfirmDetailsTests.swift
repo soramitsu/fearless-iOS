@@ -167,7 +167,7 @@ final class CovDLiquidityDetailsTests: XCTestCase {
         XCTAssertTrue(interactor.output === presenter)
         presenter.didReceiveLiquidityPair(liquidityPair: pair)
         let layout = controller.rootView
-        XCTAssertEqual(layout.pairTitleLabel.text, "XOR › VAL")
+        XCTAssertEqual(layout.pairTitleLabel.text, "XOR / VAL")
         XCTAssertTrue(layout.reservesView.valueTop.text?.contains("700") == true, layout.reservesView.valueTop.text ?? "nil")
         XCTAssertNotNil(layout.apyView.valueTop.text)
         XCTAssertEqual(layout.rewardTokenView.valueTop.text, "PSWAP")
@@ -223,6 +223,10 @@ final class CovDLiquidityDetailsTests: XCTestCase {
         XCTAssertTrue(controller.rootView.removeButton.isHidden)
         XCTAssertTrue(controller.rootView.baseAssetPooledView.isHidden)
         XCTAssertNil(controller.rootView.reservesView.valueTop.text)
+        // Loading ended without a value, so the placeholders must end too.
+        XCTAssertEqual(controller.rootView.apyView.valueTop.text, "—")
+        available.didReceivePoolReservesError(error: DeFiProbeError.offline)
+        XCTAssertEqual(controller.rootView.reservesView.valueTop.text, "—")
 
         let initial = make(.initial)
         initial.supplyButtonClicked()

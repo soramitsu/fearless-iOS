@@ -10,6 +10,64 @@ import SSFUtils
 import SSFXCM
 import BigInt
 
+/// Asks for a fee again after it could not be loaded. Without a fee nothing can be confirmed,
+/// so a screen that asked only once would wait forever.
+final class LiquidityFeeRetry {
+    static var delay: TimeInterval = 5
+    private var work: DispatchWorkItem?
+
+    func schedule(_ action: @escaping () -> Void) {
+        cancel()
+        let work = DispatchWorkItem(block: action)
+        self.work = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.delay, execute: work)
+    }
+
+    func cancel() {
+        work?.cancel()
+        work = nil
+    }
+}
+
+/// Reads again after a failure for as long as the screen is open, so one failed read does not leave it without
+/// amounts for good. Only the first failure is reported. Both callbacks run on the main thread.
+enum LiquidityReadRetry {
+    static func start(
+        while isNeeded: @escaping () -> Bool,
+        read: @escaping () async throws -> Void,
+        onFailure: @escaping (Error) -> Void
+    ) {
+        Task {
+            var isReported = false
+            while true {
+                do {
+                    try await read()
+                    return
+                } catch {
+                    if !isReported { await MainActor.run { onFailure(error) } }
+                    isReported = true
+                }
+                try? await Task.sleep(nanoseconds: UInt64(LiquidityFeeRetry.delay * 1_000_000_000))
+                guard await MainActor.run(body: isNeeded) else { return }
+            }
+        }
+    }
+}
+
+extension BalanceViewModel {
+    /// Shown for the fee when none is being loaded: without an amount there is nothing to estimate.
+    static let noFee = BalanceViewModel(amount: DeFiAmountFormatting.unknown, price: nil)
+}
+
+extension PoolApyInfo {
+    /// The yield was requested and there is none to show. Nil means it is still loading.
+    static let unavailable = PoolApyInfo(poolId: "", apy: nil)
+
+    var displayText: String {
+        apy.flatMap { NumberFormatter.percentAPY.stringFromDecimal($0) } ?? DeFiAmountFormatting.unknown
+    }
+}
+
 protocol LiquidityPoolsModelFactory {
     func buildReserves(
         pool: LiquidityPair,
@@ -362,6 +420,20 @@ enum ReviewedPolkaswapPoolSubmissionError: LocalizedError, Equatable {
     case balanceUnavailable
     case insufficientAsset
     case insufficientFee
+
+    /// The node or the chain data was not ready, so asking again can succeed without the user changing anything.
+    var isTemporary: Bool {
+        switch self {
+        case .runtimeUnavailable, .poolUnavailable, .positionUnavailable, .balanceUnavailable: return true
+        default: return false
+        }
+    }
+
+    func message(for locale: Locale) -> String {
+        self == .signerUnavailable
+            ? R.string.localizable.earnNo_signing_key(preferredLanguages: locale.rLanguages)
+            : localizedDescription
+    }
 
     var errorDescription: String? {
         switch self {

@@ -21,6 +21,11 @@ final class CovDDisclaimerRouterSpy: PolkaswapDisclaimerRouterInput {
     private(set) var webURLs: [URL] = []
 
     func dismiss(view _: ControllerBackedProtocol?) { dismissCount += 1 }
+    func dismiss(view _: ControllerBackedProtocol?, completion: @escaping () -> Void) {
+        dismissCount += 1
+        completion()
+    }
+
     func showWeb(url: URL, from _: ControllerBackedProtocol, style _: WebPresentableStyle) { webURLs.append(url) }
 }
 
@@ -154,6 +159,14 @@ final class CovDPolkaswapSettingsTests: XCTestCase {
         let viewModel = PolkaswapDisclaimerViewModelFactory().buildViewModel(locale: Locale(identifier: "en_US"), delegate: presenter)
         XCTAssertFalse(viewModel.firstParagraph.string.isEmpty)
         XCTAssertFalse(viewModel.importantParagraph.string.isEmpty)
+        for (language, word) in [("en", "IMPORTANT:"), ("ja", "重要："), ("pt-PT", "")] {
+            let text = PolkaswapDisclaimerViewModelFactory()
+                .buildViewModel(locale: Locale(identifier: language), delegate: presenter).importantParagraph
+            var highlighted = NSRange()
+            let color = text.attribute(.foregroundColor, at: 0, effectiveRange: &highlighted) as? UIColor
+            XCTAssertEqual(color == R.color.colorOrange()!, !word.isEmpty, language)
+            if !word.isEmpty { XCTAssertEqual((text.string as NSString).substring(with: highlighted), word) }
+        }
         XCTAssertFalse(viewModel.fourthParagraph.string.isEmpty)
         XCTAssertNotNil(PolkaswapDisclaimerAssembly.configureModule(moduleOutput: output))
     }

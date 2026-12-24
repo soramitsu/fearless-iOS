@@ -83,6 +83,41 @@ final class LiquidityPoolsListTests: XCTestCase {
         XCTAssertEqual(cursors.last as? String, "cursor-1")
     }
 
+    func testStartsAgainWhenTheIndexerMovesOnBetweenPages() async throws {
+        var cursors: [String?] = []
+        PoolApyURLProtocolMock.requestHandler = { request in
+            let variables = try XCTUnwrap(Self.jsonBody(request)["variables"] as? [String: Any])
+            let cursor = variables["after"] as? String
+            cursors.append(cursor)
+            if cursors.count == 2 {
+                return (Self.response(status: 200), Data(#"{"errors":[{"message":"restart pagination"}]}"#.utf8))
+            }
+            return try Self.page(
+                nodes: [["id": cursor == nil ? "p1" : "p2", "strategicBonusApy": "0.5"]],
+                hasNextPage: cursor == nil,
+                endCursor: "next"
+            )
+        }
+
+        let values = try await makeWorker().getAPYInfo()
+
+        XCTAssertEqual(values.map(\.id), ["p1", "p2"])
+        XCTAssertEqual(cursors, [nil, "next", nil, "next"])
+    }
+
+    func testStopsAskingAnIndexerThatKeepsFailing() async {
+        PoolApyURLProtocolMock.requestHandler = { _ in
+            (Self.response(status: 200), Data(#"{"errors":[{"message":"not ready"}]}"#.utf8))
+        }
+        do {
+            _ = try await makeWorker().getAPYInfo()
+            XCTFail("The failure must be reported")
+        } catch {
+            XCTAssertEqual(error as? PolkaswapAPYWorkerError, .indexerError)
+        }
+        XCTAssertEqual(PoolApyURLProtocolMock.requestCount, 4)
+    }
+
     func testRefusesEveryOtherEndpointBeforeAnyNetworkAccess() async {
         PoolApyURLProtocolMock.requestHandler = { _ in
             XCTFail("No request may leave for a refused endpoint")
@@ -199,7 +234,8 @@ final class LiquidityPoolsListTests: XCTestCase {
         configuration.protocolClasses = [PoolApyURLProtocolMock.self]
         return PolkaswapAPYWorkerDefault(
             endpoint: endpoint ?? indexer,
-            session: URLSession(configuration: configuration)
+            session: URLSession(configuration: configuration),
+            retryDelay: 0
         )
     }
 

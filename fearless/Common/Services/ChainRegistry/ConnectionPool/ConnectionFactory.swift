@@ -245,9 +245,12 @@ protocol ConnectionFactoryProtocol {
 
 final class ConnectionFactory {
     private let logger: SDKLoggerProtocol
-    private lazy var processingQueue: DispatchQueue = {
-        DispatchQueue(label: "jp.co.soramitsu.fearless.wallet.ws.processing", qos: .userInitiated)
-    }()
+    /// Not lazy: connections are created on several threads. Making the queue on first use there could release it once
+    /// too often, and the app then crashed when the last connection using it closed.
+    private let processingQueue = DispatchQueue(
+        label: "jp.co.soramitsu.fearless.wallet.ws.processing",
+        qos: .userInitiated
+    )
 
     init(logger: SDKLoggerProtocol) {
         self.logger = logger

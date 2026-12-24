@@ -293,7 +293,7 @@ final class MainTabBarTests: XCTestCase {
         XCTAssertEqual(rows.count, 2)
         XCTAssertEqual(Set(rows.map(\.id)).count, 2)
         XCTAssertTrue(rows.allSatisfy { $0.feature == .liquidityPools && $0.kind == .position })
-        XCTAssertTrue(rows.allSatisfy { $0.title == "XOR / USD liquidity" })
+        XCTAssertTrue(rows.allSatisfy { $0.title == "XOR / USD" })
         XCTAssertTrue(rows.allSatisfy { !$0.id.contains("USD") })
         XCTAssertEqual(
             Set(rows.compactMap { $0.assetKeys.first?.assetId }),
@@ -303,7 +303,8 @@ final class MainTabBarTests: XCTestCase {
             Set(rows.compactMap { $0.assetKeys.last?.assetId }),
             Set(fixture.targetAssetIds)
         )
-        XCTAssertTrue(rows.allSatisfy { $0.subtitle.contains("SORA") })
+        // Two tokens share the symbol USD here, so each row also names the token's ID.
+        XCTAssertEqual(Set(rows.compactMap { $0.liquidity?.ambiguousAssetIds }), Set(fixture.targetAssetIds.map { [$0] }))
     }
 
     func testSoraLiquidityPositionFactoryDistinguishesZeroFromUnavailableBalance() throws {

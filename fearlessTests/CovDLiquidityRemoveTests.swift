@@ -63,9 +63,8 @@ final class CovDLiquidityRemoveTests: XCTestCase {
         presenter.didReceivePoolReserves(reserves: CovDLiquidityReserves.make(
             poolId: "\(CovDF.xor)-\(CovDF.val)", reserves: CovDF.planks(100), fee: CovDF.planks(200)
         ))
-        XCTAssertEqual(interactor.feeRequests.last?.baseAssetReserves, 100)
-        XCTAssertEqual(interactor.feeRequests.last?.totalIssuances, 1000)
-        XCTAssertEqual(interactor.feeRequests.last?.baseAssetAmount, .zero)
+        XCTAssertTrue(interactor.feeRequests.isEmpty, "there is no fee to ask for before an amount is entered")
+        XCTAssertTrue(CovDFixtures.spin { layout.networkFeeView.valueTop.text == "—" })
         XCTAssertTrue(CovDFixtures.spin { layout.swapFromInputView.textField.isUserInteractionEnabled })
 
         presenter.didReceiveUserPool(pool: CovDF.accountPool(chain))
@@ -76,6 +75,8 @@ final class CovDLiquidityRemoveTests: XCTestCase {
 
         // Percentages apply to the 4/8 units deposited in the pool.
         presenter.selectFromAmountPercentage(0.5)
+        XCTAssertEqual(interactor.feeRequests.last?.baseAssetReserves, 100)
+        XCTAssertEqual(interactor.feeRequests.last?.totalIssuances, 1000)
         XCTAssertEqual(interactor.feeRequests.last?.baseAssetAmount, 2)
         XCTAssertEqual(interactor.feeRequests.last?.targetAssetAmount, 4)
         presenter.selectFromAmountPercentage(1)
@@ -101,6 +102,13 @@ final class CovDLiquidityRemoveTests: XCTestCase {
         presenter.didTapPreviewButton()
         XCTAssertEqual(router.confirmations.count, 1)
         XCTAssertTrue(CovDFixtures.spin { controller.presentedViewController is SheetAletViewController })
+        let alert = try XCTUnwrap(controller.presentedViewController as? SheetAletViewController)
+        XCTAssertTrue(
+            CovDFixtures.allLabels(in: alert.view).map(\.text).contains(
+                R.string.localizable.stakingErrorInsufficientBalanceTitle(preferredLanguages: presenter.selectedLocale.rLanguages)
+            ),
+            "the amount is the reason, not the fee that cannot be estimated for it"
+        )
     }
 
     func testRemoveScreenActionsAndSubmissionCallbacks() throws {

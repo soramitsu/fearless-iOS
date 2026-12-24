@@ -8,10 +8,11 @@ final class DeFiPositionFactoryContractTests: XCTestCase {
             DeFiPositionRowFactory.liquidityPools([fixture.pool()], chain: fixture.chain)
                 .first
         )
-        XCTAssertEqual(row.title, "XOR / USD liquidity")
-        XCTAssertTrue(row.subtitle.contains("Pooled 1.25 XOR · 3.5 USD · 0.75% share"))
+        XCTAssertEqual(row.title, "XOR / USD")
+        XCTAssertEqual(row.subtitle, "1.25 XOR + 3.5 USD")
+        XCTAssertEqual(row.liquidity?.sharePercent, 0.75)
         XCTAssertEqual(row.assetKeys.map(\.assetId), [fixture.baseId, fixture.targetId])
-        XCTAssertFalse(row.id.contains("base-row")); XCTAssertTrue(row.subtitle.contains("…"))
+        XCTAssertFalse(row.id.contains("base-row"))
     }
 
     func testLiquidityIdentityComparisonAcceptsHexCaseVariants() throws {
@@ -152,7 +153,7 @@ final class DeFiPositionFactoryContractTests: XCTestCase {
         let fixture = DeFiPositionFactoryFixture()
         let row = try XCTUnwrap(DeFiPositionRowFactory.polkamarkt([fixture.market()]).first)
         XCTAssertEqual(row.id, "polkamarkt:position"); XCTAssertEqual(row.title, "Market #42 · YES")
-        XCTAssertEqual(row.subtitle, "1 shares · open"); XCTAssertEqual(row.feature, .polkamarkt)
+        XCTAssertEqual(row.subtitle, "1 shares · Open"); XCTAssertEqual(row.feature, .polkamarkt)
     }
 
     func testPaidCollateralKeepsZeroShareMarketPositionVisible() throws {

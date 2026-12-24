@@ -60,23 +60,24 @@ final class LiquidityPoolRemoveLiquidityInteractor {
         )
     }
 
-    private func fetchReserves() {
-        Task {
-            do {
-                let assetIdPair = AssetIdPair(baseAssetIdCode: liquidityPair.baseAssetId, targetAssetIdCode: liquidityPair.targetAssetId)
-                let reservesStream = try await lpDataService.subscribePoolReserves(assetIdPair: assetIdPair)
+    private func keepReading(
+        _ read: @escaping () async throws -> Void,
+        onFailure: @escaping (Error) -> Void
+    ) {
+        LiquidityReadRetry.start(while: { [weak self] in self?.output != nil }, read: read, onFailure: onFailure)
+    }
 
-                for await reserves in reservesStream {
-                    await MainActor.run {
-                        output?.didReceivePoolReserves(reserves: reserves.value)
-                    }
-                }
-            } catch {
+    private func fetchReserves() {
+        keepReading({ [self] in
+            let assetIdPair = AssetIdPair(baseAssetIdCode: liquidityPair.baseAssetId, targetAssetIdCode: liquidityPair.targetAssetId)
+            let reservesStream = try await lpDataService.subscribePoolReserves(assetIdPair: assetIdPair)
+
+            for await reserves in reservesStream {
                 await MainActor.run {
-                    output?.didReceivePoolReservesError(error: error)
+                    output?.didReceivePoolReserves(reserves: reserves.value)
                 }
             }
-        }
+        }, onFailure: { [weak self] in self?.output?.didReceivePoolReservesError(error: $0) })
     }
 
     private func fetchUserPool() {
@@ -85,19 +86,13 @@ final class LiquidityPoolRemoveLiquidityInteractor {
             return
         }
 
-        Task {
-            do {
-                let assetIdPair = AssetIdPair(baseAssetIdCode: liquidityPair.baseAssetId, targetAssetIdCode: liquidityPair.targetAssetId)
-                let accountPool = try await lpDataService.fetchUserPool(assetIdPair: assetIdPair, accountId: accountId)
-                await MainActor.run {
-                    output?.didReceiveUserPool(pool: accountPool)
-                }
-            } catch {
-                await MainActor.run {
-                    output?.didReceiveUserPoolError(error: error)
-                }
+        keepReading({ [self] in
+            let assetIdPair = AssetIdPair(baseAssetIdCode: liquidityPair.baseAssetId, targetAssetIdCode: liquidityPair.targetAssetId)
+            let accountPool = try await lpDataService.fetchUserPool(assetIdPair: assetIdPair, accountId: accountId)
+            await MainActor.run {
+                output?.didReceiveUserPool(pool: accountPool)
             }
-        }
+        }, onFailure: { [weak self] in self?.output?.didReceiveUserPoolError(error: $0) })
     }
 
     private func fetchTotalIssuance() {
@@ -110,18 +105,12 @@ final class LiquidityPoolRemoveLiquidityInteractor {
             return
         }
 
-        Task {
-            do {
-                let totalIssuance = try await lpDataService.fetchTotalIssuance(reservesId: reservesId)
-                await MainActor.run {
-                    output?.didReceiveTotalIssuance(totalIssuance: totalIssuance)
-                }
-            } catch {
-                await MainActor.run {
-                    output?.didReceiveTotalIssuanceError(error: error)
-                }
+        keepReading({ [self] in
+            let totalIssuance = try await lpDataService.fetchTotalIssuance(reservesId: reservesId)
+            await MainActor.run {
+                output?.didReceiveTotalIssuance(totalIssuance: totalIssuance)
             }
-        }
+        }, onFailure: { [weak self] in self?.output?.didReceiveTotalIssuanceError(error: $0) })
     }
 }
 

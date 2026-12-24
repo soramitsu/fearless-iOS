@@ -111,6 +111,7 @@ extension LiquidityPoolSupplyInteractor: LiquidityPoolSupplyInteractorInput {
 
     func fetchApy() {
         guard let reservesId = liquidityPair.reservesId else {
+            output?.didReceivePoolAPY(apyInfo: nil)
             return
         }
 
@@ -136,21 +137,15 @@ extension LiquidityPoolSupplyInteractor: LiquidityPoolSupplyInteractorInput {
     private func fetchReserves() {
         let assetIdPair = AssetIdPair(baseAssetIdCode: liquidityPair.baseAssetId, targetAssetIdCode: liquidityPair.targetAssetId)
 
-        Task {
-            do {
-                let reservesStream = try await lpDataService.subscribePoolReserves(assetIdPair: assetIdPair)
+        LiquidityReadRetry.start(while: { [weak self] in self?.output != nil }, read: { [self] in
+            let reservesStream = try await lpDataService.subscribePoolReserves(assetIdPair: assetIdPair)
 
-                for await reserves in reservesStream {
-                    await MainActor.run {
-                        output?.didReceivePoolReserves(reserves: reserves.value)
-                    }
-                }
-            } catch {
+            for await reserves in reservesStream {
                 await MainActor.run {
-                    output?.didReceivePoolReservesError(error: error)
+                    output?.didReceivePoolReserves(reserves: reserves.value)
                 }
             }
-        }
+        }, onFailure: { [weak self] in self?.output?.didReceivePoolReservesError(error: $0) })
     }
 }
 
