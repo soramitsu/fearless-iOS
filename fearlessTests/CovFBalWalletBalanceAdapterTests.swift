@@ -1,5 +1,6 @@
 import BigInt
 import Foundation
+import RobinHood
 import SSFModels
 import XCTest
 @testable import fearless
@@ -297,4 +298,112 @@ final class CovFBalWalletBalanceEventsTests: CovFBalWalletBalanceAdapterCase {
         XCTAssertGreaterThan(kept.count, keptCount)
         XCTAssertEqual(removed.count, removedCount)
     }
+}
+
+/// The first load reads what was stored when the app started. A balance the network delivers before
+/// that load ends is newer, so the load must not replace it.
+final class WalletBalanceInitialLoadTests: XCTestCase {
+    func testABalanceThatArrivesDuringTheFirstLoadIsKept() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accountId = try XCTUnwrap(wallet.substrateAccountId)
+        let updated = CovFBalChains.chainAsset()
+        let unchanged = CovFBalChains.chainAsset()
+        let updatedKey = updated.uniqueKey(accountId: accountId)
+        let unchangedKey = unchanged.uniqueKey(accountId: accountId)
+        let fetcher = CovFBalGatedAccountInfoFetcher(stored: [updatedKey: info(1), unchangedKey: info(2)])
+        let adapter = WalletBalanceSubscriptionAdapter(
+            metaAccountRepository: AsyncAnyRepository(CovFBalWalletRepository(wallets: [wallet])),
+            chainAssetFetcher: CovHAssetListFetchingStub(),
+            eventCenter: EventCenter(),
+            logger: Logger.shared,
+            accountInfoFetchingProvider: fetcher
+        )
+        let listener = CovFBalBalanceListener(.wallet(wallet: wallet))
+        adapter.subscribeWalletBalance(wallet: wallet, listener: listener)
+        XCTAssertTrue(covFBalEventually(timeout: 30) { fetcher.isWaiting })
+
+        adapter.handleAccountInfo(result: .success(info(5)), accountId: accountId, chainAsset: updated)
+        XCTAssertTrue(covFBalEventually(timeout: 30) { self.balance(updatedKey, of: wallet, in: listener) == self.info(5) })
+        XCTAssertNil(balance(unchangedKey, of: wallet, in: listener))
+
+        fetcher.finish()
+
+        XCTAssertTrue(covFBalEventually(timeout: 30) { self.balance(unchangedKey, of: wallet, in: listener) == self.info(2) })
+        XCTAssertEqual(balance(updatedKey, of: wallet, in: listener), info(5))
+        adapter.unsubscribe(listener: listener)
+    }
+
+    private func info(_ free: BigUInt) -> AccountInfo {
+        AccountInfo(nonce: 1, consumers: 0, providers: 1, data: AccountData(free: free, reserved: 0, frozen: 0, flags: 0))
+    }
+
+    private func balance(
+        _ key: ChainAssetKey,
+        of wallet: fearless.MetaAccountModel,
+        in listener: CovFBalBalanceListener
+    ) -> AccountInfo? {
+        listener.lastBalances?[wallet.metaId]?.accountInfos[key] ?? nil
+    }
+}
+
+private struct CovFBalWalletRepository: AsyncCoreDataRepository {
+    let wallets: [fearless.MetaAccountModel]
+
+    func save(models _: [fearless.MetaAccountModel], deleteIds _: [String]) async {}
+    func fetchAll(with _: RepositoryFetchOptions) async throws -> [fearless.MetaAccountModel] { wallets }
+    func fetch(by modelId: String, options _: RepositoryFetchOptions) async throws -> fearless.MetaAccountModel? {
+        wallets.first { $0.identifier == modelId }
+    }
+
+    func fetch(by modelIds: [String], options _: RepositoryFetchOptions) async throws -> [fearless.MetaAccountModel] {
+        wallets.filter { modelIds.contains($0.identifier) }
+    }
+}
+
+/// Holds the first load until `finish()`, then returns what was stored before it.
+private final class CovFBalGatedAccountInfoFetcher: AccountInfoFetchingProtocol {
+    private let stored: [ChainAssetKey: AccountInfo?]
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(stored: [ChainAssetKey: AccountInfo?]) {
+        self.stored = stored
+    }
+
+    var isWaiting: Bool {
+        lock.withLock { continuation != nil }
+    }
+
+    func finish() {
+        let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume()
+    }
+
+    func fetchByUniqKey(
+        for _: [ChainAsset],
+        wallet _: fearless.MetaAccountModel
+    ) async throws -> [ChainAssetKey: AccountInfo?] {
+        await withCheckedContinuation { waiting in
+            lock.withLock { continuation = waiting }
+        }
+        return stored
+    }
+
+    func fetch(
+        for chainAsset: ChainAsset,
+        accountId _: AccountId,
+        completionBlock: @escaping (ChainAsset, AccountInfo?) -> Void
+    ) { completionBlock(chainAsset, nil) }
+
+    func fetch(
+        for _: [ChainAsset],
+        wallet _: fearless.MetaAccountModel,
+        completionBlock: @escaping ([ChainAsset: AccountInfo?]) -> Void
+    ) { completionBlock([:]) }
+
+    func fetch(for chainAsset: ChainAsset, accountId _: AccountId) async throws -> (ChainAsset, AccountInfo?) { (chainAsset, nil) }
+    func fetch(for _: [ChainAsset], wallet _: fearless.MetaAccountModel) async throws -> [ChainAsset: AccountInfo?] { [:] }
 }
