@@ -152,6 +152,9 @@ final class RemoteServiceContractTests: XCTestCase {
         let fixture = try RemoteContractFixture(in: self)
         fixture.runtime.failure = RemoteContractError.runtime
         fixture.makeService()
+        // The service handles a result on another queue after the operation's completion block has returned.
+        let logged = expectation(description: "The failure was handled")
+        fixture.logger.onError = { logged.fulfill() }
         _ = fixture.service?.attachToSubscription(
             with: [fixture.request()],
             chainId: fixture.asset.chain.chainId,
@@ -160,7 +163,7 @@ final class RemoteServiceContractTests: XCTestCase {
             closure: nil
         )
         let batch = try XCTUnwrap(fixture.queue.batches.last)
-        await fulfillment(of: [batch.finished], timeout: 3)
+        await fulfillment(of: [batch.finished, logged], timeout: 3)
         XCTAssertFalse(fixture.logger.errors.isEmpty)
         fixture.runtime.failure = nil
         let retried = RemoteContractCompletion()
