@@ -1,7 +1,9 @@
 # Fearless iOS 4.2.5 (2026.12.24)
 
-Status: **local release candidate**. Not uploaded to App Store Connect. It replaces
-[2026.12.19](testflight-4.2.5-2026.12.19.md), which testers have, and keeps everything in it.
+Status: **on TestFlight** since 24 December 2026, for the internal group and the public
+beta group. Not submitted to the App Store. It replaced
+[2026.12.19](testflight-4.2.5-2026.12.19.md) and keeps everything in it.
+[2026.12.25](testflight-4.2.5-2026.12.25.md) replaces it.
 
 ## What's New since 2026.12.19
 

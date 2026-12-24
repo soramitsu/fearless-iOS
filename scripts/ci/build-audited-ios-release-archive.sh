@@ -107,7 +107,8 @@ readonly EXPECTED_PROFILE_UUID="0d51265e-4b53-4a1f-814a-436dc9ca087b"
 # 2026.12.14 was qualified locally but never uploaded. 2026.12.19 adds the December
 # Solana, Iroha fee-receipt and contacts work to the TON release line. It is on TestFlight.
 # 2026.12.24 adds the design's navy to four screens and the fee of an account's first Taira payment.
-readonly EXPECTED_BUILD="2026.12.24"
+# It is on TestFlight. 2026.12.25 gives every phrase wallet its TON account and keeps a balance that arrives at launch.
+readonly EXPECTED_BUILD="2026.12.25"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 
@@ -128,7 +129,7 @@ Preconditions:
     distributed 4.2.0 (2026.7.28) source commit, directly or through its
     squash into master (#1305); a fresh clone gets that pull request's head
     with `git fetch origin refs/pull/1305/head`;
-  - App Store Connect read-only uniqueness check for 4.2.5 (2026.12.24);
+  - App Store Connect read-only uniqueness check for 4.2.5 (2026.12.25);
   - App Store distribution profile for the production App ID, with
     group.jp.co.soramitsu.fearlesswallet and Apple default keychain groups.
 

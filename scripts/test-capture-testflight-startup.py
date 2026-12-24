@@ -678,11 +678,13 @@ class CaptureControllerTests(unittest.TestCase):
         self.assertEqual(CAPTURE.PIN_LIFECYCLE_FIX_BUILD_NUMBER, "2026.11.11")
         self.assertEqual(CAPTURE.IROHA_DATA_MODEL_5_BUILD_NUMBER, "2026.12.19")
         self.assertEqual(CAPTURE.marketing_version_for("2026.12.19"), "4.2.5")
-        self.assertEqual(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER, "2026.12.24")
+        self.assertEqual(CAPTURE.NAVY_SCREENS_BUILD_NUMBER, "2026.12.24")
+        self.assertEqual(CAPTURE.marketing_version_for("2026.12.24"), "4.2.5")
+        self.assertEqual(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER, "2026.12.25")
         self.assertEqual(CAPTURE.SUBSTRATE_STARTUP_FIX_BUILD_NUMBER, "2026.11.18")
         self.assertEqual(CAPTURE.UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER, "2026.11.17")
         self.assertEqual(
-            CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS[-4:], ("2026.11.18", "2026.11.25", "2026.12.19", "2026.12.24")
+            CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS[-4:], ("2026.11.25", "2026.12.19", "2026.12.24", "2026.12.25")
         )
         self.assertEqual(
             len(set(CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS)),
