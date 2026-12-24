@@ -1,5 +1,6 @@
 import RobinHood
 import SSFModels
+import TonSwift
 
 enum AddressValidationResult: Equatable {
     case valid(String)
@@ -97,6 +98,10 @@ final class AddressChainDefiner {
             return validateSolanaAddress(address, for: chain, wallet: wallet)
         }
 
+        if chain.isTonCompatibilityChain, let network = TonChainSelection.network(for: chain) {
+            return validateTonAddress(address, on: network, for: chain, wallet: wallet)
+        }
+
         let network: BitcoinKeyDerivation.Network
         switch chain.chainId.lowercased() {
         case UniversalWalletRegistry.bitcoinMainnet.chainId,
@@ -140,6 +145,25 @@ final class AddressChainDefiner {
             return .sameAddress(key)
         }
         return .valid(key)
+    }
+
+    /// A TON recipient in the form wallets show (EQ…, UQ…), checked exactly as the transfer checks it. That form says
+    /// whether a payment may bounce, so it is passed on unchanged.
+    private static func validateTonAddress(
+        _ address: String,
+        on network: TonTransferNetwork,
+        for chain: ChainModel,
+        wallet: MetaAccountModel
+    ) -> AddressValidationResult {
+        let recipient = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (try? TonTransferTransactionBuilder.requiredBounceFlag(
+            forRecipientAddress: recipient, network: network
+        )) != nil, let account = try? TonSwift.Address.parse(recipient) else {
+            return .invalid(address)
+        }
+        let own = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            .flatMap { try? TonSwift.Address.parse($0) }
+        return own == account ? .sameAddress(recipient) : .valid(recipient)
     }
 
     private func chainIsEnabled(chain: ChainModel) -> Bool {

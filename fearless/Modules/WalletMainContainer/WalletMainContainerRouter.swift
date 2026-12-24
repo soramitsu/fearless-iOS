@@ -195,6 +195,10 @@ final class WalletMainContainerRouter: WalletMainContainerRouterInput {
         (view?.controller.tabBarController as? MainTabBarViewController)?.select(destination: .polkaswap)
     }
 
+    func showSendHome(from view: WalletMainContainerViewInput?) {
+        (view?.controller.tabBarController as? MainTabBarViewController)?.select(destination: .crossChain)
+    }
+
     /// Presents once any sheet that is still leaving (the asset picker) has gone.
     private func present(_ controller: UIViewController, from view: ControllerBackedProtocol?) {
         guard let host = view?.controller else { return }

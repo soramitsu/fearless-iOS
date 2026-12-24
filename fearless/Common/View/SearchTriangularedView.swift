@@ -14,11 +14,20 @@ final class SearchTriangularedView: UIView {
 
     private var sendPresentation = false
     private var sendPlaceholderBottom: Constraint?
+    private let sendIcon = UIView()
+    private let sendColumn = UIStackView()
+    /// Paste, and what the screen adds beside it. An entered address takes their place.
+    private let sendActions: UIStackView = {
+        let view = UIStackView()
+        view.spacing = 12
+        return view
+    }()
+
     let sendPlaceholderLabel: UILabel = {
         let label = UILabel()
         label.numberOfLines = 0
         label.lineBreakMode = .byWordWrapping
-        label.textColor = R.color.colorAlmostWhite()
+        label.textColor = FWSunlit.Palette.textTertiary
         label.isUserInteractionEnabled = false
         label.isAccessibilityElement = false
         label.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -142,6 +151,7 @@ final class SearchTriangularedView: UIView {
         if let clearButtonIsHidden = clearButtonIsHidden {
             cleanButton.isHidden = clearButtonIsHidden
         }
+        refreshSendRows()
     }
 
     func set(highlighted: Bool, animated: Bool) {
@@ -202,9 +212,8 @@ final class SearchTriangularedView: UIView {
     }
 
     private func applyLocalization() {
-        pasteButton.imageWithTitleView?.title = R.string.localizable.commonPaste(
-            preferredLanguages: locale.rLanguages
-        ).uppercased()
+        let paste = R.string.localizable.commonPaste(preferredLanguages: locale.rLanguages)
+        pasteButton.imageWithTitleView?.title = sendPresentation ? paste : paste.uppercased()
     }
 
     @objc
@@ -229,28 +238,33 @@ extension SearchTriangularedView {
             addressImage.snp.removeConstraints()
             cleanButton.snp.removeConstraints()
             pasteButton.snp.removeConstraints()
-            let icon = UIView()
-            icon.addSubview(addressImage)
+            labels.snp.removeConstraints()
+            // Another keyboard would convert what is typed: romaji turns an address into kana.
+            textField.keyboardType = .asciiCapable
+            textField.autocorrectionType = .no
+            textField.autocapitalizationType = .none
+            placeholderImage.removeFromSuperview()
+            sendIcon.addSubview(addressImage)
             addressImage.snp.makeConstraints { $0.edges.equalToSuperview() }
-            icon.addSubview(placeholderImage)
-            placeholderImage.snp.remakeConstraints { $0.edges.equalToSuperview() }
-            icon.snp.makeConstraints { $0.size.equalTo(32) }
-            let row = UIStackView(arrangedSubviews: [icon, UIView(), pasteButton, cleanButton])
-            row.alignment = .center
-            row.spacing = 8
-            addSubview(row)
-            row.snp.makeConstraints { make in
-                make.leading.trailing.top.equalToSuperview().inset(12)
-                make.height.greaterThanOrEqualTo(44)
-            }
-            cleanButton.snp.makeConstraints { $0.size.equalTo(44) }
-            pasteButton.snp.makeConstraints { $0.width.equalTo(self).multipliedBy(0.6) }
-            labels.snp.remakeConstraints { make in
-                make.leading.trailing.bottom.equalToSuperview().inset(12)
-                make.top.equalTo(row.snp.bottom).offset(8)
-            }
+            // Below required, so that a hidden one gives its place up.
+            sendIcon.snp.makeConstraints { $0.size.equalTo(32).priority(999) }
+            cleanButton.snp.makeConstraints { $0.size.equalTo(44).priority(999) }
+            let entry = UIStackView(arrangedSubviews: [sendIcon, labels, cleanButton])
+            entry.alignment = .center
+            entry.spacing = 12
+            sendActions.insertArrangedSubview(pasteButton, at: 0)
+            sendColumn.axis = .vertical
+            sendColumn.spacing = 12
+            sendColumn.addArrangedSubview(entry)
+            addSubview(sendColumn)
+            sendColumn.snp.makeConstraints { $0.edges.equalToSuperview().inset(12) }
+            refreshSendRows()
         }
+        let stacksActions = traits.preferredContentSizeCategory.isAccessibilityCategory
+        sendActions.axis = stacksActions ? .vertical : .horizontal
+        sendActions.distribution = stacksActions ? .fill : .fillEqually
         self.locale = locale
+        cleanButton.accessibilityLabel = PortfolioStrings.text("send.home.clear_address", locale: locale)
         titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
         titleLabel.numberOfLines = 0
         textField.font = .fw(.monoM, locale: locale, compatibleWith: traits)
@@ -258,10 +272,25 @@ extension SearchTriangularedView {
             make.edges.equalToSuperview()
             make.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 8)
         }
-        pasteButton.configureWrappingTitle(locale: locale, compatibleWith: traits)
+        pasteButton.configureWrappingTitle(locale: locale, compatibleWith: traits, sharesRow: !stacksActions)
         sendPlaceholderLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traits)
         refreshSendPlaceholder()
         setNeedsLayout()
+    }
+
+    func addSendAction(_ button: UIView) {
+        sendActions.addArrangedSubview(button)
+    }
+
+    private func refreshSendRows() {
+        guard sendPresentation else { return }
+        sendIcon.isHidden = addressImage.isHidden
+        // The buttons hold a fixed height, which a hidden row would contradict: the row leaves instead.
+        if pasteButton.isHidden {
+            sendActions.removeFromSuperview()
+        } else if sendActions.superview == nil {
+            sendColumn.addArrangedSubview(sendActions)
+        }
     }
 
     private func setupSendPlaceholder() {

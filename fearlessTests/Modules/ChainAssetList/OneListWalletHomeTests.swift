@@ -636,7 +636,7 @@ final class MainTabRootScrollToTopTests: XCTestCase {
         let swap = PolkaswapAdjustmentViewController(
             output: CovDAdjustmentTapSpy(), bannersViewController: banners, localizationManager: localization
         )
-        let transfer = CrossChainRootViewController(wallet: account, providers: [], unavailableRouteInventory: [])
+        let transfer = SendHomeAssembly.configureModule(wallet: account)
         let settings = ProfileViewController(
             presenter: CovJUiProfilePresenterSpy(), iconGenerating: CovCUBIconGenerator(),
             localizationManager: localization

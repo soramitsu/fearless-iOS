@@ -252,6 +252,10 @@ private extension SendViewLayout {
             make.top.greaterThanOrEqualToSuperview()
             make.bottom.lessThanOrEqualToSuperview()
         }
+        optionsStackView.removeArrangedSubview(scanButton)
+        searchView.addSendAction(scanButton)
+        selectNetworkView.iconView.clipsToBounds = true
+        selectNetworkView.iconView.layer.cornerRadius = 10
         optionsStackView.axis = .vertical
         optionsStackView.distribution = .fill
         optionsStackView.snp.remakeConstraints { make in
@@ -405,6 +409,10 @@ private extension SendViewLayout {
         sendAllLabel.text = R.string.localizable.sendAllTitle(preferredLanguages: locale.rLanguages)
         if FWAppearance.sendPresentationRestyled {
             crossNetworkButton.setTitle(PortfolioStrings.text("ux.transfer_networks", locale: locale), for: .normal)
+            scanButton.imageWithTitleView?.title = PortfolioStrings.text("send.home.scan", locale: locale)
+            historyButton.imageWithTitleView?.title = R.string.localizable.walletHistoryTitle_v190(
+                preferredLanguages: locale.rLanguages
+            )
             updateTypography()
         }
     }

@@ -132,6 +132,7 @@ final class WalletMainRouteProbe: WalletMainContainerRouterInput {
     func showAssetDetails(from _: WalletMainContainerViewInput?, chainAsset _: ChainAsset) {}
     func showPurchase(from _: WalletMainContainerViewInput?, action _: PurchaseAction) {}
     func showSwap(from _: WalletMainContainerViewInput?) {}
+    func showSendHome(from _: WalletMainContainerViewInput?) {}
 
     struct Route {
         let name: String

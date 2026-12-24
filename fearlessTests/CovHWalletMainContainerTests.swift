@@ -60,8 +60,8 @@ final class CovHWalletMainContainerTests: XCTestCase {
         fixture.presenter.showGetPreinstalledWallet()
         fixture.presenter.addressDidCopied()
         XCTAssertEqual(fixture.router.calls, ["wallets", "qr", "search", "network", "currency",
-                                               "picker", "picker", "picker", "swap", "create", "import", "backup", "preinstalled"])
-        XCTAssertEqual(fixture.router.actions, [.send, .receive, .buy])
+                                               "send home", "picker", "picker", "swap", "create", "import", "backup", "preinstalled"])
+        XCTAssertEqual(fixture.router.actions, [.receive, .buy])
         XCTAssertTrue(fixture.router.wallets.allSatisfy { $0.metaId == fixture.wallet.metaId })
         XCTAssertEqual(fixture.router.statusCount, 1)
     }
@@ -77,8 +77,8 @@ final class CovHWalletMainContainerTests: XCTestCase {
         XCTAssertTrue(fixture.router.calls.isEmpty)
         WalletHomeAction.allCases.forEach { fixture.presenter.assetSelection(didCompleteWith: asset, contextTag: $0.rawValue) }
         XCTAssertTrue(fixture.router.calls.isEmpty)
-        drain { fixture.router.calls.count == 3 }
-        XCTAssertEqual(fixture.router.calls, ["send", "receive", "asset"])
+        drain { fixture.router.calls.count == 2 }
+        XCTAssertEqual(fixture.router.calls, ["receive", "asset"])
         XCTAssertEqual(fixture.router.assets.map(\.asset.id), ["asset", "asset"])
     }
 

@@ -2795,6 +2795,7 @@
 		C0D3A1120000000000000001 /* WalletQRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A1120000000000000002 /* WalletQRService.swift */; };
 		C0D3A1120000000000000003 /* WalletQRCodeRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A1120000000000000004 /* WalletQRCodeRenderer.swift */; };
 		C0D3A1120000000000000005 /* WalletQRCodeRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A1120000000000000006 /* WalletQRCodeRendererTests.swift */; };
+		5E4DB126122400000000000B /* WalletAddressQRMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF126122400000000000B /* WalletAddressQRMatcher.swift */; };
 		C0DE27A20000000000000002 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE27A20000000000000001 /* SceneDelegate.swift */; };
 		C0F708FF60F349E14DCD7622 /* WalletAccountLookupCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01BE194D0EC5F0D406C0CA4F /* WalletAccountLookupCompletionTests.swift */; };
 		C11E60B06C8C52B359C35DB1 /* AlchemyNftSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7FE7FCE631E9DE09F79E176 /* AlchemyNftSelectionTests.swift */; };
@@ -4719,6 +4720,16 @@
 		FF1000000000000000000002 /* FeatureUnavailableViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2000000000000000000002 /* FeatureUnavailableViewController.swift */; };
 		FF1000000000000000000003 /* DeFiHubViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2000000000000000000003 /* DeFiHubViewController.swift */; };
 		FF1000000000000000000004 /* CrossChainRootViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2000000000000000000004 /* CrossChainRootViewController.swift */; };
+		5E4DB1261224000000000001 /* SendHomeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000001 /* SendHomeModels.swift */; };
+		5E4DB1261224000000000002 /* SendHomeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000002 /* SendHomeStore.swift */; };
+		5E4DB1261224000000000003 /* SendHomeRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000003 /* SendHomeRouter.swift */; };
+		5E4DB1261224000000000004 /* SendHomeAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000004 /* SendHomeAssembly.swift */; };
+		5E4DB1261224000000000005 /* SendHomeRecipientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000005 /* SendHomeRecipientView.swift */; };
+		5E4DB1261224000000000006 /* SendHomeContactsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000006 /* SendHomeContactsView.swift */; };
+		5E4DB1261224000000000007 /* SendHomeCoinCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000007 /* SendHomeCoinCell.swift */; };
+		5E4DB1261224000000000008 /* SendHomeHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000008 /* SendHomeHeaderView.swift */; };
+		5E4DB1261224000000000009 /* SendHomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF1261224000000000009 /* SendHomeViewController.swift */; };
+		5E4DB126122400000000000A /* SendHomeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4DF126122400000000000A /* SendHomeTests.swift */; };
 		FF1000000000000000000005 /* PolkamarktModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2000000000000000000005 /* PolkamarktModule.swift */; };
 		FF1000000000000000000006 /* DemeterFarmingModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2000000000000000000006 /* DemeterFarmingModule.swift */; };
 		FF26D6B731581C9CA1DAD936 /* PricesServiceSubscriptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD4A119D13D3900A6732CC1 /* PricesServiceSubscriptionTests.swift */; };
@@ -7554,6 +7565,7 @@
 		C0D3A1120000000000000002 /* WalletQRService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRService.swift; sourceTree = "<group>"; };
 		C0D3A1120000000000000004 /* WalletQRCodeRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRCodeRenderer.swift; sourceTree = "<group>"; };
 		C0D3A1120000000000000006 /* WalletQRCodeRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletQRCodeRendererTests.swift; sourceTree = "<group>"; };
+		5E4DF126122400000000000B /* WalletAddressQRMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletAddressQRMatcher.swift; sourceTree = "<group>"; };
 		C0DE27A20000000000000001 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		C0EE58376751B23A9CEAEE1A /* StakingPoolCreateConfirmRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingPoolCreateConfirmRouter.swift; sourceTree = "<group>"; };
 		C157D1E50F97F02658DE71FF /* CanonicalTokenGroupCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalTokenGroupCatalogTests.swift; sourceTree = "<group>"; };
@@ -9472,6 +9484,16 @@
 		FF2000000000000000000002 /* FeatureUnavailableViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureUnavailableViewController.swift; sourceTree = "<group>"; };
 		FF2000000000000000000003 /* DeFiHubViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeFiHubViewController.swift; sourceTree = "<group>"; };
 		FF2000000000000000000004 /* CrossChainRootViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossChainRootViewController.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000001 /* SendHomeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeModels.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000002 /* SendHomeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeStore.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000003 /* SendHomeRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeRouter.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000004 /* SendHomeAssembly.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeAssembly.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000005 /* SendHomeRecipientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeRecipientView.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000006 /* SendHomeContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeContactsView.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000007 /* SendHomeCoinCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeCoinCell.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000008 /* SendHomeHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeHeaderView.swift; sourceTree = "<group>"; };
+		5E4DF1261224000000000009 /* SendHomeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeViewController.swift; sourceTree = "<group>"; };
+		5E4DF126122400000000000A /* SendHomeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendHomeTests.swift; sourceTree = "<group>"; };
 		FF2000000000000000000005 /* PolkamarktModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolkamarktModule.swift; sourceTree = "<group>"; };
 		FF2000000000000000000006 /* DemeterFarmingModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemeterFarmingModule.swift; sourceTree = "<group>"; };
 		FF37C2B7542E23F9958B4466 /* PoolManageRoutingContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PoolManageRoutingContractTests.swift; sourceTree = "<group>"; };
@@ -13875,6 +13897,7 @@
 				B865D37DF18B0C474CA3E292 /* CovDDemeterRuntimeTests.swift */,
 				384EC80069DFE6185F2AE885 /* CovDDeFiHubTests.swift */,
 				EB96C160D09EC346EC357718 /* CovDCrossChainRootTests.swift */,
+				5E4DF126122400000000000A /* SendHomeTests.swift */,
 				536D9CED119257C5F0DC2224 /* CovDAssemblyTests.swift */,
 				D4398BC89D3CFC6F93CD4D1D /* CovDAdjustmentInteractorTests.swift */,
 				16F007037898EFAFBFF349D8 /* CovDAdjustmentFlowTests.swift */,
@@ -14195,6 +14218,7 @@
 				FAADC1AE2926597400DA9903 /* ScanQR */,
 				FAC0BBC4291D0EB000E6F106 /* SelectAsset */,
 				FAC0BBB3291D0EAF00E6F106 /* Send */,
+				5E4DC1261224000000000000 /* SendHome */,
 				FA2FC7CC28B3807C00CC0A42 /* StakingPool */,
 				07DE95BE28A169A500E9C2CB /* AssetListSearch */,
 				07DE95AB28A1119400E9C2CB /* BalanceInfo */,
@@ -18901,6 +18925,7 @@
 				FA072C13277AE2FE00731718 /* QRCaptureService.swift */,
 				C0D3A1120000000000000002 /* WalletQRService.swift */,
 				C0D3A1120000000000000004 /* WalletQRCodeRenderer.swift */,
+				5E4DF126122400000000000B /* WalletAddressQRMatcher.swift */,
 			);
 			path = QRService;
 			sourceTree = "<group>";
@@ -21005,6 +21030,22 @@
 				FAC0BBB1291D074400E6F106 /* RuntimeCallPath.swift */,
 			);
 			path = RuntimeCall;
+			sourceTree = "<group>";
+		};
+		5E4DC1261224000000000000 /* SendHome */ = {
+			isa = PBXGroup;
+			children = (
+				5E4DF1261224000000000001 /* SendHomeModels.swift */,
+				5E4DF1261224000000000002 /* SendHomeStore.swift */,
+				5E4DF1261224000000000003 /* SendHomeRouter.swift */,
+				5E4DF1261224000000000004 /* SendHomeAssembly.swift */,
+				5E4DF1261224000000000005 /* SendHomeRecipientView.swift */,
+				5E4DF1261224000000000006 /* SendHomeContactsView.swift */,
+				5E4DF1261224000000000007 /* SendHomeCoinCell.swift */,
+				5E4DF1261224000000000008 /* SendHomeHeaderView.swift */,
+				5E4DF1261224000000000009 /* SendHomeViewController.swift */,
+			);
+			path = SendHome;
 			sourceTree = "<group>";
 		};
 		FAC0BBB3291D0EAF00E6F106 /* Send */ = {
@@ -23257,6 +23298,15 @@
 				FF1000000000000000000002 /* FeatureUnavailableViewController.swift in Sources */,
 				FF1000000000000000000003 /* DeFiHubViewController.swift in Sources */,
 				FF1000000000000000000004 /* CrossChainRootViewController.swift in Sources */,
+				5E4DB1261224000000000001 /* SendHomeModels.swift in Sources */,
+				5E4DB1261224000000000002 /* SendHomeStore.swift in Sources */,
+				5E4DB1261224000000000003 /* SendHomeRouter.swift in Sources */,
+				5E4DB1261224000000000004 /* SendHomeAssembly.swift in Sources */,
+				5E4DB1261224000000000005 /* SendHomeRecipientView.swift in Sources */,
+				5E4DB1261224000000000006 /* SendHomeContactsView.swift in Sources */,
+				5E4DB1261224000000000007 /* SendHomeCoinCell.swift in Sources */,
+				5E4DB1261224000000000008 /* SendHomeHeaderView.swift in Sources */,
+				5E4DB1261224000000000009 /* SendHomeViewController.swift in Sources */,
 				FF1000000000000000000005 /* PolkamarktModule.swift in Sources */,
 				FF1000000000000000000006 /* DemeterFarmingModule.swift in Sources */,
 				FA1D51D72BCFD445001353E7 /* LiquidityPools+ViewModel.swift in Sources */,
@@ -23313,6 +23363,7 @@
 				FA072C14277AE2FE00731718 /* QRCaptureService.swift in Sources */,
 				C0D3A1120000000000000001 /* WalletQRService.swift in Sources */,
 				C0D3A1120000000000000003 /* WalletQRCodeRenderer.swift in Sources */,
+				5E4DB126122400000000000B /* WalletAddressQRMatcher.swift in Sources */,
 				AEBE16E6262EA7C100DF257C /* StakingErrors.swift in Sources */,
 				FACD42B22A5BE8CE009975AA /* ChainAssetListDependencyContainer.swift in Sources */,
 				AEAC68F526E9F93B00346599 /* CoingeckoDefinitions.swift in Sources */,
@@ -25648,6 +25699,7 @@
 				436B2CF945194281807C9248 /* CovDDemeterRuntimeTests.swift in Sources */,
 				7C0C736C9D823C6A6C99922D /* CovDDeFiHubTests.swift in Sources */,
 				781FAC34CBF8AB800734924E /* CovDCrossChainRootTests.swift in Sources */,
+				5E4DB126122400000000000A /* SendHomeTests.swift in Sources */,
 				D49F47A55861CCDF80E6E582 /* CovDAssemblyTests.swift in Sources */,
 				7DA8350C69F18EAF511E9470 /* CovDAdjustmentInteractorTests.swift in Sources */,
 				4A9005F4C2BF8C0EB36F59D0 /* CovDAdjustmentFlowTests.swift in Sources */,

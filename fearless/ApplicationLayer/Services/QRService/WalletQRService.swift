@@ -14,6 +14,8 @@ final class WalletQRService: QRService {
     private let walletConnectMatcher = WalletConnectQRMatcher()
     private lazy var soraService = QRServiceDefault(matchers: [soraMatcher])
     private lazy var walletConnectService = QRServiceDefault(matchers: [walletConnectMatcher])
+    private let addressMatcher = WalletAddressQRMatcher()
+    private lazy var addressService = QRServiceDefault(matchers: [addressMatcher])
 
     init(standard: QRService = QRServiceDefault(renderer: WalletQRCodeRenderer.brand)) {
         self.standard = standard
@@ -35,12 +37,14 @@ final class WalletQRService: QRService {
     func extractQrCode(from image: UIImage) throws -> QRMatcherType {
         if let result = try? soraService.extractQrCode(from: image) { return result }
         if let result = try? walletConnectService.extractQrCode(from: image) { return result }
+        if let result = try? addressService.extractQrCode(from: image) { return result }
         return try Self.refusingSocketAddresses(standard.extractQrCode(from: image))
     }
 
     func extractQrCode(from code: String) throws -> QRMatcherType {
         if let result = soraMatcher.match(code: code) { return result }
         if let result = walletConnectMatcher.match(code: code) { return result }
+        if let result = addressMatcher.match(code: code) { return result }
         // The dependency exposes its other decoders through image extraction
         // only. Re-encode locally to retain the same address/Bokolo formats in
         // camera and gallery paths, without reimplementing private decoders.

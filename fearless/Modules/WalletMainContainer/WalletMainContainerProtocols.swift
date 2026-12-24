@@ -115,6 +115,7 @@ protocol WalletMainContainerRouterInput: SheetAlertPresentable, ErrorPresentable
     func showAssetDetails(from view: WalletMainContainerViewInput?, chainAsset: ChainAsset)
     func showPurchase(from view: WalletMainContainerViewInput?, action: PurchaseAction)
     func showSwap(from view: WalletMainContainerViewInput?)
+    func showSendHome(from view: WalletMainContainerViewInput?)
 }
 
 extension WalletMainContainerRouterInput {

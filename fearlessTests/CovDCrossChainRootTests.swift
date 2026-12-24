@@ -47,8 +47,7 @@ final class CovDCrossChainRootTests: XCTestCase {
         let refused = try route(xor, unavailableReason: "Destination is paused.")
         let controller = CrossChainRootViewController(
             wallet: CovDFixtures.wallet(),
-            providers: [CovDCrossChainProvider(routes: [open, refused]), CovDCrossChainProvider(routes: [])],
-            unavailableRouteInventory: []
+            providers: [CovDCrossChainProvider(routes: [open, refused]), CovDCrossChainProvider(routes: [])]
         )
         let navigation = UINavigationController(rootViewController: controller)
         navigation.setNavigationBarHidden(true, animated: false)
@@ -59,10 +58,7 @@ final class CovDCrossChainRootTests: XCTestCase {
         let routes = CovDFixtures.cellTexts(table, section: 0)
         XCTAssertEqual(routes.map(\.0), ["SORA → Asset Hub, Acala · XOR", "SORA → Asset Hub, Acala · XOR"])
         XCTAssertEqual(routes.map(\.1), ["Minimum: 0.1 XOR · Fee: 0.01 XOR · About 1 minute", "Destination is paused."])
-        let providers = CovDFixtures.cellTexts(table, section: 1)
-        XCTAssertEqual(providers.map(\.0), ["CovD bridge", "CovD bridge", "Other networks"])
-        XCTAssertEqual(providers.map(\.1).prefix(2), ["Available", "CovD bridge is offline."])
-        XCTAssertEqual(table.dataSource?.tableView(table, numberOfRowsInSection: 7), 0)
+        XCTAssertEqual(table.numberOfSections, 1, "Providers and dead routes are not the reader's business")
 
         // A reviewed route that this build cannot assemble is explained instead of opened.
         table.delegate?.tableView?(table, didSelectRowAt: IndexPath(row: 0, section: 0))
@@ -74,20 +70,18 @@ final class CovDCrossChainRootTests: XCTestCase {
         alert.dismiss(animated: false)
         XCTAssertTrue(CovDFixtures.spin { controller.presentedViewController == nil })
 
-        table.delegate?.tableView?(table, didSelectRowAt: IndexPath(row: 0, section: 1))
         table.delegate?.tableView?(table, didSelectRowAt: IndexPath(row: 5, section: 0))
         XCTAssertNil(controller.presentedViewController)
     }
 
-    func testEmptyInventoryShowsASingleExplanatoryRow() throws {
-        let controller = CrossChainRootViewController(wallet: CovDFixtures.wallet(), providers: [], unavailableRouteInventory: [])
+    func testNoRoutesShowASingleExplanatoryRow() throws {
+        let controller = CrossChainRootViewController(wallet: CovDFixtures.wallet(), providers: [])
         window = try CovDFixtures.host(UINavigationController(rootViewController: controller))
         let table = try XCTUnwrap(CovDFixtures.findTableView(in: controller.view))
         let rows = CovDFixtures.cellTexts(table, section: 0)
         XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(rows.first?.0, "No cross-chain routes")
         XCTAssertEqual(rows.first?.1, ReviewedXcmExecutionAuthority.unavailableReason)
-        XCTAssertEqual(CovDFixtures.cellTexts(table, section: 1).map(\.0), ["Other networks"])
     }
 
     func testUnavailableRouteDefinitionsNameTheirOriginAsset() throws {

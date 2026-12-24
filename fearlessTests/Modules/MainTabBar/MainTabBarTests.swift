@@ -415,6 +415,18 @@ final class MainTabBarTests: XCTestCase {
         performAppearanceTransition(on: viewController, appearing: false)
     }
 
+    func testSendOnTheWalletHomeOpensTheSendTab() throws {
+        let (viewController, _) = makeViewController(embeddingInNavigation: true)
+        viewController.loadViewIfNeeded()
+        let home = CovHWMCRouterHost()
+        let portfolio = try XCTUnwrap(viewController.controller(for: .portfolio) as? UINavigationController)
+        portfolio.setViewControllers([home], animated: false)
+
+        WalletMainContainerRouter().showSendHome(from: home)
+
+        XCTAssertEqual(viewController.selectedIndex, MainTabBarDestination.crossChain.rawValue)
+    }
+
     func testApplicationDoesNotForcePreIOS26DesignCompatibility() {
         XCTAssertNil(
             Bundle.main.object(forInfoDictionaryKey: "UIDesignRequiresCompatibility")
@@ -1834,38 +1846,23 @@ final class MainTabBarTests: XCTestCase {
         XCTAssertTrue(walletProvider.origins(wallet: wallet, chains: []).isEmpty)
         XCTAssertTrue(evmProvider.origins(wallet: wallet, chains: []).isEmpty)
 
-        let viewController = CrossChainRootViewController(
-            wallet: wallet,
-            providers: [],
-            unavailableRouteInventory: inventory
-        )
+        // The reviewed inventory stays a record for the guards. No screen lists what cannot be sent.
+        XCTAssertFalse(inventory.isEmpty)
+        let viewController = CrossChainRootViewController(wallet: wallet, providers: [walletProvider, evmProvider])
         viewController.loadViewIfNeeded()
-        XCTAssertEqual(
-            viewController.tableView(UITableView(), numberOfRowsInSection: 0),
-            inventory.count
-        )
+        XCTAssertEqual(viewController.tableView(UITableView(), numberOfRowsInSection: 0), 1)
     }
 
-    func testTransferTabShowsNoIdentifiersOrEngineeringText() {
+    /// The Send tab itself is covered by SendHomeTests. This is the route list it can open.
+    func testNetworkTransfersShowNoIdentifiersOrEngineeringText() {
         let viewController = CrossChainRootViewController(wallet: AccountGenerator.generateMetaAccount())
         viewController.loadViewIfNeeded()
         let table = UITableView()
         table.register(UITableViewCell.self, forCellReuseIdentifier: "CrossChainOriginCell")
-        let inventory = CrossChainProviderRegistry.defaultProviders.flatMap(\.reviewedUnavailableRoutes)
-        XCTAssertEqual(viewController.tableView(table, numberOfRowsInSection: 0), inventory.count)
-
-        var texts: [String] = []
-        for section in 0 ..< viewController.numberOfSections(in: table) {
-            texts.append(viewController.tableView(table, titleForHeaderInSection: section) ?? "")
-            for row in 0 ..< viewController.tableView(table, numberOfRowsInSection: section) {
-                let cell = viewController.tableView(table, cellForRowAt: IndexPath(row: row, section: section))
-                let configuration = cell.contentConfiguration as? UIListContentConfiguration
-                texts += [configuration?.text ?? "", configuration?.secondaryText ?? ""]
-                if section == 0, let route = inventory[safe: row] {
-                    XCTAssertEqual(configuration?.secondaryText, route.unavailableReason, route.id)
-                }
-            }
-        }
+        XCTAssertEqual(viewController.tableView(table, numberOfRowsInSection: 0), 1, "No route runs in this version")
+        let cell = viewController.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0))
+        let configuration = cell.contentConfiguration as? UIListContentConfiguration
+        let texts = [configuration?.text, configuration?.secondaryText].compactMap { $0 }
 
         // Asset and chain identifiers, protocol names and the review vocabulary behind the route gates stay out of
         // the rows.
@@ -1874,7 +1871,7 @@ final class MainTabBarTests: XCTestCase {
             "Iroha", "canonical", "registry", "adapter", "pallet", "dry run", "kill switch", "submission",
             "[Rr]eviewed", "evidence"
         ]
-        XCTAssertGreaterThan(texts.count, inventory.count)
+        XCTAssertEqual(texts.count, 2)
         for text in texts {
             for pattern in forbidden {
                 XCTAssertNil(text.range(of: pattern, options: .regularExpression), "\(pattern) in: \(text)")

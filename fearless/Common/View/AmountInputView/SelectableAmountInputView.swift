@@ -323,6 +323,8 @@ extension SelectableAmountInputView {
             make.height.greaterThanOrEqualTo(44)
         }
         iconSelect.snp.remakeConstraints { $0.size.equalTo(16) }
+        iconView.clipsToBounds = true
+        iconView.layer.cornerRadius = LayoutConstants.iconSize / 2
         textField.snp.remakeConstraints { make in
             make.leading.trailing.equalToSuperview().inset(12)
             make.top.equalTo(symbolStackView.snp.bottom).offset(8)

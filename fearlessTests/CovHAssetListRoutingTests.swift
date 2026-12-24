@@ -89,6 +89,7 @@ final class CovHAssetListRoutingTests: XCTestCase {
         router.showControllerAccountFlow(from: host, chainAsset: asset, wallet: wallet)
         router.showMainStaking(from: host)
         router.showSwap(from: host)
+        router.showSendHome(from: host)
 
         XCTAssertTrue(host.presented.isEmpty)
         XCTAssertTrue(navigation.pushed.isEmpty)

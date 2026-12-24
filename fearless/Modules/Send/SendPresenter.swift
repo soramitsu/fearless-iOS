@@ -395,7 +395,7 @@ final class SendPresenter {
     private func refreshFee(for chainAsset: ChainAsset, address: String?, validatingAmount: Bool = false) {
         pendingAmountValidation = nil
         switch initialData {
-        case .address, .chainAsset, .soraMainnet:
+        case .address, .chainAsset, .transfer, .soraMainnet:
             if selectedChainAsset?.isBokolo == true {
                 if validatingAmount { validateAmountInput(with: chainAsset) }
                 guard let transfer = prepareXorlessTransfer() else {
@@ -1098,6 +1098,12 @@ extension SendPresenter: SendViewOutput {
             interactor.updateSubscriptions(for: chainAsset)
             provideNetworkSelection(for: chainAsset)
             provideInputViewModel()
+        case let .transfer(chainAsset, recipient):
+            selectedChainAsset = chainAsset
+            provideNetworkSelection(for: chainAsset)
+            provideInputViewModel()
+            // The same path as a typed address: validation, the scam list and the fee all follow from it.
+            handle(newAddress: recipient)
         case let .address(address):
             recipientAddress = address
             Task {

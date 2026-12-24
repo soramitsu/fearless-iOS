@@ -82,7 +82,12 @@ final class WalletSendTests: XCTestCase {
         XCTAssertTrue(view.contentView.stackView.arrangedSubviews.contains(view.crossNetworkButton))
         XCTAssertEqual(view.crossNetworkButton.accessibilityIdentifier, "send.transferNetworks")
         XCTAssertGreaterThan(view.actionButton.frame.height, 0)
-        XCTAssertEqual(view.optionsStackView.arrangedSubviews.count, 2)
+        // The restyled form has Scan beside Paste under the address, so History keeps the row to itself.
+        let restyled = FWAppearance.sendPresentationRestyled
+        XCTAssertEqual(
+            view.optionsStackView.arrangedSubviews, restyled ? [view.historyButton] : [view.scanButton, view.historyButton]
+        )
+        XCTAssertEqual(view.scanButton.isDescendant(of: view.searchView), restyled)
         view.switchEnableSendAllVisibility(isVisible: false)
         XCTAssertTrue(view.sendAllContainerView.isHidden)
     }

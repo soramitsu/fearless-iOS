@@ -115,14 +115,14 @@ final class CrossChainReviewedRouteTests: XCTestCase {
             rows.count + LiberlandXcmRouteProvider(isExecutionAvailable: true).reviewedUnavailableRoutes.count
         )
 
-        // The provider row names the version, not a remote switch.
+        // The empty list names the version, not a remote switch.
         let root = CrossChainRootViewController(wallet: wallet, providers: [provider])
         root.loadViewIfNeeded()
         let table = UITableView()
         table.register(UITableViewCell.self, forCellReuseIdentifier: "CrossChainOriginCell")
-        let providerRow = root.tableView(table, cellForRowAt: IndexPath(row: 0, section: 1))
-        let providerText = (providerRow.contentConfiguration as? UIListContentConfiguration)?.secondaryText
-        XCTAssertEqual(providerText, ReviewedXcmExecutionAuthority.unavailableReason)
+        let emptyRow = root.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0))
+        let emptyText = (emptyRow.contentConfiguration as? UIListContentConfiguration)?.secondaryText
+        XCTAssertEqual(emptyText, ReviewedXcmExecutionAuthority.unavailableReason)
 
         // No form opens, and every later check reports the version rather than the switch.
         let definition = try XCTUnwrap(ReviewedXcmRouteRegistry.routes.first { $0.originSymbol == "LLD" })

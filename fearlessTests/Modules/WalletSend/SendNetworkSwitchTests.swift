@@ -195,13 +195,12 @@ final class SendPresentationTests: XCTestCase {
                 root.sendAllSwitch.isOn = true
                 root.sendAllSwitch.sendActions(for: .valueChanged)
                 XCTAssertEqual(f.output.all, [true])
-                for (label, button) in [("scan", root.scanButton), ("history", root.historyButton), ("continue", root.actionButton)] {
+                for (label, button) in [("history", root.historyButton), ("continue", root.actionButton)] {
                     await reveal(button, scroll: root.contentView.scrollView, window: f.window)
                     assertHit(button, window: f.window)
                     button.sendActions(for: .touchUpInside)
                     capture(f.controller, name: name + "-" + label)
                 }
-                XCTAssertEqual(f.output.scan, 1)
                 XCTAssertEqual(f.output.history, 1)
                 XCTAssertEqual(f.output.proceed, 1)
                 assertHit(root.navigationBar.backButton, window: f.window)
@@ -381,6 +380,11 @@ final class SendPresentationTests: XCTestCase {
             assertHit(paste, window: f.window)
             paste.sendActions(for: .touchUpInside)
             XCTAssertEqual(f.output.paste, 1)
+            // Paste and Scan come back together when the address is cleared.
+            await reveal(root.scanButton, scroll: root.contentView.scrollView, window: f.window)
+            assertHit(root.scanButton, window: f.window)
+            root.scanButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(f.output.scan, 1)
             capture(f.controller, name: "send-recipient-paste-\(language)-AX5")
             await reveal(prompt, scroll: root.contentView.scrollView, window: f.window)
             let viewport = root.contentView.scrollView.convert(root.contentView.scrollView.bounds, to: f.window)

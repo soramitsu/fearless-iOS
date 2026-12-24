@@ -247,7 +247,7 @@
 "common.confirmation.title" = "本当によいですか？";
 "common.confirmed" = "確認済み";
 "common.connections" = "接続";
-"common.contacts" = "Contacts";
+"common.contacts" = "連絡先";
 "common.continue" = "続行";
 "common.copied" = "クリップボードにコピーしました";
 "common.copy" = "コピー";
@@ -1251,7 +1251,7 @@
 "wallet.search.empty.title" = "アドレスが正しいネットワークからのものであることを確認してください";
 "wallet.search.empty.title_v1.10.0" = "アドレスの形式が無効です。\
 そのアドレスが正しいネットワークに属しているか確認してください";
-"wallet.send.amount.title" = "量";
+"wallet.send.amount.title" = "数量";
 "wallet.send.asset.title" = "資産";
 "wallet.send.available.balance" = "利用可能残高";
 "wallet.send.balance.details" = "残高の詳細";
@@ -1688,3 +1688,22 @@
 "protected.keychain.migration.reason" = "ウォレットの鍵をデバイスのパスコードで保護します";
 "iroha.recipient.retired.message" = "これはネットワーク更新前のアドレスです。受取人に新しいアドレスを確認してください。";
 "iroha.recipient.newer.message" = "このアドレスには新しいバージョンの Fearless が必要です。アプリを更新してからもう一度お試しください。";
+"send.home.title" = "送金";
+"send.home.address_placeholder" = "アドレス";
+"send.home.scan" = "QRをスキャン";
+"send.home.clear_address" = "アドレスを消去";
+"send.home.unknown_address" = "このウォレットのネットワークでは使えないアドレスです。確認してもう一度お試しください。";
+"send.home.networks_more" = "%1$@、他%2$d件";
+"send.home.choose_coin" = "送るコインを選ぶ";
+"send.home.choose_matching_coin" = "このアドレスに送れるコイン";
+"send.home.loading" = "コインを読み込んでいます";
+"send.home.failed" = "コインを読み込めませんでした";
+"send.home.retry" = "もう一度試す";
+"send.home.no_coins.title" = "送れるコインがまだありません";
+"send.home.no_coins.message" = "このウォレットに残高が入ると、ここにコインが表示されます。";
+"send.home.no_match.title" = "このアドレスに送れるコインがありません";
+"send.home.no_match.message" = "このアドレスを使うネットワークのコインを持っていません。";
+"send.home.no_results" = "「%@」に一致するコインはありません";
+"send.home.clipboard_empty" = "クリップボードにアドレスがありません。";
+"send.home.not_an_address" = "このコードは送金先のアドレスではありません。アプリに接続するには、ウォレット画面からスキャンしてください。";
+"send.home.cannot_send" = "このバージョンでは%@を送金できません。残高に影響はありません。";

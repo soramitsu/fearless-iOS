@@ -84,7 +84,8 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
             ?? presentingViewController?.tabBarController as? MainTabBarViewController
             ?? navigationController?.presentingViewController?.tabBarController as? MainTabBarViewController
             ?? navigationController?.presentingViewController as? MainTabBarViewController
-        rootView.crossNetworkButton.isHidden = presentingTabBar == nil
+        // Without a route this version can run, the button would lead back to where the person came from.
+        rootView.crossNetworkButton.isHidden = presentingTabBar == nil || !ReviewedXcmExecutionAuthority.isAvailable
         rootView.crossNetworkButton.addAction(UIAction { [weak self, weak presentingTabBar] _ in
             guard let self, let presentingTabBar else { return }
             (self.output as? SolanaSendFormScopeManaging)?.suspendSendForm()

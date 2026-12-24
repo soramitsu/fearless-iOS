@@ -154,7 +154,9 @@ extension WalletMainContainerPresenter: WalletMainContainerViewOutput {
 
     func didTapHomeAction(_ action: WalletHomeAction) {
         switch action {
-        case .send, .receive, .buy:
+        case .send:
+            router.showSendHome(from: view)
+        case .receive, .buy:
             router.showAssetPicker(from: view, wallet: wallet, action: action, output: self)
         case .swap:
             router.showSwap(from: view)
@@ -173,8 +175,6 @@ extension WalletMainContainerPresenter: SelectAssetModuleOutput {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             switch action {
-            case .send:
-                self.router.showSendFlow(from: self.view, wallet: self.wallet, initialData: .chainAsset(chainAsset))
             case .receive:
                 self.router.showReceive(from: self.view, wallet: self.wallet, chainAsset: chainAsset)
             case .buy:
@@ -185,7 +185,7 @@ extension WalletMainContainerPresenter: SelectAssetModuleOutput {
                     // Several providers: the token's own page has the Buy button that lists them.
                     self.router.showAssetDetails(from: self.view, chainAsset: chainAsset)
                 }
-            case .swap:
+            case .send, .swap:
                 break
             }
         }

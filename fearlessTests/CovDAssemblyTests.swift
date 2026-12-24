@@ -81,7 +81,7 @@ final class CovDAssemblyTests: XCTestCase {
         let defi = try XCTUnwrap(controllers[MainTabBarDestination.defi.rawValue] as? UINavigationController)
         XCTAssertTrue(defi.viewControllers.first is DeFiHubViewController)
         let crossChain = try XCTUnwrap(controllers[MainTabBarDestination.crossChain.rawValue] as? UINavigationController)
-        XCTAssertTrue(crossChain.viewControllers.first is CrossChainRootViewController)
+        XCTAssertTrue(crossChain.viewControllers.first is SendHomeViewController)
         let swap = try XCTUnwrap(controllers[MainTabBarDestination.polkaswap.rawValue] as? UINavigationController)
         XCTAssertTrue(swap.viewControllers.first is FeatureUnavailableViewController)
         XCTAssertNil(swap.tabBarItem.image)
