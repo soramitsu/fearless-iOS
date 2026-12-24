@@ -1444,6 +1444,9 @@ akan muncul di sini";
 "portfolio.empty_fund" = "Pilih aset dan jaringan untuk menerima atau membeli token.";
 "portfolio.buy" = "Beli";
 "portfolio.buy_unavailable" = "Pembelian tidak tersedia untuk jaringan ini. Anda dapat menerima token melalui transfer.";
+"purchase.address.title" = "Beli %1$@ dengan %2$@";
+"purchase.address.message" = "%1$@ akan menanyakan alamat tujuan %2$@ Anda. Salin alamat Anda dan tempelkan di sana:\n\n%3$@";
+"purchase.address.copy_continue" = "Salin alamat dan lanjutkan";
 "portfolio.funding_unavailable" = "Tambahkan akun untuk jaringan yang didukung agar dapat menerima token. Pembelian tidak tersedia di sini.";
 
 "portfolio.empty_networks" = "Jaringan populer · belum ada saldo";

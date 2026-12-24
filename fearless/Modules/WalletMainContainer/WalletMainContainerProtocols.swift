@@ -113,6 +113,7 @@ protocol WalletMainContainerRouterInput: SheetAlertPresentable, ErrorPresentable
     )
     func showReceive(from view: WalletMainContainerViewInput?, wallet: MetaAccountModel, chainAsset: ChainAsset)
     func showAssetDetails(from view: WalletMainContainerViewInput?, chainAsset: ChainAsset)
+    func showPurchase(from view: WalletMainContainerViewInput?, action: PurchaseAction)
     func showSwap(from view: WalletMainContainerViewInput?)
 }
 

@@ -18,6 +18,16 @@ final class ChainAccountFactoryContractTests: XCTestCase {
         XCTAssertFalse(model.buyButtonVisible)
     }
 
+    func testBuyIsOfferedOnlyWhereAProviderOpens() {
+        func visible(_ chainAsset: ChainAsset) -> Bool {
+            factory.buildChainAccountViewModel(chainAsset: chainAsset, wallet: wallet, mode: .extended).buyButtonVisible
+        }
+        XCTAssertTrue(visible(CovHChainAccountFixture.buyableChainAsset()))
+        XCTAssertFalse(visible(CovHChainAccountFixture.buyableChainAsset(providers: [.ramp])), "Ramp refuses the app's key")
+        XCTAssertFalse(visible(CovHChainAccountFixture.buyableChainAsset(providers: [])))
+        XCTAssertFalse(visible(CovHChainAccountFixture.chainAsset(providers: [.moonpay])), "not the exact DOT asset")
+    }
+
     func testSimpleModeIsPreservedForAggregateScreen() {
         XCTAssertEqual(
             factory.buildChainAccountViewModel(chainAsset: asset(), wallet: wallet, mode: .simple).mode,

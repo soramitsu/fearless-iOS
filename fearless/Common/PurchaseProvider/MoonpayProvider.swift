@@ -4,6 +4,7 @@ import SSFModels
 /// Opens MoonPay's hosted widget with an unsigned URL. Supplying `walletAddress` requires a
 /// signature made with MoonPay's secret key, which belongs on a server, so the wallet leaves the
 /// address for the user to enter in MoonPay (`showWalletAddressForm`), as the Android app does.
+/// The widget also opens without a partner key, so a build that has none leaves `apiKey` out.
 final class MoonpayProvider: PurchaseProviderProtocol {
     enum Constants {
         static let title = "Moonpay"
@@ -31,9 +32,14 @@ final class MoonpayProvider: PurchaseProviderProtocol {
         return self
     }
 
-    func buildPurchaseActions(asset: AssetModel, address _: String) -> [PurchaseAction] {
+    func buildPurchaseActions(asset: AssetModel, address: String) -> [PurchaseAction] {
         if let url = buildURLForToken(asset.symbol) {
-            return [PurchaseAction(title: Constants.title, url: url, icon: Constants.icon!)]
+            return [PurchaseAction(
+                title: Constants.title,
+                url: url,
+                icon: Constants.icon!,
+                requestedAddress: PurchaseRequestedAddress(symbol: asset.symbolUppercased, address: address)
+            )]
         }
         return []
     }
@@ -42,10 +48,13 @@ final class MoonpayProvider: PurchaseProviderProtocol {
         guard var components = URLComponents(string: Self.baseUrlString) else { return nil }
 
         var percentEncodedQueryItems = [
-            URLQueryItem(name: "apiKey", value: apiKey),
-            URLQueryItem(name: "currencyCode", value: token),
+            URLQueryItem(name: "currencyCode", value: token.lowercased()),
             URLQueryItem(name: "showWalletAddressForm", value: "true")
         ]
+
+        if !apiKey.isEmpty {
+            percentEncodedQueryItems.insert(URLQueryItem(name: "apiKey", value: apiKey), at: 0)
+        }
 
         if let colorCode = colorCode {
             let percentEncodedValue = colorCode.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)

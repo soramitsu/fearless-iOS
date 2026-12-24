@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SoraFoundation
 import SSFModels
 
 final class WalletMainContainerRouter: WalletMainContainerRouterInput {
@@ -155,7 +156,8 @@ final class WalletMainContainerRouter: WalletMainContainerRouterInput {
             chainAssets: nil,
             searchTextsViewModel: .searchAssetPlaceholder,
             output: output,
-            contextTag: action.rawValue
+            contextTag: action.rawValue,
+            scope: action == .buy ? .buyable(wallet) : nil
         ) else {
             return
         }
@@ -176,6 +178,17 @@ final class WalletMainContainerRouter: WalletMainContainerRouterInput {
             return
         }
         view?.controller.navigationController?.pushViewController(details.controller, animated: true)
+    }
+
+    func showPurchase(from view: WalletMainContainerViewInput?, action: PurchaseAction) {
+        guard let host = view?.controller, let first = PurchaseViewFactory.createFirstController(
+            for: action,
+            host: host,
+            locale: LocalizationManager.shared.selectedLocale
+        ) else {
+            return
+        }
+        present(first, from: view)
     }
 
     func showSwap(from view: WalletMainContainerViewInput?) {

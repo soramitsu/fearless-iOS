@@ -1455,6 +1455,9 @@
 "portfolio.empty_fund" = "选择资产和网络以接收或购买代币。";
 "portfolio.buy" = "购买";
 "portfolio.buy_unavailable" = "这些网络暂不支持购买。您可以通过转账接收代币。";
+"purchase.address.title" = "通过 %2$@ 购买 %1$@";
+"purchase.address.message" = "%1$@ 会询问 %2$@ 的接收地址。请复制您的地址并粘贴到该页面：\n\n%3$@";
+"purchase.address.copy_continue" = "复制地址并继续";
 "portfolio.funding_unavailable" = "请添加受支持网络的账户以接收代币。此处暂不支持购买。";
 
 "portfolio.empty_networks" = "热门网络 · 暂无余额";

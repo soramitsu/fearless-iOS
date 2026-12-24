@@ -143,15 +143,23 @@ final class CovHChainAccountPresenterTests: XCTestCase {
     }
 
     func testBuyOffersTheAssetProvidersAndOpensTheSelectedOne() throws {
-        let context = CovHChainAccountPresenterContext(chainAsset: CovHChainAccountFixture.chainAsset(providers: [.ramp]))
+        let chainAsset = CovHChainAccountFixture.buyableChainAsset(providers: [.moonpay, .moonpay])
+        let context = CovHChainAccountPresenterContext(chainAsset: chainAsset)
         context.presenter.didTapBuyButton()
         XCTAssertEqual(context.wireframe.calls, ["buy"])
         let items = try XCTUnwrap(context.wireframe.buyItems.first)
-        XCTAssertEqual(items.map(\.title), ["Ramp"])
+        XCTAssertEqual(items.map(\.title), ["Moonpay", "Moonpay"])
         XCTAssertTrue(context.wireframe.buyDelegates.first === context.presenter)
         context.presenter.modalPickerDidSelectModelAtIndex(0, context: nil)
-        XCTAssertEqual(context.wireframe.purchaseActions.map(\.title), ["Ramp"])
-        XCTAssertEqual(context.wireframe.purchaseActions.first?.url.host, "app.ramp.network")
+        XCTAssertEqual(context.wireframe.purchaseActions.map(\.title), ["Moonpay"])
+        XCTAssertEqual(context.wireframe.purchaseActions.first?.url.host, "buy.moonpay.com")
+    }
+
+    func testBuyOpensTheOnlyProviderAtOnce() {
+        let context = CovHChainAccountPresenterContext(chainAsset: CovHChainAccountFixture.buyableChainAsset())
+        context.presenter.didTapBuyButton()
+        XCTAssertEqual(context.wireframe.calls, ["purchase"])
+        XCTAssertEqual(context.wireframe.purchaseActions.map(\.title), ["Moonpay"])
     }
 
     func testOptionsAskForExportOptionsOfTheWalletAddress() throws {

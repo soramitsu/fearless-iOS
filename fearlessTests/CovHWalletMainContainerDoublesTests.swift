@@ -126,6 +126,7 @@ final class CovHWalletMainRouter: WalletMainContainerRouterInput {
     var wallets: [MetaAccountModel] = []
     var actions: [WalletHomeAction] = []
     var assets: [ChainAsset] = []
+    var purchases: [PurchaseAction] = []
     var sheets: [SheetAlertPresentableViewModel] = []
     var errors: [Error] = []
     var statusCount = 0
@@ -155,6 +156,7 @@ final class CovHWalletMainRouter: WalletMainContainerRouterInput {
         calls.append("receive"); wallets.append(wallet); assets.append(chainAsset)
     }
     func showAssetDetails(from view: WalletMainContainerViewInput?, chainAsset: ChainAsset) { calls.append("asset"); assets.append(chainAsset) }
+    func showPurchase(from view: WalletMainContainerViewInput?, action: PurchaseAction) { calls.append("purchase"); purchases.append(action) }
     func showSwap(from view: WalletMainContainerViewInput?) { calls.append("swap") }
     func showCreateNewWallet(from view: ControllerBackedProtocol?) { calls.append("create") }
     func showImportWallet(defaultSource: AccountImportSource, from view: ControllerBackedProtocol?) { calls.append("import") }

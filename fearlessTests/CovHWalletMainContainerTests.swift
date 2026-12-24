@@ -82,6 +82,19 @@ final class CovHWalletMainContainerTests: XCTestCase {
         XCTAssertEqual(fixture.router.assets.map(\.asset.id), ["asset", "asset"])
     }
 
+    /// Home, Buy, pick a token used to end on the token's page, which had no Buy button.
+    func testBuyOpensTheProviderForThePickedToken() throws {
+        let fixture = CovHWalletMainFixture()
+        fixture.start()
+        fixture.presenter.assetSelection(
+            didCompleteWith: CovHChainAccountFixture.buyableChainAsset(),
+            contextTag: WalletHomeAction.buy.rawValue
+        )
+        drain { fixture.router.calls.count == 1 }
+        XCTAssertEqual(fixture.router.calls, ["purchase"])
+        XCTAssertEqual(try XCTUnwrap(fixture.router.purchases.first).url.host, "buy.moonpay.com")
+    }
+
     func testSyncAvailabilityAndErrorsAreForwarded() {
         let fixture = CovHWalletMainFixture()
         fixture.start()

@@ -130,6 +130,7 @@ final class WalletMainRouteProbe: WalletMainContainerRouterInput {
     func showAssetPicker(from _: WalletMainContainerViewInput?, wallet _: fearless.MetaAccountModel, action _: WalletHomeAction, output _: SelectAssetModuleOutput) {}
     func showReceive(from _: WalletMainContainerViewInput?, wallet _: fearless.MetaAccountModel, chainAsset _: ChainAsset) {}
     func showAssetDetails(from _: WalletMainContainerViewInput?, chainAsset _: ChainAsset) {}
+    func showPurchase(from _: WalletMainContainerViewInput?, action _: PurchaseAction) {}
     func showSwap(from _: WalletMainContainerViewInput?) {}
 
     struct Route {

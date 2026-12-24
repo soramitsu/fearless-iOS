@@ -6,6 +6,13 @@ struct PurchaseAction {
     let title: String
     let url: URL
     let icon: UIImage
+    /// Set when the provider's page asks the user for the receiving address, because the app cannot prefill it.
+    var requestedAddress: PurchaseRequestedAddress?
+}
+
+struct PurchaseRequestedAddress: Equatable {
+    let symbol: String
+    let address: String
 }
 
 protocol PurchaseProviderProtocol {

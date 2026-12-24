@@ -105,6 +105,21 @@ final class CovHChainAccountWireframeTests: XCTestCase {
         XCTAssertTrue(host.presented.isEmpty)
     }
 
+    func testAProviderThatAsksForTheAddressShowsItFirst() throws {
+        var action = purchaseAction
+        action.requestedAddress = PurchaseRequestedAddress(symbol: "DOT", address: "15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5")
+        wireframe.presentPurchaseWebView(from: host, action: action)
+        let sheet = try XCTUnwrap(host.presented.last as? SheetAletViewController)
+        sheet.loadViewIfNeeded()
+        func texts(_ view: UIView) -> [String] {
+            ((view as? UILabel)?.text).map { [$0] } ?? view.subviews.flatMap(texts)
+        }
+        let shown = texts(sheet.view).joined(separator: "\n")
+        XCTAssertTrue(shown.contains("15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5"), shown)
+        XCTAssertFalse(shown.contains("purchase.address"), "the texts are translated")
+        XCTAssertFalse(shown.contains("%"), "every placeholder is filled")
+    }
+
     func testPurchaseNodeAndNetworkScreensArePresented() {
         wireframe.presentPurchaseWebView(from: host, action: purchaseAction)
         XCTAssertTrue(host.presented.last is PurchaseViewController)

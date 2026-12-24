@@ -58,6 +58,17 @@ enum CovHChainAccountFixture {
         return ChainAsset(chain: chain(assets: [asset], options: options), asset: asset)
     }
 
+    /// The one asset Buy supports: DOT on Polkadot, exactly as the chain list declares it.
+    static func buyableChainAsset(providers: [PurchaseProvider] = [.moonpay]) -> ChainAsset {
+        let asset = asset(id: "887a17c7-1370-4de0-97dd-5422e294fa75", symbol: "dot", providers: providers)
+        let chain = chain(
+            id: "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3",
+            name: "Polkadot",
+            assets: [asset]
+        )
+        return ChainAsset(chain: chain, asset: asset)
+    }
+
     static func bitcoinChainAsset() throws -> ChainAsset {
         let chain = UniversalWalletRegistry.bitcoinMainnetChainModel
         return ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first))

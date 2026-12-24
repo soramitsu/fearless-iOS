@@ -19,12 +19,6 @@ final class ChainAccountPresenter {
     weak var moduleOutput: ChainAccountModuleOutput?
     private let balanceInfoModule: BalanceInfoModuleInput
 
-    private lazy var rampProvider = RampProvider()
-    private lazy var moonpayProvider: PurchaseProviderProtocol = {
-        let config: ApplicationConfigProtocol = ApplicationConfig.shared
-        return MoonpayProviderFactory().createProvider(apiKey: config.moonPayApiKey)
-    }()
-
     private var frozen: NoneStateOptional<Decimal?> = .none
     private var balanceLocks: NoneStateOptional<Decimal?> = .none
     private var balance: NoneStateOptional<WalletBalanceInfo?> = .none
@@ -174,31 +168,6 @@ final class ChainAccountPresenter {
         publishBalance(nil)
     }
 
-    private func getPurchaseActions() -> [PurchaseAction] {
-        var actions: [PurchaseAction] = []
-
-        if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            let allAssets = Array(chainAsset.chain.assets)
-            let chainAssetModel = allAssets.first(where: { $0.id == chainAsset.asset.id })
-
-            var availableProviders: [PurchaseProviderProtocol] = []
-            chainAssetModel?.purchaseProviders?.compactMap { $0 }.forEach {
-                switch $0 {
-                case .moonpay:
-                    availableProviders.append(moonpayProvider)
-                case .ramp:
-                    availableProviders.append(rampProvider)
-                }
-            }
-
-            let providersAggregator = PurchaseAggregator.defaultAggregator(
-                with: availableProviders.isEmpty ? nil : availableProviders
-            )
-            actions = providersAggregator.buildPurchaseActions(asset: chainAsset.asset, address: address)
-        }
-        return actions
-    }
-
     private func startReplaceAccountFlow() {
         let contextId = contextId
         func showCreateFlow() {
@@ -291,7 +260,11 @@ extension ChainAccountPresenter: ChainAccountPresenterProtocol {
     }
 
     func didTapBuyButton() {
-        let actions = getPurchaseActions()
+        let actions = PortfolioFundingPolicy.purchaseActions(for: chainAsset, wallet: wallet)
+        if actions.count == 1, let action = actions.first {
+            wireframe.presentPurchaseWebView(from: view, action: action)
+            return
+        }
         presentedPurchaseActions = actions
         wireframe.presentBuyFlow(
             from: view,

@@ -1430,6 +1430,9 @@ pertence à rede certa";
 "portfolio.empty_fund" = "Escolha um ativo e uma rede para receber ou comprar tokens.";
 "portfolio.buy" = "Comprar";
 "portfolio.buy_unavailable" = "A compra não está disponível nestas redes. Pode receber tokens por transferência.";
+"purchase.address.title" = "Comprar %1$@ com %2$@";
+"purchase.address.message" = "%1$@ vai perguntar para onde enviar os seus %2$@. Copie o seu endereço e cole-o lá:\n\n%3$@";
+"purchase.address.copy_continue" = "Copiar endereço e continuar";
 "portfolio.funding_unavailable" = "Adicione uma conta numa rede compatível para receber tokens. A compra não está disponível aqui.";
 
 "portfolio.empty_networks" = "Redes populares · ainda sem saldo";

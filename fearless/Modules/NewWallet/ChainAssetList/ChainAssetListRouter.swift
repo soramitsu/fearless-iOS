@@ -1,4 +1,5 @@
 import UIKit
+import SoraFoundation
 import SSFModels
 
 final class ChainAssetListRouter: ChainAssetListRouterInput {
@@ -31,8 +32,12 @@ final class ChainAssetListRouter: ChainAssetListRouterInput {
 
     func showPurchase(from view: ControllerBackedProtocol?, action: PurchaseAction) {
         guard let controller = view?.controller, controller.presentedViewController == nil,
-              let purchase = PurchaseViewFactory.createView(for: action) else { return }
-        controller.present(FearlessNavigationController(rootViewController: purchase.controller), animated: true)
+              let first = PurchaseViewFactory.createFirstController(
+                  for: action,
+                  host: controller,
+                  locale: LocalizationManager.shared.selectedLocale
+              ) else { return }
+        controller.present(first, animated: true)
     }
 
     func showAssetNetworks(

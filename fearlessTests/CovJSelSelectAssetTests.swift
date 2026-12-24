@@ -132,6 +132,28 @@ final class CovJSelSelectAssetTests: XCTestCase {
         XCTAssertEqual(adapter.subscriptions.last, [ksm])
     }
 
+    func testBuyPickerListsOnlyTokensAProviderSells() {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let kusd = CovJFixture.chainAsset(chainName: "SORA Mainnet", symbol: "KUSD")
+        let dot = CovHChainAccountFixture.buyableChainAsset()
+        func open(_ assets: [ChainAsset]) -> [Result<[ChainAsset], Error>] {
+            let output = CovJSelSelectAssetInteractorOutputSpy()
+            SelectAssetInteractor(
+                chainAssetFetching: CovJSelChainAssetFetchingStub(result: .success(assets)),
+                accountInfoSubscriptionAdapter: CovJSelAccountInfoAdapterStub(),
+                chainAssets: nil, wallet: wallet, scope: .buyable(wallet)
+            ).setup(with: output)
+            return output.chainAssetResults
+        }
+        XCTAssertEqual(open([kusd, dot]).map { success($0) }, [[dot]])
+
+        let nothing = open([kusd])
+        XCTAssertEqual(success(nothing.first), [])
+        guard case let .failure(error) = nothing.last else { return XCTFail("an empty picker says why") }
+        let content = (error as? ErrorContentConvertible)?.toErrorContent(for: Locale(identifier: "en"))
+        XCTAssertEqual(content?.message, "Buying is unavailable for these networks. You can receive tokens instead.")
+    }
+
     func testInteractorFetchesEnabledAssetsAndReportsEmptyAndFailedResults() {
         let wallet = CovJSelFixture.substrateWallet()
         let dot = CovJFixture.chainAsset(chainName: "Polkadot", symbol: "DOT")

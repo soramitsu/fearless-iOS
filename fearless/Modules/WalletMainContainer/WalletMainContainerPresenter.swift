@@ -178,7 +178,13 @@ extension WalletMainContainerPresenter: SelectAssetModuleOutput {
             case .receive:
                 self.router.showReceive(from: self.view, wallet: self.wallet, chainAsset: chainAsset)
             case .buy:
-                self.router.showAssetDetails(from: self.view, chainAsset: chainAsset)
+                let purchases = PortfolioFundingPolicy.purchaseActions(for: chainAsset, wallet: self.wallet)
+                if purchases.count == 1, let purchase = purchases.first {
+                    self.router.showPurchase(from: self.view, action: purchase)
+                } else {
+                    // Several providers: the token's own page has the Buy button that lists them.
+                    self.router.showAssetDetails(from: self.view, chainAsset: chainAsset)
+                }
             case .swap:
                 break
             }

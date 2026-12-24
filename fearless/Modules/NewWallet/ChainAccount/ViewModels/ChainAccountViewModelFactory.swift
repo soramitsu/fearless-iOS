@@ -42,8 +42,7 @@ class ChainAccountViewModelFactory: ChainAccountViewModelFactoryProtocol {
             chainAsset.chain.chainId,
             matches: UniversalWalletRegistry.nexus.chainId
         )
-        // Legacy purchaseProviders no longer available; hide Buy button by default
-        let buyButtonVisible = false
+        let buyButtonVisible = !PortfolioFundingPolicy.purchaseActions(for: chainAsset, wallet: wallet).isEmpty
         let polkaswapButtonVisible = chainAsset.chain.options?.contains(.polkaswap) == true
 
         let xcmButtomVisible = CuratedAssetRelationshipResolver.hasCuratedXcmDestination(

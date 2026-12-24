@@ -3221,7 +3221,7 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(network.title, "DOT · " + asset.chain.name)
         network.select()
         let providers = try XCTUnwrap(router.fundingOptions.last)
-        XCTAssertEqual(Set(providers.map(\.title)), ["Moonpay", "Ramp"])
+        XCTAssertEqual(providers.map(\.title), ["Moonpay"])
         presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
         presenter.handleWalletChanged(wallet: wallet)
         load()
@@ -3260,25 +3260,18 @@ final class ChainAssetListTests: XCTestCase {
         let actions = PortfolioFundingPolicy.purchaseActions(for: supported, wallet: wallet)
         do {
             XCTAssertFalse(actions.isEmpty)
-            XCTAssertTrue(actions.allSatisfy { ["Moonpay", "Ramp"].contains($0.title) })
             for action in actions {
                 let query = try XCTUnwrap(URLComponents(url: action.url, resolvingAgainstBaseURL: false)?.queryItems)
-                if action.title == "Moonpay" {
-                    // MoonPay refuses a prefilled address without a server-side signature, so the user enters it.
-                    XCTAssertFalse(query.contains { ["walletAddress", "signature"].contains($0.name) })
-                } else {
-                    XCTAssertTrue(query
-                        .contains {
-                            $0.name == "userAddress" && $0.value == PortfolioFundingPolicy
-                                .address(
-                                    for: dot,
-                                    wallet: wallet
-                                )
-                        })
-                }
+                // MoonPay refuses a prefilled address without a server-side signature, so the user enters it.
+                XCTAssertFalse(query.contains { ["walletAddress", "signature"].contains($0.name) })
+                XCTAssertEqual(
+                    action.requestedAddress?.address,
+                    PortfolioFundingPolicy.address(for: dot, wallet: wallet)
+                )
             }
         }
-        XCTAssertEqual(Set(actions.map(\.title)), ["Moonpay", "Ramp"])
+        // The asset also declares Ramp, which refuses the app's key.
+        XCTAssertEqual(actions.map(\.title), ["Moonpay"])
         let accountlessBitcoin = assets.first { $0.chain.chainId == "bitcoin:mainnet" }
         if let accountlessBitcoin {
             XCTAssertNil(PortfolioFundingPolicy.address(for: accountlessBitcoin, wallet: wallet))

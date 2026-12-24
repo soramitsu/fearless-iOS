@@ -89,10 +89,10 @@ public struct AssetModel: Equatable, Codable, Hashable {
         isUtility = (try? container.decode(Bool?.self, forKey: .isUtility)) ?? false
         isNative = (try? container.decode(Bool?.self, forKey: .isNative)) ?? false
         staking = try? container.decode(RawStakingType.self, forKey: .staking)
-        purchaseProviders = try? container.decode(
-            [PurchaseProvider]?.self,
-            forKey: .purchaseProviders
-        )
+        // The list also names providers this build does not know, for example "coinbase". They are
+        // skipped one by one, so they never cost the asset the providers it does know.
+        let providerNames = try? container.decode([String]?.self, forKey: .purchaseProviders)
+        purchaseProviders = providerNames?.compactMap(PurchaseProvider.init(rawValue:))
         type = try? container.decode(SubstrateAssetType?.self, forKey: .type)
         ethereumType = try? container.decode(EthereumAssetType?.self, forKey: .ethereumType)
 

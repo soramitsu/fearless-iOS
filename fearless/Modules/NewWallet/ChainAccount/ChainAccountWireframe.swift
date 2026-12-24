@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SoraFoundation
 import SSFModels
 
 final class ChainAccountWireframe: ChainAccountWireframeProtocol {
@@ -162,12 +163,12 @@ final class ChainAccountWireframe: ChainAccountWireframeProtocol {
         from view: ControllerBackedProtocol?,
         action: PurchaseAction
     ) {
-        let webView = PurchaseViewFactory.createView(
-            for: action
-        )
-        if let webViewController = webView?.controller {
-            view?.controller.present(webViewController, animated: true, completion: nil)
-        }
+        guard let host = view?.controller, let first = PurchaseViewFactory.createFirstController(
+            for: action,
+            host: host,
+            locale: LocalizationManager.shared.selectedLocale
+        ) else { return }
+        host.present(first, animated: true, completion: nil)
     }
 
     func presentNodeSelection(

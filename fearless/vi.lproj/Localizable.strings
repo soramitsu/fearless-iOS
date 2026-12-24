@@ -1458,6 +1458,9 @@ thuộc đúng mạng";
 "portfolio.empty_fund" = "Chọn tài sản và mạng để nhận hoặc mua token.";
 "portfolio.buy" = "Mua";
 "portfolio.buy_unavailable" = "Không thể mua trên các mạng này. Bạn vẫn có thể nhận token qua chuyển khoản.";
+"purchase.address.title" = "Mua %1$@ qua %2$@";
+"purchase.address.message" = "%1$@ sẽ hỏi địa chỉ nhận %2$@. Hãy sao chép địa chỉ của bạn và dán vào đó:\n\n%3$@";
+"purchase.address.copy_continue" = "Sao chép địa chỉ và tiếp tục";
 "portfolio.funding_unavailable" = "Thêm tài khoản trên mạng được hỗ trợ để nhận token. Không thể mua tại đây.";
 
 "portfolio.empty_networks" = "Mạng phổ biến · chưa có số dư";
