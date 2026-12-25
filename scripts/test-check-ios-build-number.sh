@@ -140,8 +140,8 @@ run_reject release-listed-as-predecessor "is not greater than latest consumed bu
 prepare_case project-drift
 replace_line fearless.xcodeproj/project.pbxproj \
   "				CURRENT_PROJECT_VERSION = $release_build;" \
-  "				CURRENT_PROJECT_VERSION = 2026.12.26;"
-run_reject project-drift "pins $release_build, but the Release target builds 2026.12.26"
+  "				CURRENT_PROJECT_VERSION = 2026.12.27;"
+run_reject project-drift "pins $release_build, but the Release target builds 2026.12.27"
 
 prepare_case jenkins-drift
 replace_line Jenkinsfile \
