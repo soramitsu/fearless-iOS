@@ -17,6 +17,7 @@ extension CovM2 {
             var approvals: [UserApproval] = []
             var declines = 0
             var ready = true
+            var busy = false
         }
 
         private struct Control: View {
@@ -26,7 +27,7 @@ extension CovM2 {
 
             var body: some View {
                 WebsiteApproval(
-                    app: app, title: title, busy: false, ready: decision.ready, reason: "test the approval",
+                    app: app, title: title, busy: decision.busy, ready: decision.ready, reason: "test the approval",
                     decline: { decision.declines += 1 }, approve: { decision.approvals.append($0) }
                 ).padding()
             }
@@ -73,6 +74,40 @@ extension CovM2 {
             #expect(host.tree.button("Allow Connection")?.enabled == false)
             #expect(host.tree.button("Touch ID") == nil)
             #expect(decision.approvals.isEmpty)
+        }
+
+        /// A website can replace its request at any moment. The click that was meant for the last one approves nothing.
+        @Test func aRequestCannotBeApprovedInItsFirstMoment() async throws {
+            let decision = Decision()
+            let app = await app(.enabled)
+            var shown = ContinuousClock.now
+            let host = CovM2Host(Control(app: app, decision: decision), size: CGSize(width: 460, height: 160))
+            defer { host.close() }
+            #expect(await host.waitFor { $0.button("Allow Connection")?.enabled == true })
+            #expect(ContinuousClock.now - shown >= WebsiteApproval.settling)
+            // The same holds when the details of a request arrive after its sheet.
+            decision.ready = false
+            #expect(await host.waitFor { $0.button("Allow Connection")?.enabled == false })
+            shown = .now
+            decision.ready = true
+            #expect(await host.waitFor { $0.button("Allow Connection")?.enabled == true })
+            #expect(ContinuousClock.now - shown >= WebsiteApproval.settling)
+            #expect(decision.approvals.isEmpty)
+        }
+
+        /// Too many wrong fingers lock the sensor. The password takes over without a new request.
+        @Test func aPromptThatEndsTouchIDLeadsToThePassword() async throws {
+            let decision = Decision()
+            let app = await app(.enabled)
+            let host = CovM2Host(Control(app: app, decision: decision), size: CGSize(width: 460, height: 160))
+            defer { host.close() }
+            #expect(await host.waitFor { $0.button("Allow Connection")?.enabled == true })
+            decision.busy = true
+            try await app.services.vault.setBiometricsEnabled(false, password: PreviewWalletServices.samplePassword)
+            #expect(!host.tree.hasFragment("App password"))
+            decision.busy = false
+            #expect(await host.waitFor { $0.hasFragment("App password") })
+            #expect(host.tree.button("Use Touch ID") == nil)
         }
 
         @Test func irohaConnectAllowsTransactionsUnlessTheUserTurnsThemOff() async throws {
@@ -152,12 +187,17 @@ extension CovM2 {
             var window = WebsiteRequestWindow()
             #expect(window.routeChanged(to: .main) == nil, "an ordinary unlock opens no other window")
             #expect(window.requestArrived(on: .locked) == FearlessScenes.mainWindowID)
-            #expect(window.routeChanged(to: .locked) == nil)
             #expect(window.routeChanged(to: .main) == FearlessScenes.connectionsWindowID)
             #expect(window.routeChanged(to: .main) == nil)
-            for route in [RootRoute.main, .onboarding, .launching] {
+            for route in [RootRoute.main, .onboarding] {
                 #expect(window.requestArrived(on: route) == FearlessScenes.connectionsWindowID)
+                #expect(window.routeChanged(to: .locked) == nil, "a later lock brings nothing forward")
             }
+            // A link starts the app, which learns only later that it is locked.
+            #expect(window.requestArrived(on: .launching) == FearlessScenes.mainWindowID)
+            #expect(window.routeChanged(to: .locked) == FearlessScenes.mainWindowID)
+            #expect(window.routeChanged(to: .main) == FearlessScenes.connectionsWindowID)
+            #expect(window.routeChanged(to: .main) == nil)
         }
     }
 }

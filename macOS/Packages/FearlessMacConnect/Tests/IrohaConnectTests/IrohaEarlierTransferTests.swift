@@ -213,14 +213,14 @@ final class IrohaEarlierTransferTests: XCTestCase {
         try site.request(site.payment())
         try await wait { model.transaction != nil }
         for _ in 0..<2 {
-            await model.signTransaction(approval: .password("test"))
+            try await model.signTransaction(XCTUnwrap(model.transaction), approval: .password("test"))
             XCTAssertEqual(model.earlierTransfer?.notice, notice)
             XCTAssertNil(model.failure)
             XCTAssertNotNil(model.transaction, "The request stays open")
         }
         XCTAssertEqual(site.frames.count, 1, "The website hears nothing about the earlier payment")
         await model.acknowledge(notice.receipts)
-        await model.signTransaction(approval: .password("test"))
+        try await model.signTransaction(XCTUnwrap(model.transaction), approval: .password("test"))
         try await wait { model.transaction == nil }
         XCTAssertNil(model.earlierTransfer)
         XCTAssertEqual(site.frames.count, 2)
@@ -278,11 +278,11 @@ final class IrohaEarlierTransferTests: XCTestCase {
         try site.request(site.payment())
         try await wait { model.transaction != nil }
         await signer.dismissNextPrompt()
-        await model.signTransaction(approval: .biometrics(reason: "test"))
+        try await model.signTransaction(XCTUnwrap(model.transaction), approval: .biometrics(reason: "test"))
         XCTAssertNotNil(model.transaction)
         XCTAssertNil(model.failure)
         XCTAssertEqual(site.frames.count, 1, "The website hears nothing")
-        await model.signTransaction(approval: .biometrics(reason: "test"))
+        try await model.signTransaction(XCTUnwrap(model.transaction), approval: .biometrics(reason: "test"))
         XCTAssertNil(model.transaction)
         XCTAssertEqual(site.frames.count, 2)
     }
@@ -292,28 +292,42 @@ final class IrohaEarlierTransferTests: XCTestCase {
         let expired = Data(IrohaTransactionReviewError.expired.websiteReply.utf8)
         try site.request(site.payment(expiresIn: 1))
         try await wait { model.transaction != nil }
+        let reviewed = try XCTUnwrap(model.transaction)
         try await wait { model.transaction == nil && model.failure != nil }
         XCTAssertEqual(model.failure?.contains("expired"), true)
         XCTAssertNotNil(try site.answer().range(of: expired))
+        XCTAssertFalse(model.replacesExpired)
         // Its time also runs out while the user is still at the Touch ID prompt: the late signature is never sent.
         await signer.answer(after: .milliseconds(1500))
         try site.request(site.payment(expiresIn: 1))
         try await wait { model.transaction != nil }
-        await model.signTransaction(approval: .biometrics(reason: "test"))
+        XCTAssertTrue(model.replacesExpired, "The user learns that this is another transaction")
+        try await model.signTransaction(XCTUnwrap(model.transaction), approval: .biometrics(reason: "test"))
         XCTAssertNil(model.transaction)
         XCTAssertFalse(model.busy)
         XCTAssertEqual(site.frames.count, 3)
         XCTAssertNotNil(try site.answer().range(of: expired))
-        // The same connection carries the website's next transaction.
+        // The same connection carries the website's next transaction, but not an approval that was meant for the last one.
         await signer.answer(after: .zero)
+        let signed = await signer.signed
         try site.request(site.payment())
         try await wait { model.transaction != nil }
         XCTAssertNil(model.failure)
-        await model.signTransaction(approval: .password("test"))
+        XCTAssertNotEqual(model.transaction, reviewed)
+        await model.signTransaction(reviewed, approval: .password("test"))
+        let afterTheOldApproval = await signer.signed
+        XCTAssertEqual(afterTheOldApproval, signed)
+        XCTAssertNotNil(model.transaction)
+        XCTAssertEqual(site.frames.count, 3)
+        try await model.signTransaction(XCTUnwrap(model.transaction), approval: .password("test"))
         XCTAssertNil(model.failure)
         XCTAssertEqual(site.frames.count, 4)
         XCTAssertNil(try site.answer().range(of: expired))
         guard case .connected = model.phase else { return XCTFail("The connection stays") }
+        // The next one replaces nothing that expired.
+        try site.request(site.payment())
+        try await wait { model.transaction != nil }
+        XCTAssertFalse(model.replacesExpired)
     }
 
     private func wait(for predicate: @MainActor () -> Bool) async throws {

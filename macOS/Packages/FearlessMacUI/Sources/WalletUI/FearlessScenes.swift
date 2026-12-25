@@ -125,17 +125,20 @@ public struct FearlessScenes: Scene {
 }
 
 /// Which window a website's request brings forward. A locked wallet can review nothing: its lock screen comes first,
-/// where Touch ID unlocks it, and the request follows.
+/// where Touch ID unlocks it, and the request follows. An app that a link just started does not know yet whether
+/// it is locked, and waits in the same way.
 struct WebsiteRequestWindow {
     private var awaitsUnlock = false
 
     mutating func requestArrived(on route: RootRoute) -> String {
-        awaitsUnlock = route == .locked
+        awaitsUnlock = route == .locked || route == .launching
         return awaitsUnlock ? FearlessScenes.mainWindowID : FearlessScenes.connectionsWindowID
     }
 
     mutating func routeChanged(to route: RootRoute) -> String? {
-        guard awaitsUnlock, route == .main else { return nil }
+        guard awaitsUnlock else { return nil }
+        if route == .locked { return FearlessScenes.mainWindowID }
+        guard route == .main else { return nil }
         awaitsUnlock = false
         return FearlessScenes.connectionsWindowID
     }

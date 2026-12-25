@@ -69,12 +69,19 @@ struct IrohaWebsitesView: View {
                 site: site,
                 title: "Review \(transaction.network.displayName) transaction"
             )
+            if model.replacesExpired {
+                InlineMessage(
+                    "The transaction before this one expired. The website sent this one after it. Check every detail again.",
+                    kind: .warning,
+                    boxed: true
+                )
+            }
             IrohaTransactionDetails(transaction: transaction)
             WebsiteApproval(
                 app: app, title: "Sign Transaction", busy: model.busy,
                 reason: "sign the reviewed \(transaction.network.displayName) transaction",
                 decline: { Task { await model.declineTransaction() } },
-                approve: { approval in Task { await model.signTransaction(approval: approval) } }
+                approve: { approval in Task { await model.signTransaction(transaction, approval: approval) } }
             )
             .id(transaction.payload)
         }

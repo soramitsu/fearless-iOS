@@ -14,6 +14,8 @@ public final class IrohaConnectModel {
     public private(set) var phase: IrohaConnectPhase = .idle
     public private(set) var transactionPermissionRequested = false
     public private(set) var transaction: IrohaReviewedTransaction?
+    /// The website sent the transaction under review after another one had expired on screen.
+    public private(set) var replacesExpired = false
     public private(set) var presentation = 0
     public private(set) var busy = false
     public var failure: String?
@@ -34,6 +36,7 @@ public final class IrohaConnectModel {
     private var timeout: Task<Void, Never>?
     private var transactionTimeout: Task<Void, Never>?
     private var approvingWallet: WalletID?
+    private var lastExpired = false
     private let readReceipts: @Sendable ([TransferReceipt]) async -> Void
 
     public convenience init(services: WalletServices) {
@@ -118,8 +121,10 @@ public final class IrohaConnectModel {
         }
     }
 
-    public func signTransaction(approval: UserApproval) async {
-        guard vault == .unlocked, !busy, let transaction, let session, let signer, let wallet = approvingWallet else { return }
+    /// Signs the transaction that the user reviewed. When the website has replaced it in the meantime, nothing is signed.
+    public func signTransaction(_ transaction: IrohaReviewedTransaction, approval: UserApproval) async {
+        guard vault == .unlocked, !busy, self.transaction == transaction,
+              let session, let signer, let wallet = approvingWallet else { return }
         busy = true
         failure = nil
         earlierTransfer = nil
@@ -148,7 +153,9 @@ public final class IrohaConnectModel {
     private func expire(_ session: IrohaPairingSession) async {
         do {
             try await sendDecision(session.declineTransaction(expired: true), session: session)
-            if self.session === session { failure = "This transaction expired. Request a new transaction from the website." }
+            guard self.session === session else { return }
+            lastExpired = true
+            failure = "This transaction expired. Request a new transaction from the website."
         } catch { if self.session === session { finish(failure: error.localizedDescription) } }
     }
 
@@ -173,6 +180,7 @@ public final class IrohaConnectModel {
         transactionTimeout?.cancel()
         transactionTimeout = nil
         transaction = nil
+        replacesExpired = false
         failure = nil
         earlierTransfer = nil
         do { try await socket.send(frame) }
@@ -222,6 +230,8 @@ public final class IrohaConnectModel {
                         scheduleTimeout(seconds: 90, message: "The website connection request expired.")
                     case let .transaction(request):
                         transaction = request
+                        replacesExpired = lastExpired
+                        lastExpired = false
                         transactionTimeout = Task { [weak self] in
                             do { try await Task.sleep(for: .seconds(max(0, request.expiry.timeIntervalSinceNow))) }
                             catch { return }
@@ -269,6 +279,8 @@ public final class IrohaConnectModel {
         transactionTimeout?.cancel()
         transactionTimeout = nil
         transaction = nil
+        replacesExpired = false
+        lastExpired = false
         transactionPermissionRequested = false
         pending = nil
         timeout?.cancel()

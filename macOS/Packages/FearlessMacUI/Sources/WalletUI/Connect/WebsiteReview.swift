@@ -72,9 +72,13 @@ struct WebsiteWalletPicker: View {
 }
 
 /// The decision on a request that needs the user's approval. Where Touch ID is on, the main button asks for the
-/// fingerprint and the password is the other choice. Nothing asks for Touch ID before a click: a website decides
-/// when its request appears, and must not raise the system's prompt with it.
+/// fingerprint and the password is the other choice. Nothing here asks for Touch ID before a click: a website decides
+/// when its request appears, and must not raise the prompt that approves it. Give every request its own `id`.
 struct WebsiteApproval: View {
+    /// How long a request is on screen before it can be approved. A website can replace a request at any moment, and
+    /// a click that was meant for the one before must not approve it.
+    static let settling = Duration.milliseconds(800)
+
     let app: AppModel
     let title: String
     let busy: Bool
@@ -86,8 +90,14 @@ struct WebsiteApproval: View {
     let decline: () -> Void
     let approve: (UserApproval) -> Void
 
+    /// What decides whether Touch ID is asked for its state again: a failed prompt can lock the sensor.
+    private struct Prompt: Equatable {
+        let unlocked, busy: Bool
+    }
+
     /// Nil until the vault has answered.
     @State private var touchID: Bool?
+    @State private var settled = false
     @State private var prefersPassword = false
     @State private var password = ""
     @FocusState private var focused: Bool
@@ -105,7 +115,7 @@ struct WebsiteApproval: View {
             }
             WebsiteDecisionBar(
                 title: title, busy: busy,
-                canApprove: ready && (asksPassword ? !password.isEmpty : touchID == true),
+                canApprove: ready && settled && (asksPassword ? !password.isEmpty : touchID == true),
                 symbol: touchID == true && !asksPassword ? "touchid" : nil, declineTitle: declineTitle, decline: decline,
                 approve: { asksPassword ? submitPassword() : approve(.biometrics(reason: reason)) }
             )
@@ -121,14 +131,19 @@ struct WebsiteApproval: View {
         .onChange(of: app.selectedWalletID) { password = "" }
         .onChange(of: app.isUnlocked) { password = "" }
         .onDisappear { password = "" }
-        .task(id: app.isUnlocked) {
-            guard app.isUnlocked else { return }
+        .task(id: Prompt(unlocked: app.isUnlocked, busy: busy)) {
+            guard app.isUnlocked, !busy else { return }
             touchID = await app.services.vault.biometricsAvailability() == .enabled
+        }
+        .task(id: ready) {
+            settled = false
+            guard ready, (try? await Task.sleep(for: Self.settling)) != nil else { return }
+            settled = true
         }
     }
 
     private func submitPassword() {
-        guard ready, !busy, !password.isEmpty else { return }
+        guard ready, settled, !busy, !password.isEmpty else { return }
         let entered = password
         password = ""
         approve(.password(entered))

@@ -10,7 +10,8 @@ SORA Taira ledger of the 22 December reset and refuse the one that `taira.sora.o
 - Send test XOR on SORA Taira. SORA Minamoto XOR balances and activity stay view-only.
 - Approve a website's connection, signature or transaction with one press of Touch ID. The app
   password stays available under **Use Password**. When the wallet is locked, a website's request
-  brings the lock screen forward first.
+  brings the lock screen forward first. A request cannot be approved in its first moment on screen,
+  so a click that was meant for the one before approves nothing.
 - Review and sign a TONSwap bridge transfer from SORA Taira to TON Testnet over Iroha Connect. Other
   bridge routes are refused.
 - A website that asks to request transactions gets that permission unless you clear it. You still
