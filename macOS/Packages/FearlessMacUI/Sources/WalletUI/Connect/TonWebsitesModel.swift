@@ -8,6 +8,8 @@ public final class TonWebsitesModel {
     private let services: WalletServices
     private let transport: TonConnectTransport
     private(set) var pending: TonConnectRequest?
+    /// Session of the website that opened the wallet for a request while it was locked.
+    private var returning: String?
     private var state: VaultState?
     private var generation = 0
     private var selectionVersion = 0
@@ -56,6 +58,7 @@ public final class TonWebsitesModel {
             transport.stop()
             if previous == .unlocked || (newState == .uninitialized && previous != nil) {
                 pending = nil
+                returning = nil
                 notice = nil
             }
             if newState == .uninitialized {
@@ -72,7 +75,13 @@ public final class TonWebsitesModel {
         Task { await reconcileAccounts() }
         if let request = pending {
             pending = nil
+            returning = nil
             Task { await prepare(request) }
+        } else if let id = returning {
+            returning = nil
+            showReturn(to: id)
+            // A connected website's request presents itself when it arrives. This message has to.
+            if failure != nil { presentation += 1 }
         }
     }
 
@@ -99,16 +108,29 @@ public final class TonWebsitesModel {
         presentation += 1
         // The SDK reopens an already connected desktop wallet with only its session id.
         // Incoming requests still arrive authenticated through the encrypted bridge.
-        if let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           parts.scheme?.lowercased() == "fearless-tc", parts.host?.isEmpty != false, parts.path.isEmpty,
-           parts.user == nil, parts.password == nil, parts.fragment == nil, parts.port == nil,
-           let query = parts.queryItems,
-           query.allSatisfy({ ["id", "trace_id", "ret"].contains($0.name) }),
-           query.filter({ $0.name == "id" }).count == 1, let id = query.first(where: { $0.name == "id" })?.value,
-           id.utf8.count == 64, id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
+        if let id = TonConnectRequest.returningSession(url.absoluteString) {
+            guard state == .unlocked else {
+                returning = id
+                failure = nil
+                notice = "A website is waiting for you. Unlock your wallet to see its request."
+                return
+            }
+            showReturn(to: id)
             return
         }
         await open(url.absoluteString)
+    }
+
+    /// Says what to expect when a website brings the wallet forward and no request is on screen yet.
+    private func showReturn(to id: String) {
+        guard !busy, proposal == nil, transaction == nil else { return }
+        if let session = sessions.first(where: { $0.id == id }) {
+            failure = nil
+            notice = "Connected to \(session.site). Its requests appear here."
+        } else {
+            notice = nil
+            failure = "This website isn’t connected to Fearless on this Mac anymore. Disconnect the wallet on the website, then connect it again."
+        }
     }
 
     func open(_ input: String) async {

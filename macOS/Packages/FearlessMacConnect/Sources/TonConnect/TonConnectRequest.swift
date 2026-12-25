@@ -39,7 +39,18 @@ public struct TonConnectRequest: Equatable, Sendable {
         let items: [Item]
     }
 
-    public static func parse(_ input: String) throws -> Self {
+    /// Session named by a link that only brings the wallet forward (`?id=…&ret=back`), as websites open it after
+    /// sending a request over the bridge. Nil for pairing links and anything else. The id selects what to show and
+    /// grants nothing: the request itself arrives encrypted from the connected website.
+    public static func returningSession(_ input: String) -> String? {
+        guard let query = try? walletQuery(input),
+              query.allSatisfy({ ["id", "trace_id", "ret"].contains($0.name) }),
+              let id = try? value("id", in: query).lowercased(), Data(tonHex: id)?.count == 32 else { return nil }
+        return id
+    }
+
+    /// Query items of a link addressed to this wallet.
+    private static func walletQuery(_ input: String) throws -> [URLQueryItem] {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.utf8.count <= 65_536,
               let url = URL(string: text, encodingInvalidCharacters: false),
@@ -68,19 +79,24 @@ public struct TonConnectRequest: Equatable, Sendable {
         }
         // The SDK serializes its links with URLSearchParams (form URL encoding).
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
-        let query = parts.queryItems ?? []
-        func value(_ key: String) throws -> String {
-            let matches = query.filter { $0.name == key }
-            guard matches.count == 1, let value = matches[0].value else { throw TonConnectError.invalidLink }
-            return value
-        }
-        guard try value("v") == "2" else { throw TonConnectError.invalidLink }
-        let clientID = try value("id").lowercased()
+        return parts.queryItems ?? []
+    }
+
+    private static func value(_ key: String, in query: [URLQueryItem]) throws -> String {
+        let matches = query.filter { $0.name == key }
+        guard matches.count == 1, let value = matches[0].value else { throw TonConnectError.invalidLink }
+        return value
+    }
+
+    public static func parse(_ input: String) throws -> Self {
+        let query = try walletQuery(input)
+        guard try value("v", in: query) == "2" else { throw TonConnectError.invalidLink }
+        let clientID = try value("id", in: query).lowercased()
         guard let key = Data(tonHex: clientID), key.count == 32,
               // CryptoKit rejects low-order X25519 points that would make a shared key predictable.
               let publicKey = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: key),
               (try? Curve25519.KeyAgreement.PrivateKey().sharedSecretFromKeyAgreement(with: publicKey)) != nil,
-              let wire = try? JSONDecoder().decode(Wire.self, from: Data(value("r").utf8)),
+              let wire = try? JSONDecoder().decode(Wire.self, from: Data(value("r", in: query).utf8)),
               let manifest = URLComponents(url: wire.manifestUrl, resolvingAgainstBaseURL: false),
               manifest.scheme?.lowercased() == "https", manifest.host?.isEmpty == false,
               manifest.user == nil, manifest.password == nil, manifest.fragment == nil,

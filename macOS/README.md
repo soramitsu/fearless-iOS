@@ -100,6 +100,11 @@ fee and any contract payload or deployment data. **Send Transaction** requires
 your app password or Touch ID. The wallet sends one reviewed message at a time.
 Choose **Decline Transaction** to cancel.
 
+A connected website can bring Fearless forward for its request with
+`fearless-tc://?id=<session>&ret=back`. If the wallet is locked, unlock it and the
+request appears. If Fearless no longer knows that session, it asks you to disconnect
+on the website and connect again.
+
 Other dApps can offer Fearless directly when their wallet list includes the Mac
 entry and their picker supports desktop-only wallets. For a dApp offering a
 general TON Connect QR code, open it in Fearless and approve the domain and

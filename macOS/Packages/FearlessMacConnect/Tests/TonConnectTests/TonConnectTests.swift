@@ -64,6 +64,20 @@ final class TonConnectTests: XCTestCase {
         XCTAssertThrowsError(try TonConnectRequest.parse(link(manifest: "http://shop.example")))
     }
 
+    func testReturnLinksNameTheSessionAndNothingElse() throws {
+        // TONSWAP opens this after it sends a transaction request over the bridge.
+        for base in ["fearless-tc://", "tc://", "fearless://ton-connect", "https://fearlesswallet.io/ton-connect/mac/"] {
+            XCTAssertEqual(TonConnectRequest.returningSession(base + "?id=\(peerID)&ret=back"), peerID)
+        }
+        XCTAssertEqual(TonConnectRequest.returningSession("fearless-tc://?trace_id=x&id=\(peerID.uppercased())"), peerID)
+        let pairing = try link("fearless-tc://")
+        for input in [pairing, pairing + "&ret=back", "fearless-tc://", "fearless-tc://?ret=back", "fearless-tc://?id=ab&ret=back",
+                      "fearless-tc://?id=\(peerID)&id=\(peerID)", "fearless-tc://?id=\(peerID)&v=2",
+                      "https://test.tonswap.org/?id=\(peerID)", "fearless-tc://evil.example?id=\(peerID)"] {
+            XCTAssertNil(TonConnectRequest.returningSession(input), input)
+        }
+    }
+
     func testManifestBindsProofToHTTPSOriginAndWireResponseAdvertisesAccountAccess() throws {
         let request = try TonConnectRequest.parse(link(proof: "nonce"))
         let data = Data(#"{"name":"Shop","url":"https://shop.example/app"}"#.utf8)
