@@ -12,6 +12,10 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         static let priceRowSize = CGSize(width: 50.0, height: 6.0)
         static let balanceRowSize = CGSize(width: 80.0, height: 12.0)
         static let balancePriceRowSize = CGSize(width: 56.0, height: 6.0)
+        /// All above 951, the priority at which UIStackView keeps each of two wrapping labels to half of their row.
+        static let symbolHalfRowPriority = UILayoutPriority(999)
+        static let symbolWidthPriority = UILayoutPriority(998)
+        static let amountWidthPriority = UILayoutPriority(997)
     }
 
     /// Sun-lit row: a Raised-1 surface whose top rim weakens with distance from the sun.
@@ -93,6 +97,8 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     private var locale: Locale?
     private var showsNetwork = false
     private var isNestedToken = false
+    /// The symbol's half of the balance row, while symbol and amount are side by side.
+    private var symbolHalfRowLimit: NSLayoutConstraint?
 
     override var cloudViewEdgeInsets: UIEdgeInsets {
         var insets = super.cloudViewEdgeInsets
@@ -526,6 +532,24 @@ private extension ChainAccountBalanceTableCell {
             $0.lineBreakMode = FWAppearance.portfolioListRestyled ? .byWordWrapping : .byCharWrapping
             $0.setContentCompressionResistancePriority(.required, for: .vertical)
         }
+        updateAmountWidth(sideBySide: axis == .horizontal)
+    }
+
+    /// UIStackView keeps each of two wrapping labels to half of their row, so a ten-character amount broke in
+    /// two on a 320-point screen with room beside it. The symbol keeps its half. The amount takes all that the
+    /// symbol leaves, and wraps only when that is too narrow for it.
+    func updateAmountWidth(sideBySide: Bool) {
+        let symbol = balanceView.keyLabel
+        let amount = balanceView.valueLabel
+        symbol.setContentCompressionResistancePriority(LayoutConstants.symbolWidthPriority, for: .horizontal)
+        amount.setContentCompressionResistancePriority(LayoutConstants.amountWidthPriority, for: .horizontal)
+        if symbolHalfRowLimit == nil, let row = symbol.superview {
+            // Half of the row less half of the space between the two, as UIStackView has it.
+            let limit = symbol.widthAnchor.constraint(lessThanOrEqualTo: row.widthAnchor, multiplier: 0.5, constant: -4)
+            limit.priority = LayoutConstants.symbolHalfRowPriority
+            symbolHalfRowLimit = limit
+        }
+        symbolHalfRowLimit?.isActive = sideBySide
     }
 
     func updateAccessibleColumns() {

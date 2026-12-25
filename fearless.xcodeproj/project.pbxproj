@@ -655,6 +655,8 @@
 		30650971CB017B3C8BD6187F /* HistoryCacheContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB74445CC5AB740DD1FAD57 /* HistoryCacheContext.swift */; };
 		306E249AD210DFAA8C03D435 /* AllDonePresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6A654294D46A966EE99764F /* AllDonePresenter.swift */; };
 		307257BC13EF7CCDADB6C151 /* TokenGroupPortfolioBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 839010BC79EB28039444D7BD /* TokenGroupPortfolioBuilderTests.swift */; };
+		5A11A0261225000000000002 /* PortfolioAmountTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A11F0261225000000000002 /* PortfolioAmountTextTests.swift */; };
+		5A11A0261225000000000003 /* PortfolioSmallAmountRowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A11F0261225000000000003 /* PortfolioSmallAmountRowTests.swift */; };
 		30773A7C9A4A1213055FEDB8 /* ValidatorInfoStrategyFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 759B4BD3543350876B312404 /* ValidatorInfoStrategyFlowTests.swift */; };
 		30A3CD6BC46525A2425D9F08 /* AssetManagementScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A09E3D4F7F1814083F940C8 /* AssetManagementScreenContractTests.swift */; };
 		30C7FD6C58F1ED50AFB456FD /* LiquidityPoolRemoveLiquidityAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61BE0DFC48282DFDBB820C9 /* LiquidityPoolRemoveLiquidityAssembly.swift */; };
@@ -2881,6 +2883,7 @@
 		C6264C3C279B008600FCA0DB /* WalletDetailsWireframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6264C3B279B008600FCA0DB /* WalletDetailsWireframe.swift */; };
 		C6267B8D28BDF6A5001E31BF /* ChainAssetListAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6267B8128BDF6A5001E31BF /* ChainAssetListAssembly.swift */; };
 		C6267B8E28BDF6A5001E31BF /* ChainAssetListViewModelFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6267B8328BDF6A5001E31BF /* ChainAssetListViewModelFactory.swift */; };
+		5A11A0261225000000000001 /* PortfolioAmountText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A11F0261225000000000001 /* PortfolioAmountText.swift */; };
 		C6267B8F28BDF6A5001E31BF /* ChainAssetListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6267B8428BDF6A5001E31BF /* ChainAssetListViewModel.swift */; };
 		C6267B9028BDF6A5001E31BF /* ChainAccountBalanceCellViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6267B8528BDF6A5001E31BF /* ChainAccountBalanceCellViewModel.swift */; };
 		C6267B9228BDF6A5001E31BF /* ChainAssetListRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6267B8728BDF6A5001E31BF /* ChainAssetListRouter.swift */; };
@@ -6121,6 +6124,8 @@
 		835D5A5DD9258786D27BDC23 /* LiquidityPoolRemoveLiquidityViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiquidityPoolRemoveLiquidityViewController.swift; sourceTree = "<group>"; };
 		8381A53DBF833BDD50753F2B /* AssetNetworksCellLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetNetworksCellLayoutTests.swift; sourceTree = "<group>"; };
 		839010BC79EB28039444D7BD /* TokenGroupPortfolioBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenGroupPortfolioBuilderTests.swift; sourceTree = "<group>"; };
+		5A11F0261225000000000002 /* PortfolioAmountTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioAmountTextTests.swift; sourceTree = "<group>"; };
+		5A11F0261225000000000003 /* PortfolioSmallAmountRowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioSmallAmountRowTests.swift; sourceTree = "<group>"; };
 		83AB0AD3A7CECD061611F60C /* ChainSelectionInteractor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChainSelectionInteractor.swift; sourceTree = "<group>"; };
 		83C5D63D0A86D247706F9963 /* LiquidityRemoveBoundaryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiquidityRemoveBoundaryTests.swift; sourceTree = "<group>"; };
 		83FAE8E25F0537FBC6D80331 /* TypedDataVectorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TypedDataVectorTests.swift; sourceTree = "<group>"; };
@@ -7631,6 +7636,7 @@
 		C6264C3B279B008600FCA0DB /* WalletDetailsWireframe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletDetailsWireframe.swift; sourceTree = "<group>"; };
 		C6267B8128BDF6A5001E31BF /* ChainAssetListAssembly.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChainAssetListAssembly.swift; sourceTree = "<group>"; };
 		C6267B8328BDF6A5001E31BF /* ChainAssetListViewModelFactory.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChainAssetListViewModelFactory.swift; sourceTree = "<group>"; };
+		5A11F0261225000000000001 /* PortfolioAmountText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioAmountText.swift; sourceTree = "<group>"; };
 		C6267B8428BDF6A5001E31BF /* ChainAssetListViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChainAssetListViewModel.swift; sourceTree = "<group>"; };
 		C6267B8528BDF6A5001E31BF /* ChainAccountBalanceCellViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChainAccountBalanceCellViewModel.swift; sourceTree = "<group>"; };
 		C6267B8728BDF6A5001E31BF /* ChainAssetListRouter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChainAssetListRouter.swift; sourceTree = "<group>"; };
@@ -17640,6 +17646,7 @@
 				C6267B8328BDF6A5001E31BF /* ChainAssetListViewModelFactory.swift */,
 				C6267B8428BDF6A5001E31BF /* ChainAssetListViewModel.swift */,
 				C6267B8528BDF6A5001E31BF /* ChainAccountBalanceCellViewModel.swift */,
+				5A11F0261225000000000001 /* PortfolioAmountText.swift */,
 				DBC7D38271684995220AB37C /* TokenGroupPortfolioBuilder.swift */,
 			);
 			path = ViewModel;
@@ -21867,6 +21874,8 @@
 				FBCC45132F21000100A11CE5 /* ChainAssetListTests.swift */,
 				EF2EE4A95C23CB155DD89AC1 /* NetworkLensPresentationTests.swift */,
 				839010BC79EB28039444D7BD /* TokenGroupPortfolioBuilderTests.swift */,
+				5A11F0261225000000000002 /* PortfolioAmountTextTests.swift */,
+				5A11F0261225000000000003 /* PortfolioSmallAmountRowTests.swift */,
 				745E6CAE9F7AEB7DF927740D /* TokenLensViewControllerTests.swift */,
 			);
 			path = ChainAssetList;
@@ -23392,6 +23401,7 @@
 				FAFFAE7729AC84B10074AF1F /* ReferralMethodType.swift in Sources */,
 				FA38C9732758CBEC005C5577 /* ChainAccountViewModel.swift in Sources */,
 				C6267B8E28BDF6A5001E31BF /* ChainAssetListViewModelFactory.swift in Sources */,
+				5A11A0261225000000000001 /* PortfolioAmountText.swift in Sources */,
 				84D8F16F24D8451F00AF43E9 /* CryptoType+ViewModel.swift in Sources */,
 				C6CA202D2B057D61001503C2 /* NFTContentControl.swift in Sources */,
 				FAF5E9E127E4A4C1005A3448 /* RootViewModel.swift in Sources */,
@@ -26236,6 +26246,8 @@
 				99EB28E35DE569EF96143B37 /* WalletBalanceTotalsTests.swift in Sources */,
 				10D947C50774D424158D0253 /* NetworkLensPresentationTests.swift in Sources */,
 				307257BC13EF7CCDADB6C151 /* TokenGroupPortfolioBuilderTests.swift in Sources */,
+				5A11A0261225000000000002 /* PortfolioAmountTextTests.swift in Sources */,
+				5A11A0261225000000000003 /* PortfolioSmallAmountRowTests.swift in Sources */,
 				194774910C1323B2C6F8A6C8 /* TokenLensViewControllerTests.swift in Sources */,
 				55639E2279F435C895C6AE23 /* ManageAssetsGroupingTests.swift in Sources */,
 				431DD8C08CD94744844AE977 /* ManageAssetsTests.swift in Sources */,

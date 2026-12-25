@@ -162,7 +162,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         let tokenRows = tokenModels.map { model in
             TokenGroupRowViewModel(
                 model: model,
-                amountText: (model.amount.toString(locale: locale, minimumDigits: 0, maximumDigits: Int(model.allChildren.map { $0.chainAsset.asset.precision }.max() ?? 0)) ?? "0") + " " + model.symbol,
+                amountText: PortfolioAmountText.exact(model.amount, locale: locale) + " " + model.symbol,
                 fiatText: model.fiat > .zero ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(model.fiat) : nil
             )
         }
@@ -484,15 +484,15 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
 
         // The row shows the total balance (free + reserved), so staked and locked funds
         // have a row and add up to the header; Transferable follows when it differs.
-        let totalAssetBalance = amountString(value.amount, locale: locale)
-        let transferableAmount = amountString(value.transferable, locale: locale)
+        let totalAssetBalance = PortfolioAmountText.row(value.amount, locale: locale)
+        let transferableAmount = PortfolioAmountText.row(value.transferable, locale: locale)
         let transferableString = transferableAmount == totalAssetBalance ? nil : String(
             format: NSLocalizedString(
                 "portfolio.asset.transferable",
                 value: "Transferable %@",
                 comment: "Portfolio row: the part of the balance that can be sent now"
             ),
-            transferableAmount ?? "0"
+            transferableAmount
         )
 
         let totalFiatBalance = value.role == .counted && !value.fiat.isZero
@@ -567,12 +567,6 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         )
 
         return viewModel
-    }
-
-    /// The amount as rows have always shown it: three decimals, or "0".
-    private func amountString(_ amount: Decimal, locale: Locale) -> String? {
-        let digits = amount > 0 ? 3 : 0
-        return amount.toString(locale: locale, minimumDigits: digits, maximumDigits: digits)
     }
 
     /// Why a row has no fiat: test tokens have no value, and a verified holding
