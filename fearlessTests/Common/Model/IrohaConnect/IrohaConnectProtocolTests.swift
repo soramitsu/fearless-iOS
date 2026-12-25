@@ -25,7 +25,7 @@ final class IrohaConnectProtocolTests: XCTestCase {
         let literal = IrohaConnectNetworkID.taira.literal
         let malformed = [
             literal.lowercased(),
-            literal.replacingOccurrences(of: "#21F5", with: "#21F4"),
+            literal.replacingOccurrences(of: "#6774", with: "#6775"),
             literal.replacingOccurrences(of: "hash:", with: "hush:"),
             String(literal.dropLast()),
             // An unmarked hash (last byte even) is not a NetworkId.
@@ -61,11 +61,10 @@ final class IrohaConnectProtocolTests: XCTestCase {
 
     func testWalletURI_whenNotAnExactCurrentInvitation_thenRefusesWithTheWebCode() throws {
         let invalid = try XCTUnwrap(Vectors.section("link")["invalid"] as? [[String: Any]])
-        XCTAssertEqual(invalid.count, 24)
+        XCTAssertEqual(invalid.count, 21)
         for entry in invalid {
             let name = entry["name"] as? String ?? ""
-            // The web pins the Nexus ledger for Connect. This app still refuses that network by name.
-            let expected = name == "nexus node unpinned" ? "iroha_connect_network_unavailable" : entry["code"] as? String
+            let expected = entry["code"] as? String
             XCTAssertThrowsError(try IrohaConnectWalletURI.parse(entry["uri"] as? String ?? ""), name) { error in
                 XCTAssertEqual((error as? IrohaConnectError)?.code, expected, name)
             }
@@ -94,7 +93,6 @@ final class IrohaConnectProtocolTests: XCTestCase {
                 .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "="))
         let frameBytes = try XCTUnwrap(Data(irohaConnectHex: capture["frameHex"] as? String ?? ""))
 
-        // Taira spoke data model 4 then. SORA Nexus still does.
         let frame = try IrohaConnectWireCodec.decodeFrame(frameBytes, sessionID: sid, agreement: .x25519)
         XCTAssertThrowsError(try IrohaConnectWireCodec.decodeFrame(frameBytes, sessionID: sid, agreement: .mlKEM768))
 
@@ -121,14 +119,14 @@ final class IrohaConnectProtocolTests: XCTestCase {
         let account = try XCTUnwrap(Vectors.section("frames")["account"] as? [String: Any])
         let accountID = try XCTUnwrap(account["accountId"] as? String)
         let share = Vectors.walletShare("frames").publicShare
-        XCTAssertEqual(share, Vectors.bytes("frames", "walletShareHex"))
+        XCTAssertEqual(share, Vectors.bytes("frames", "walletPublicKeyHex"))
         let accountKey = try IrohaConnectAccountKey.ed25519(XCTUnwrap(Data(irohaConnectHex: account["publicKeyHex"] as? String ?? "")))
 
         let preimage = try IrohaConnectWireCodec.approvalPreimage(IrohaConnectWireCodec.ApprovalInput(
             sessionID: link.sessionID,
             networkID: link.networkID.bytes,
             appPublicKey: link.appPublicKey,
-            agreement: .mlKEM768,
+            agreement: Vectors.agreement,
             walletShare: share,
             accountID: accountID,
             accountKey: accountKey,
@@ -141,7 +139,7 @@ final class IrohaConnectProtocolTests: XCTestCase {
         let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: accountKey.bytes)
         XCTAssertTrue(publicKey.isValidSignature(signature, for: preimage))
         func frame(
-            agreement: IrohaConnectKeyAgreement = .mlKEM768, share: Data = share, key: IrohaConnectAccountKey = accountKey,
+            agreement: IrohaConnectKeyAgreement = Vectors.agreement, share: Data = share, key: IrohaConnectAccountKey = accountKey,
             permissions: Data = Data([0]), signature: Data = signature
         ) throws -> Data {
             try IrohaConnectWireCodec.encodeApproveFrame(
@@ -152,10 +150,10 @@ final class IrohaConnectProtocolTests: XCTestCase {
         XCTAssertEqual(try frame(), Vectors.bytes("frames", "approveFrameWithoutPermissionsHex"))
         XCTAssertThrowsError(try frame(permissions: Data([7])))
         XCTAssertThrowsError(try frame(signature: Data(repeating: 1, count: 63)))
-        XCTAssertThrowsError(try frame(share: Data(repeating: 1, count: 32)))
+        XCTAssertThrowsError(try frame(share: Data(repeating: 1, count: 31)))
         XCTAssertThrowsError(try frame(key: .ed25519(Data(repeating: 1, count: 31))))
         XCTAssertThrowsError(try frame(key: IrohaConnectAccountKey(algorithm: .secp256k1, bytes: Data(repeating: 2, count: 33))))
-        XCTAssertThrowsError(try frame(agreement: .x25519))
+        XCTAssertThrowsError(try frame(agreement: .mlKEM768))
     }
 
     func testControlFrames_whenEncoded_thenMatchTheWebAndStayBinary() throws {
@@ -173,7 +171,7 @@ final class IrohaConnectProtocolTests: XCTestCase {
         let ping = try IrohaConnectWireCodec.encodePingFrame(sessionID: sid, sequence: 3, nonce: 0xFFFF_FFFF_FFFF_FFFE)
         XCTAssertEqual(ping, Vectors.bytes("frames", "pingFrameHex"))
         XCTAssertEqual(
-            try IrohaConnectWireCodec.decodeFrame(ping, sessionID: sid, agreement: .mlKEM768),
+            try IrohaConnectWireCodec.decodeFrame(ping, sessionID: sid, agreement: Vectors.agreement),
             IrohaConnectFrame(direction: .walletToApp, sequence: 3, kind: .control(.ping(0xFFFF_FFFF_FFFF_FFFE)))
         )
         XCTAssertEqual(
@@ -216,7 +214,7 @@ final class IrohaConnectProtocolTests: XCTestCase {
         )
         XCTAssertEqual(close, Vectors.bytes("frames", "sealedCloseHex"))
 
-        let decoded = try IrohaConnectWireCodec.decodeFrame(close, sessionID: sid, agreement: .mlKEM768)
+        let decoded = try IrohaConnectWireCodec.decodeFrame(close, sessionID: sid, agreement: Vectors.agreement)
         guard case let .ciphertext(aead) = decoded.kind else {
             return XCTFail("expected ciphertext")
         }
@@ -242,7 +240,7 @@ final class IrohaConnectProtocolTests: XCTestCase {
         XCTAssertEqual(walletFrames.count, 5)
         let link = Vectors.sessionLink
         let account = Vectors.sessionAccount
-        guard case let .control(.ping(webNonce)) = try IrohaConnectWireCodec.decodeFrame(walletFrames[4], sessionID: link.sessionID, agreement: .mlKEM768).kind else {
+        guard case let .control(.ping(webNonce)) = try IrohaConnectWireCodec.decodeFrame(walletFrames[4], sessionID: link.sessionID, agreement: Vectors.agreement).kind else {
             return XCTFail("expected the web keepalive ping")
         }
         let engine = IrohaConnectProtocolEngine(link: link, pingNonce: webNonce &- 1, makeRequestID: { "request" })
@@ -344,7 +342,7 @@ final class IrohaConnectProtocolTests: XCTestCase {
         let pendingApproval = IrohaConnectProtocolEngine(link: Vectors.sessionLink)
         _ = try pendingApproval.receive(appFrames[0]) { account }
         let cancel = try XCTUnwrap(pendingApproval.disconnect())
-        guard case let .control(.reject(code, codeID, _)) = try IrohaConnectWireCodec.decodeFrame(cancel, sessionID: Vectors.sessionLink.sessionID, agreement: .mlKEM768).kind else {
+        guard case let .control(.reject(code, codeID, _)) = try IrohaConnectWireCodec.decodeFrame(cancel, sessionID: Vectors.sessionLink.sessionID, agreement: Vectors.agreement).kind else {
             return XCTFail("expected a Reject frame")
         }
         XCTAssertEqual(code, 4001)
@@ -353,11 +351,13 @@ final class IrohaConnectProtocolTests: XCTestCase {
         let connected = IrohaConnectProtocolEngine(link: Vectors.sessionLink)
         _ = try connected.receive(appFrames[0]) { account }
         // A key exchange of the other data model never opens this session.
-        let retired = try IrohaConnectWalletShare(agreement: .x25519, appPublicKey: Data([9] + [UInt8](repeating: 0, count: 31)))
-        XCTAssertThrowsError(try connected.approveSession(walletShare: retired, signature: Data(repeating: 1, count: 64)))
+        let other = try IrohaConnectWalletShare(
+            agreement: .mlKEM768, appPublicKey: IrohaFixture.bytes(XCTUnwrap(IrohaFixture.load("session_vectors")["app_pk_hex"] as? String))
+        )
+        XCTAssertThrowsError(try connected.approveSession(walletShare: other, signature: Data(repeating: 1, count: 64)))
         _ = try connected.approveSession(walletShare: connected.makeWalletShare(), signature: Data(repeating: 1, count: 64))
         let close = try XCTUnwrap(connected.disconnect())
-        guard case .ciphertext = try IrohaConnectWireCodec.decodeFrame(close, sessionID: Vectors.sessionLink.sessionID, agreement: .mlKEM768).kind else {
+        guard case .ciphertext = try IrohaConnectWireCodec.decodeFrame(close, sessionID: Vectors.sessionLink.sessionID, agreement: Vectors.agreement).kind else {
             return XCTFail("expected a sealed Close")
         }
         XCTAssertEqual(connected.phase, .closed)
@@ -475,8 +475,8 @@ final class IrohaConnectPublishedVectorTests: XCTestCase {
     }
 }
 
-/// SORA Nexus still speaks data model 4, whose frames must not change by a byte. The values were recorded from the web
-/// wallet and the official SDK on 2026-11-21, when Taira still used that data model.
+/// Both ledgers speak data model 4, whose frames must not change by a byte. The values were recorded from the web
+/// wallet and the official SDK on 2026-11-21.
 final class IrohaConnectEarlierProtocolTests: XCTestCase {
     func testFrames_whenTheNetworkUsesDataModelFour_thenMatchTheEarlierRecording() throws {
         let sessionID = try hex("b93663ab1c5a9febef893a34dfbcc8aed99d9cba58e27a06d688293d221695ba")

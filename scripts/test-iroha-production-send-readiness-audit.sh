@@ -294,7 +294,7 @@ reject_change payment-without-model "$codec_path" 's/try verifyReads(ledger: led
 reject_change any-schema "$codec_path" 's/signed_transaction_schema_hash_hex == "7ab5ff9c572efb316deac478f19209c5"/signed_transaction_schema_hash_hex != ""/' "data model guard"
 reject_change pay-other-format "$codec_path" 's/guard Self.isPayable(recipient, on: ledger), /guard /' "data model guard"
 reject_change no-witness "$codec_path" 's/if ledger.dataModel == .committed { transaction.append/if false { transaction.append/' "data model guard"
-reject_change other-genesis fearless/Common/Model/IrohaAccountID.swift 's/2536F596/4978D0BD/' "pinned Taira genesis"
+reject_change other-genesis fearless/Common/Model/IrohaAccountID.swift 's/4978D0BD/2536F596/' "pinned Taira genesis"
 reject_change ignore-format "$codec_path" 's/13579bdf/0123456789abcdef/' "external receipt hash equality"
 reject_change remove-negative-test fearlessTests/IrohaToriiClientTests.swift 's/testInvalidLocalTransactionHashDoesNotReachTorii/testRemoved/' "settlement test"
 

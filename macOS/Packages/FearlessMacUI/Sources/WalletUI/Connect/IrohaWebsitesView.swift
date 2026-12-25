@@ -6,9 +6,8 @@ import WalletCore
 struct IrohaWebsitesView: View {
     let app: AppModel
     let model: IrohaConnectModel
-    @State private var password = ""
-    @State private var biometric = false
-    @State private var allowTransactions = false
+    /// The website asked for it, and every transaction still needs its own review and approval.
+    @State private var allowTransactions = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -25,20 +24,7 @@ struct IrohaWebsitesView: View {
                 InlineMessage(failure, kind: .error, boxed: true)
             }
         }
-        .onChange(of: model.phase) {
-            password = ""
-            allowTransactions = false
-        }
-        .onChange(of: model.transaction) { password = "" }
-        .onChange(of: app.selectedWalletID) { password = "" }
-        .onChange(of: app.isUnlocked) { password = "" }
-        .onDisappear { password = "" }
-        .task(id: app.isUnlocked) {
-            biometric = false
-            if app.isUnlocked {
-                biometric = await app.services.vault.biometricsAvailability() == .enabled
-            }
-        }
+        .onChange(of: model.phase) { allowTransactions = true }
     }
 
     private func approval(site: String, network: IrohaConnectNetwork) -> some View {
@@ -54,38 +40,24 @@ struct IrohaWebsitesView: View {
                         isOn: $allowTransactions
                     )
                     .disabled(model.busy)
-                    Text("You review and authorize each transaction in Fearless.").foregroundStyle(.secondary)
+                    Text(allowTransactions
+                        ? "You review and approve each transaction in Fearless."
+                        : "The website only sees your address. Fearless refuses every transaction it requests.")
+                        .foregroundStyle(.secondary)
                 }
             }.card()
-            if app.selectedWallet?.hasRecoveryPhrase == true {
-                ApprovalField(
-                    password: $password,
-                    canUseBiometrics: biometric,
-                    isWorking: model.busy,
-                    error: nil,
-                    actionTitle: "Allow Connection",
-                    canSubmit: !model.busy,
-                    submitPassword: { approve(.password(password)) },
-                    submitBiometrics: {
-                        approve(
-                            .biometrics(
-                                reason: "Connect your \(network.displayName) account to the reviewed website"
-                            )
-                        )
-                    }
-                )
-            } else {
+            if app.selectedWallet?.hasRecoveryPhrase != true {
                 InlineMessage(
                     "Choose a wallet created or imported with a recovery phrase.",
                     kind: .warning,
                     boxed: true
                 )
             }
-            WebsiteDecisionBar(
-                title: "Allow Connection", busy: model.busy,
-                canApprove: app.selectedWallet?.hasRecoveryPhrase == true && !password.isEmpty,
-                decline: { model.disconnect() },
-                approve: { approve(.password(password)) }
+            WebsiteApproval(
+                app: app, title: "Allow Connection", busy: model.busy,
+                ready: app.selectedWallet?.hasRecoveryPhrase == true,
+                reason: "connect your \(network.displayName) account to the reviewed website",
+                decline: { model.disconnect() }, approve: approve
             )
         }
     }
@@ -98,42 +70,24 @@ struct IrohaWebsitesView: View {
                 title: "Review \(transaction.network.displayName) transaction"
             )
             IrohaTransactionDetails(transaction: transaction)
-            ApprovalField(
-                password: $password,
-                canUseBiometrics: biometric,
-                isWorking: model.busy,
-                error: nil,
-                actionTitle: "Sign Transaction",
-                canSubmit: !model.busy,
-                submitPassword: { sign(.password(password)) },
-                submitBiometrics: {
-                    sign(
-                        .biometrics(reason: "Sign the reviewed \(transaction.network.displayName) transaction")
-                    )
-                }
-            )
-            WebsiteDecisionBar(
-                title: "Sign Transaction", busy: model.busy, canApprove: !password.isEmpty,
+            WebsiteApproval(
+                app: app, title: "Sign Transaction", busy: model.busy,
+                reason: "sign the reviewed \(transaction.network.displayName) transaction",
                 decline: { Task { await model.declineTransaction() } },
-                approve: { sign(.password(password)) }
+                approve: { approval in Task { await model.signTransaction(approval: approval) } }
             )
+            .id(transaction.payload)
         }
-    }
-
-    private func sign(_ approval: UserApproval) {
-        password = ""
-        Task { await model.signTransaction(approval: approval) }
     }
 
     private func approve(_ approval: UserApproval) {
         guard let wallet = app.selectedWallet, wallet.hasRecoveryPhrase, !model.busy else { return }
-        password = ""
-        let grant = allowTransactions
+        let grant = allowTransactions && model.transactionPermissionRequested
         Task { await model.approve(walletID: wallet.id, approval: approval, allowTransactions: grant) }
     }
 }
 
-private struct IrohaTransactionDetails: View {
+struct IrohaTransactionDetails: View {
     let transaction: IrohaReviewedTransaction
 
     var body: some View {
@@ -163,6 +117,15 @@ private struct IrohaTransactionDetails: View {
                 if let dataspace = transfer.dataspaceID {
                     LabeledContent("Source dataspace", value: String(dataspace))
                 }
+            case let .bridge(bridge):
+                let destination = "TON \(bridge.destination.displayName)"
+                LabeledContent("Send over the bridge", value: "\(bridge.amount) XOR")
+                LabeledContent("To network", value: destination)
+                Text("Recipient on \(destination)").font(.headline)
+                WebsiteAddress(address: bridge.recipient)
+                Text("\(transaction.network.displayName) locks this XOR, and the bridge pays it out to the recipient.")
+                    .foregroundStyle(.secondary)
+                LabeledContent("Bridge route revision", value: String(bridge.routeRevision))
             }
             LabeledContent("Fee payer", value: "Signing account")
             if let gas = transaction.gasLimit {

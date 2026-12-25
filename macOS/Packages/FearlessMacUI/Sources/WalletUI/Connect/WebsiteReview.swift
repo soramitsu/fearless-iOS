@@ -1,5 +1,6 @@
 import DesignSystem
 import SwiftUI
+import WalletCore
 
 struct WebsiteRequestHeader: View {
     let service: WebsiteService
@@ -70,10 +71,75 @@ struct WebsiteWalletPicker: View {
     }
 }
 
+/// The decision on a request that needs the user's approval. Where Touch ID is on, the main button asks for the
+/// fingerprint and the password is the other choice. Nothing asks for Touch ID before a click: a website decides
+/// when its request appears, and must not raise the system's prompt with it.
+struct WebsiteApproval: View {
+    let app: AppModel
+    let title: String
+    let busy: Bool
+    /// False while something in the request is still to be reviewed or chosen.
+    var ready = true
+    var declineTitle = "Decline"
+    /// Completes "Fearless is trying to …" in the system's prompt.
+    let reason: String
+    let decline: () -> Void
+    let approve: (UserApproval) -> Void
+
+    /// Nil until the vault has answered.
+    @State private var touchID: Bool?
+    @State private var prefersPassword = false
+    @State private var password = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let asksPassword = touchID == false || prefersPassword
+        VStack(alignment: .trailing, spacing: 10) {
+            if asksPassword, ready {
+                SecureField("App password", text: $password)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focused)
+                    .onSubmit { submitPassword() }
+                    .accessibilityLabel("App password")
+                    .onAppear { focused = true }
+            }
+            WebsiteDecisionBar(
+                title: title, busy: busy,
+                canApprove: ready && (asksPassword ? !password.isEmpty : touchID == true),
+                symbol: touchID == true && !asksPassword ? "touchid" : nil, declineTitle: declineTitle, decline: decline,
+                approve: { asksPassword ? submitPassword() : approve(.biometrics(reason: reason)) }
+            )
+            if touchID == true, ready {
+                Button(prefersPassword ? "Use Touch ID" : "Use Password") {
+                    password = ""
+                    prefersPassword.toggle()
+                }
+                .buttonStyle(.link)
+                .disabled(busy)
+            }
+        }
+        .onChange(of: app.selectedWalletID) { password = "" }
+        .onChange(of: app.isUnlocked) { password = "" }
+        .onDisappear { password = "" }
+        .task(id: app.isUnlocked) {
+            guard app.isUnlocked else { return }
+            touchID = await app.services.vault.biometricsAvailability() == .enabled
+        }
+    }
+
+    private func submitPassword() {
+        guard ready, !busy, !password.isEmpty else { return }
+        let entered = password
+        password = ""
+        approve(.password(entered))
+    }
+}
+
 struct WebsiteDecisionBar: View {
     let title: String
     let busy: Bool
     let canApprove: Bool
+    var symbol: String?
     var declineTitle = "Decline"
     let decline: () -> Void
     let approve: () -> Void
@@ -87,10 +153,12 @@ struct WebsiteDecisionBar: View {
             // Keep the moving background out of translucent button labels.
             Button(declineTitle, role: .cancel, action: decline)
                 .background(Color(nsColor: .windowBackgroundColor), in: Capsule())
-            Button(title, action: approve)
-                .brandProminentButton()
-                .disabled(!canApprove)
-                .background(Color(nsColor: .windowBackgroundColor), in: Capsule())
+            Button(action: approve) {
+                if let symbol { Label(title, systemImage: symbol) } else { Text(title) }
+            }
+            .brandProminentButton()
+            .disabled(!canApprove)
+            .background(Color(nsColor: .windowBackgroundColor), in: Capsule())
         }
         .disabled(busy)
         .controlSize(.large)

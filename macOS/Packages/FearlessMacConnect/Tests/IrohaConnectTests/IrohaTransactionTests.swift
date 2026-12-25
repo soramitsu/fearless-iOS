@@ -81,6 +81,48 @@ final class IrohaTransactionTests: XCTestCase {
         }
     }
 
+    /// What test.tonswap.org asks for: `RecordSccpMessage` from the site's own encoder.
+    func testReviewsABridgeTransferToTheTonTestnetAndRefusesOtherRoutes() throws {
+        struct Vector: Decodable {
+            let payload, publicKey, otherRoute, masterchain, emptyAccount, shortRecipient: Data
+            let accountID, networkID, recipient, amount, signingHash: String
+            let routeRevision: UInt32
+            let created: Double
+        }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "bridge-transfer", withExtension: "json", subdirectory: "Fixtures"))
+        let vector = try JSONDecoder().decode(Vector.self, from: Data(contentsOf: url))
+        func review(_ payload: Data, network: IrohaConnectNetwork = .taira) throws -> IrohaReviewedTransaction {
+            try IrohaReviewedTransaction(payload: payload, network: network, networkID: IrohaConnectNetworkID.parse(vector.networkID).bytes,
+                                         publicKey: vector.publicKey, account: vector.accountID,
+                                         now: Date(timeIntervalSince1970: vector.created / 1000 + 1), irohaHash: IrohaPairingSession.hash)
+        }
+        let tx = try review(vector.payload)
+        guard case let .bridge(bridge) = tx.operation else { return XCTFail("Expected a bridge transfer") }
+        XCTAssertEqual(bridge.destination, .testnet)
+        XCTAssertEqual(bridge.recipient, vector.recipient)
+        XCTAssertEqual(bridge.amount, vector.amount)
+        XCTAssertEqual(bridge.routeRevision, vector.routeRevision)
+        XCTAssertEqual(tx.account, vector.accountID)
+        XCTAssertEqual(tx.expiry.timeIntervalSince(tx.creation), 120)
+        XCTAssertNil(tx.gasLimit)
+        XCTAssertEqual(tx.feeLimits.map(\.amount), ["0.25"])
+        XCTAssertEqual(tx.feeLimits.map(\.assetID), ["6TEAJqbb8oEPmLncoNiMRbLEK6tw"])
+        XCTAssertEqual(try IrohaPairingSession.hash(tx.payload).map { String(format: "%02x", $0) }.joined(), vector.signingHash)
+
+        XCTAssertThrowsError(try review(vector.otherRoute)) { XCTAssertEqual($0 as? IrohaTransactionReviewError, .unsupported) }
+        for payload in [vector.masterchain, vector.emptyAccount, vector.shortRecipient] {
+            XCTAssertThrowsError(try review(payload)) { XCTAssertEqual($0 as? IrohaTransactionReviewError, .invalid) }
+        }
+        XCTAssertThrowsError(try review(vector.payload, network: .minamoto))
+        // Any changed byte of the message breaks its checksum or names something else.
+        let name = try XCTUnwrap(vector.payload.range(of: Data("RecordSccpMessage".utf8)))
+        for offset in [name.lowerBound, name.upperBound + 60] {
+            var altered = vector.payload
+            altered[offset] ^= 1
+            XCTAssertThrowsError(try review(altered))
+        }
+    }
+
     func testRejectsRawDigestWrongAuthorityNetworkAndExpiredTransaction() throws {
         let vector = try fixture()
         XCTAssertThrowsError(try vector.review(IrohaPairingSession.hash(vector.payload)))

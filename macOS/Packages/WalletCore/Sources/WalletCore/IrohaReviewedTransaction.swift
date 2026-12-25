@@ -13,7 +13,7 @@ public enum IrohaTransactionReviewError: LocalizedError, WebsiteReply {
     }
 }
 
-/// A single asset transfer or supported Taira router call. All review fields are read from the unsigned payload.
+/// A single asset transfer, a transfer over Taira's bridge or a supported Taira router call. All review fields are read from the unsigned payload.
 public struct IrohaReviewedTransaction: Equatable, Sendable {
     public struct FeeLimit: Equatable, Sendable {
         public let component: String
@@ -24,6 +24,7 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
     public enum Operation: Equatable, Sendable {
         case swap(Swap)
         case transfer(Transfer)
+        case bridge(Bridge)
     }
 
     public struct Swap: Equatable, Sendable {
@@ -39,6 +40,15 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
         public let assetID: String
         public let amount: String
         public let dataspaceID: UInt64?
+    }
+
+    /// `RecordSccpMessage`: Taira locks the sender's XOR, and the bridge pays it out on the other network.
+    public struct Bridge: Equatable, Sendable {
+        public let destination: TonNetwork
+        public let recipient: String
+        public let amount: String
+        /// The ledger refuses the transfer when the route has moved on to another revision.
+        public let routeRevision: UInt32
     }
 
     public let operation: Operation
@@ -70,7 +80,7 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
         let body = try executable.field()
         try executable.finish()
         switch tag {
-        case 0: operation = try .transfer(Self.transfer(body, network: network, sender: signer))
+        case 0: operation = try Self.instruction(body, network: network, sender: signer)
         case 1 where network == .taira: operation = try .swap(Self.swap(body, irohaHash: irohaHash))
         default: throw IrohaTransactionReviewError.unsupported
         }
@@ -147,15 +157,42 @@ public struct IrohaReviewedTransaction: Equatable, Sendable {
         return Swap(contract: contract, codeHash: codeHash, amountIn: amountIn, inputIsBase: direction == "1", minimumOut: minimumOut)
     }
 
-    private static func transfer(_ body: ReviewBytes, network: IrohaConnectNetwork, sender: Data) throws -> Transfer {
+    /// The transaction's only instruction.
+    private static func instruction(_ body: ReviewBytes, network: IrohaConnectNetwork, sender: Data) throws -> Operation {
         var items = body
         guard try items.word(8) == 1 else { throw IrohaTransactionReviewError.unsupported }
         var instruction = try items.field()
         try items.finish()
-        guard try instruction.field().string() == "iroha.transfer" else { throw IrohaTransactionReviewError.unsupported }
+        let name = try instruction.field().string()
         var content = try instruction.field()
         try instruction.finish()
-        let frame = try content.countedBytes().frame(schema: "a4174c78d6341f8f98fc2adae8ed67b9", flags: 2)
+        switch name {
+        case "iroha.transfer": return try .transfer(transfer(content.countedBytes(), network: network, sender: sender))
+        case "iroha.instruction.v1::sccp::RecordSccpMessage" where network == .taira: return try .bridge(bridge(content.countedBytes()))
+        default: throw IrohaTransactionReviewError.unsupported
+        }
+    }
+
+    /// The route from Taira to the TON testnet, which carries Taira's XOR. Every other route is refused: its
+    /// currency, its network and the form of its addresses differ.
+    private static func bridge(_ framed: ReviewBytes) throws -> Bridge {
+        var message = try framed.frame(schema: "f126bbb2dfdc572548752e32de11607f", flags: 2)
+        guard try message.field().number(4) == 69 else { throw IrohaTransactionReviewError.unsupported } // SccpNetworkV1::TonTestnet
+        let revision = try message.field().number(4)
+        let amount = try message.field().quantity()
+        var recipient = try message.field()
+        let account = try recipient.countedBytes().data
+        try message.finish()
+        // The bridge counts in 10^-9 XOR and pays only accounts of TON's workchain 0, which it writes as four zero bytes.
+        let decimals = amount.split(separator: ".", omittingEmptySubsequences: false).dropFirst().first?.count ?? 0
+        guard revision > 0, decimals <= 9, account.count == 36, account.prefix(4).allSatisfy({ $0 == 0 }),
+              account.suffix(32).contains(where: { $0 != 0 }) else { throw IrohaTransactionReviewError.invalid }
+        return Bridge(destination: .testnet, recipient: TonNetwork.testnet.address(accountID: account.suffix(32)),
+                      amount: amount, routeRevision: UInt32(revision))
+    }
+
+    private static func transfer(_ framed: ReviewBytes, network: IrohaConnectNetwork, sender: Data) throws -> Transfer {
+        let frame = try framed.frame(schema: "a4174c78d6341f8f98fc2adae8ed67b9", flags: 2)
         var transfer = try frame.variant(2) // TransferBox::Asset
         var source = try transfer.field()
         guard try source.field().accountID(on: network) == sender else { throw IrohaTransactionReviewError.accountMismatch }

@@ -358,8 +358,8 @@ final class IrohaToriiContractTests: XCTestCase {
         XCTAssertEqual(resolution.aliasBinding?.status, "permanent")
     }
 
-    private static let account = "testQﾌｹﾛ3ﾁwMﾘJPTﾉyk5ﾗDﾅｴxｳW9RﾐdEDjZyﾇ3ｼﾘﾂLfbﾘijｺcxyヱr8Sc8ﾖnjujf4KGWM1"
-    private static let encodedAccount = "testQ%EF%BE%8C%EF%BD%B9%EF%BE%9B3%EF%BE%81wM%EF%BE%98JPT%EF%BE%89yk5%EF%BE%97D%EF%BE%85%EF%BD%B4x%EF%BD%B3W9R%EF%BE%90dEDjZy%EF%BE%873%EF%BD%BC%EF%BE%98%EF%BE%82Lfb%EF%BE%98ij%EF%BD%BAcxy%E3%83%B1r8Sc8%EF%BE%96njujf4KGWM1"
+    private static let account = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱﾇﾆｲMﾒSﾏﾑヱﾇJヱFmJﾇMs6YN687Y"
+    private static let encodedAccount = "testu%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BE%87%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF%BE%8F%EF%BE%91%E3%83%B1%EF%BE%87J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
     private static let hash = String(repeating: "a", count: 64)
     /// Shape of a live Taira history cursor (base64url, no padding).
     private static let cursor = "AQ85p7D_UiA0KVpysGJxmhOHWzUwMTUsbnVsbCxudWxsXQ"

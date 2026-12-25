@@ -32,7 +32,7 @@ enum IrohaFixture {
         bytes.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// An account of the live Taira ledger and its recorded key, read from GET /v1/accounts on 2026-12-23.
+    /// An account of the Taira ledger on data model 5 and its recorded key, read from GET /v1/accounts on 2026-12-23.
     static let liveTairaAddress = "testQﾏｽjｺaｲヰ3ﾘYJzySdｴｺﾇﾒｸKjｱﾐﾄｼfkｴﾃcMSuiVヰ3jAAｼﾑﾀﾊｦDPﾀmykﾏNｳｸusLCCHMY"
     static let liveTairaKey = "28d8e89aedb292a7e5e4b5494122653600f27e9fe8d7ed9eb8800c5b9259b7d2"
 }
@@ -86,13 +86,12 @@ final class IrohaAccountIDTests: XCTestCase {
                   let algorithm = NexusKeyAlgorithm(rawValue: try text(controller, "algorithm")) else { continue }
             let key = try text(controller, "public_key_hex"), address = try text(vector["i105"], "test")
             XCTAssertEqual(try IrohaAddressCodec.canonicalHex(publicKeyHex: key, dataModel: .committed), canonical, name)
-            XCTAssertEqual(try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira), address, name)
+            XCTAssertEqual(try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira, dataModel: .committed), address, name)
             XCTAssertEqual(
                 try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: nexus, dataModel: .committed),
                 try text(vector["i105"], "sora"), name
             )
-            XCTAssertEqual(try IrohaAddressCodec.parse(address, expectedDiscriminant: taira).algorithm, algorithm, name)
-            XCTAssertTrue(IrohaAddressCodec.accountHasKey(address, publicKeyHex: key, chainDiscriminant: taira), name)
+            XCTAssertEqual(try IrohaAddressCodec.parse(address, expectedDiscriminant: taira, dataModel: .committed).algorithm, algorithm, name)
         }
     }
 
@@ -158,8 +157,8 @@ final class IrohaAccountIDTests: XCTestCase {
                 let new = try text(vector["new_i105"], sentinel)
                 XCTAssertEqual(IrohaAddressCodec.committedAddress(retired), new, name)
                 XCTAssertEqual(IrohaAddressCodec.committedAddress(new), new, name)
-                XCTAssertEqual(IrohaAddressCodec.format(of: retired, chainDiscriminant: network), network == taira ? .retired : .current, name)
-                XCTAssertEqual(IrohaAddressCodec.format(of: new, chainDiscriminant: network), network == taira ? .current : .newer, name)
+                XCTAssertEqual(IrohaAddressCodec.format(of: retired, chainDiscriminant: network), .current, name)
+                XCTAssertEqual(IrohaAddressCodec.format(of: new, chainDiscriminant: network), .newer, name)
                 moved += 1
             }
         }
@@ -175,10 +174,10 @@ final class IrohaAccountIDTests: XCTestCase {
         }
     }
 
-    func testReproducesTheAddressOfALiveTairaAccountFromItsKey() throws {
+    func testReproducesTheCommittedAddressOfALedgerAccountFromItsKey() throws {
         let address = IrohaFixture.liveTairaAddress, key = IrohaFixture.liveTairaKey
-        XCTAssertEqual(try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira), address)
-        XCTAssertEqual(try IrohaAddressCodec.parse(address, expectedDiscriminant: taira), IrohaAddressDetails(
+        XCTAssertEqual(try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira, dataModel: .committed), address)
+        XCTAssertEqual(try IrohaAddressCodec.parse(address, expectedDiscriminant: taira, dataModel: .committed), IrohaAddressDetails(
             chainDiscriminant: taira,
             network: .taira,
             canonicalHex: "0x040104a9d5bd5e83192809348457835fdd1381bb36c813f1e3682102e3351217c1766b3f82263ecd0e0cc4e6439fd554a85d",
@@ -186,41 +185,46 @@ final class IrohaAccountIDTests: XCTestCase {
             publicKeyHex: nil,
             i105: address
         ))
-        XCTAssertTrue(IrohaAddressCodec.accountHasKey(address, publicKeyHex: key, chainDiscriminant: taira))
+        // Taira runs data model 4, so this wallet signs for no account that is written this way.
+        XCTAssertFalse(IrohaAddressCodec.accountHasKey(address, publicKeyHex: key, chainDiscriminant: taira))
+        let current = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira)
+        XCTAssertTrue(IrohaAddressCodec.accountHasKey(current, publicKeyHex: key, chainDiscriminant: taira))
+    }
+
+    /// taira.sora.org answers for the ledger of October 2026 on data model 4 (read on 2026-12-25). The ledger that the
+    /// reset of 22 December founded has its own host.
+    func testPinsTheLedgerThatAnswersAtThePublicHost() {
+        XCTAssertEqual(
+            IrohaPinnedLedger.taira.genesis, "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774"
+        )
+        XCTAssertEqual(IrohaPinnedLedger.taira.dataModel, .keyed)
+        XCTAssertEqual(IrohaPinnedLedger.minamoto.dataModel, .keyed)
     }
 
     func testWritesAndReadsEachNetworkOnlyInItsOwnFormat() throws {
         let key = IrohaFixture.liveTairaKey
-        let current = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira)
-        let retired = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira, dataModel: .keyed)
+        let test = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira)
         let main = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: nexus)
-        let newer = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: nexus, dataModel: .committed)
-        XCTAssertTrue(current.hasPrefix("testQ"))
+        let newerTest = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: taira, dataModel: .committed)
+        let newerMain = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: nexus, dataModel: .committed)
+        XCTAssertTrue(test.hasPrefix("testuﾛ1"))
         XCTAssertTrue(main.hasPrefix("sorauﾛ1"))
-        XCTAssertEqual(errorOf { _ = try IrohaAddressCodec.parse(retired, expectedDiscriminant: taira) }, "ERR_INVALID_NORM_VERSION")
-        XCTAssertEqual(errorOf { _ = try IrohaAddressCodec.parse(newer, expectedDiscriminant: nexus) }, "ERR_INVALID_NORM_VERSION")
-        for address in [main, newer] {
-            XCTAssertEqual(errorOf { _ = try IrohaAddressCodec.parse(address, expectedDiscriminant: taira) }, "ERR_UNEXPECTED_NETWORK_PREFIX")
-        }
-
         let problem = { IrohaRecipientProblem.find(in: $0, chainDiscriminant: $1) }
-        XCTAssertNil(problem(current, taira))
-        XCTAssertNil(problem(main, nexus))
-        XCTAssertEqual(problem(retired, taira), .retired)
-        XCTAssertEqual(problem(newer, nexus), .newer)
-        for (address, network) in [(main, taira), (current, nexus), (String(retired.dropLast()) + "1", taira), ("not an address", taira)] {
-            XCTAssertEqual(problem(address, network), .invalid)
+        for (network, address, newer, others) in [(taira, test, newerTest, [main, newerMain]), (nexus, main, newerMain, [test, newerTest])] {
+            XCTAssertNil(problem(address, network))
+            XCTAssertEqual(errorOf { _ = try IrohaAddressCodec.parse(newer, expectedDiscriminant: network) }, "ERR_INVALID_NORM_VERSION")
+            XCTAssertEqual(problem(newer, network), .newer)
+            for other in others {
+                XCTAssertEqual(
+                    errorOf { _ = try IrohaAddressCodec.parse(other, expectedDiscriminant: network) }, "ERR_UNEXPECTED_NETWORK_PREFIX"
+                )
+                XCTAssertEqual(problem(other, network), .invalid)
+            }
+            for text in [String(address.dropLast()) + "1", "not an address"] { XCTAssertEqual(problem(text, network), .invalid) }
+            XCTAssertNil(IrohaAddressCodec.retiredAddress(publicKeyHex: key, chainDiscriminant: network))
+            XCTAssertEqual(IrohaAddressCodec.committedAddress(address), newer)
         }
-        let vectors = try cases("id_commitment_vectors", "positive", count: 10)
-        for vector in vectors where vector["class"] as? String != "single" {
-            XCTAssertEqual(try problem(text(vector["i105"], "test"), taira), .unsupported)
-        }
-
-        XCTAssertEqual(IrohaAddressCodec.retiredAddress(publicKeyHex: key, chainDiscriminant: taira), retired)
-        XCTAssertNil(IrohaAddressCodec.retiredAddress(publicKeyHex: key, chainDiscriminant: nexus))
-        XCTAssertEqual(IrohaAddressCodec.committedAddress(retired), current)
-        XCTAssertEqual(IrohaAddressCodec.committedAddress(main), newer)
-        XCTAssertNotEqual(IrohaAddressCodec.committedAddress(main), current, "one network's address never names another's account")
+        XCTAssertNotEqual(IrohaAddressCodec.committedAddress(main), newerTest, "one network's address never names another's account")
     }
 
     func testAsksForTheDataModelOfANetworkTheWalletDoesNotPin() throws {

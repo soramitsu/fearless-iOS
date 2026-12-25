@@ -173,6 +173,8 @@ public final class TonWebsitesModel {
             guard version == generation else { return }
             self.proposal = nil
             notice = "Connected to \(proposal.site). You can return to the website."
+        } catch WalletError.biometricsCancelled {
+            // The user dismissed Touch ID; the request stays open.
         } catch { if version == generation { failure = error.localizedDescription } }
     }
 
@@ -249,6 +251,8 @@ public final class TonWebsitesModel {
                 submitted.add(sent.hash, on: request.session.network.chainID)
                 guard !Task.isCancelled, transaction == request, generation == version else { return }
                 try await transport.finish(request, outcome: .sent(boc: sent.boc))
+            } catch WalletError.biometricsCancelled {
+                // The user dismissed Touch ID; nothing was signed and the request stays open.
             } catch {
                 guard !Task.isCancelled, generation == version else { return }
                 if let stop = EarlierTransferStop(error) {
@@ -256,7 +260,7 @@ public final class TonWebsitesModel {
                     return
                 }
                 failure = error.localizedDescription
-                if transaction == request, (error as? WalletError) != .wrongPassword {
+                if transaction == request, ![.wrongPassword, .biometricsUnavailable].contains(error as? WalletError) {
                     try? await transport.finish(request, outcome: .failed(error.websiteMessage))
                 }
             }

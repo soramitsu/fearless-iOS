@@ -41,7 +41,7 @@ final class IrohaRelayTests: XCTestCase {
             XCTAssertEqual(challenge.network, network)
             XCTAssertEqual(try challenge.preimage(accountID: fixture.accountID, publicKey: fixture.publicKey), fixture.preimage)
             XCTAssertEqual(try session.approve(fixture.proof), fixture.approved)
-            guard case let .reply(denied) = try session.receive(fixture.sign) else { return XCTFail("Expected signing request denial") }
+            guard case let .refused(denied, _) = try session.receive(fixture.sign) else { return XCTFail("Expected signing request denial") }
             XCTAssertEqual(denied, fixture.denied)
             guard case .closed = try session.receive(fixture.close) else { return XCTFail("Expected authenticated close") }
         }
@@ -58,7 +58,7 @@ final class IrohaRelayTests: XCTestCase {
         let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 0x77, count: 32))
         let grant = try IrohaConnectionProof(accountID: test.accountID, publicKey: test.publicKey, signature: key.signature(for: preimage))
         XCTAssertNotEqual(try session.approve(grant), test.approved)
-        guard case let .reply(response) = try session.receive(test.sign) else { return XCTFail("Opaque transaction reached review") }
+        guard case let .refused(response, _) = try session.receive(test.sign) else { return XCTFail("Opaque transaction reached review") }
         XCTAssertNotEqual(response, test.denied)
         XCTAssertThrowsError(try session.declineTransaction())
 
@@ -111,12 +111,12 @@ final class IrohaRelayTests: XCTestCase {
             }
             let answers = try node(deployment)
             XCTAssertNoThrow(try check(answers))
-            // Taira's ledger before its reset of 22 December 2026, reported by the node and asked for by the link.
-            let retired = "hash:82531CE8EAE8BFF6BEECA4698BFD13A3BC8BEC5F0EE0D23D428C97FC17AB0F3B#3E94"
-            XCTAssertThrowsError(try check(node(deployment, genesis: retired)))
-            XCTAssertThrowsError(try check(node(deployment, genesis: retired), network: IrohaConnectNetworkID.parse(retired)))
+            // The ledger that a reset of Taira founded on 22 December 2026, reported by the node and asked for by the link.
+            let other = "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5"
+            XCTAssertThrowsError(try check(node(deployment, genesis: other)))
+            XCTAssertThrowsError(try check(node(deployment, genesis: other), network: IrohaConnectNetworkID.parse(other)))
             XCTAssertThrowsError(try check(node(deployment, prefix: deployment == .taira ? 753 : 369)))
-            for version: Any in [deployment == .taira ? 4 : 5, 6, "\(deployment.dataModelVersion)", NSNull()] {
+            for version: Any in [deployment.dataModelVersion == 4 ? 5 : 4, 6, "\(deployment.dataModelVersion)", NSNull()] {
                 XCTAssertThrowsError(try check(node(deployment, dataModel: version)))
             }
             XCTAssertThrowsError(try check((answers.capabilities, answers.genesis, Data("{}".utf8))))
@@ -143,12 +143,17 @@ final class IrohaRelayTests: XCTestCase {
             return try Data(stride(from: 0, to: digits.count, by: 2).map { try XCTUnwrap(UInt8(String(digits[$0...$0 + 1]), radix: 16)) })
         }
         let appKey = try hex(session["app_pk_hex"]), identifier = try hex(session["sid_hex"])
-        XCTAssertTrue(IrohaConnectNetwork.taira.acceptsAppKey(appKey))
-        XCTAssertFalse(IrohaConnectNetwork.minamoto.acceptsAppKey(appKey))
         let sealed = try IrohaMLKEM768.encapsulate(to: appKey, entropy: hex(session["wallet_encapsulation_coins_hex"]))
         XCTAssertEqual(sealed.ciphertext, try hex(approval["wallet_ct_hex"]))
         XCTAssertEqual(sealed.sharedSecret.withUnsafeBytes { Data($0) }, try hex(session["shared_secret_hex"]))
 
+        // The frames need a network on data model 5. No ledger that this wallet pins has moved there yet.
+        XCTAssertFalse(IrohaConnectNetwork.minamoto.acceptsAppKey(appKey))
+        guard IrohaConnectNetwork.taira.dataModelVersion == 5 else {
+            XCTAssertFalse(IrohaConnectNetwork.taira.acceptsAppKey(appKey))
+            throw XCTSkip("Taira is on data model \(IrohaConnectNetwork.taira.dataModelVersion)")
+        }
+        XCTAssertTrue(IrohaConnectNetwork.taira.acceptsAppKey(appKey))
         guard case let .open(request) = try IrohaConnectWireCodec.relayMessage(hex(open["hex"]), sessionID: identifier, network: .taira).message
         else { return XCTFail("Expected the website's opening") }
         XCTAssertEqual(request.appPublicKey, appKey)
@@ -216,8 +221,8 @@ final class IrohaRelayTests: XCTestCase {
         XCTAssertThrowsError(try IrohaPairingInput.link(uri.replacingOccurrences(of: "irohaconnect://connect", with: "fearless://wc")))
         for value in [uri + "&sid=x", uri + "#token", uri.replacingOccurrences(of: "role=wallet", with: "role=app"),
                       uri.replacingOccurrences(of: "taira.sora.org", with: "example.com"),
-                      uri.replacingOccurrences(of: "2536F596", with: "2536F597"),
-                      uri.replacingOccurrences(of: "sid=7", with: "sid=x")] {
+                      uri.replacingOccurrences(of: "4978D0BD", with: "4978D0BE"),
+                      uri.replacingOccurrences(of: "sid=", with: "sid=x")] {
             XCTAssertThrowsError(try IrohaPairingInput.link(value))
         }
     }

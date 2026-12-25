@@ -241,7 +241,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
             let iroha = try XCTUnwrap(vector.expected["iroha"] as? [String: Any])
             let taira = try XCTUnwrap(iroha["taira"] as? [String: Any])
             let nexus = try XCTUnwrap(iroha["nexus"] as? [String: Any])
-            XCTAssertNotEqual(taira["canonicalHex"] as? String, nexus["canonicalHex"] as? String)
+            XCTAssertEqual(taira["canonicalHex"] as? String, nexus["canonicalHex"] as? String)
             XCTAssertEqual(taira["chainDiscriminant"] as? Int, 369)
             XCTAssertEqual(nexus["chainDiscriminant"] as? Int, 753)
             XCTAssertTrue(try XCTUnwrap(taira["i105"] as? String).hasPrefix("test"))
@@ -611,7 +611,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
             XCTAssertEqual(tairaAddress.i105, taira["i105"] as? String)
             XCTAssertEqual(nexusAddress.i105, nexus["i105"] as? String)
             XCTAssertEqual(taira["publicKeyHex"] as? String, nexus["publicKeyHex"] as? String)
-            XCTAssertNotEqual(taira["canonicalHex"] as? String, nexus["canonicalHex"] as? String)
+            XCTAssertEqual(taira["canonicalHex"] as? String, nexus["canonicalHex"] as? String)
         }
     }
 
@@ -684,11 +684,10 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
 
     private func assertIroha(_ iroha: [String: Any]) throws {
         XCTAssertEqual(iroha["derivationPath"] as? String, "m/44'/617'/0'/0'")
-        // Taira commits to the key (data model 5). SORA Nexus holds it (data model 4).
-        for (network, header) in [("taira", "0x0401"), ("nexus", "0x02000120")] {
+        for network in ["taira", "nexus"] {
             let address = try XCTUnwrap(iroha[network] as? [String: Any])
             try assertHex(XCTUnwrap(address["publicKeyHex"] as? String), byteLength: 32)
-            XCTAssertTrue(try XCTUnwrap(address["canonicalHex"] as? String).hasPrefix(header))
+            XCTAssertTrue(try XCTUnwrap(address["canonicalHex"] as? String).hasPrefix("0x02000120"))
             XCTAssertFalse(try XCTUnwrap(address["i105"] as? String).isEmpty)
         }
     }

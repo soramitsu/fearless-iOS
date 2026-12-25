@@ -9,7 +9,7 @@ final class IrohaAddressCodecTests: XCTestCase {
             let nexus = try XCTUnwrap(iroha["nexus"].flatMap(dictionary))
 
             XCTAssertEqual(
-                try IrohaAddressCodec.canonicalHex(publicKeyHex: string(taira["publicKeyHex"]), dataModel: .committed),
+                try IrohaAddressCodec.canonicalHex(publicKeyHex: string(taira["publicKeyHex"]), dataModel: .keyed),
                 string(taira["canonicalHex"])
             )
             XCTAssertEqual(
@@ -31,27 +31,21 @@ final class IrohaAddressCodecTests: XCTestCase {
                 string(nexus["i105"])
             )
 
-            let current = try IrohaAddressCodec.parse(
-                string(taira["i105"]), expectedDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
-            )
-            XCTAssertEqual(current.network, .taira)
-            XCTAssertEqual(current.dataModel, .committed)
-            XCTAssertEqual(current.canonicalHex, string(taira["canonicalHex"]))
-            XCTAssertNil(current.publicKeyHex, "no key can be read from this address")
-            XCTAssertEqual(current.i105, string(taira["i105"]))
-            XCTAssertTrue(IrohaAddressCodec.accountHasKey(
-                string(taira["i105"]), publicKeyHex: string(taira["publicKeyHex"]),
-                chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
-            ))
-
-            let keyed = try IrohaAddressCodec.parse(
-                string(nexus["i105"]), expectedDiscriminant: UniversalWalletRegistry.nexus.chainDiscriminant
-            )
-            XCTAssertEqual(keyed.network, .nexus)
-            XCTAssertEqual(keyed.dataModel, .keyed)
-            XCTAssertEqual(keyed.canonicalHex, string(nexus["canonicalHex"]))
-            XCTAssertEqual(keyed.publicKeyHex, string(nexus["publicKeyHex"]))
-            XCTAssertEqual(keyed.i105, string(nexus["i105"]))
+            for (expected, network, kind) in [
+                (taira, UniversalWalletRegistry.taira, IrohaNetworkKind.taira), (nexus, UniversalWalletRegistry.nexus, .nexus)
+            ] {
+                let prefix = network.chainDiscriminant
+                XCTAssertEqual(
+                    try IrohaAddressCodec.parse(string(expected["i105"]), expectedDiscriminant: prefix),
+                    IrohaAddressDetails(
+                        chainDiscriminant: prefix, network: kind, canonicalHex: string(expected["canonicalHex"]), dataModel: .keyed,
+                        publicKeyHex: string(expected["publicKeyHex"]), i105: string(expected["i105"])
+                    )
+                )
+                XCTAssertTrue(IrohaAddressCodec.accountHasKey(
+                    string(expected["i105"]), publicKeyHex: string(expected["publicKeyHex"]), chainDiscriminant: prefix
+                ))
+            }
         }
     }
 

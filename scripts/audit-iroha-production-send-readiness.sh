@@ -293,8 +293,8 @@ for marker in \
   require_fixed "$XOR_CODEC" "$marker" "data model guard '$marker'"
 done
 require_fixed "$ROOT_DIR/fearless/Common/Model/IrohaAccountID.swift" \
-  'case .taira: return "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5"' \
-  "pinned Taira genesis of data model 5"
+  'case .taira: return "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774"' \
+  "pinned Taira genesis of data model 4"
 node - "$TORII_CLIENT" <<'NODE'
 const client = require('node:fs').readFileSync(process.argv[2], 'utf8');
 function requireSteps(start, steps) {

@@ -3275,14 +3275,14 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         let client = IrohaToriiClient()
         let service = IrohaTransferService(wallet: wallet, chain: chain, toriiClient: client,
                                            signer: ReviewedIrohaTransferSigner(
-                                               ledger: ledger, approvedFee: NativeXorTransfer.Fee.transferAndKey.limit
+                                               ledger: ledger, approvedFee: NativeXorTransfer.Fee.transfer.limit
                                            ),
                                            mnemonicProvider: UniversalWalletMnemonicProviderStub(mnemonic: phrase))
         let asset = AssetModel(id: ledger.xor, name: "XOR", symbol: "XOR", precision: 9, isUtility: true, isNative: true)
         let transfer = Transfer(chainAsset: ChainAsset(chain: chain, asset: asset), amount: BigUInt(500_000_000),
                                 receiver: to, tip: nil, appId: nil)
         let fee = try await service.estimateFee(for: transfer)
-        guard fee == 17_150_000 else { return XCTFail("Unexpected fee of a first Taira payment.") }
+        guard fee == 10_000_000 else { return XCTFail("Unexpected Taira fee.") }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(run)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -3315,7 +3315,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
         let asset = AssetModel(id: ledger.xor, name: "XOR", symbol: "XOR", precision: 9, isUtility: true, isNative: true)
         let client = IrohaSubmitClientStub()
-        let expected = "b30ef0d29b10d8e0090e882a498f1fd07b808ce3edd19a4022c4289b74652efb"
+        let expected = "0d13b33099738791e497d16c64d90115d3ddab50abffff887821ffd3c6d4ccd5"
         client.reviewedHash = expected
         let signer = ReviewedIrohaTransferSigner(ledger: ledger, approvedFee: "0.01", clock: { 1_797_033_600_000 })
         let provider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
@@ -3346,6 +3346,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
 
     /// On data model 5 the first transaction of an account also writes its key, and the node refuses a lower fee limit.
     func testReviewedXorServiceApprovesTheKeyRecordOfAFirstPayment() async throws {
+        try XCTSkipUnless(IrohaPinnedLedger.taira.dataModel == .committed, "Taira runs data model 4, which records no key.")
         try removePendingXorPayments()
         defer { try? removePendingXorPayments() }
         let ledger = NativeXorTransfer.Ledger.taira
@@ -3397,7 +3398,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
         let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
         let asset = AssetModel(id: ledger.xor, name: "XOR", symbol: "XOR", precision: 9, isUtility: true, isNative: true)
         let client = IrohaSubmitClientStub()
-        client.reviewedHash = "b30ef0d29b10d8e0090e882a498f1fd07b808ce3edd19a4022c4289b74652efb"
+        client.reviewedHash = "0d13b33099738791e497d16c64d90115d3ddab50abffff887821ffd3c6d4ccd5"
         let signer = ReviewedIrohaTransferSigner(ledger: ledger, approvedFee: "0.01", clock: { 1_797_033_600_000 })
         let provider = CountingUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
         let service = IrohaTransferService(wallet: wallet, chain: chain, toriiClient: client, signer: signer, mnemonicProvider: provider)
@@ -3486,14 +3487,13 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
             // signatures against the browser digest, then compare every other
             // byte of the signed envelope with its deterministic fixture.
             let browserHash = try XCTUnwrap(Data(irohaConnectHex: ledger == .taira
-                ? "11b2377130d297bb522e787322f46bb0512bf7a60cfb71bcfaff3797a6c60e27"
+                ? "5fd32c8123852eb34c198d71cdeda554af2d9f63d2ce41ade34ebf80487c027d"
                 : "e945b1d2b0e957723e3fa6ce681679a03ff99f3b948609f8bf36fcb6e2ef3375"))
             let browserSignature = try XCTUnwrap(Data(irohaConnectHex: ledger == .taira
-                ? "a4fb60718baaccb1b4cb8693e85882f3b4951dcb99ab2596b6d5a3d7a8c4dda22129fcbbbab48489f0a579368c84664511b7223a6206b355c4ea29a5950b8e07"
+                ? "9e780dcf4a2685d4a20fbc70d146bc63268990aa74d3b6b86bcb4154d7b42a1993ce9cf3fba14d3f7f1d292f9cc749f797d10ac0a83a5ae9cc79c236ead24709"
                 : "89b9a42182962c32250811f150be99e9a2bb1e3fab0556ffc4a0b3e665b8c91db351e1be6586e5cffd0c66eca1c57d4e20d519e7dc9d8df446efe5108e9aee0e"))
             var envelope = result.signedTransaction
-            // Taira's envelope carries 50-byte accounts and the authority's key as its last field.
-            guard envelope.count == (ledger == .taira ? 653 : 665) else { return XCTFail("Unexpected signed transfer length") }
+            guard envelope.count == 665 else { return XCTFail("Unexpected signed transfer length") }
             let key = try Curve25519.Signing.PublicKey(rawRepresentation: source.account.publicKey)
             let signature = Data((0 ..< 64).map { envelope[14 + 2 * $0] })
             XCTAssertTrue(key.isValidSignature(signature, for: browserHash))
@@ -3501,10 +3501,10 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
             for i in 0 ..< 64 { envelope[14 + 2 * i] = browserSignature[i] }
             let digest = SHA256.hash(data: envelope).map { String(format: "%02x", $0) }.joined()
             XCTAssertEqual(digest, ledger == .taira
-                ? "82553f5cc11e454fe7157cb4e62369c0445a687b40370dd5be09511964d0405b"
+                ? "dc851263d6f0b45626b82aa40475ca01a2e30beb455c72e78bd8410c3bf7ae38"
                 : "5162f631cd46186c28a235dab5323c380647e64cc5753a27779eecb1d09b384c")
             XCTAssertEqual(result.transactionHashHex, ledger == .taira
-                ? "b30ef0d29b10d8e0090e882a498f1fd07b808ce3edd19a4022c4289b74652efb"
+                ? "0d13b33099738791e497d16c64d90115d3ddab50abffff887821ffd3c6d4ccd5"
                 : "da852fde6ccab6a8b39c4afade04d37d71df4e6038bb8d43964aa0bf3a1dbf93")
             do {
                 _ = try await signer.buildAndSignTransfer(request) {
@@ -4243,7 +4243,7 @@ final class SendDependencyContainerUniversalWalletRoutingTests: XCTestCase {
 
         var fee = NativeXorTransfer.Fee.transfer
         func paymentFee(ledger _: NativeXorTransfer.Ledger, accountID: String) async throws -> NativeXorTransfer.Fee {
-            XCTAssertTrue(accountID.hasPrefix("testQ"))
+            XCTAssertTrue(accountID.hasPrefix("testuﾛ1"))
             return fee
         }
 

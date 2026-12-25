@@ -304,7 +304,7 @@ extension IrohaToriiClientTests {
             let other: NativeXorTransfer.Ledger = ledger == .taira ? .minamoto : .taira
             let transport = FakeIrohaToriiTransport()
             let client = IrohaToriiClient(transport: transport)
-            let model = ledger == .taira ? 5 : 4
+            let model = pinned(ledger).dataModel.rawValue
             for (id, prefix, node) in [
                 (ledger.genesis, ledger.prefix, model), (other.genesis, ledger.prefix, model), (ledger.genesis, other.prefix, model),
                 (ledger.genesis, ledger.prefix, 9 - model), (ledger.genesis, ledger.prefix, 6)
@@ -338,7 +338,7 @@ extension IrohaToriiClientTests {
             let transport = FakeIrohaToriiTransport()
             let client = IrohaToriiClient(transport: transport)
             let identity = ledger == .taira ? Self.tairaCapabilities : Self.minamotoCapabilities
-            let model = ledger == .taira ? 5 : 4
+            let model = pinned(ledger).dataModel.rawValue
             transport.enqueue(identity)
             transport.enqueue(Self.nodeCapabilities(model, schema: schema))
             do {
@@ -409,6 +409,14 @@ extension IrohaToriiClientTests {
     func testFirstTairaPaymentPaysForTheKeyItWrites() async throws {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
+        // An address of data model 4 holds the key, so there is nothing to ask or to write.
+        for (ledger, account) in [(NativeXorTransfer.Ledger.taira, Self.account), (.minamoto, Self.nexusAccount)]
+            where pinned(ledger).dataModel == .keyed {
+            let fee = try await client.paymentFee(ledger: ledger, accountID: account)
+            XCTAssertEqual(fee.limit, "0.01")
+        }
+        XCTAssertEqual(transport.requestedURLs.count, 0)
+        try XCTSkipUnless(IrohaPinnedLedger.taira.dataModel == .committed, "Taira runs data model 4, which records no key.")
         let url = try XCTUnwrap(URL(string: NativeXorTransfer.Ledger.taira.origin + "/v1/accounts/" + Self.encodedAccount))
         for (status, limit, units) in [("recorded", "0.01", UInt64(10_000_000)), ("absent", "0.01715", 17_150_000)] {
             transport.enqueue(Data(#"{"account_id":"\#(Self.account)","controller":{"status":"\#(status)"}}"#.utf8))
@@ -428,11 +436,6 @@ extension IrohaToriiClientTests {
                 XCTFail("Guessed the fee without an answer")
             } catch let error as UniversalWalletHTTPTransportError { XCTAssertEqual(error, failure) }
         }
-        // An address of data model 4 holds the key, so there is nothing to ask or to write.
-        let asked = transport.requestedURLs.count
-        let nexus = try await client.paymentFee(ledger: .minamoto, accountID: Self.nexusAccount)
-        XCTAssertEqual(nexus.limit, "0.01")
-        XCTAssertEqual(transport.requestedURLs.count, asked)
     }
 
     func testVerifiedXorTermsAndGlobalReceipt() async throws {
@@ -738,7 +741,7 @@ extension IrohaToriiClientTests {
         /// The ledger's identity, then its data model: a read sends an address only after both match.
         func enqueueNetwork(_ ledger: NativeXorTransfer.Ledger) {
             enqueue(ledger == .taira ? IrohaToriiClientTests.tairaCapabilities : IrohaToriiClientTests.minamotoCapabilities)
-            enqueue(IrohaToriiClientTests.nodeCapabilities(ledger == .taira ? 5 : 4))
+            enqueue(IrohaToriiClientTests.nodeCapabilities(pinned(ledger).dataModel.rawValue))
         }
 
         func perform(_ request: URLRequest) async throws -> Data {
@@ -773,11 +776,11 @@ extension IrohaToriiClientTests {
         override func stopLoading() {}
     }
 
-    private static let account = "testQﾌｹﾛ3ﾁwMﾘJPTﾉyk5ﾗDﾅｴxｳW9RﾐdEDjZyﾇ3ｼﾘﾂLfbﾘijｺcxyヱr8Sc8ﾖnjujf4KGWM1"
+    private static let account = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
     private static let encodedAccount =
-        "testQ%EF%BE%8C%EF%BD%B9%EF%BE%9B3%EF%BE%81wM%EF%BE%98JPT%EF%BE%89yk5%EF%BE%97D%EF%BE%85%" +
-        "EF%BD%B4x%EF%BD%B3W9R%EF%BE%90dEDjZy%EF%BE%873%EF%BD%BC%EF%BE%98%EF%BE%82Lfb%EF%BE%98ij%" +
-        "EF%BD%BAcxy%E3%83%B1r8Sc8%EF%BE%96njujf4KGWM1"
+        "testu%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1" +
+        "%EF%BE%90%EF%BE%8E%EF%BD%B3%EF%BE%93%E3%83%B1%EF%BD%B7%EF%BE%86%EF%BD%B2M%EF%BE%92S%EF" +
+        "%BE%8F%EF%BD%B1%E3%83%B1%EF%BD%B7J%E3%83%B1FmJ%EF%BE%87Ms6YN687Y"
     private static let nexusAccount = "sorauﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"
     private static let encodedNexusAccount =
         "sorau%EF%BE%9B1Pc%EF%BE%852%EF%BE%97t%EF%BE%89a%EF%BE%98L%EF%BE%95%EF%BD%BD2M%E3%83%B1" +
@@ -898,6 +901,10 @@ private extension Data {
     }
 }
 
+private func pinned(_ ledger: NativeXorTransfer.Ledger) -> IrohaPinnedLedger {
+    ledger == .taira ? .taira : .minamoto
+}
+
 final class IrohaPaymentFormatTests: XCTestCase {
     private let sender = IrohaFixture.bytes("8dea60946dd00558e61254c7aadeccabd1e39d5b9a12a45b678e22209f19426f")
     private let recipient = IrohaFixture.bytes("9a676c350154f7b7183c5b2f44a49f926a75967260840f43062afdcf4259b995")
@@ -908,9 +915,9 @@ final class IrohaPaymentFormatTests: XCTestCase {
         let web: [(NativeXorTransfer.Ledger, signature: String, hash: String, digest: String)] = [
             (
                 .taira,
-                "a4fb60718baaccb1b4cb8693e85882f3b4951dcb99ab2596b6d5a3d7a8c4dda22129fcbbbab48489f0a579368c84664511b7223a6206b355c4ea29a5950b8e07",
-                "b30ef0d29b10d8e0090e882a498f1fd07b808ce3edd19a4022c4289b74652efb",
-                "82553f5cc11e454fe7157cb4e62369c0445a687b40370dd5be09511964d0405b"
+                "9e780dcf4a2685d4a20fbc70d146bc63268990aa74d3b6b86bcb4154d7b42a1993ce9cf3fba14d3f7f1d292f9cc749f797d10ac0a83a5ae9cc79c236ead24709",
+                "0d13b33099738791e497d16c64d90115d3ddab50abffff887821ffd3c6d4ccd5",
+                "dc851263d6f0b45626b82aa40475ca01a2e30beb455c72e78bd8410c3bf7ae38"
             ),
             (
                 .minamoto,
@@ -956,15 +963,16 @@ final class IrohaPaymentFormatTests: XCTestCase {
 
     func testRecipientInAnotherFormatGetsAClearMessage() throws {
         let key = IrohaFixture.hex(recipient)
-        for (prefix, retired) in [(369, true), (753, false)] {
-            let other = try IrohaAddressCodec.encode(
-                publicKeyHex: key, chainDiscriminant: prefix, dataModel: retired ? .keyed : .committed
-            )
-            let problem = try XCTUnwrap(IrohaRecipientProblem.find(in: other, chainDiscriminant: prefix))
-            XCTAssertEqual(problem, retired ? .retired : .newer)
+        for prefix in [369, 753] {
+            let other = try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: prefix, dataModel: .committed)
+            let found = try XCTUnwrap(IrohaRecipientProblem.find(in: other, chainDiscriminant: prefix))
+            XCTAssertEqual(found, .newer)
             XCTAssertNil(IrohaRecipientProblem.find(
                 in: try IrohaAddressCodec.encode(publicKeyHex: key, chainDiscriminant: prefix), chainDiscriminant: prefix
             ))
+        }
+        // No pinned ledger has moved yet, so nothing finds `.retired`. Its message waits for the next migration.
+        for problem in [IrohaRecipientProblem.newer, .retired] {
             XCTAssertEqual(problem.localizedMessage(for: Locale(identifier: "en")), problem.reason)
             for language in ["id", "ja", "pt", "pt-PT", "ru", "tr", "vi", "zh-Hans"] {
                 let message = try XCTUnwrap(problem.localizedMessage(for: Locale(identifier: language)), language)

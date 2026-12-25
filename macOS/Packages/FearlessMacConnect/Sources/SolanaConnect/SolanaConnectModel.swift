@@ -586,6 +586,8 @@ public final class SolanaConnectModel {
             failure = "This connection request is no longer active. Open a new WalletConnect QR code on the website."
         } else if let stop = EarlierTransferStop(error) {
             earlierTransfer = stop
+        } else if case WalletError.biometricsCancelled = error {
+            // The user dismissed Touch ID; the request stays open.
         } else {
             failure = (error as? JSONRPCError)?.message ?? error.localizedDescription
         }

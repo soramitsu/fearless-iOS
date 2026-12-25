@@ -6,7 +6,6 @@ import WalletCore
 struct WalletConnectView: View {
     let app: AppModel
     @Bindable var model: SolanaConnectModel
-    @State private var password = ""
     private struct Selection: Equatable {
         let wallet: Wallet?
         let prompt: WebsitePrompt?
@@ -15,7 +14,6 @@ struct WalletConnectView: View {
 
     @State private var loading = true
     @State private var addresses: [Ecosystem: String] = [:]
-    @State private var biometric = false
     @State private var reviewedCalldata = false
     @State private var selectedEVMNetwork: ChainID?
 
@@ -37,31 +35,19 @@ struct WalletConnectView: View {
             }
             addresses = [:]
             selectedEVMNetwork = nil
-            biometric = false
             guard app.isUnlocked, let prompt = model.prompts.first, let wallet = app.selectedWallet else { return }
             do {
                 let values = try await model.addresses(for: wallet)
                 guard !Task.isCancelled else { return }
                 addresses = values
-                if case .sign = prompt {
-                    let available = await app.services.vault.biometricsAvailability()
-                    guard !Task.isCancelled else { return }
-                    biometric = available == .enabled
-                }
             } catch {
                 if !Task.isCancelled {
                     model.failure = error.localizedDescription
                 }
             }
         }
-        .onChange(of: model.prompts.first) { password = ""; reviewedCalldata = false }
-        .onChange(of: app.selectedWalletID) { password = ""; reviewedCalldata = false }
-        .onChange(of: app.isUnlocked) {
-            if !app.isUnlocked {
-                password = ""
-            }
-        }
-        .onDisappear { password = "" }
+        .onChange(of: model.prompts.first) { reviewedCalldata = false }
+        .onChange(of: app.selectedWalletID) { reviewedCalldata = false }
     }
 
     private func confirmation(_ prompt: WebsitePrompt) -> some View {
@@ -122,7 +108,6 @@ struct WalletConnectView: View {
             let willSubmit = ["solana_signAndSendTransaction", "eth_sendTransaction"].contains(request.method)
             let signTitle = request.method == "eth_signTypedData_v4" ? "Sign Allowance" : "Sign"
             let action = willSubmit ? "Sign and Submit" : signTitle
-            let canSign = !model.busy && (!payload.requiresCalldataReview || reviewedCalldata)
             WebsiteRequestHeader(
                 service: .walletConnect,
                 site: prompt.site,
@@ -138,27 +123,17 @@ struct WalletConnectView: View {
             WebsiteAddress(address: granted)
             walletPicker
             let matchesAccount = addresses[request.chainId.namespace == "eip155" ? .evm : .solana] == granted
-            if matchesAccount {
-                ApprovalField(
-                    password: $password,
-                    canUseBiometrics: biometric,
-                    isWorking: model.busy,
-                    error: nil,
-                    actionTitle: action,
-                    canSubmit: canSign,
-                    submitPassword: { approve(prompt, approval: .password(password)) },
-                    submitBiometrics: {
-                        approve(prompt, approval: .biometrics(reason: "Sign the reviewed website request"))
-                    }
-                )
-            } else if !loading {
+            if !matchesAccount, !loading {
                 InlineMessage("Choose the wallet for the connected account to sign.", kind: .warning, boxed: true)
             }
-            WebsiteDecisionBar(
-                title: action, busy: model.busy, canApprove: matchesAccount && canSign && !password.isEmpty,
+            WebsiteApproval(
+                app: app, title: action, busy: model.busy,
+                ready: matchesAccount && (!payload.requiresCalldataReview || reviewedCalldata),
+                reason: "sign the reviewed website request",
                 decline: { Task { await model.decline(prompt) } },
-                approve: { approve(prompt, approval: .password(password)) }
+                approve: { approve(prompt, approval: $0) }
             )
+            .id(request.id)
         }
     }
 
@@ -243,7 +218,6 @@ struct WalletConnectView: View {
 
     private func approve(_ prompt: WebsitePrompt, evmNetwork: ChainID? = nil, approval: UserApproval? = nil) {
         guard let wallet = app.selectedWalletID else { return }
-        password = ""
         let reviewed = addresses
         Task { await model.approve(
             prompt,

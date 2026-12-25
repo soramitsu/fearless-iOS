@@ -60,6 +60,8 @@ final class IrohaPairingSession {
         case review(site: String)
         case transaction(IrohaReviewedTransaction)
         case reply(Data)
+        /// The wallet answered a signing request by itself. The website gets the frame, the user the reason.
+        case refused(Data, reason: String)
         case ignored
         case closed
     }
@@ -117,10 +119,13 @@ final class IrohaPairingSession {
             // Responses have no request ID. Parallel requests would make the approval ambiguous.
             guard pendingTransaction == nil else { throw IrohaConnectError.invalidState }
             guard permissions == IrohaConnectWireCodec.reviewedTransactions, let proof = approvedAccount else {
-                return try .reply(encrypted(IrohaConnectWireCodec.signDenied))
+                return try .refused(encrypted(IrohaConnectWireCodec.signDenied),
+                                    reason: "The website asked for a signature, but this connection only shares your account. "
+                                        + "To sign, disconnect and connect again with transaction requests allowed.")
             }
             guard case let .transaction(bytes) = request else {
-                return try .reply(denial(code: "UNSUPPORTED", message: "Raw signing is unavailable."))
+                return try .refused(denial(code: "UNSUPPORTED", message: "Raw signing is unavailable."),
+                                    reason: "The website asked to sign data that Fearless cannot show you. Nothing was signed.")
             }
             do {
                 let tx = try IrohaReviewedTransaction(payload: bytes, network: network, networkID: handoff.networkID.bytes,
@@ -128,7 +133,8 @@ final class IrohaPairingSession {
                 pendingTransaction = tx
                 return .transaction(tx)
             } catch {
-                return try .reply(denial(code: "INVALID_TRANSACTION", message: error.websiteMessage))
+                return try .refused(denial(code: "INVALID_TRANSACTION", message: error.websiteMessage),
+                                    reason: "A transaction from the website was refused. " + error.localizedDescription)
             }
         case .serverEvent:
             return .ignored
@@ -170,10 +176,11 @@ final class IrohaPairingSession {
         return result
     }
 
-    func declineTransaction() throws -> Data {
+    func declineTransaction(expired: Bool = false) throws -> Data {
         guard pendingTransaction != nil else { throw IrohaConnectError.invalidState }
         pendingTransaction = nil
-        return try denial(code: "USER_DENIED", message: "Transaction declined.")
+        return try expired ? denial(code: "INVALID_TRANSACTION", message: IrohaTransactionReviewError.expired.websiteMessage)
+            : denial(code: "USER_DENIED", message: "Transaction declined.")
     }
 
     private func denial(code: String, message: String) throws -> Data {

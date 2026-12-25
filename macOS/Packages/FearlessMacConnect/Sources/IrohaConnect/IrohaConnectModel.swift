@@ -114,7 +114,7 @@ public final class IrohaConnectModel {
         } catch {
             guard self.session === session else { return }
             approvingWallet = nil
-            failure = error.localizedDescription
+            report(error)
         }
     }
 
@@ -131,10 +131,25 @@ public final class IrohaConnectModel {
             let frame = try session.completeTransaction(transaction, signature: signature)
             await sendDecision(frame, session: session)
         } catch {
-            guard self.session === session else { return }
+            guard self.session === session, self.transaction == transaction else { return }
+            if transaction.expiry <= Date() { return await expire(session) }
             earlierTransfer = EarlierTransferStop(error)
-            if earlierTransfer == nil { failure = error.localizedDescription }
+            if earlierTransfer == nil { report(error) }
         }
+    }
+
+    /// A dismissed Touch ID prompt is the user's own choice: the request stays open and there is nothing to report.
+    private func report(_ error: Error) {
+        if case WalletError.biometricsCancelled = error { return }
+        failure = error.localizedDescription
+    }
+
+    /// Answers a transaction whose time ran out. The website can send a new one over the same connection.
+    private func expire(_ session: IrohaPairingSession) async {
+        do {
+            try await sendDecision(session.declineTransaction(expired: true), session: session)
+            if self.session === session { failure = "This transaction expired. Request a new transaction from the website." }
+        } catch { if self.session === session { finish(failure: error.localizedDescription) } }
     }
 
     /// These messages were on a visible screen.
@@ -210,12 +225,19 @@ public final class IrohaConnectModel {
                         transactionTimeout = Task { [weak self] in
                             do { try await Task.sleep(for: .seconds(max(0, request.expiry.timeIntervalSinceNow))) }
                             catch { return }
-                            self?.finish(failure: "This transaction expired. Request a new transaction from the website.")
+                            guard let self, self.session === session, transaction == request else { return }
+                            transactionTimeout = nil // Its cancellation would stop the answer below.
+                            // A signature under way answers the website when it ends.
+                            if !busy { await expire(session) }
                         }
                         failure = nil
                         earlierTransfer = nil
                         presentation += 1
                     case let .reply(frame): try await socket.send(frame)
+                    case let .refused(frame, reason):
+                        try await socket.send(frame)
+                        guard self.session === session else { return }
+                        failure = reason
                     case .ignored: continue
                     case .closed:
                         finish(failure: nil)

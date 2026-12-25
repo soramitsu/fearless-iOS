@@ -169,8 +169,7 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertEqual(account.cryptoType, CryptoType.ed25519.rawValue)
         XCTAssertEqual(account.accountId, account.publicKey)
         XCTAssertEqual(account.publicKey.count, 32)
-        // An address of data model 5 names no key; the key makes the address.
-        XCTAssertNil(parsed.publicKeyHex)
+        XCTAssertEqual(parsed.publicKeyHex, account.publicKey.hexString())
         XCTAssertTrue(IrohaAddressCodec.accountHasKey(
             address, publicKeyHex: account.publicKey.hexString(),
             chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
@@ -1456,7 +1455,7 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             )
         )
 
-        XCTAssertTrue(address.hasPrefix("testQ"))
+        XCTAssertTrue(address.hasPrefix("testuﾛ1"))
         XCTAssertTrue(IrohaAddressCodec.accountHasKey(
             address, publicKeyHex: account.publicKeyHex,
             chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant

@@ -7,10 +7,8 @@ struct TonConnectionReview: View {
     let app: AppModel
     let model: TonWebsitesModel
     let proposal: TonConnectProposal
-    @State private var password = ""
     @State private var identity: TonWebsiteAccount?
     @State private var identityWallet: WalletID?
-    @State private var biometrics = false
     @State private var identityError: String?
 
     var body: some View {
@@ -23,29 +21,20 @@ struct TonConnectionReview: View {
                 title: proof ? "Sign in with your TON wallet?" : "Share your TON address?"
             )
             accountDetails
-            if ready, proof {
-                ApprovalField(
-                    password: $password,
-                    canUseBiometrics: biometrics,
-                    isWorking: model.busy,
-                    error: nil,
-                    actionTitle: "Sign in",
-                    canSubmit: !model.busy,
-                    submitPassword: { allow(.password(password)) },
-                    submitBiometrics: {
-                        allow(.biometrics(reason: "Sign in to \(proposal.site) with your TON wallet"))
-                    }
+            if proof {
+                WebsiteApproval(
+                    app: app, title: "Sign In and Connect", busy: model.busy, ready: ready,
+                    reason: "sign in to \(proposal.site) with your TON wallet",
+                    decline: { Task { await model.decline() } }, approve: allow
+                )
+                .id(model.network)
+            } else {
+                WebsiteDecisionBar(
+                    title: "Allow Connection", busy: model.busy, canApprove: ready,
+                    decline: { Task { await model.decline() } }, approve: { allow(nil) }
                 )
             }
-            WebsiteDecisionBar(
-                title: proof ? "Sign In and Connect" : "Allow Connection", busy: model.busy,
-                canApprove: ready && (!proof || !password.isEmpty),
-                decline: { Task { await model.decline() } },
-                approve: { allow(proof ? .password(password) : nil) }
-            )
         }
-        .onChange(of: model.network) { password = "" }
-        .onChange(of: app.selectedWalletID) { password = "" }
         .onDisappear { clear() }
         .task(id: app.selectedWalletID) { await loadAccount() }
     }
@@ -61,11 +50,9 @@ struct TonConnectionReview: View {
         }
         do {
             let account = try await service.tonAccount(for: wallet.id)
-            let availability = await app.services.vault.biometricsAvailability()
             guard !Task.isCancelled, app.selectedWalletID == wallet.id else { return }
             identity = account
             identityWallet = wallet.id
-            biometrics = availability == .enabled
         } catch {
             if !Task.isCancelled {
                 identityError = error.localizedDescription
@@ -100,11 +87,10 @@ struct TonConnectionReview: View {
 
     private func allow(_ approval: UserApproval?) {
         guard let identity, let id = identityWallet, id == app.selectedWalletID else { return }
-        password = ""
         Task { await model.approve(walletID: id, account: identity, approval: approval) }
     }
 
     private func clear() {
-        password = ""; identity = nil; identityWallet = nil
+        identity = nil; identityWallet = nil
     }
 }

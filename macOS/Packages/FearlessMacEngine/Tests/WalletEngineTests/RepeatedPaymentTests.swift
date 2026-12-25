@@ -1102,7 +1102,7 @@ final class RepeatedPaymentTests: XCTestCase {
 
     // MARK: Taira
 
-    private let tairaPayee = "testQｹaAdoexHヰXfKｵﾜVｴヱxﾏuAｦTM9ｼｾﾄ28XｱSｷpﾈSﾇﾛtvﾄﾃﾒﾇ6GiFVKｳpnｦﾛﾉr5QC54C"
+    private let tairaPayee = "testuﾛ1Pn4Z3ﾁeｸZzXmﾆWdhﾌyｾﾓTﾐTﾆaUﾚSﾙ1ｶﾛｹCｷe8ｳﾋ154C93"
 
     private struct Taira {
         var sent = 0
@@ -1121,11 +1121,11 @@ final class RepeatedPaymentTests: XCTestCase {
             XCTAssertFalse(url.path.contains("mcp"))
             switch url.path.components(separatedBy: "/v1/").last {
             case "accounts/capabilities":
-                return ["network_id": "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5",
+                return ["network_id": "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774",
                         "network_prefix": IrohaConnectNetwork.taira.addressPrefix] as [String: Any]
             case "assets/definitions/" + xor: return ["id": xor, "alias": "xor#universal", "spec": ["scale": 9]] as [String: Any]
             case "node/capabilities":
-                return ["data_model_version": 5, "signed_transaction_schema_hash_hex": "7ab5ff9c572efb316deac478f19209c5"] as [String: Any]
+                return ["data_model_version": 4, "signed_transaction_schema_hash_hex": "7ab5ff9c572efb316deac478f19209c5"] as [String: Any]
             case "parameters":
                 let terms = ["fee_asset_id": xor, "base_fee": "0", "per_byte_fee": "0", "per_gas_unit_fee": "0.00005", "per_instruction_fee": "0.001"]
                 return ["custom": ["root_fees_v1": ["id": "root_fees_v1", "payload": terms] as [String: Any]]]
@@ -1153,6 +1153,7 @@ final class RepeatedPaymentTests: XCTestCase {
 
     /// On data model 5 the first transaction of an account also writes its key, and the node refuses a lower fee limit.
     func testAFirstTairaPaymentPaysForTheKeyItWrites() async throws {
+        try XCTSkipUnless(IrohaConnectNetwork.taira.dataModelVersion == 5, "An address of data model 4 holds its key, so nothing is written")
         try await makeWallet()
         let chain = IrohaConnectNetwork.taira.chainID
         let node = try await startTaira(sender: store.address(of: wallet.id, on: chain))
@@ -1189,16 +1190,16 @@ final class RepeatedPaymentTests: XCTestCase {
             XCTAssertEqual(stop?.reasons, [.mayStillLand])
             XCTAssertEqual(stop?.hashes, [node.value.lastHash])
         }
-        // The account had another address before the ledger moved to data model 5. A payment recorded under it still counts,
+        // The account has another address on data model 5. A payment recorded under it still counts,
         // and one of another key does not.
         let files = EngineFiles(directory: directory)
         let spellings = try (await store.nexusPublicKey(of: wallet.id), Data(repeating: 0x11, count: 32))
         for (key, holds) in [(spellings.0, true), (spellings.1, false)] {
-            let earlier = try IrohaAddressCodec.encode(publicKeyHex: key.map { String(format: "%02x", $0) }.joined(),
-                                                       chainDiscriminant: IrohaConnectNetwork.taira.addressPrefix, dataModel: .keyed)
-            XCTAssertNotEqual(earlier, sender)
+            let otherForm = try IrohaAddressCodec.encode(publicKeyHex: key.map { String(format: "%02x", $0) }.joined(),
+                                                       chainDiscriminant: IrohaConnectNetwork.taira.addressPrefix, dataModel: .committed)
+            XCTAssertNotEqual(otherForm, sender)
             var records = try await store.localTransfers()
-            records[0].slot?.sender = earlier
+            records[0].slot?.sender = otherForm
             try files.write(records, "activity.json")
             let held = try await store.heldTransfers(on: chain, sender: sender)
             XCTAssertEqual(held.count, holds ? 1 : 0)

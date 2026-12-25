@@ -18,6 +18,7 @@ public struct FearlessScenes: Scene {
     private let connections: SolanaConnectModel?
     private let tonWebsites: TonWebsitesModel?
     @State private var store: SceneModelStore
+    @State private var requests = WebsiteRequestWindow()
     @Environment(\.openWindow) private var openWindow
     static let connectionsWindowID = "website-connections"
 
@@ -67,6 +68,7 @@ public struct FearlessScenes: Scene {
         .onChange(of: tonWebsites?.presentation) { presentConnections() }
         .onChange(of: iroha?.presentation) { presentConnections() }
         .onChange(of: connections?.presentation) { presentConnections() }
+        .onChange(of: app.route) { if let window = requests.routeChanged(to: app.route) { present(window) } }
         .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)
         .commands {
@@ -97,10 +99,12 @@ public struct FearlessScenes: Scene {
         .windowResizability(.contentSize)
     }
 
-    private func presentConnections() {
-        openWindow(id: Self.connectionsWindowID)
+    private func presentConnections() { present(requests.requestArrived(on: app.route)) }
+
+    private func present(_ window: String) {
+        openWindow(id: window)
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.windows.first { $0.identifier?.rawValue == Self.connectionsWindowID }?.makeKeyAndOrderFront(nil)
+        NSApp.windows.first { $0.identifier?.rawValue == window }?.makeKeyAndOrderFront(nil)
     }
 
     static func isTonLink(_ url: URL) -> Bool {
@@ -117,6 +121,23 @@ public struct FearlessScenes: Scene {
             get: { settings.menuBarExtraEnabled },
             set: { settings.menuBarExtraEnabled = $0 }
         )
+    }
+}
+
+/// Which window a website's request brings forward. A locked wallet can review nothing: its lock screen comes first,
+/// where Touch ID unlocks it, and the request follows.
+struct WebsiteRequestWindow {
+    private var awaitsUnlock = false
+
+    mutating func requestArrived(on route: RootRoute) -> String {
+        awaitsUnlock = route == .locked
+        return awaitsUnlock ? FearlessScenes.mainWindowID : FearlessScenes.connectionsWindowID
+    }
+
+    mutating func routeChanged(to route: RootRoute) -> String? {
+        guard awaitsUnlock, route == .main else { return nil }
+        awaitsUnlock = false
+        return FearlessScenes.connectionsWindowID
     }
 }
 

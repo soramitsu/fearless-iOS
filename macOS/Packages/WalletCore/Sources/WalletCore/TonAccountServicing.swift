@@ -17,6 +17,19 @@ public enum TonNetwork: String, Codable, CaseIterable, Sendable {
         case .testnet: "Testnet"
         }
     }
+
+    /// How wallets write an account of workchain 0: a tag for "do not bounce" and the network, the workchain, the
+    /// account and a CRC-16/XMODEM, in base64url.
+    func address(accountID: Data) -> String {
+        var bytes = Data([self == .testnet ? 0xD1 : 0x51, 0]) + accountID
+        var crc: UInt16 = 0
+        for byte in bytes {
+            crc ^= UInt16(byte) << 8
+            for _ in 0..<8 { crc = crc & 0x8000 != 0 ? (crc << 1) ^ 0x1021 : crc << 1 }
+        }
+        bytes += [UInt8(crc >> 8), UInt8(crc & 0xFF)]
+        return bytes.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+    }
 }
 
 public struct TonWebsiteAccount: Sendable {

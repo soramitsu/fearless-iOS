@@ -29,6 +29,8 @@ private final class TestSite: IrohaSocket {
     }
 
     private let transfer: Transfer
+    /// The recorded transfer's time to live.
+    private static let lifetime = 100.0
 
     func receive() async throws -> Data {
         if !incoming.isEmpty { return incoming.removeFirst() }
@@ -49,18 +51,19 @@ private final class TestSite: IrohaSocket {
         } else { incoming.append(frame) }
     }
 
-    /// The recorded transfer, sent by the connected account now.
-    func payment() throws -> Data {
+    /// The recorded transfer, sent by the connected account now, or so that it expires in some seconds.
+    func payment(expiresIn seconds: Double? = nil) throws -> Data {
         var bytes = transfer.payload
         let network = try IrohaPairingInput.handoff(handoff.walletURI).networkID.bytes
         bytes.replaceSubrange(6..<38, with: network)
         let created = try XCTUnwrap(bytes.range(of: IrohaConnectWireCodec.encodeUInt64(UInt64(transfer.created))))
-        bytes.replaceSubrange(created, with: IrohaConnectWireCodec.encodeUInt64(UInt64(Date().timeIntervalSince1970 * 1000)))
-        // The sender (twice) and the recipient change places. Each is a 59-byte account ID field.
+        let start = Date().timeIntervalSince1970 + (seconds.map { $0 - Self.lifetime } ?? 0)
+        bytes.replaceSubrange(created, with: IrohaConnectWireCodec.encodeUInt64(UInt64(start * 1000)))
+        // The sender (twice) and the recipient change places. Each is a 75-byte public key field.
         var keys: [Range<Data.Index>] = []
-        let start = Data([0x3a, 50, 0, 0, 0, 0, 0, 0, 0, 4, 1])
-        while let next = bytes.range(of: start, in: (keys.last?.upperBound ?? 0)..<bytes.endIndex) {
-            keys.append(next.lowerBound..<next.lowerBound + 59)
+        let field = Data([0x4a, 0x21, 0, 0, 0, 0, 0, 0, 0, 1, 0])
+        while let next = bytes.range(of: field, in: (keys.last?.upperBound ?? 0)..<bytes.endIndex) {
+            keys.append(next.lowerBound..<next.lowerBound + 75)
         }
         XCTAssertEqual(keys.count, 3)
         let sender = Data(bytes[keys[0]]), recipient = Data(bytes[keys[2]])
@@ -114,15 +117,30 @@ private final class TestSite: IrohaSocket {
             + [UInt8(direction.rawValue)] + IrohaConnectWireCodec.encodeUInt64(sequence) + [1]
     }
 
-    /// The session's keys, from the ML-KEM ciphertext in the wallet's approval.
+    /// The session's keys, from the wallet's public key in its approval.
     private func keys() throws -> (app: SymmetricKey, wallet: SymmetricKey) {
-        guard #available(macOS 26, *) else { throw XCTSkip("CryptoKit opens ML-KEM from macOS 26") }
         let approval = try XCTUnwrap(frames.first)
         let session = try IrohaPairingInput.handoff(handoff.walletURI).sessionID
-        let start = try XCTUnwrap(approval.range(of: IrohaConnectWireCodec.encodeUInt64(1088))).upperBound
-        let shared = try MLKEM768.PrivateKey(seedRepresentation: Data(repeating: 0x33, count: 64), publicKey: nil)
-            .decapsulate(approval[start..<start + 1088])
-        let salt = try ((Data("iroha-connect|salt|ml-kem-768|".utf8) + session) as NSData).blake2b(32)
+        let unit = Data([1, 0, 0, 0, 0, 0, 0, 0])
+        // Arrays carry a length before every byte: the session's identifier, then the wallet's key.
+        var arrays: [Data] = []
+        var index = approval.startIndex
+        while index + 288 <= approval.endIndex, arrays.count < 2 {
+            let bytes = (0..<32).compactMap { step -> UInt8? in
+                approval[(index + step * 9)..<(index + step * 9 + 8)] == unit ? approval[index + step * 9 + 8] : nil
+            }
+            if bytes.count == 32 {
+                arrays.append(Data(bytes))
+                index += 288
+            } else { index += 1 }
+        }
+        XCTAssertEqual(arrays.first, session)
+        let wallet = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: XCTUnwrap(arrays.last))
+        let shared = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: 0x33, count: 32))
+            .sharedSecretFromKeyAgreement(with: wallet)
+            .hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("iroha:x25519:hkdf:v1".utf8),
+                                     sharedInfo: Data("iroha:x25519:session-key".utf8), outputByteCount: 32)
+        let salt = try ((Data("iroha-connect|salt|".utf8) + session) as NSData).blake2b(32)
         func key(_ name: String) -> SymmetricKey {
             HKDF<SHA256>.deriveKey(inputKeyMaterial: shared, salt: salt, info: Data("iroha-connect|\(name)".utf8), outputByteCount: 32)
         }
@@ -136,21 +154,36 @@ private actor TestSigner: IrohaConnectSigning {
     private let accountID: String
     private(set) var signed = 0
     var notice: EarlierTransferNotice?
+    private var dismissals = 0
+    private var delay = Duration.zero
 
     init(accountID: String, notice: EarlierTransferNotice?) {
         self.accountID = accountID
         self.notice = notice
     }
 
+    func dismissNextPrompt() { dismissals += 1 }
+    func answer(after delay: Duration) { self.delay = delay }
+
+    private func prompt() async throws {
+        try await Task.sleep(for: delay)
+        guard dismissals == 0 else {
+            dismissals -= 1
+            throw WalletError.biometricsCancelled
+        }
+    }
+
     func read(_ receipts: [TransferReceipt]) { if notice?.receipts == receipts { notice = nil } }
 
     func approveConnection(walletID: WalletID, approval: UserApproval, challenge: IrohaConnectionChallenge) async throws -> IrohaConnectionProof {
-        try IrohaConnectionProof(accountID: accountID, publicKey: key.publicKey.rawRepresentation,
+        try await prompt()
+        return try IrohaConnectionProof(accountID: accountID, publicKey: key.publicKey.rawRepresentation,
                                  signature: key.signature(for: challenge.preimage(accountID: accountID, publicKey: key.publicKey.rawRepresentation)))
     }
 
     func signTransaction(walletID: WalletID, approval: UserApproval, transaction: IrohaReviewedTransaction) async throws -> Data {
         if let notice { throw WalletError.earlierTransfer(notice) }
+        try await prompt()
         signed += 1
         return try key.signature(for: IrohaPairingSession.hash(transaction.payload))
     }
@@ -160,14 +193,15 @@ private actor TestSigner: IrohaConnectSigning {
 final class IrohaEarlierTransferTests: XCTestCase {
     private let earlier = String(repeating: "ab", count: 32)
 
-    private func connected(_ notice: EarlierTransferNotice? = nil) async throws -> (IrohaConnectModel, TestSite, TestSigner) {
+    private func connected(_ notice: EarlierTransferNotice? = nil,
+                           allowTransactions: Bool = true) async throws -> (IrohaConnectModel, TestSite, TestSigner) {
         let site = try TestSite()
         let signer = TestSigner(accountID: site.handoff.accountID, notice: notice)
         let model = IrohaConnectModel(signer: signer, readReceipts: { await signer.read($0) }, verifyNetwork: { _, _ in }) { _ in site }
         await model.vaultChanged(.unlocked)
         await model.open(site.handoff.walletURI)
         try await wait { if case .review = model.phase { true } else { false } }
-        await model.approve(walletID: WalletID(), approval: .password("test"), allowTransactions: true)
+        await model.approve(walletID: WalletID(), approval: .password("test"), allowTransactions: allowTransactions)
         XCTAssertEqual(site.frames.count, 1)
         return (model, site, signer)
     }
@@ -204,10 +238,82 @@ final class IrohaEarlierTransferTests: XCTestCase {
     func testAnUnreadableTransactionGetsAFixedAnswer() async throws {
         let (model, site, _) = try await connected()
         try site.request(Data("not a transaction".utf8))
-        try await wait { site.frames.count == 2 }
+        try await wait { site.frames.count == 2 && model.failure != nil }
+        XCTAssertEqual(model.failure?.hasPrefix("A transaction from the website was refused."), true, "The user learns why nothing opened")
         XCTAssertNil(model.transaction)
         XCTAssertNotNil(try site.answer().range(of: Data(IrohaTransactionReviewError.accountMismatch.websiteReply.utf8)) ??
             site.answer().range(of: Data(IrohaTransactionReviewError.invalid.websiteReply.utf8)))
+    }
+
+    func testAConnectionWithoutTransactionsSaysWhyItRefusedOne() async throws {
+        let (model, site, signer) = try await connected(allowTransactions: false)
+        let presented = model.presentation
+        try site.request(site.payment())
+        try await wait { model.failure != nil }
+        XCTAssertNotNil(try site.answer().range(of: Data("UNAUTHORIZED".utf8)))
+        XCTAssertEqual(model.failure?.contains("only shares your account"), true)
+        XCTAssertNil(model.transaction)
+        XCTAssertEqual(model.presentation, presented, "A refused request does not raise the window")
+        let count = await signer.signed
+        XCTAssertEqual(count, 0)
+        guard case .connected = model.phase else { return XCTFail("The connection stays") }
+    }
+
+    func testADismissedTouchIDPromptLeavesTheRequestOpenWithoutAnError() async throws {
+        let site = try TestSite()
+        let signer = TestSigner(accountID: site.handoff.accountID, notice: nil)
+        let model = IrohaConnectModel(signer: signer, verifyNetwork: { _, _ in }) { _ in site }
+        await model.vaultChanged(.unlocked)
+        await model.open(site.handoff.walletURI)
+        try await wait { if case .review = model.phase { true } else { false } }
+        await signer.dismissNextPrompt()
+        await model.approve(walletID: WalletID(), approval: .biometrics(reason: "test"), allowTransactions: true)
+        guard case .review = model.phase else { return XCTFail("The connection request stays open") }
+        XCTAssertNil(model.failure)
+        XCTAssertFalse(model.busy)
+        XCTAssertTrue(site.frames.isEmpty)
+        await model.approve(walletID: WalletID(), approval: .biometrics(reason: "test"), allowTransactions: true)
+        guard case .connected = model.phase else { return XCTFail("Expected a connection") }
+
+        try site.request(site.payment())
+        try await wait { model.transaction != nil }
+        await signer.dismissNextPrompt()
+        await model.signTransaction(approval: .biometrics(reason: "test"))
+        XCTAssertNotNil(model.transaction)
+        XCTAssertNil(model.failure)
+        XCTAssertEqual(site.frames.count, 1, "The website hears nothing")
+        await model.signTransaction(approval: .biometrics(reason: "test"))
+        XCTAssertNil(model.transaction)
+        XCTAssertEqual(site.frames.count, 2)
+    }
+
+    func testAnExpiredTransactionIsAnsweredAndTheConnectionStays() async throws {
+        let (model, site, signer) = try await connected()
+        let expired = Data(IrohaTransactionReviewError.expired.websiteReply.utf8)
+        try site.request(site.payment(expiresIn: 1))
+        try await wait { model.transaction != nil }
+        try await wait { model.transaction == nil && model.failure != nil }
+        XCTAssertEqual(model.failure?.contains("expired"), true)
+        XCTAssertNotNil(try site.answer().range(of: expired))
+        // Its time also runs out while the user is still at the Touch ID prompt: the late signature is never sent.
+        await signer.answer(after: .milliseconds(1500))
+        try site.request(site.payment(expiresIn: 1))
+        try await wait { model.transaction != nil }
+        await model.signTransaction(approval: .biometrics(reason: "test"))
+        XCTAssertNil(model.transaction)
+        XCTAssertFalse(model.busy)
+        XCTAssertEqual(site.frames.count, 3)
+        XCTAssertNotNil(try site.answer().range(of: expired))
+        // The same connection carries the website's next transaction.
+        await signer.answer(after: .zero)
+        try site.request(site.payment())
+        try await wait { model.transaction != nil }
+        XCTAssertNil(model.failure)
+        await model.signTransaction(approval: .password("test"))
+        XCTAssertNil(model.failure)
+        XCTAssertEqual(site.frames.count, 4)
+        XCTAssertNil(try site.answer().range(of: expired))
+        guard case .connected = model.phase else { return XCTFail("The connection stays") }
     }
 
     private func wait(for predicate: @MainActor () -> Bool) async throws {

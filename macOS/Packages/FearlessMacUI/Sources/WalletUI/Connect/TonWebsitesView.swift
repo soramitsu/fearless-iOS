@@ -6,8 +6,6 @@ import WalletCore
 struct TonWebsitesView: View {
     let app: AppModel
     @Bindable var model: TonWebsitesModel
-    @State private var password = ""
-    @State private var biometrics = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -21,14 +19,6 @@ struct TonWebsitesView: View {
                 InlineMessage(failure, kind: .error, boxed: true)
             }
         }
-        .onChange(of: model.transaction?.id) { password = "" }
-        .onChange(of: app.selectedWalletID) { password = "" }
-        .onChange(of: app.isUnlocked) {
-            if !app.isUnlocked {
-                password = ""
-            }
-        }
-        .onDisappear { password = "" }
     }
 
     private func transactionConfirmation(_ request: TonTransactionRequest) -> some View {
@@ -54,31 +44,17 @@ struct TonWebsitesView: View {
                         Text(verbatim: boc).font(.caption.monospaced()).textSelection(.enabled)
                     }
                 }
-                ApprovalField(
-                    password: $password,
-                    canUseBiometrics: biometrics,
-                    isWorking: model.busy,
-                    error: nil,
-                    actionTitle: "Send transaction",
-                    canSubmit: !model.busy,
-                    submitPassword: { send(.password(password)) },
-                    submitBiometrics: {
-                        let reason = "Send the reviewed TON transaction for " + request.session.site
-                        send(.biometrics(reason: reason))
-                    }
-                )
             } else {
                 ProgressView("Simulating TON transaction…")
             }
-            WebsiteDecisionBar(
-                title: "Send Transaction", busy: model.busy,
-                canApprove: model.transferReview != nil && !password.isEmpty,
+            WebsiteApproval(
+                app: app, title: "Send Transaction", busy: model.busy, ready: model.transferReview != nil,
                 declineTitle: "Decline Transaction",
-                decline: { Task { await model.declineTransaction() } },
-                approve: { send(.password(password)) }
+                reason: "send the reviewed TON transaction for \(request.session.site)",
+                decline: { Task { await model.declineTransaction() } }, approve: model.sendTransaction
             )
+            .id(request.id)
         }
-        .task(id: request.id) { biometrics = await app.services.vault.biometricsAvailability() == .enabled }
     }
 
     private func transferSummary(_ request: TonTransactionRequest) -> some View {
@@ -104,10 +80,5 @@ struct TonWebsitesView: View {
         let digits = String(repeating: "0", count: max(0, 10 - nanoTON.count)) + nanoTON
         let fraction = digits.suffix(9).reversed().drop(while: { $0 == "0" })
         return String(digits.dropLast(9)) + (fraction.isEmpty ? "" : "." + String(fraction.reversed())) + " TON"
-    }
-
-    private func send(_ approval: UserApproval) {
-        password = ""
-        model.sendTransaction(approval)
     }
 }

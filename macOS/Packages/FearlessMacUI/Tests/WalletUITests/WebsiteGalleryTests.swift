@@ -69,7 +69,7 @@ extension CovM2 {
             #expect(host.tree.button("Scan Screen")?.enabled == true)
             #expect(host.tree.button("Open QR Image")?.enabled == true)
             #expect(host.tree.button("Paste Link")?.enabled == true)
-            try await capture(view, state: "pairing")
+            try await Self.capture(view, state: "pairing")
 
             await model.open("invalid link")
             try #require(await host.press("Dismiss"))
@@ -80,14 +80,14 @@ extension CovM2 {
             try #require(await host.waitFor { $0.button("Allow Connection")?.enabled == true })
             #expect(host.tree.button("Decline")?.enabled == true)
             #expect(host.tree.button("Scan Screen") == nil)
-            try await capture(view, state: "review")
+            try await Self.capture(view, state: "review")
 
             try #require(await host.press("Allow Connection"))
             try #require(await host.waitFor { $0.button("Disconnect")?.enabled == true })
             #expect(app.websiteReviews.isEmpty)
             #expect(app.websiteSessionCount == 1)
             #expect(host.tree.button("Allow Connection") == nil)
-            try await capture(view, state: "connected")
+            try await Self.capture(view, state: "connected")
 
             try await checkSignatureDecline(in: host, view: view, relay: relay)
 
@@ -97,7 +97,7 @@ extension CovM2 {
             #expect(host.tree.button("Open Fearless Wallet")?.enabled == true)
             #expect(host.tree.button("Disconnect") == nil)
             #expect(!host.tree.hasFragment(domain))
-            try await capture(view, state: "locked")
+            try await Self.capture(view, state: "locked")
 
             await app.handle(.unlocked)
             try #require(await host.press("Disconnect"))
@@ -122,7 +122,7 @@ extension CovM2 {
             #expect(host.tree.has("Hi"))
             #expect(host.tree.button("Sign")?.enabled == false)
             #expect(relay.answers.isEmpty)
-            try await capture(view, state: "signature")
+            try await Self.capture(view, state: "signature")
             try #require(await host.press("Decline"))
             #expect(relay.answers.count == 1)
         }
@@ -138,7 +138,7 @@ extension CovM2 {
             try #require(await host.waitFor { $0.button("Decline")?.enabled == true })
             #expect(app.websiteReviews.count == 2)
             #expect(host.tree.hasFragment("unverified"))
-            try await capture(view, state: "queued")
+            try await Self.capture(view, state: "queued")
             try #require(await host.press("Decline"))
             #expect(app.websiteReviews == [.walletConnect])
             #expect(!host.tree.hasFragment("unverified"))
@@ -172,14 +172,13 @@ extension CovM2 {
             }.environment(\.staticRendering, true)
             let host = CovM2Host(view, size: CGSize(width: 590, height: 530))
             defer { host.close() }
-            try #require(await host.waitFor { $0.hasFragment("signed proof") })
+            try #require(await host.waitFor { $0.hasFragment("signed proof") && $0.hasFragment("App password") })
             #expect(model.network == .mainnet)
             #expect(host.tree.button("Copy Address")?.enabled == true)
             #expect(host.tree.hasFragment(PreviewTonAccounts.address))
-            #expect(host.tree.hasFragment("App password"))
             #expect(host.tree.button("Sign In and Connect")?.enabled == false)
             #expect(host.tree.button("Decline")?.enabled == true)
-            try await capture(view, state: "ton")
+            try await Self.capture(view, state: "ton")
         }
 
         @Test func incomingWalletConnectRequestKeepsIrohaReviewOnScreen() async throws {
@@ -202,15 +201,16 @@ extension CovM2 {
             try await WebsitePairing.selectQR([fixture.walletURI]).open(in: app)
             #expect(iroha.hasPendingLink)
             #expect(app.showsIrohaSakura(reviewing: nil))
-            try await capture(view, state: "iroha-pending")
+            try await Self.capture(view, state: "iroha-pending")
             await app.handle(.unlocked)
             try #require(await host.waitFor { $0.button("Decline")?.enabled == true })
             #expect(app.websiteReviews == [.iroha])
             #expect(app.showsIrohaSakura(reviewing: .iroha))
             #expect(!app.showsIrohaSakura(reviewing: .ton))
             #expect(!app.showsIrohaSakura(reviewing: .walletConnect))
+            #expect(await host.waitFor { $0.hasFragment("App password") })
             #expect(host.tree.button("Allow Connection")?.enabled == false)
-            try await capture(view, state: "iroha")
+            try await Self.capture(view, state: "iroha")
 
             try relay.onEvent?(proposal(id: 3, domain: "next.example.org"))
             await host.settle()
@@ -225,7 +225,7 @@ extension CovM2 {
         }
 
         /// Set FEARLESS_CONNECT_PREVIEWS to a directory to inspect each size in both appearances.
-        private func capture(_ view: some View, state: String) async throws {
+        static func capture(_ view: some View, state: String, height: CGFloat? = nil) async throws {
             guard let path = ProcessInfo.processInfo.environment["FEARLESS_CONNECT_PREVIEWS"] else { return }
             let directory = URL(fileURLWithPath: path, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -234,7 +234,7 @@ extension CovM2 {
                 CGSize(width: 590, height: 530),
                 CGSize(width: 760, height: 680)
             ]
-            for size in sizes {
+            for size in sizes.map({ CGSize(width: $0.width, height: height ?? $0.height) }) {
                 for scheme in [ColorScheme.light, .dark] {
                     let content = view
                         .background(Color(nsColor: .windowBackgroundColor))
@@ -310,7 +310,7 @@ private struct BrowserHandoff: Decodable, IrohaConnectSigning {
 }
 
 @MainActor
-private final class ReviewSocket: IrohaSocket {
+final class ReviewSocket: IrohaSocket {
     let frames = AsyncStream<Data>.makeStream()
 
     func receive() async throws -> Data {

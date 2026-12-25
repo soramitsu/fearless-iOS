@@ -14,14 +14,15 @@ enum IrohaDataModel: Int, CaseIterable, Sendable {
 /// The ledgers this wallet pins. A payment is signed only for this genesis and only while the node reports this data
 /// model. Change both together after a ledger restarts or migrates.
 enum IrohaPinnedLedger: CaseIterable, Sendable {
-    /// The Taira ledger that started on 22 December 2026.
+    /// The Taira ledger that started on 22 October 2026 and answers at taira.sora.org. The ledger that a reset founded on
+    /// 22 December 2026, on data model 5, has its own names under sorafs.taira.sora.org, and this wallet does not use it.
     case taira
     /// SORA Nexus. Its migration to `committed` is planned (hyperledger-iroha specs/account_id_commitment.md, 9.3).
     case minamoto
 
     var genesis: String {
         switch self {
-        case .taira: return "hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5"
+        case .taira: return "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774"
         case .minamoto: return "hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85"
         }
     }
@@ -31,7 +32,8 @@ enum IrohaPinnedLedger: CaseIterable, Sendable {
     /// with new balances, as Taira does after a reset, takes its own genesis.
     var balancesOrigin: String { genesis }
 
-    var dataModel: IrohaDataModel { self == .taira ? .committed : .keyed }
+    /// Neither ledger has moved to `committed` yet.
+    var dataModel: IrohaDataModel { .keyed }
     var prefix: Int { self == .taira ? 369 : 753 }
 
     static func ledger(prefix: Int) -> Self? { allCases.first { $0.prefix == prefix } }
