@@ -112,11 +112,11 @@ run_reject() {
 prepare_case canonical
 run_pass canonical
 
-# App Store Connect compares numeric components, not text: 2026.12.25 follows
+# App Store Connect compares numeric components, not text: 2026.12.26 follows
 # the latest consumed build 2026.12.24 and 2026.9.10 precedes it, although text
 # order puts the 2026.9.x builds last.
 prepare_case numeric-successor
-set_all_pins 2026.12.25
+set_all_pins 2026.12.26
 run_pass numeric-successor
 
 prepare_case text-successor-only

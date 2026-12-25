@@ -1,10 +1,12 @@
 # Fearless for macOS release notes
 
-## 1.0.3 (2026.12.25)
+## 1.0.3 (2026.12.26)
 
 Status: release candidate for the Mac App Store. It replaces builds 2026.12.19 and 2026.12.23 on TestFlight, which expect the
 SORA Taira ledger of the 22 December reset and refuse the one that `taira.sora.org` serves.
 
+- Open Polkaswap from the sidebar, choose the tokens and check the quoted rate before you swap.
+- When a TON website reopens a locked wallet, unlock it to see the request. If the connection has expired, reconnect from the website.
 - Send USDC and USDT on Solana. A payment can draw from up to 16 token accounts of the
   same token. Max leaves out frozen balances.
 - Send test XOR on SORA Taira. SORA Minamoto XOR balances and activity stay view-only.
