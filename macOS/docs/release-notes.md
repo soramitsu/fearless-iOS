@@ -1,14 +1,20 @@
 # Fearless for macOS release notes
 
-## 1.0.3 (2026.12.23)
+## 1.0.3 (2026.12.25)
 
-Status: local release candidate, not submitted to the Mac App Store. It replaces build 2026.12.19 on TestFlight, which could
-not make the first payment of a new SORA Taira account.
+Status: release candidate for the Mac App Store. It replaces builds 2026.12.19 and 2026.12.23 on TestFlight, which expect the
+SORA Taira ledger of the 22 December reset and refuse the one that `taira.sora.org` serves.
 
 - Send USDC and USDT on Solana. A payment can draw from up to 16 token accounts of the
   same token. Max leaves out frozen balances.
-- Send test XOR on SORA Taira. SORA Minamoto XOR balances and activity stay view-only. The first
-  payment of an account costs 0.01715 XOR, because it also writes the account's key to the ledger.
+- Send test XOR on SORA Taira. SORA Minamoto XOR balances and activity stay view-only.
+- Approve a website's connection, signature or transaction with one press of Touch ID. The app
+  password stays available under **Use Password**. When the wallet is locked, a website's request
+  brings the lock screen forward first.
+- Review and sign a TONSwap bridge transfer from SORA Taira to TON Testnet over Iroha Connect. Other
+  bridge routes are refused.
+- A website that asks to request transactions gets that permission unless you clear it. You still
+  review and approve every transaction.
 - Connect websites over WalletConnect, TON Connect and Iroha Connect from one
   **Connect Website** window, and manage them under **Connected websites**.
 - Recover older wrapped SegWit Bitcoin with **Find older Bitcoin…**.

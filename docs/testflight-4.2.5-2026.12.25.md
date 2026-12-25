@@ -13,14 +13,18 @@ Status: **local release candidate**. Not uploaded to App Store Connect. It repla
   wallet list. One made from an Ethereum key alone is told that TON cannot be added.
 - A balance that arrives while the stored balances load at launch is kept. Before, the older
   stored amount could replace it until the balance next changed.
+- SORA Taira Testnet uses the ledger that `taira.sora.org` serves, with data model 4. Build
+  2026.12.24 expects the ledger of the 22 December reset and refuses it. The Taira address is the
+  one from before that reset.
 
 The release gates are the same as in 2026.12.24.
 
 ## Local validation
 
 - The full `fearlessTests` suite on iOS 27.0 simulators with ad hoc signing passed at
-  c89313d84: 14,250 tests, 14,157 passed, 93 skipped, none failed. Only the build number,
-  the release scripts that carry it and the notes change after that commit.
+  c89313d84: 14,250 tests, 14,157 passed, 93 skipped, none failed. After that commit come the
+  build number, the release scripts that carry it, the notes and the Taira ledger. The tests of
+  Iroha accounts, addresses and connections run again for that change.
 - The new launch-balance test fails without the balance fix and passes with it.
 - Not checked: the new TonConnect messages and the added accounts in the running app, a phone
   or tablet, and the update from 2026.12.24 to this build.
