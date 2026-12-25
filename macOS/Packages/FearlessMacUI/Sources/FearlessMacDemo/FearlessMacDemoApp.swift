@@ -87,6 +87,7 @@ enum DemoArguments {
         case "long-history": scenario = .longHistory
         default: scenario = .standard
         }
+        scenario.swaps = true
         if arguments.contains("--slow") { scenario.latency = .slow }
         if arguments.contains("--touch-id") { scenario.biometrics = .enabled }
         return scenario

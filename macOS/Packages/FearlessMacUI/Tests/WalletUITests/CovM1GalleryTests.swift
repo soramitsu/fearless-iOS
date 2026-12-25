@@ -22,6 +22,7 @@ extension CovM1Tests {
             case .unlocked:
                 switch screen {
                 case .networks: return .balanceFailure
+                case .polkaswap, .polkaswapReview: return .polkaswap
                 case .sendProgress: return PreviewScenario(transferOutcome: .stallsAfterBroadcast)
                 case .sendFailed: return .transferFailsAtInclusion
                 case .sendOutcomeUnknown: return .transferOutcomeUnknown
@@ -232,7 +233,7 @@ extension CovM1Tests {
 
         @Test func everyScreenDeclaresHowItIsPresented() {
             let presentations = Dictionary(grouping: GalleryScreen.allCases, by: { "\($0.presentation)" })
-            #expect(presentations["mainWindow"]?.count == 14)
+            #expect(presentations["mainWindow"]?.count == 16)
             #expect(presentations["sheet"]?.count == 11)
             #expect(presentations["settings"]?.count == 4)
             #expect(presentations["panel"] == [.menuBarExtra])
@@ -241,7 +242,7 @@ extension CovM1Tests {
             #expect(GalleryScreen.lock.start == .locked)
             #expect(GalleryScreen.onboardingTouchID.start == .firstRun)
             #expect(GalleryScreen.onboardingAccountChoice.start == .unlockedEmpty)
-            #expect(GalleryScreen.allCases.count == 30)
+            #expect(GalleryScreen.allCases.count == 32)
         }
 
         @Test func slugsAreFileNamesWithAcronymsKeptWhole() {

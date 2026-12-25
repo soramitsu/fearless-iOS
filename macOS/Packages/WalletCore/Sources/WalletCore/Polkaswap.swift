@@ -87,15 +87,33 @@ public struct PolkaswapRequest: Hashable, Sendable {
     }
 }
 
+/// What the liquidity pools keep of a swap, in one of the tokens it passes through.
+public struct PolkaswapFee: Hashable, Sendable {
+    public let asset: PolkaswapAsset
+    public let amount: TokenAmount
+
+    public init(asset: PolkaswapAsset, amount: TokenAmount) {
+        self.asset = asset
+        self.amount = amount
+    }
+}
+
 public struct PolkaswapQuote: Hashable, Sendable {
     public let id: UUID
     public let request: PolkaswapRequest
     public let expectedOutput, minimumOutput, networkFee: TokenAmount
     public let dexID: UInt32
     public let expiresAt: Date
+    /// The return at the price before this trade moves it. For display; nil when the node does not say.
+    public let outputWithoutImpact: TokenAmount?
+    /// Already taken out of the expected return. For display; nil when the node does not say.
+    public let liquidityFees: [PolkaswapFee]?
+    /// Asset IDs from input to output. For display; empty when the node does not say.
+    public let route: [String]
 
     public init(id: UUID, request: PolkaswapRequest, expectedOutput: TokenAmount, minimumOutput: TokenAmount,
-                networkFee: TokenAmount, expiresAt: Date, dexID: UInt32 = 0) {
+                networkFee: TokenAmount, expiresAt: Date, dexID: UInt32 = 0, outputWithoutImpact: TokenAmount? = nil,
+                liquidityFees: [PolkaswapFee]? = nil, route: [String] = []) {
         self.id = id
         self.request = request
         self.expectedOutput = expectedOutput
@@ -103,6 +121,15 @@ public struct PolkaswapQuote: Hashable, Sendable {
         self.networkFee = networkFee
         self.dexID = dexID
         self.expiresAt = expiresAt
+        self.outputWithoutImpact = outputWithoutImpact
+        self.liquidityFees = liquidityFees
+        self.route = route
+    }
+
+    /// The share of the return lost because the trade itself moves the price, from 0 to 1.
+    public var priceImpact: Decimal? {
+        guard let outputWithoutImpact, !outputWithoutImpact.isZero else { return nil }
+        return max(0, 1 - expectedOutput.decimalValue / outputWithoutImpact.decimalValue)
     }
 }
 

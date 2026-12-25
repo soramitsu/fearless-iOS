@@ -19,6 +19,9 @@ public enum GalleryScreen: String, CaseIterable, Sendable, Identifiable {
     case assets
     case activity
     case networks
+    /// The swap page with a live price.
+    case polkaswap
+    case polkaswapReview
     case addWallet
     case sendForm
     case sendFormIssue
@@ -54,7 +57,7 @@ public enum GalleryScreen: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .onboardingWelcome, .onboardingPassword, .onboardingTouchID, .onboardingPhraseReveal, .onboardingPhraseVerify,
              .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm, .onboardingAccountChoice, .lock, .portfolio, .assets,
-             .activity, .networks:
+             .activity, .networks, .polkaswap, .polkaswapReview:
             return .mainWindow
         case .addWallet, .sendForm, .sendFormIssue, .sendReview, .sendProgress, .sendFinalized, .sendFailed, .sendOutcomeUnknown,
              .receive, .backupPhrase, .backupDerivation:

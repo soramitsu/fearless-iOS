@@ -49,9 +49,17 @@ struct SidebarView: View {
 
     /// A section row; the count (pending transfers, failing networks) shows as a badge.
     private func row(_ section: SidebarSection, count: Int = 0) -> some View {
-        Label(section.title, systemImage: section.symbol)
-            .badge(count)
-            .tag(section)
+        Label {
+            Text(section.title)
+        } icon: {
+            if section == .polkaswap {
+                PolkaswapFlower(size: 16)
+            } else {
+                Image(systemName: section.symbol)
+            }
+        }
+        .badge(count)
+        .tag(section)
     }
 }
 

@@ -29,7 +29,7 @@ Minamoto Mainnet. The wallet checks the Torii network and XOR definition
 before requesting account data. Minamoto receiving and direct sends remain
 disabled.
 
-Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for tokens registered on SORA 2 and swap pairs with available liquidity. The wallet compares exact-input quotes across registered DEXes. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
+Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for tokens registered on SORA 2 and swap pairs with available liquidity. The wallet compares exact-input quotes across registered DEXes. The price updates as you type. **Swap** shows the estimated return, guaranteed minimum on success, price impact, pool fee and estimated network fee in XOR before you approve. Watch-only wallets can see prices.
 
 ## Back up a wallet with a YubiKey or passphrase
 

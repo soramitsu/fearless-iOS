@@ -14,15 +14,17 @@ public enum PreviewWalletServices {
 
     public static func make(scenario: PreviewScenario = .standard) -> WalletServices {
         let store = PreviewStore(scenario: scenario)
+        let swaps = scenario.swaps
         return WalletServices(
             vault: PreviewVaultService(store: store),
             wallets: PreviewWalletService(store: store),
-            catalog: PreviewCatalogService(store: store),
+            catalog: swaps ? PreviewSwapCatalog(base: PreviewCatalogService(store: store)) : PreviewCatalogService(store: store),
             nodes: PreviewNodeService(store: store),
-            balances: PreviewBalanceService(store: store),
-            prices: PreviewPriceService(store: store),
+            balances: swaps ? PreviewSwapBalances(base: PreviewBalanceService(store: store)) : PreviewBalanceService(store: store),
+            prices: swaps ? PreviewSwapPrices(base: PreviewPriceService(store: store)) : PreviewPriceService(store: store),
             transfers: PreviewTransferService(store: store),
-            activity: PreviewActivityService(store: store)
+            activity: PreviewActivityService(store: store),
+            polkaswap: swaps ? PreviewPolkaswapService(store: store) : nil
         )
     }
 

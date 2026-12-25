@@ -85,6 +85,10 @@ final class PortfolioStore {
         assets.first { $0.id == id }
     }
 
+    func price(of id: AssetID) -> AssetPrice? {
+        asset(id)?.priceID.flatMap { prices[$0] }
+    }
+
     /// Chains the wallet has an account for.
     func chains(for wallet: Wallet, includeTestnets: Bool) -> [Chain] {
         chains.filter { wallet.ecosystems.contains($0.ecosystem) && (includeTestnets || !$0.isTestnet) }

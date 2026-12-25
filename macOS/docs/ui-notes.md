@@ -61,7 +61,7 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
    ├─ Assets            sortable table (Asset, Network, Price, 24h, Balance, Value) + inspector
    ├─ Activity          sortable table (Date, Type, Asset, Amount, From / To, Status) + inspector,
    │                    Load Older in a bottom bar while older pages exist
-   ├─ Polkaswap         SORA 2 swap quote, review, approval and transaction status
+   ├─ Polkaswap         SORA 2 swap page (live price, token lists), confirmation, transaction status
    ├─ Networks          table of networks with sync state + inspector with the node editor
    └─ Sheets            Send (form → review → progress: final, failed or "sent, confirmation pending"),
                         Receive, Add Wallet, Back Up (words, plus key type, paths and password rule when the wallet needs them;
@@ -317,16 +317,28 @@ Windows are placed far outside every display; nothing appears on screen.
 ## Polkaswap
 
 Open **Wallet → Polkaswap** in the sidebar or **View → Polkaswap** (⌥⌘5).
-Search either token selector by name, symbol or SORA asset ID. The selectors
-use Polkaswap’s public token whitelist. A token appears when its listed ID
+The row carries Polkaswap’s flower. The page works like polkaswap.io: a **From**
+and a **To** field with token logos, balances and values, a round button between
+them that turns the pair around, and one button that says what is missing or
+goes on. A price arrives when the typing stops and is asked for again every 30
+seconds while the window is active. **Max** leaves the network fee when the token
+is XOR. The price impact turns amber from 1 % and red from 5 %.
+
+Click a token to search the list by name, symbol or SORA asset ID. Held tokens
+come first. The list uses Polkaswap’s public token whitelist. A token appears when its listed ID
 and decimal precision match the SORA 2 registry. The wallet can read its
 last verified list offline. Use **Refresh whitelist** to check for changes.
-The Assets table uses the same list for SORA 2. Enter the amount to pay
-and choose the maximum slippage. **Get quote** checks whether a route exists for that
-pair and amount. Review both asset IDs, the DEX ID, expected and minimum
-return, estimated XOR network fee and expiry before approving.
-A wallet with a Substrate account can request a quote. Signing wallets can
-approve it with the app password or enabled Touch ID. The result shows the
+The Assets table uses the same list for SORA 2. Logos are found by asset ID,
+never by symbol, and ship with the app (`macOS/scripts/sync-polkaswap-artwork.py`),
+so a listed token cannot borrow another one’s logo. The button at the top
+right sets the slippage: 0.1, 0.5 or 1 %, or any other from 0.01 to 5 %.
+
+**Swap** opens **Confirm swap** with the exact figures: both asset IDs, the DEX ID,
+expected and minimum return, price impact, route, pool fee, XOR network fee and
+expiry. The price under review does not change; after 90 seconds a new one is
+needed. Swaps are exact-input only, so the **To** amount cannot be typed.
+A wallet with a Substrate account can see prices. Signing wallets can
+approve a swap with the app password or enabled Touch ID. The result shows the
 transaction hash when broadcast and follows it through finality. Open
 **Activity** to find a submitted swap again.
 

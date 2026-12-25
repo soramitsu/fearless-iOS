@@ -70,7 +70,10 @@ struct MainView: View {
                     PolkaswapView(
                         model: model,
                         chain: app.portfolio.chain(.soraMainnet),
-                        availableInput: app.portfolio.balances[model.input.assetID]?.balance?.transferable,
+                        holdings: PolkaswapHoldings(
+                            balance: { app.portfolio.balances[$0.assetID]?.balance?.transferable },
+                            price: { app.portfolio.price(of: $0.assetID) }
+                        ),
                         openExplorer: app.openExplorer
                     )
                     .onDisappear { model.leaveReview() }

@@ -214,10 +214,10 @@ extension CovM2 {
             await model.loadAssets()
             try #require(await waitUntil { model.assets.count >= 2 })
             model.amountText = "1"
-            model.requestQuote()
-            try #require(await waitUntil { model.stage == .review })
+            try #require(await waitUntil { model.quote != nil })
+            model.review()
             let first = try #require(model.quote)
-            let view = PolkaswapView(model: model, availableInput: nil, openExplorer: { _ in }).environment(\.screenState, screen.environment)
+            let view = PolkaswapView(model: model, openExplorer: { _ in }).environment(\.screenState, screen.environment)
             let host = CovM2Host(view, size: CGSize(width: 640, height: 640))
             defer { host.close() }
             for _ in 0..<2 {

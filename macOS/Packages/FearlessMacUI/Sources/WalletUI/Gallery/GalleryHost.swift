@@ -150,6 +150,16 @@ public final class GalleryHost {
             await app.networkNodes.load(app.portfolio.chains.first { $0.id == app.selectedNetworkID })
             return true
 
+        case .polkaswap, .polkaswapReview:
+            app.section = .polkaswap
+            guard let model = app.polkaswap else { return false }
+            await model.loadAssets()
+            model.amountText = "2.5"
+            model.requestQuote()
+            guard await wait(timeout, { model.quote != nil }) else { return false }
+            if screen == .polkaswapReview { model.review() }
+            return model.stage == (screen == .polkaswapReview ? .review : .form)
+
         case .addWallet:
             let model = OnboardingModel(mode: .addWallet, services: app.services, existingWalletCount: app.wallets.count) { _ in }
             addWalletModel = model
@@ -261,7 +271,7 @@ public final class GalleryHost {
         switch screen {
         case .onboardingWelcome, .onboardingPassword, .onboardingTouchID, .onboardingPhraseReveal, .onboardingPhraseVerify,
              .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm, .onboardingAccountChoice, .lock, .portfolio, .assets,
-             .activity, .networks:
+             .activity, .networks, .polkaswap, .polkaswapReview:
             base = AnyView(RootView(app: app).frame(minWidth: 900, minHeight: 600))
         case .addWallet:
             base = AnyView(Group {

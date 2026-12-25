@@ -304,6 +304,7 @@ struct GalleryTests {
         case .sendProgress: return PreviewScenario(transferOutcome: .stallsAfterBroadcast).instant()
         case .sendFailed: return PreviewScenario.transferFailsAtInclusion.instant()
         case .sendOutcomeUnknown: return PreviewScenario.transferOutcomeUnknown.instant()
+        case .polkaswap, .polkaswapReview: return PreviewScenario.polkaswap.instant()
         default:
             switch screen.start {
             case .firstRun: return PreviewScenario.firstRun.instant()

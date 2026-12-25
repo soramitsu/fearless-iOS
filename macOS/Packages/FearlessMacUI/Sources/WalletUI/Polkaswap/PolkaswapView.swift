@@ -2,231 +2,332 @@ import DesignSystem
 import SwiftUI
 import WalletCore
 
+/// The swap page: two token fields with a live price between them, as on polkaswap.io.
 struct PolkaswapView: View {
     @Bindable var model: PolkaswapModel
     var chain: Chain?
-    let availableInput: TokenAmount?
+    var holdings = PolkaswapHoldings()
     let openExplorer: (URL?) -> Void
+
+    @Environment(\.appearsActive) private var appearsActive
+
+    static let width: CGFloat = 480
 
     var body: some View {
         if let reason = model.unavailableReason {
             EmptyStateView("Polkaswap unavailable", message: reason, systemImage: "arrow.left.arrow.right")
         } else {
-            VStack(spacing: 0) {
-                if let stop = model.earlierTransfer {
-                    EarlierTransferView(stop: stop, chain: chain, acknowledge: { receipts in
-                        Task { await model.acknowledge(receipts) }
-                    }, dismiss: model.dismissEarlierTransfer)
-                    .frame(maxWidth: 520)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
+            ScrollView {
+                VStack(spacing: 16) {
+                    if let stop = model.earlierTransfer {
+                        EarlierTransferView(stop: stop, chain: chain, acknowledge: { receipts in
+                            Task { await model.acknowledge(receipts) }
+                        }, dismiss: model.dismissEarlierTransfer)
+                    }
+                    switch model.stage {
+                    case .form: PolkaswapForm(model: model, holdings: holdings)
+                    case .review, .approving:
+                        if let quote = model.quote { PolkaswapReviewView(model: model, quote: quote, holdings: holdings) }
+                    case .submitted: PolkaswapProgressView(model: model, openExplorer: openExplorer)
+                    }
                 }
-                content
+                .frame(maxWidth: Self.width)
+                .padding(24)
+                .frame(maxWidth: .infinity)
+            }
+            .onAppear { Task { await model.loadAssets() } }
+            .task(id: appearsActive) {
+                while appearsActive, !Task.isCancelled {
+                    model.keepPriceCurrent()
+                    try? await Task.sleep(for: .seconds(1))
+                }
             }
         }
     }
+}
 
-    private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Label("SORA 2", systemImage: "network")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                switch model.stage {
-                case .form, .quoting: form
-                case .review, .approving:
-                    if let quote = model.quote { review(quote) }
-                case .submitted: transaction
+/// The form: pay, receive, the figures of the price and one button that says what is missing.
+struct PolkaswapForm: View {
+    @Bindable var model: PolkaswapModel
+    let holdings: PolkaswapHoldings
+
+    @State private var showsSlippage = false
+    @State private var rateInverted = false
+    @State private var showsDetails = true
+    @FocusState private var amountFocused: Bool
+
+    var body: some View {
+        SwapPanel {
+            header
+            if model.assets.count >= 2 {
+                fields
+                messages
+                figures
+                button
+            } else if model.whitelistState == .loading || model.whitelistState == .idle {
+                ProgressView("Loading tokens…").frame(maxWidth: .infinity, minHeight: 220)
+            } else {
+                VStack(spacing: 12) {
+                    InlineMessage(model.whitelistState.errorMessage ?? "Polkaswap lists no pair to swap right now.", kind: .warning)
+                    Button("Try Again") { Task { await model.loadAssets(refresh: true) } }
                 }
+                .frame(maxWidth: .infinity, minHeight: 220)
             }
-            .frame(maxWidth: 520, alignment: .leading)
-            .padding(24)
-            .frame(maxWidth: .infinity)
         }
-        .onAppear { Task { await model.loadAssets() } }
+        if let quote = model.quote, model.assets.count >= 2 {
+            details(quote)
+        }
     }
 
-    private var form: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Swap tokens").font(.title2.bold())
-            HStack {
-                Text("\(model.assets.count) SORA tokens from the Polkaswap whitelist").foregroundStyle(.secondary)
-                Spacer()
-                if model.whitelistState == .loading {
-                    ProgressView().controlSize(.small).accessibilityLabel("Loading tokens")
+    private var header: some View {
+        HStack(spacing: 10) {
+            PolkaswapLogo(height: 34)
+            Spacer()
+            if model.isQuoting {
+                ProgressView().controlSize(.small).accessibilityLabel("Getting quote")
+            } else {
+                Button("Refresh price", systemImage: "arrow.clockwise", action: model.requestQuote)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .disabled(model.request == nil)
+                    .help("Refresh price")
+            }
+            Button {
+                showsSlippage = true
+            } label: {
+                Label(PolkaswapText.percent(basisPoints: model.slippageBps), systemImage: "slider.horizontal.3").monospacedDigit()
+            }
+            .buttonBorderShape(.capsule)
+            .help("Slippage tolerance")
+            .accessibilityLabel("Slippage tolerance")
+            .accessibilityValue(PolkaswapText.percent(basisPoints: model.slippageBps))
+            .popover(isPresented: $showsSlippage, arrowEdge: .bottom) { SlippageSettings(basisPoints: $model.slippageBps) }
+        }
+    }
+
+    // MARK: Tokens
+
+    private var fields: some View {
+        // Both fields keep a line for the value or neither does, so the button between them stays centred.
+        let showsValue = holdings.price(model.input) != nil || holdings.price(model.output) != nil
+        return VStack(spacing: 6) {
+            SwapField(title: "From", model: model, asset: $model.input, holdings: holdings, amount: model.parsedAmount,
+                      showsValue: showsValue, isFocused: amountFocused, useMaximum: model.useMaximum) {
+                TextField("Amount in \(model.input.symbol)", text: $model.amountText, prompt: Text(verbatim: "0").foregroundStyle(.tertiary))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: Self.fontSize(model.amountText.count), weight: .semibold).monospacedDigit())
+                    .focused($amountFocused)
+                    .accessibilityLabel("Amount in \(model.input.symbol)")
+            }
+            SwapField(title: "To", model: model, asset: $model.output, holdings: holdings, amount: model.quote?.expectedOutput,
+                      showsValue: showsValue) {
+                let text = model.quote.map { $0.expectedOutput.formatted(maximumFractionDigits: $0.expectedOutput.glanceDigits) }
+                Text(text ?? "0")
+                    .font(.system(size: Self.fontSize(text?.count ?? 1), weight: .semibold).monospacedDigit())
+                    .foregroundStyle(text == nil ? .tertiary : .primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .textSelection(.enabled)
+                    .accessibilityLabel(text.map { "Estimated return \($0) \(model.output.symbol)" } ?? "No price yet")
+            }
+        }
+        .overlay {
+            Button("Switch tokens", systemImage: "arrow.up.arrow.down", action: model.flip)
+                .labelStyle(.iconOnly)
+                .buttonStyle(FlipButtonStyle())
+                .help("Switch tokens")
+        }
+        .onAppear { amountFocused = true }
+    }
+
+    /// Long amounts shrink so every digit stays in view.
+    private static func fontSize(_ length: Int) -> CGFloat {
+        switch length {
+        case ...11: return 30
+        case ...16: return 22
+        default: return 16
+        }
+    }
+
+    @ViewBuilder private var messages: some View {
+        if model.action(balance: nil, feeBalance: nil) == .fixAmount {
+            InlineMessage("Enter a positive amount with up to \(model.input.decimals) decimal places.", kind: .error)
+        }
+        if let issue = model.pairIssue { InlineMessage(issue, kind: .info) }
+        if let error = model.error { InlineMessage(error, kind: .error) }
+    }
+
+    // MARK: Figures
+
+    private var figures: some View {
+        VStack(spacing: 9) {
+            SwapRow("Price") {
+                if let quote = model.quote {
+                    Button { rateInverted.toggle() } label: {
+                        HStack(spacing: 5) {
+                            Text(PolkaswapText.rate(quote, inverted: rateInverted))
+                            Image(systemName: "arrow.left.arrow.right").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show the price the other way round")
+                } else {
+                    Text(verbatim: "—")
                 }
-                Button("Refresh whitelist") { Task { await model.loadAssets(refresh: true) } }
-                    .disabled(model.whitelistState == .loading)
+            }
+            Divider()
+            SwapRow("Minimum received", help: "The swap fails instead of returning less than this.") {
+                Text(model.quote.map { PolkaswapText.glance($0.minimumOutput, $0.request.output) } ?? "—")
+            }
+            Divider()
+            PriceImpactRow(impact: model.quote?.priceImpact)
+        }
+    }
+
+    private var button: some View {
+        let action = model.action(balance: holdings.balance(model.input), feeBalance: holdings.balance(.xor))
+        return SwapButton(title: title(of: action), isWorking: action == .quoting) {
+            if action == .retry { model.requestQuote() } else { model.review() }
+        }
+        .disabled(action != .review && action != .retry)
+        .keyboardShortcut(.defaultAction)
+    }
+
+    private func title(of action: PolkaswapModel.Action) -> String {
+        switch action {
+        case .enterAmount: return "Enter an amount"
+        case .fixAmount: return "Check the amount"
+        case .unavailablePair: return "Pair unavailable"
+        case .quoting: return "Getting the best price…"
+        case .retry: return "Try again"
+        case .watchOnly: return "Watch-only wallet"
+        case .insufficient(let symbol): return "Not enough \(symbol)"
+        case .insufficientFee: return "Not enough XOR for the network fee"
+        case .review: return "Swap"
+        }
+    }
+
+    private func details(_ quote: PolkaswapQuote) -> some View {
+        DisclosureGroup(isExpanded: $showsDetails) {
+            SwapFeeRows(quote: quote, assets: model.assets).padding(.top, 10)
+        } label: {
+            Text("Fees and trade details").font(.callout.weight(.medium))
+        }
+        .card(padding: 18)
+    }
+}
+
+/// How far the trade itself moves the price, with a warning when that costs a real share.
+struct PriceImpactRow: View {
+    let impact: Decimal?
+
+    var body: some View {
+        SwapRow("Price impact", help: "How much worse your price is because your trade moves the market.") {
+            Text(impact.map(PolkaswapText.impact) ?? "—")
+                .foregroundStyle(impact.map { PriceImpactLevel($0).color } ?? .primary)
+        }
+        if let impact, PriceImpactLevel(impact) == .severe {
+            InlineMessage("This trade is large for the pool. You lose about \(PolkaswapText.impact(impact)) of its value to the price it moves.",
+                          kind: .error, boxed: true)
+        }
+    }
+}
+
+struct SwapFeeRows: View {
+    let quote: PolkaswapQuote
+    let assets: [PolkaswapAsset]
+
+    var body: some View {
+        VStack(spacing: 9) {
+            SwapRow("Route") { Text(PolkaswapText.route(quote, among: assets)) }
+            Divider()
+            SwapRow("Liquidity provider fee", help: "Already taken out of the amount you receive.") { Text(PolkaswapText.fees(quote)) }
+            Divider()
+            SwapRow("Network fee", help: "Paid to SORA in XOR, on top of the swap.") { Text(PolkaswapText.glance(quote.networkFee, .xor)) }
+        }
+    }
+}
+
+/// One side of the swap: the amount on the left, the token on the right.
+private struct SwapField<Amount: View>: View {
+    let title: String
+    let model: PolkaswapModel
+    @Binding var asset: PolkaswapAsset
+    let holdings: PolkaswapHoldings
+    let amount: TokenAmount?
+    let showsValue: Bool
+    var isFocused = false
+    var useMaximum: ((TokenAmount) -> Void)?
+    @ViewBuilder let field: Amount
+
+    var body: some View {
+        let balance = holdings.balance(asset)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(title).fontWeight(.medium)
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    Text("Balance")
+                    if let balance {
+                        AmountText(balance, maximumFractionDigits: balance.glanceDigits)
+                    } else {
+                        Text(verbatim: "—")
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                if let useMaximum, let balance, !balance.isZero {
+                    Button("Max") { useMaximum(balance) }
+                        .buttonStyle(.plain)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(BrandColor.accent)
+                        .help("Use the whole balance")
+                }
             }
             .font(.callout)
-            if let error = model.whitelistState.errorMessage {
-                InlineMessage("Could not refresh the Polkaswap whitelist. " + error, kind: .warning)
-            }
-            if model.assets.count >= 2 {
-                tokenForm
-            } else if model.whitelistState != .loading && model.whitelistState != .idle {
-                Text("At least two SORA tokens from the Polkaswap whitelist are required for a swap.").foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder private var tokenForm: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PolkaswapAssetPicker(title: "You pay", selection: $model.input, assets: model.assets)
-            TextField("Amount in \(model.input.symbol)", text: $model.amountText)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
-                .onSubmit { model.requestQuote() }
-            if !model.amountText.isEmpty, model.parsedAmount == nil {
-                InlineMessage("Enter a positive amount with up to \(model.input.decimals) decimal places.", kind: .error)
-            }
-            if let availableInput {
-                HStack(spacing: 4) {
-                    Text("Available")
-                    AmountText(availableInput, symbol: model.input.symbol, maximumFractionDigits: model.input.decimals)
+            .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                field.frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                PolkaswapAssetPicker(title: title, selection: $asset, assets: model.assets, balance: holdings.balance,
+                                     listState: model.whitelistState) {
+                    Task { await model.loadAssets(refresh: true) }
                 }
-                .font(.caption)
+            }
+            if showsValue {
+                Group {
+                    if let (value, currency) = holdings.value(of: amount ?? .zero(decimals: asset.decimals), in: asset) {
+                        FiatText(value, currency: currency, isPrivate: false)
+                    } else {
+                        Text(verbatim: " ").accessibilityHidden(true)
+                    }
+                }
+                .font(.callout)
                 .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
-            }
-            Divider()
-            PolkaswapAssetPicker(title: "You receive", selection: $model.output,
-                                 assets: model.assets.filter { $0.id != model.input.id })
-        }
-        .card(padding: 16)
-
-        Picker("Slippage tolerance", selection: $model.slippageBps) {
-            Text("0.1%").tag(UInt16(10))
-            Text("0.5%").tag(UInt16(50))
-            Text("1%").tag(UInt16(100))
-        }
-        .pickerStyle(.segmented)
-        .help("Sets the minimum amount you will accept if the price changes.")
-        if let issue = model.pairIssue {
-            InlineMessage(issue, kind: .info)
-        }
-        if let error = model.error {
-            InlineMessage(error, kind: .error)
-        }
-        HStack {
-            Button("Get quote", action: model.requestQuote)
-                .brandProminentButton()
-                .disabled(model.request == nil || model.stage == .quoting)
-            if model.stage == .quoting {
-                ProgressView().controlSize(.small).accessibilityLabel("Getting quote")
             }
         }
-    }
-
-    @ViewBuilder private func review(_ quote: PolkaswapQuote) -> some View {
-        Text("Review swap").font(.title2.bold())
-        VStack(alignment: .leading, spacing: 10) {
-            ReviewRow("Wallet") { Text(model.wallet.name) }
-            Divider()
-            ReviewRow("You pay") { amount(quote.request.amount, quote.request.input) }
-            tokenIdentity(quote.request.input)
-            ReviewRow("Estimated return") { amount(quote.expectedOutput, quote.request.output) }
-            ReviewRow("Minimum received") { amount(quote.minimumOutput, quote.request.output) }
-            tokenIdentity(quote.request.output)
-            Divider()
-            ReviewRow("DEX ID") { Text(verbatim: String(quote.dexID)) }
-            ReviewRow("Slippage") {
-                Text((Double(quote.request.slippageBps) / 10_000).formatted(.percent.precision(.fractionLength(0...2))))
-            }
-            ReviewRow("Estimated fee") { amount(quote.networkFee, .xor) }
-        }
-        .card(padding: 16)
-
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(alignment: .leading, spacing: 12) {
-                if model.stage == .approving {
-                    ProgressView("Approving swap…").controlSize(.small)
-                } else if context.date >= quote.expiresAt {
-                    InlineMessage("This quote has expired.", kind: .warning)
-                    Button("Get a fresh quote", action: model.requestQuote)
-                } else if model.wallet.isWatchOnly {
-                    InlineMessage("Select a signing wallet to approve a swap. This wallet is watch-only.", kind: .info)
-                } else {
-                    HStack {
-                        Text("Quote expires at \(quote.expiresAt.formatted(date: .omitted, time: .standard)).")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Button("Refresh quote", action: model.requestQuote).controlSize(.small)
-                    }
-                    ApprovalField(
-                        password: $model.password, canUseBiometrics: model.biometrics == .enabled,
-                        isWorking: false, error: model.error, actionTitle: "Swap",
-                        canSubmit: model.canApprove(at: context.date), submitPassword: model.approveWithPassword,
-                        submitBiometrics: model.approveWithBiometrics
-                    )
-                    Button("Approve swap", action: model.approveWithPassword)
-                        .brandProminentButton()
-                        .disabled(model.password.isEmpty || !model.canApprove(at: context.date))
-                }
-                if model.stage != .approving {
-                    Button("Edit swap", action: model.leaveReview)
-                }
-            }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(BrandColor.accent.opacity(isFocused ? 0.55 : 0), lineWidth: 1)
         }
     }
+}
 
-    private func tokenIdentity(_ asset: PolkaswapAsset) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: asset.name).font(.caption)
-            SoraAssetIDText(id: asset.id)
-        }
-        .foregroundStyle(.secondary)
-    }
+/// The round button that sits on the seam between the two fields.
+private struct FlipButtonStyle: ButtonStyle {
+    @State private var hovers = false
 
-    private func amount(_ value: TokenAmount, _ asset: PolkaswapAsset) -> some View {
-        let text = "\(value.formatted(maximumFractionDigits: asset.decimals)) \(asset.symbol)"
-        return Text(text)
-            .monospacedDigit()
-            .accessibilityLabel(text)
-    }
-
-    @ViewBuilder private var transaction: some View {
-        Text(progressTitle).font(.title2.bold())
-        if let quote = model.quote {
-            ReviewRow("You pay") { amount(quote.request.amount, quote.request.input) }
-            ReviewRow("Minimum received") { amount(quote.minimumOutput, quote.request.output) }
-        }
-        if case let .failed(reason) = model.progress {
-            InlineMessage(reason, kind: .error)
-        } else if case let .outcomeUnknown(reason) = model.progress {
-            InlineMessage(reason + " Check Activity before trying again.", kind: .warning)
-        }
-        if let hash = model.hash {
-            Text(hash).font(.system(.caption, design: .monospaced))
-                .accessibilityLabel("Transaction hash")
-                .accessibilityValue(hash)
-                .background {
-                    if let receipt = model.sentReceipt {
-                        Color.clear.onRead(receipt) { Task { await model.acknowledge([receipt]) } }
-                    }
-                }
-            HStack {
-                CopyButtonRow(title: "Copy hash", value: hash)
-                if let url = model.explorerURL {
-                    Button("Open explorer") { openExplorer(url) }
-                }
-            }
-        }
-        if model.isFinished {
-            Button("New swap", action: model.newSwap)
-        } else {
-            ProgressView().controlSize(.small)
-        }
-    }
-
-    private var progressTitle: String {
-        switch model.progress {
-        case nil: "Submitting swap…"
-        case .signed: "Swap signed"
-        case .broadcast: "Waiting for a block…"
-        case .included: "Waiting for finality…"
-        case .finalized: "Swap confirmed"
-        case .failed: "Swap failed"
-        case .outcomeUnknown: "Confirmation pending"
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(BrandColor.accent)
+            .frame(width: 36, height: 36)
+            .background(Circle().fill(BrandColor.card))
+            .overlay(Circle().fill(BrandColor.accent.opacity(configuration.isPressed ? 0.22 : (hovers ? 0.12 : 0))))
+            .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+            .contentShape(Circle())
+            .onHover { hovers = $0 }
     }
 }

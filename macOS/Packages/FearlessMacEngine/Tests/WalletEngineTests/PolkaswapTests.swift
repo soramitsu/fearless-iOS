@@ -40,7 +40,7 @@ final class PolkaswapTests: XCTestCase {
         var submitted = ""
         // ORML AccountData<Balance>: free, reserved, frozen (three little-endian u128s).
         let tokenFunds = "0x" + ["64", "07", "14"].map { $0 + String(repeating: "00", count: 15) }.joined()
-        func handler(amount: String = "199", fee: String = "7", balance: String = "100000") -> CovM3RPCServer.Handler {
+        func handler(amount: String = "199", fee: String = "7", balance: String = "100000", details: [String: Any] = [:]) -> CovM3RPCServer.Handler {
             { method, params, id in
                 let reply = { (value: Any) in [CovM3RPCServer.result(id, value)] }
                 switch method {
@@ -57,7 +57,7 @@ final class PolkaswapTests: XCTestCase {
                     return reply(["asset_id": token.id, "symbol": token.symbol, "name": token.name, "precision": String(token.decimals)])
                 case "liquidityProxy_quote":
                     guard params.first as? Int == 0 else { return reply(NSNull()) }
-                    return reply(["amount": amount])
+                    return reply(details.merging(["amount": amount]) { _, amount in amount })
                 case "payment_queryInfo": return reply(["partialFee": fee])
                 case "assets_usableBalance": return reply(["balance": balance])
                 case "author_submitAndWatchExtrinsic":
@@ -119,6 +119,32 @@ final class PolkaswapTests: XCTestCase {
         XCTAssertEqual(params[5] as? [String], [])
         XCTAssertEqual(params[6] as? String, "Disabled")
         XCTAssertEqual(params[7] as? String, block)
+
+        // What explains the price is optional and never stops a quote.
+        XCTAssertNil(quote.outputWithoutImpact)
+        XCTAssertNil(quote.priceImpact)
+        XCTAssertNil(quote.liquidityFees)
+        XCTAssertEqual(quote.route, [])
+        let xor = PolkaswapAsset.xor.id, unnamed = "0x" + String(repeating: "ef", count: 32)
+        server.setHandler(handler(details: ["amount_without_impact": "398", "fee": [xor: "3", request.input.id: "1", request.output.id: "0"],
+                                            "route": [request.input.id.uppercased().replacingOccurrences(of: "0X", with: "0x"), xor, request.output.id]]))
+        let explained = try await network.quote(request)
+        XCTAssertEqual(explained.outputWithoutImpact?.units, "398")
+        XCTAssertEqual(explained.priceImpact, 0.5)
+        XCTAssertEqual(explained.liquidityFees?.map(\.asset), [.xor, request.input])
+        XCTAssertEqual(explained.liquidityFees?.map(\.amount.units), ["3", "1"])
+        XCTAssertEqual(explained.route, [request.input.id, xor, request.output.id])
+        XCTAssertEqual(explained.minimumOutput, quote.minimumOutput)
+        // Part of a fee must not pass for all of it.
+        for fee in [[xor: "3", unnamed: "1"], [xor: "three"]] {
+            server.setHandler(handler(details: ["amount_without_impact": "-1", "fee": fee, "route": "none"]))
+            let partial = try await network.quote(request)
+            XCTAssertEqual(partial.expectedOutput.units, "199")
+            XCTAssertNil(partial.outputWithoutImpact)
+            XCTAssertNil(partial.liquidityFees)
+            XCTAssertEqual(partial.route, [])
+        }
+        server.setHandler(handler())
 
         func reject(_ review: PolkaswapQuote, _ expected: String, password: String) async {
             do {
@@ -201,5 +227,9 @@ final class PolkaswapTests: XCTestCase {
         XCTAssertFalse(quote.networkFee.isZero)
         print("SORA 2 read-only: 1 XOR → " + quote.expectedOutput.plainString + " VAL. Minimum " + quote.minimumOutput.plainString
               + " VAL, estimated fee " + quote.networkFee.plainString + " XOR.")
+        XCTAssertNotNil(quote.priceImpact)
+        XCTAssertFalse(try XCTUnwrap(quote.liquidityFees).isEmpty)
+        XCTAssertEqual(quote.route.first, PolkaswapAsset.xor.id)
+        XCTAssertEqual(quote.route.last, PolkaswapAsset.val.id)
     }
 }

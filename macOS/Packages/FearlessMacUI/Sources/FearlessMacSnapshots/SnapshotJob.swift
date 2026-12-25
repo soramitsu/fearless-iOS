@@ -20,6 +20,7 @@ struct SnapshotJob {
         case .unlocked:
             switch screen {
             case .networks: base = .balanceFailure
+            case .polkaswap, .polkaswapReview: base = .polkaswap
             case .sendProgress: base = PreviewScenario(transferOutcome: .stallsAfterBroadcast)
             case .sendFailed: base = .transferFailsAtInclusion
             case .sendOutcomeUnknown: base = .transferOutcomeUnknown

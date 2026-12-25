@@ -10,6 +10,9 @@ public enum IconLibrary {
     private static let tokenIndex = DesignSystemResources.index(of: "Icons/tokens", withExtension: "svg")
     private static var chainCache: [String: NSImage] = [:]
     private static var tokenCache: [String: NSImage] = [:]
+    private static let polkaswapIndex = DesignSystemResources.index(of: "Icons/polkaswap", withExtension: "svg")
+        .merging(DesignSystemResources.index(of: "Icons/polkaswap", withExtension: "png")) { first, _ in first }
+    private static var polkaswapCache: [String: NSImage] = [:]
 
     /// Glyphs drawn as a filled disc with the mark cut out, and how much to
     /// enlarge them so the disc fills the icon slot.
@@ -44,6 +47,15 @@ public enum IconLibrary {
         if let cached = tokenCache[key] { return cached }
         guard let url = tokenIndex[key], let image = NSImage(contentsOf: url) else { return nil }
         tokenCache[key] = image
+        return image
+    }
+
+    /// The logo Polkaswap lists for a SORA asset ID (`0x` and 64 hex digits).
+    public static func polkaswapIcon(assetID: String) -> NSImage? {
+        let key = assetID.lowercased()
+        if let cached = polkaswapCache[key] { return cached }
+        guard let url = polkaswapIndex[key], let image = NSImage(contentsOf: url) else { return nil }
+        polkaswapCache[key] = image
         return image
     }
 

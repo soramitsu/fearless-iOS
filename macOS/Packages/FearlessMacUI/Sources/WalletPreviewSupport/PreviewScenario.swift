@@ -63,6 +63,8 @@ public struct PreviewScenario: Sendable {
     public var password: String
     /// Older entries added to the main wallet's history, so it spans several pages.
     public var olderHistoryCount: Int
+    /// Adds Polkaswap with a few SORA tokens, some of them held.
+    public var swaps: Bool
 
     public init(
         vault: VaultStart = .unlocked,
@@ -74,7 +76,8 @@ public struct PreviewScenario: Sendable {
         biometrics: BiometricsAvailability = .available,
         pricesFail: Bool = false,
         password: String = PreviewWalletServices.samplePassword,
-        olderHistoryCount: Int = 0
+        olderHistoryCount: Int = 0,
+        swaps: Bool = false
     ) {
         self.vault = vault
         self.wallets = wallets
@@ -86,6 +89,7 @@ public struct PreviewScenario: Sendable {
         self.pricesFail = pricesFail
         self.password = password
         self.olderHistoryCount = olderHistoryCount
+        self.swaps = swaps
     }
 
     /// Unlocked, three wallets, everything healthy.
@@ -107,6 +111,8 @@ public struct PreviewScenario: Sendable {
     public static let transferOutcomeUnknown = PreviewScenario(transferOutcome: .outcomeUnknownAfterBroadcast)
     /// The main wallet has 254 history entries: three pages of 100.
     public static let longHistory = PreviewScenario(olderHistoryCount: 240)
+    /// Everything healthy, with Polkaswap.
+    public static let polkaswap = PreviewScenario(swaps: true)
 
     /// The same scenario answering at once.
     public func instant() -> PreviewScenario {

@@ -28,3 +28,14 @@ Third-party code in the application target:
   (https://github.com/tonkeeper/opentonapi), Copyright 2022-2023 TON APPS Inc.
   and contributors, MIT License; see Packages/TonAPI/openapi/LICENSE and
   Packages/TonAPI/README.md.
+
+Artwork in the macOS app:
+- macOS/Packages/FearlessMacUI/Sources/DesignSystem/Resources/Brand/
+  polkaswap-flower.svg and polkaswap-name.svg are the Polkaswap logo from
+  polkaswap-exchange-web (https://github.com/sora-xor/polkaswap-exchange-web),
+  Apache License 2.0.
+- macOS/Packages/FearlessMacUI/Sources/DesignSystem/Resources/Icons/polkaswap/
+  holds the token logos of polkaswap-token-whitelist-config
+  (https://github.com/sora-xor/polkaswap-token-whitelist-config). The logos
+  belong to their projects. macOS/scripts/sync-polkaswap-artwork.py pins both
+  sources.

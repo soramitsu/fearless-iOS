@@ -51,37 +51,55 @@ extension SubstrateRuntime {
     }
 }
 
+/// One DEX's answer. Only `output` is ever signed for; the rest explains the price.
+private struct SwapOutcome {
+    let output: BigUInt
+    let withoutImpact: BigUInt?
+    let fees: [String: BigUInt]?
+    let route: [String]
+}
+
 extension NetworkServices: PolkaswapServicing {
-    private func outputAmount(_ request: PolkaswapRequest, dexID: UInt32, block: String) async throws -> BigUInt? {
+    private func outcome(_ request: PolkaswapRequest, dexID: UInt32, block: String) async throws -> SwapOutcome? {
         let params: [Any] = [dexID, request.input.currencyID.toHex(includePrefix: true),
                              request.output.currencyID.toHex(includePrefix: true), request.amount.units,
                              "WithDesiredInput", [String](), "Disabled", block]
         let reply = try await rpc(.soraMainnet, "liquidityProxy_quote", params)
         if reply is NSNull { return nil }
-        guard let value = (reply as? [String: Any])?["amount"] as? String, let quantity = Self.swapUnits(value) else {
+        guard let fields = reply as? [String: Any], let value = fields["amount"] as? String, let quantity = Self.swapUnits(value) else {
             throw WalletError.network("Invalid SORA quote response.")
         }
-        return quantity > 0 ? quantity : nil
+        guard quantity > 0 else { return nil }
+        // A node that leaves these out still gives a usable quote.
+        var fees: [String: BigUInt]?
+        if let listed = fields["fee"] as? [String: String] {
+            let amounts = listed.compactMapValues(Self.swapUnits)
+            if amounts.count == listed.count { fees = amounts }
+        }
+        return SwapOutcome(output: quantity, withoutImpact: (fields["amount_without_impact"] as? String).flatMap(Self.swapUnits),
+                           fees: fees, route: (fields["route"] as? [String] ?? []).map { $0.lowercased() })
     }
 
-    private func bestQuote(_ request: PolkaswapRequest, block: String) async throws -> (dex: UInt32, output: BigUInt) {
+    private func bestQuote(_ request: PolkaswapRequest, block: String) async throws -> (dex: UInt32, outcome: SwapOutcome) {
         guard let ids = try await rpc(.soraMainnet, "dexManager_listDEXIds", [block]) as? [UInt32] else {
             throw WalletError.network("Could not read the SORA DEX list.")
         }
         // Individual DEXes can have no route. Keep successful quotes and compare exact output units.
-        return try await withThrowingTaskGroup(of: (UInt32, Result<BigUInt?, Error>).self) { group in
+        return try await withThrowingTaskGroup(of: (UInt32, Result<SwapOutcome?, Error>).self) { group in
             for dex in Set(ids) {
                 group.addTask {
-                    do { return try await (dex, .success(self.outputAmount(request, dexID: dex, block: block))) }
+                    do { return try await (dex, .success(self.outcome(request, dexID: dex, block: block))) }
                     catch { return (dex, .failure(error)) }
                 }
             }
-            var best: (dex: UInt32, output: BigUInt)?
+            var best: (dex: UInt32, outcome: SwapOutcome)?
             var failure: Error?
             for try await (dex, result) in group {
                 switch result {
-                case let .success(output?):
-                    if best.map({ output > $0.output || (output == $0.output && dex < $0.dex) }) ?? true { best = (dex, output) }
+                case let .success(outcome?):
+                    if best.map({ outcome.output > $0.outcome.output || (outcome.output == $0.outcome.output && dex < $0.dex) }) ?? true {
+                        best = (dex, outcome)
+                    }
                 case let .failure(error): failure = error
                 case .success(nil): break
                 }
@@ -97,6 +115,18 @@ extension NetworkServices: PolkaswapServicing {
         async let input: Void = verifyAsset(request.input, at: block)
         async let output: Void = verifyAsset(request.output, at: block)
         _ = try await (input, output)
+    }
+
+    /// Nil when a fee is in a token the wallet cannot name: part of a fee must not pass for all of it.
+    private func liquidityFees(_ fees: [String: BigUInt]?) async throws -> [PolkaswapFee]? {
+        guard let fees else { return nil }
+        let tokens = Dictionary(await catalogRegistry().tokens.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var result: [PolkaswapFee] = []
+        for (id, units) in fees.sorted(by: { $0.key < $1.key }) where units > 0 {
+            guard let token = tokens[id.lowercased()] else { return nil }
+            result.append(PolkaswapFee(asset: token, amount: try Self.amount(units, decimals: token.decimals)))
+        }
+        return result
     }
 
     private static func swapUnits(_ value: String) -> BigUInt? {
@@ -133,15 +163,19 @@ extension NetworkServices: PolkaswapServicing {
         let expiresAt = Date().addingTimeInterval(90)
         let block = try await blockHash(.soraMainnet)
         try await verifyPair(request, at: block)
-        let (dexID, output) = try await bestQuote(request, block: block)
+        let (dexID, outcome) = try await bestQuote(request, block: block)
+        let output = outcome.output
         // Round the output floor up to the next smallest unit to respect the user's tolerance.
         let minimum = (output * BigUInt(10_000 - request.slippageBps) + 9_999) / 10_000
         let prepared = try await prepareSwap(request, sender: sender, minimum: minimum, dexID: dexID, block: block)
+        let fees = try await liquidityFees(outcome.fees)
         let quote = try PolkaswapQuote(id: UUID(), request: request,
                                        expectedOutput: Self.amount(output, decimals: request.output.decimals),
                                        minimumOutput: Self.amount(minimum, decimals: request.output.decimals),
                                        networkFee: Self.amount(prepared.fee, decimals: PolkaswapAsset.xor.decimals),
-                                       expiresAt: expiresAt, dexID: dexID)
+                                       expiresAt: expiresAt, dexID: dexID,
+                                       outputWithoutImpact: outcome.withoutImpact.map { try Self.amount($0, decimals: request.output.decimals) },
+                                       liquidityFees: fees, route: outcome.route)
         try Task.checkCancellation()
         guard generation == (await store.generation), deadline > .now else { throw Self.reviewAgain }
         swapReviews = swapReviews.filter { $0.value.deadline > .now && $0.value.generation == generation }
@@ -177,7 +211,7 @@ extension NetworkServices: PolkaswapServicing {
             }
             let block = try await blockHash(id)
             try await verifyPair(request, at: block)
-            guard let output = try await outputAmount(request, dexID: quote.dexID, block: block), output >= minimum else { throw Self.reviewAgain }
+            guard let current = try await outcome(request, dexID: quote.dexID, block: block), current.output >= minimum else { throw Self.reviewAgain }
             let prepared = try await prepareSwap(request, sender: sender, minimum: minimum, dexID: quote.dexID, block: block)
             guard try Self.amount(prepared.fee, decimals: PolkaswapAsset.xor.decimals) <= quote.networkFee else {
                 throw WalletError.unknown("The network fee increased. Review a new quote.")
