@@ -127,12 +127,37 @@ final class PortfolioAmountRowLayoutTests: XCTestCase {
 
             let cell = try XCTUnwrap(table.show([model], nested: true).first, amount)
             let label = try XCTUnwrap(PortfolioSmallAmountFixture.labels(in: cell).first { $0.text == amount }, amount)
+            XCTAssertEqual(cell.contentView.bounds.width, 320, accuracy: 0.5)
             XCTAssertGreaterThan(label.bounds.width, 0)
             XCTAssertEqual(PortfolioSmallAmountFixture.lines(of: label), 1, "\(amount) is broken over two lines")
             XCTAssertGreaterThanOrEqual(
                 label.bounds.width + 0.5, PortfolioSmallAmountFixture.width(ofTextIn: label), "\(amount) is cut"
             )
         }
+    }
+
+    /// Exercise the device's own window and horizontal safe area as well as the fixed usable widths.
+    func testSmallAmountFitsOnOneLineWithTheScenesActualInsets() throws {
+        let (window, table) = try host(width: 320)
+        defer { CovDFixtures.tearDown(window) }
+        let scene = try XCTUnwrap(window.windowScene)
+        if #available(iOS 26.0, *) {
+            window.frame = scene.effectiveGeometry.coordinateSpace.bounds
+        } else {
+            window.frame = scene.coordinateSpace.bounds
+        }
+        window.layoutIfNeeded()
+        table.view.frame = try XCTUnwrap(window.rootViewController).view.bounds
+        table.view.insetsContentViewsToSafeArea = true
+        let model = try PortfolioSmallAmountFixture.row("SOL", precision: 9, units: 536_330, locale: english)
+        let cell = try XCTUnwrap(table.show([model], nested: true).first)
+        let amount = try XCTUnwrap(PortfolioSmallAmountFixture.labels(in: cell).first { $0.text == "0.00053633" })
+        XCTAssertGreaterThanOrEqual(cell.contentView.bounds.width, 320)
+        XCTAssertEqual(PortfolioSmallAmountFixture.lines(of: amount), 1)
+        XCTAssertGreaterThanOrEqual(amount.bounds.width + 0.5, PortfolioSmallAmountFixture.width(ofTextIn: amount))
+        let frame = amount.convert(amount.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minX, window.safeAreaInsets.left)
+        XCTAssertLessThanOrEqual(frame.maxX, window.bounds.width - window.safeAreaInsets.right)
     }
 
     /// A long symbol with a long amount on a 320-point screen: in a row of the list and in a row under a
@@ -247,6 +272,9 @@ private extension PortfolioAmountRowLayoutTests {
         }
         controller.view.backgroundColor = UIColor(named: "fwBgBase")
         let table = SmallAmountTable()
+        // The fixture specifies the usable width. A Duo scene can inset the right edge of a
+        // synthetic 320-point window a second time, leaving only 252 points for the cell.
+        table.view.insetsContentViewsToSafeArea = false
         table.view.frame = controller.view.bounds
         controller.view.addSubview(table.view)
         window.layoutIfNeeded()
