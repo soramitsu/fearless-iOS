@@ -935,10 +935,11 @@ final class IrohaPaymentFormatTests: XCTestCase {
             let signed = try payment.finalize(signature: IrohaFixture.bytes(signature), now: payment.created)
             XCTAssertEqual(IrohaFixture.hex(SHA256.hash(data: signed)), digest)
 
-            // An account of the other data model is refused, never converted.
-            let other: NativeXorTransfer.Ledger = ledger == .taira ? .minamoto : .taira
+            // Both ledgers use keyed accounts. Exercise the other format explicitly.
+            let committed = IrohaAccountID.ed25519(recipient)
+            XCTAssertNotEqual(committed, account)
             XCTAssertThrowsError(try NativeXorTransfer(
-                ledger: ledger, sender: sender, recipient: NativeXorTransfer.accountID(of: recipient, on: other),
+                ledger: ledger, sender: sender, recipient: committed,
                 amount: "0.5", fee: "0.01", created: payment.created
             ))
         }
