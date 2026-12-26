@@ -183,6 +183,24 @@ extension CovM2 {
             #expect(sites.relay.answers.isEmpty, "the website still waits for the user's decision")
         }
 
+        @Test func firstLaunchShowsTheBrowserRequestOnceOnOnboarding() {
+            var window = WebsiteRequestWindow()
+            #expect(window.routeChanged(to: .onboarding) == nil)
+            #expect(window.requestArrived(on: .launching) == FearlessScenes.mainWindowID)
+            #expect(window.routeChanged(to: .launching) == nil)
+            #expect(window.routeChanged(to: .onboarding) == FearlessScenes.connectionsWindowID)
+            #expect(window.routeChanged(to: .onboarding) == nil)
+            #expect(window.routeChanged(to: .main) == nil)
+        }
+
+        @Test func resettingALockedWalletDiscardsItsPendingBrowserRequest() {
+            var window = WebsiteRequestWindow()
+            #expect(window.requestArrived(on: .launching) == FearlessScenes.mainWindowID)
+            #expect(window.routeChanged(to: .locked) == FearlessScenes.mainWindowID)
+            #expect(window.routeChanged(to: .onboarding) == nil)
+            #expect(window.routeChanged(to: .main) == nil)
+        }
+
         @Test func aLockedWalletShowsItsLockScreenAndThenTheRequest() {
             var window = WebsiteRequestWindow()
             #expect(window.routeChanged(to: .main) == nil, "an ordinary unlock opens no other window")

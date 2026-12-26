@@ -128,19 +128,36 @@ public struct FearlessScenes: Scene {
 /// where Touch ID unlocks it, and the request follows. An app that a link just started does not know yet whether
 /// it is locked, and waits in the same way.
 struct WebsiteRequestWindow {
-    private var awaitsUnlock = false
+    private var deferredFrom: RootRoute?
 
     mutating func requestArrived(on route: RootRoute) -> String {
-        awaitsUnlock = route == .locked || route == .launching
-        return awaitsUnlock ? FearlessScenes.mainWindowID : FearlessScenes.connectionsWindowID
+        switch route {
+        case .launching, .locked:
+            deferredFrom = route
+            return FearlessScenes.mainWindowID
+        case .onboarding, .main:
+            deferredFrom = nil
+            return FearlessScenes.connectionsWindowID
+        }
     }
 
     mutating func routeChanged(to route: RootRoute) -> String? {
-        guard awaitsUnlock else { return nil }
-        if route == .locked { return FearlessScenes.mainWindowID }
-        guard route == .main else { return nil }
-        awaitsUnlock = false
-        return FearlessScenes.connectionsWindowID
+        guard let previous = deferredFrom else { return nil }
+        switch route {
+        case .launching:
+            return nil
+        case .locked:
+            deferredFrom = .locked
+            return FearlessScenes.mainWindowID
+        case .onboarding:
+            // A first launch can land directly on onboarding. Erasing a locked
+            // wallet also leads here and must discard its pending request.
+            deferredFrom = nil
+            return previous == .launching ? FearlessScenes.connectionsWindowID : nil
+        case .main:
+            deferredFrom = nil
+            return FearlessScenes.connectionsWindowID
+        }
     }
 }
 
