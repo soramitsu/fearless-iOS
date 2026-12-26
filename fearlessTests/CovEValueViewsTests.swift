@@ -119,7 +119,7 @@ final class CovEValueViewsTests: XCTestCase {
         alert.frame = CGRect(origin: .zero, size: size)
         alert.invalidateLayout()
         alert.layoutIfNeeded()
-        XCTAssertEqual(alert.imageView.frame.minY, 10)
+        XCTAssertEqual(alert.imageView.frame.minY, 10, accuracy: 0.000001)
         XCTAssertEqual(alert.titleLabel.frame.minY, alert.imageView.frame.maxY + 6, accuracy: 0.01)
         XCTAssertEqual(alert.titleLabel.frame.width, 160 - 24, accuracy: 0.01)
         XCTAssertEqual(alert.titleLabel.frame.midX, alert.bounds.midX, accuracy: 0.01)
