@@ -1466,6 +1466,7 @@ pertence à rede certa";
 "portfolio.buy" = "Comprar";
 "portfolio.buy_unavailable" = "A compra não está disponível para estas redes. Você pode receber tokens por transferência.";
 "purchase.address.title" = "Comprar %1$@ com %2$@";
+"purchase.moonpay.eea" = "A MoonPay não permite a compra de USDT ou PYUSD no Espaço Econômico Europeu (EEE).";
 "purchase.address.message" = "%1$@ vai perguntar para onde enviar seus %2$@. Copie seu endereço e cole-o lá:\n\n%3$@";
 "purchase.address.copy_continue" = "Copiar endereço e continuar";
 "portfolio.funding_unavailable" = "Adicione uma conta em uma rede compatível para receber tokens. A compra não está disponível aqui.";

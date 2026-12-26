@@ -9,6 +9,13 @@ final class MoonpayProvider: PurchaseProviderProtocol {
     enum Constants {
         static let title = "Moonpay"
         static let icon = R.image.iconMoonPay()
+        // MoonPay's 23 December notice gives a date only. Use 8 January 2027, 00:00 UTC.
+        static let eeaBuyCutoff = Date(timeIntervalSince1970: 1_799_366_400)
+        static let eeaCountries: Set<String> = [
+            "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR",
+            "DE", "GR", "HU", "IS", "IE", "IT", "LV", "LI", "LT", "LU",
+            "MT", "NL", "NO", "PL", "PT", "RO", "SK", "SI", "ES", "SE"
+        ]
     }
 
     static let baseUrlString = "https://buy.moonpay.com/"
@@ -17,9 +24,30 @@ final class MoonpayProvider: PurchaseProviderProtocol {
     private var callbackUrl: URL?
 
     let apiKey: String
+    private let trustedCountryCode: () -> String?
+    private let now: () -> Date
 
-    init(apiKey: String) {
+    // The wallet has no verified customer country. Never substitute language or device locale.
+    init(
+        apiKey: String,
+        trustedCountryCode: @escaping () -> String? = { nil },
+        now: @escaping () -> Date = Date.init
+    ) {
         self.apiKey = apiKey
+        self.trustedCountryCode = trustedCountryCode
+        self.now = now
+    }
+
+    private func availability(for token: String) -> PurchaseAvailability {
+        let symbol = token.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard symbol == "USDT" || symbol == "PYUSD", now() >= Constants.eeaBuyCutoff else {
+            return .available
+        }
+        guard let country = trustedCountryCode()?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+              country.count == 2 else {
+            return .notice(localizationKey: "purchase.moonpay.eea")
+        }
+        return Constants.eeaCountries.contains(country) ? .unavailable : .available
     }
 
     func with(colorCode: String) -> Self {
@@ -38,14 +66,16 @@ final class MoonpayProvider: PurchaseProviderProtocol {
                 title: Constants.title,
                 url: url,
                 icon: Constants.icon!,
-                requestedAddress: PurchaseRequestedAddress(symbol: asset.symbolUppercased, address: address)
+                requestedAddress: PurchaseRequestedAddress(symbol: asset.symbolUppercased, address: address),
+                availability: { [symbol = asset.symbol] in self.availability(for: symbol) }
             )]
         }
         return []
     }
 
     func buildURLForToken(_ token: String) -> URL? {
-        guard var components = URLComponents(string: Self.baseUrlString) else { return nil }
+        guard availability(for: token) != .unavailable,
+              var components = URLComponents(string: Self.baseUrlString) else { return nil }
 
         var percentEncodedQueryItems = [
             URLQueryItem(name: "currencyCode", value: token.lowercased()),

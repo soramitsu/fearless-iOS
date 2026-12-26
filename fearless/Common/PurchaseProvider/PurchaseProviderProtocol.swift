@@ -2,12 +2,20 @@ import Foundation
 import UIKit.UIImage
 import SSFModels
 
+enum PurchaseAvailability: Equatable {
+    case available
+    case unavailable
+    case notice(localizationKey: String)
+}
+
 struct PurchaseAction {
     let title: String
     let url: URL
     let icon: UIImage
     /// Set when the provider's page asks the user for the receiving address, because the app cannot prefill it.
     var requestedAddress: PurchaseRequestedAddress?
+    /// Recheck a provider's restrictions even if the picker or address sheet was already open.
+    var availability: () -> PurchaseAvailability = { .available }
 }
 
 struct PurchaseRequestedAddress: Equatable {

@@ -1457,6 +1457,7 @@ ait olduğundan emin olun.";
 "portfolio.buy" = "Satın al";
 "portfolio.buy_unavailable" = "Bu ağlarda satın alma kullanılamıyor. Transfer yoluyla token alabilirsiniz.";
 "purchase.address.title" = "%2$@ ile %1$@ satın al";
+"purchase.moonpay.eea" = "Avrupa Ekonomik Alanı’nda (AEA) MoonPay üzerinden USDT veya PYUSD satın alınamaz.";
 "purchase.address.message" = "%1$@, %2$@ için alıcı adresini soracak. Adresinizi kopyalayıp oraya yapıştırın:\n\n%3$@";
 "purchase.address.copy_continue" = "Adresi kopyala ve devam et";
 "portfolio.funding_unavailable" = "Token almak için desteklenen bir ağda hesap ekleyin. Burada satın alma kullanılamıyor.";

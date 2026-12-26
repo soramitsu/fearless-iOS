@@ -1445,6 +1445,7 @@ akan muncul di sini";
 "portfolio.buy" = "Beli";
 "portfolio.buy_unavailable" = "Pembelian tidak tersedia untuk jaringan ini. Anda dapat menerima token melalui transfer.";
 "purchase.address.title" = "Beli %1$@ dengan %2$@";
+"purchase.moonpay.eea" = "Pembelian USDT atau PYUSD melalui MoonPay tidak tersedia di Wilayah Ekonomi Eropa (EEA).";
 "purchase.address.message" = "%1$@ akan menanyakan alamat tujuan %2$@ Anda. Salin alamat Anda dan tempelkan di sana:\n\n%3$@";
 "purchase.address.copy_continue" = "Salin alamat dan lanjutkan";
 "portfolio.funding_unavailable" = "Tambahkan akun untuk jaringan yang didukung agar dapat menerima token. Pembelian tidak tersedia di sini.";

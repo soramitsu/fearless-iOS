@@ -4,6 +4,68 @@ import SSFModels
 import UIKit
 
 final class WalletPurchaseProvidersTests: XCTestCase {
+    private let cutoff = Date(timeIntervalSince1970: 1_799_366_400)
+
+    func testMoonPayExcludesOnlyTheTwoStablecoinsInTheEEAFromJanuary8UTC() throws {
+        var now = cutoff.addingTimeInterval(-1)
+        var country = " de "
+        let provider = MoonpayProvider(apiKey: "", trustedCountryCode: { country }, now: { now })
+        let tokens = ["USDT", "pyUSD"]
+        for token in tokens {
+            XCTAssertNotNil(provider.buildURLForToken(token))
+        }
+        now = cutoff
+        for code in [" de ", "NO", "IS", "li"] {
+            country = code
+            for token in tokens {
+                XCTAssertNil(provider.buildURLForToken(token))
+            }
+            for token in ["DOT", "USDC", "TUSD", "USDTX"] {
+                XCTAssertNotNil(provider.buildURLForToken(token))
+            }
+        }
+        for code in ["CH", "GB", "US"] {
+            country = code
+            for token in tokens {
+                XCTAssertNotNil(provider.buildURLForToken(token))
+            }
+        }
+    }
+
+    func testMoonPayRestrictionDoesNotRemoveRampOrAllowStaleCheckout() throws {
+        let asset = try JSONDecoder().decode(
+            AssetModel.self,
+            from: Data(#"{"id":"usdt","name":"Tether","symbol":"usdt","precision":6}"#.utf8)
+        )
+        var now = cutoff.addingTimeInterval(-1)
+        let moonpay = MoonpayProvider(apiKey: "", trustedCountryCode: { "FR" }, now: { now })
+        let providers = PurchaseAggregator(providers: [moonpay, RampProvider()])
+        let action = try XCTUnwrap(moonpay.buildPurchaseActions(asset: asset, address: "wallet").first)
+        now = cutoff
+
+        XCTAssertEqual(providers.buildPurchaseActions(asset: asset, address: "wallet").map(\.title), ["Ramp"])
+        XCTAssertNil(PurchaseViewFactory.createView(for: action))
+        XCTAssertNil(PurchaseViewFactory.createFirstController(
+            for: action, host: UIViewController(), locale: Locale(identifier: "en")
+        ))
+    }
+
+    func testUnknownCountryShowsTheEEANoticeAndLeavesEligibilityToMoonPay() throws {
+        let asset = try JSONDecoder().decode(
+            AssetModel.self,
+            from: Data(#"{"id":"pyusd","name":"PayPal USD","symbol":"PYUSD","precision":6}"#.utf8)
+        )
+        let provider = MoonpayProvider(apiKey: "", now: { [cutoff] in cutoff })
+        let action = try XCTUnwrap(provider.buildPurchaseActions(asset: asset, address: "wallet").first)
+        let sheet = try XCTUnwrap(PurchaseViewFactory.createFirstController(
+            for: action, host: UIViewController(), locale: Locale(identifier: "en_US")
+        ) as? SheetAletViewController)
+        let message = try XCTUnwrap(CovHChainAccountSheetReader.model(of: sheet)?.message)
+        XCTAssertTrue(message.contains("European Economic Area"))
+        XCTAssertTrue(message.contains("wallet"))
+        XCTAssertNotNil(PurchaseViewFactory.createView(for: action))
+    }
+
     func testMoonPayUrlIsUnsignedAndLeavesTheAddressToTheUser() throws {
         let provider = MoonpayProvider(apiKey: "pk_fixture")
             .with(colorCode: "#FF009A")

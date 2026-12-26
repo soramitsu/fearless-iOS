@@ -1499,6 +1499,7 @@ Euro cash";
 "portfolio.buy" = "Купить";
 "portfolio.buy_unavailable" = "Покупка в этих сетях недоступна. Вы можете получить токены переводом.";
 "purchase.address.title" = "Купить %1$@ через %2$@";
+"purchase.moonpay.eea" = "В Европейской экономической зоне (ЕЭЗ) нельзя купить USDT или PYUSD через MoonPay.";
 "purchase.address.message" = "%1$@ спросит, куда отправить %2$@. Скопируйте свой адрес и вставьте его там:\n\n%3$@";
 "purchase.address.copy_continue" = "Скопировать адрес и продолжить";
 "portfolio.funding_unavailable" = "Добавьте аккаунт поддерживаемой сети для получения токенов. Покупка здесь недоступна.";

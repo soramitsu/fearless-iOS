@@ -5,6 +5,7 @@ final class PurchaseViewFactory: PurchaseViewFactoryProtocol {
     static func createView(
         for action: PurchaseAction
     ) -> PurchaseViewProtocol? {
+        guard action.availability() != .unavailable else { return nil }
         let view = PurchaseViewController(url: action.url)
 
         let presenter = PurchasePresenter(action: action)
@@ -30,17 +31,26 @@ final class PurchaseViewFactory: PurchaseViewFactoryProtocol {
         locale: Locale,
         pasteboard: PasteboardStringAccessing = UIPasteboard.general
     ) -> UIViewController? {
+        let availability = action.availability()
+        guard availability != .unavailable else { return nil }
         guard let requested = action.requestedAddress else {
             return createView(for: action)?.controller
+        }
+        var message = String(
+            format: PortfolioStrings.text("purchase.address.message", locale: locale),
+            action.title, requested.symbol, requested.address
+        )
+        if case let .notice(key) = availability {
+            message = PortfolioStrings.text(key, locale: locale) + "\n\n" + message
         }
         let copyAndOpen = SheetAlertPresentableAction(
             title: PortfolioStrings.text("purchase.address.copy_continue", locale: locale),
             style: .pinkBackgroundWhiteText,
             handlerAfterDismissal: true
         ) { [weak host] in
-            pasteboard.string = requested.address
             guard let host, host.presentedViewController == nil,
                   let page = createView(for: action)?.controller else { return }
+            pasteboard.string = requested.address
             host.present(page, animated: true)
         }
         let sheet = SheetAletViewController(viewModel: SheetAlertPresentableViewModel(
@@ -48,10 +58,7 @@ final class PurchaseViewFactory: PurchaseViewFactoryProtocol {
                 format: PortfolioStrings.text("purchase.address.title", locale: locale),
                 requested.symbol, action.title
             ),
-            message: String(
-                format: PortfolioStrings.text("purchase.address.message", locale: locale),
-                action.title, requested.symbol, requested.address
-            ),
+            message: message,
             actions: [copyAndOpen],
             closeAction: nil,
             icon: action.icon
