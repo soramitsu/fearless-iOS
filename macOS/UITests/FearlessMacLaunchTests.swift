@@ -70,7 +70,10 @@ final class FearlessMacLaunchTests: XCTestCase {
         XCTAssertTrue(feedback.waitForExistence(timeout: 20))
 
         app.terminate()
-        _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: configuration)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15))
+        // Have XCTest launch the target with the URL and the same throwaway
+        // environment. A separate LaunchServices launch can lose the profile.
+        app.open(browserURL)
         XCTAssertTrue(feedback.waitForExistence(timeout: 30), "A browser link must also reach the wallet on cold launch")
         XCTAssertTrue(window.buttons["Scan Screen…"].exists)
         XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
@@ -330,5 +333,9 @@ final class FearlessMacLaunchTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "main window did not appear")
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
+        let create = app.windows["main"].buttons.matching(NSPredicate(
+            format: "label CONTAINS %@ OR title CONTAINS %@", "Create a New Wallet", "Create a New Wallet"
+        )).firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 20), "The disposable profile must reach onboarding")
     }
 }
