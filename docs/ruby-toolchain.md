@@ -31,7 +31,7 @@ gemspec constraint changes in `vendor/cocoapods-core`:
 - ActiveSupport `>= 8.1.4, < 8.2` instead of `>= 5.0, < 8`.
 - Ruby `>= 3.4` instead of `>= 2.6`.
 
-The app locks ActiveSupport **8.1.4** and CocoaPods **1.17.0**. This is a
+The app locks ActiveSupport **8.1.4.1** and CocoaPods **1.17.0**. Both Ruby bundles lock Addressable **2.10.0**. This is a
 repository-maintained compatibility fork, not an upstream claim of support.
 The MIT license is included. `fearless-source.json` records the exact source
 commit, upstream gem SHA-256 and every vendored file hash. The verifier rejects

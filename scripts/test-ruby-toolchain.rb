@@ -11,7 +11,7 @@ class RubyToolchainTest < Minitest::Test
 
   def test_reviewed_versions_and_actual_local_core_are_loaded
     assert_equal '1.17.0', Pod::VERSION
-    assert_equal '8.1.4', ActiveSupport::VERSION::STRING
+    assert_equal '8.1.4.1', ActiveSupport::VERSION::STRING
     assert_equal File.join(ROOT, 'vendor/cocoapods-core'), Gem.loaded_specs.fetch('cocoapods-core').full_gem_path
     assert_equal 45, FearlessRubySource.verify(ROOT)
   end

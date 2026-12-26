@@ -168,8 +168,8 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/apple/swift-certificates.git",
       "state": {
-        "revision": "24ccdeeeed4dfaae7955fcac9dbf5489ed4f1a25",
-        "version": "1.18.0"
+        "revision": "ff86b924ead66f853b8baf91f3c41926a8f36177",
+        "version": "1.21.0"
       }
     },
     {
@@ -186,8 +186,8 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/apple/swift-crypto.git",
       "state": {
-        "revision": "da9d28d69ebe3894b18376c8f2395c2f37b8448f",
-        "version": "4.5.2"
+        "revision": "c2cbadd7263439d8015189668f96ff5b5be565ce",
+        "version": "5.0.3"
       }
     },
     {
@@ -231,8 +231,8 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/apple/swift-nio-extras.git",
       "state": {
-        "revision": "d2eeec0339074034f11a040a74aa2a341a2c4506",
-        "version": "1.34.1"
+        "revision": "726ea3956915dc9fb46061b38142e00123ab5f9c",
+        "version": "1.35.6"
       }
     },
     {
