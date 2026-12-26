@@ -248,12 +248,15 @@ extension ProtectedWalletSecretMigrator {
     /// The app migrates on a background queue; the system sheet never blocks the main thread.
     func migrateOffMain(_ wallet: MetaAccountModel, context: LAContext? = nil) -> Outcome {
         var outcome: Outcome = .deferred(.keychainUnavailable)
-        let done = DispatchSemaphore(value: 0)
+        let done = XCTestExpectation(description: "Off-main migration finished")
         Thread.detachNewThread {
             outcome = self.migrate(wallet, context: context)
-            done.signal()
+            done.fulfill()
         }
-        done.wait()
+        guard XCTWaiter.wait(for: [done], timeout: 30) == .completed else {
+            XCTFail("Off-main migration did not finish")
+            return .deferred(.keychainUnavailable)
+        }
         return outcome
     }
 }

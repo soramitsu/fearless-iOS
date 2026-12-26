@@ -16,7 +16,7 @@ extension DocumentPickerPresentable {
         documentTypes: [DocumentType],
         delegate: UIDocumentPickerDelegate
     ) {
-        let contentTypes = documentTypes.map { UTType(importedAs: $0.rawValue) }
+        let contentTypes = documentTypes.map(\.contentType)
         let controller = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
         controller.delegate = delegate
         controller.allowsMultipleSelection = false

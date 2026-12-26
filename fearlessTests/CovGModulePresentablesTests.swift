@@ -2,6 +2,7 @@ import Foundation
 import SoraFoundation
 import SSFModels
 import UIKit
+import UniformTypeIdentifiers
 import XCTest
 @testable import fearless
 
@@ -36,6 +37,8 @@ final class CovGModulePresentablesTests: XCTestCase {
         let content = CovGRecordingController()
         let navigation = CovGRecordingNavigation(rootViewController: content)
         let delegate = CovGPickerDelegate()
+        XCTAssertEqual(DocumentType.json.contentType, UTType.json)
+        XCTAssertEqual(DocumentType.json.contentType.identifier, DocumentType.json.rawValue)
         CovGModulePresenter().presentSelectFilePicker(from: content, documentTypes: [.json], delegate: delegate)
         let picker = try XCTUnwrap(navigation.captured as? UIDocumentPickerViewController)
         XCTAssertTrue(picker.delegate === delegate)
