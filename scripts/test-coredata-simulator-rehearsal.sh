@@ -467,12 +467,14 @@ case "${1:-}" in
   list)
     state="${FAKE_SIMULATOR_STATE:-Booted}"
     available="${FAKE_SIMULATOR_AVAILABLE:-true}"
-    name="${FAKE_SIMULATOR_NAME:-iPhone Rehearsal}"
+    name="${FAKE_SIMULATOR_NAME:-Wallet Rehearsal}"
+    device_type="${FAKE_SIMULATOR_TYPE-com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro}"
     cat <<JSON
 {"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{
   "udid":"$FAKE_SIMULATOR_UDID",
   "isAvailable":$available,
   "name":"$name",
+  "deviceTypeIdentifier":"$device_type",
   "state":"$state"
 }]}}
 JSON
@@ -803,9 +805,14 @@ CASE_ARGS+=(--dry-run)
 expect_failure "unavailable simulator" "Simulator is unavailable"
 
 prepare_case "non-iphone-simulator"
-CASE_ENV=("FAKE_SIMULATOR_NAME=iPad Pro")
+CASE_ENV=("FAKE_SIMULATOR_NAME=iPhone Rehearsal" "FAKE_SIMULATOR_TYPE=com.apple.CoreSimulator.SimDeviceType.iPad-Pro")
 CASE_ARGS+=(--dry-run)
 expect_failure "non-iPhone simulator" "must be an iPhone"
+
+prepare_case "missing-device-type"
+CASE_ENV=("FAKE_SIMULATOR_NAME=iPhone" "FAKE_SIMULATOR_TYPE=")
+CASE_ARGS+=(--dry-run)
+expect_failure "missing simulator type" "must be an iPhone"
 
 prepare_case "extra-fixture-file"
 printf '%s\n' "unexpected" >"$FIXTURE_DIR/notes.txt"

@@ -1098,8 +1098,11 @@ if device.get("isAvailable", True) is not True:
 if device.get("state") != "Booted":
     print("requested iOS Simulator must already be Booted", file=sys.stderr)
     sys.exit(7)
-name = device.get("name")
-if not isinstance(name, str) or not name.startswith("iPhone"):
+# Device names are user-editable. Use the model identifier as in the release gate.
+device_type = device.get("deviceTypeIdentifier")
+if not isinstance(device_type, str) or not re.fullmatch(
+    r"com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[A-Za-z0-9-]+", device_type
+):
     print("requested Simulator must be an iPhone", file=sys.stderr)
     sys.exit(8)
 PY
