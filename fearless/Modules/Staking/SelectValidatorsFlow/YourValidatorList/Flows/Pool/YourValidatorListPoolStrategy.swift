@@ -33,6 +33,10 @@ final class YourValidatorListPoolStrategy: RuntimeConstantFetching, AnyProviderA
     private var stakingPool: StakingPool?
     private var palletId: Data?
     private var nomination: Nomination?
+    private var membershipRequestId = UUID()
+    private var nominationRequestId: UUID?
+    private var validatorsRequestId: UUID?
+    private var constantsRequestId: UUID?
 
     init(
         stakingPoolOperationFactory: StakingPoolOperationFactoryProtocol,
@@ -98,46 +102,58 @@ final class YourValidatorListPoolStrategy: RuntimeConstantFetching, AnyProviderA
     }
 
     private func fetchPoolNomination(poolStashAccountId: AccountId) {
-        let nominationOperation = validatorOperationFactory.nomination(accountId: poolStashAccountId)
-        nominationOperation.targetOperation.completionBlock = { [weak self] in
-            do {
-                let nomination = try nominationOperation.targetOperation.extractNoCancellableResultData()
-                self?.output?.didReceive(nomination: nomination)
-                self?.nomination = nomination
-
-                if nomination != nil {
-                    self?.fetchValidators()
-                } else {
-                    DispatchQueue.main.async {
-                        self?.output?.didReceiveValidators(result: .success(YourValidatorsModel.empty()))
+        let membershipId = membershipRequestId
+        let requestId = UUID()
+        nominationRequestId = requestId
+        let operation = validatorOperationFactory.nomination(accountId: poolStashAccountId)
+        operation.targetOperation.completionBlock = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.membershipRequestId == membershipId,
+                      self.nominationRequestId == requestId else { return }
+                do {
+                    let nomination = try operation.targetOperation.extractNoCancellableResultData()
+                    self.nomination = nomination
+                    self.output?.didReceive(nomination: nomination)
+                    guard self.membershipRequestId == membershipId,
+                          self.nominationRequestId == requestId else { return }
+                    if nomination != nil {
+                        self.fetchValidators()
+                    } else {
+                        self.validatorsRequestId = nil
+                        self.output?.didReceiveValidators(result: .success(.empty()))
                     }
+                } catch {
+                    self.nomination = nil
+                    self.validatorsRequestId = nil
+                    self.output?.didReceive(error: error)
                 }
-            } catch {
-                self?.output?.didReceive(error: error)
             }
         }
-
-        operationManager.enqueue(operations: nominationOperation.allOperations, in: .transient)
+        operationManager.enqueue(operations: operation.allOperations, in: .transient)
     }
 
     private func fetchPoolInfo(poolId: String) {
-        let fetchPoolInfoOperation = stakingPoolOperationFactory.fetchBondedPoolOperation(poolId: poolId)
-        fetchPoolInfoOperation.targetOperation.completionBlock = { [weak self] in
-            do {
-                let stakingPool = try fetchPoolInfoOperation.targetOperation.extractNoCancellableResultData()
-
-                self?.stakingPool = stakingPool
-                self?.provideNomination()
-                self?.fetchValidators()
-                DispatchQueue.main.async {
-                    self?.output?.didReceive(stakingPool: stakingPool)
+        let requestId = membershipRequestId
+        let operation = stakingPoolOperationFactory.fetchBondedPoolOperation(poolId: poolId)
+        operation.targetOperation.completionBlock = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.membershipRequestId == requestId else { return }
+                do {
+                    let stakingPool = try operation.targetOperation.extractNoCancellableResultData()
+                    self.stakingPool = stakingPool
+                    self.provideNomination()
+                    self.fetchValidators()
+                    self.output?.didReceive(stakingPool: stakingPool)
+                } catch {
+                    self.stakingPool = nil
+                    self.nomination = nil
+                    self.nominationRequestId = nil
+                    self.validatorsRequestId = nil
+                    self.output?.didReceive(error: error)
                 }
-            } catch {
-                self?.output?.didReceive(error: error)
             }
         }
-
-        operationManager.enqueue(operations: fetchPoolInfoOperation.allOperations, in: .transient)
+        operationManager.enqueue(operations: operation.allOperations, in: .transient)
     }
 
     private func createValidatorsWrapper(
@@ -222,6 +238,7 @@ final class YourValidatorListPoolStrategy: RuntimeConstantFetching, AnyProviderA
     }
 
     private func fetchValidators() {
+        validatorsRequestId = nil
         guard let nomination = nomination,
               let poolStashAddress = try? fetchPoolAccount(for: .stash)?.toAddress(using: chainAsset.chain.chainFormat),
               let activeEra = activeEraInfo?.index else {
@@ -234,13 +251,18 @@ final class YourValidatorListPoolStrategy: RuntimeConstantFetching, AnyProviderA
             activeEra: activeEra
         )
 
+        let requestId = UUID()
+        let membershipId = membershipRequestId
+        validatorsRequestId = requestId
         validatorsWrapper.targetOperation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
+                guard let self, self.membershipRequestId == membershipId,
+                      self.validatorsRequestId == requestId else { return }
                 do {
                     let result = try validatorsWrapper.targetOperation.extractNoCancellableResultData()
-                    self?.output?.didReceiveValidators(result: .success(result))
+                    self.output?.didReceiveValidators(result: .success(result))
                 } catch {
-                    self?.output?.didReceiveValidators(result: .failure(error))
+                    self.output?.didReceiveValidators(result: .failure(error))
                 }
             }
         }
@@ -262,22 +284,28 @@ final class YourValidatorListPoolStrategy: RuntimeConstantFetching, AnyProviderA
     }
 
     private func fetchConstants() {
+        let requestId = UUID()
+        constantsRequestId = requestId
+        palletId = nil
+        nominationRequestId = nil
+        validatorsRequestId = nil
         fetchCompoundConstant(
             for: .nominationPoolsPalletId,
             runtimeCodingService: runtimeService,
             operationManager: operationManager
         ) { [weak self] (result: Result<Data, Error>) in
+            guard let self, self.constantsRequestId == requestId else { return }
             switch result {
             case let .success(palletId):
-                self?.palletId = palletId
-                self?.provideNomination()
-                self?.fetchValidators()
+                self.palletId = palletId
+                self.provideNomination()
+                self.fetchValidators()
 
             case .failure:
                 break
             }
 
-            self?.output?.didReceive(palletIdResult: result)
+            self.output?.didReceive(palletIdResult: result)
         }
     }
 }
@@ -289,6 +317,8 @@ extension YourValidatorListPoolStrategy: YourValidatorListStrategy {
     }
 
     func refresh() {
+        membershipRequestId = UUID()
+        clearPoolState(publish: stakingPool != nil || nomination != nil)
         clearAllSubscriptions()
         setupSubscriptions()
         fetchConstants()
@@ -300,27 +330,64 @@ extension YourValidatorListPoolStrategy:
     RelaychainStakingLocalSubscriptionHandler {
     func handlePoolMember(
         result: Result<StakingPoolMember?, Error>,
-        accountId _: AccountId,
-        chainId _: ChainModel.Id
+        accountId: AccountId,
+        chainId: ChainModel.Id
     ) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.handlePoolMember(result: result, accountId: accountId, chainId: chainId)
+            }
+            return
+        }
+        guard chainId == chainAsset.chain.chainId,
+              accountId == wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else { return }
+        membershipRequestId = UUID()
+        let shouldClear = stakingPool != nil || nomination != nil
+        clearPoolState(publish: false)
         switch result {
         case let .success(poolMember):
             if let poolId = poolMember?.poolId.value {
+                if shouldClear {
+                    publishEmptyPool()
+                }
                 fetchPoolInfo(poolId: poolId.description)
+            } else {
+                publishEmptyPool()
             }
-
-            DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceive(stakeInfo: poolMember)
-            }
+            output?.didReceive(stakeInfo: poolMember)
         case let .failure(error):
-            DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceive(error: error)
+            if shouldClear {
+                publishEmptyPool()
             }
+            output?.didReceive(error: error)
         }
     }
 
-    func handleActiveEra(result: Result<ActiveEraInfo?, Error>, chainId _: ChainModel.Id) {
+    func handleActiveEra(result: Result<ActiveEraInfo?, Error>, chainId: ChainModel.Id) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.handleActiveEra(result: result, chainId: chainId)
+            }
+            return
+        }
+        guard chainId == chainAsset.chain.chainId else { return }
         activeEraInfo = try? result.get()
         fetchValidators()
+    }
+
+    private func clearPoolState(publish: Bool) {
+        stakingPool = nil
+        nomination = nil
+        nominationRequestId = nil
+        validatorsRequestId = nil
+        if publish {
+            publishEmptyPool()
+        }
+    }
+
+    private func publishEmptyPool() {
+        output?.didReceive(stakingPool: nil)
+        output?.didReceive(nomination: nil)
+        output?.didReceiveValidators(result: .success(.empty()))
     }
 }

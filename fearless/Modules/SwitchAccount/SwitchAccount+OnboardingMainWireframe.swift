@@ -13,6 +13,12 @@ extension SwitchAccount {
             view?.controller.navigationController?.pushViewController(controller, animated: true)
         }
 
+        func showEncryptedBackup(from view: OnboardingMainViewProtocol?) {
+            WalletBackupNavigation.present(from: view) { [weak view] in
+                view?.controller.navigationController?.popToRootViewController(animated: true)
+            }
+        }
+
         func showSignup(from view: OnboardingMainViewProtocol?) {
             guard let usernameSetup = UsernameSetupViewFactory.createViewForSwitch() else {
                 return

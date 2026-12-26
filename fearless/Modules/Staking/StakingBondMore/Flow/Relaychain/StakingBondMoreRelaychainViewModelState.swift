@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingBondMoreRelaychainViewModelState {
-    var stateListener: StakingBondMoreModelStateListener?
+    weak var stateListener: StakingBondMoreModelStateListener?
     private let callFactory: SubstrateCallFactoryProtocol
     let chainAsset: ChainAsset
     let dataValidatingFactory: StakingDataValidatingFactoryProtocol
@@ -33,7 +33,7 @@ extension StakingBondMoreRelaychainViewModelState: StakingBondMoreViewModelState
 
         return [
             dataValidatingFactory.has(fee: fee, locale: locale, onError: { [unowned self] in
-                self.stateListener?.feeParametersDidChanged(viewModelState: self)
+                stateListener?.feeParametersDidChanged(viewModelState: self)
             }),
 
             dataValidatingFactory.canPayFeeAndAmount(
@@ -167,6 +167,8 @@ extension StakingBondMoreRelaychainViewModelState: StakingBondMoreRelaychainStra
 
             stateListener?.provideFee()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFee()
             stateListener?.didReceiveError(error: error)
         }
     }

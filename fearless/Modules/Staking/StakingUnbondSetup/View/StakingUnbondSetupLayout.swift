@@ -121,7 +121,7 @@ final class StakingUnbondSetupLayout: UIView {
         contentView.snp.makeConstraints { make in
             make.leading.trailing.equalTo(safeAreaLayoutGuide)
             make.top.equalTo(navigationBar.snp.bottom)
-            make.bottom.equalTo(networkFeeFooterView.snp.top).inset(UIConstants.bigOffset)
+            make.bottom.equalTo(networkFeeFooterView.snp.top).offset(-UIConstants.bigOffset)
         }
 
         accountView.isHidden = true

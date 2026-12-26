@@ -219,7 +219,7 @@ final class SwapTransactionDetailViewLayout: UIView {
         contentView.snp.makeConstraints { make in
             make.top.equalTo(navigationViewContainer.snp.bottom)
             make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(UIConstants.bigOffset)
-            make.bottom.equalTo(shareButton.snp.bottom).offset(UIConstants.bigOffset)
+            make.bottom.equalTo(shareButton.snp.top).offset(-UIConstants.bigOffset)
         }
 
         contentView.stackView.addArrangedSubview(doubleImageView)

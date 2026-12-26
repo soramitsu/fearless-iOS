@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import SoraFoundation
 import SSFModels
 import BigInt
@@ -18,8 +19,21 @@ final class NftSendConfirmPresenter {
     private var fee: Decimal?
     private let logger: LoggerProtocol?
     private let nftViewModelFactory: NftSendConfirmViewModelFactoryProtocol
+    private let submissionAuthorizer: SubmissionAuthorizing
     private var balance: Decimal?
     private var priceData: PriceData?
+    private let pasteboard: PasteboardStringAccessing
+    /// "Cancel earlier payment", offered when the interactor can cancel.
+    private lazy var earlierPaymentCancelFlow: EvmEarlierPaymentCancelFlow? = {
+        guard nft.chain.isEthereum, let canceller = interactor as? EvmEarlierPaymentCancelInteracting else {
+            return nil
+        }
+        return EvmEarlierPaymentCancelFlow(
+            canceller: canceller,
+            authorizer: submissionAuthorizer,
+            pasteboard: pasteboard
+        )
+    }()
 
     // MARK: - Constructors
 
@@ -34,8 +48,12 @@ final class NftSendConfirmPresenter {
         nft: NFT,
         logger: LoggerProtocol?,
         nftViewModelFactory: NftSendConfirmViewModelFactoryProtocol,
-        dataValidatingFactory: SendDataValidatingFactory
+        dataValidatingFactory: SendDataValidatingFactory,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer(),
+        pasteboard: PasteboardStringAccessing = UIPasteboard.general
     ) {
+        self.submissionAuthorizer = submissionAuthorizer
+        self.pasteboard = pasteboard
         self.interactor = interactor
         self.router = router
         self.scamInfo = scamInfo
@@ -133,8 +151,6 @@ extension NftSendConfirmPresenter: NftSendConfirmViewOutput {
     }
 
     func didConfirmButtonTapped() {
-        view?.didStartLoading()
-
         DataValidationRunner(validators: [
             dataValidatingFactory.has(fee: fee, locale: selectedLocale, onError: {}),
             dataValidatingFactory.canPayFeeAndAmount(
@@ -145,11 +161,15 @@ extension NftSendConfirmPresenter: NftSendConfirmViewOutput {
             )
 
         ]).runValidation { [weak self] in
-            guard let strongSelf = self else { return }
-            strongSelf.interactor.submitExtrinsic(
-                nft: strongSelf.nft,
-                receiverAddress: strongSelf.receiverAddress
-            )
+            guard let self = self else { return }
+            self.submissionAuthorizer.performAuthorized(from: self.view) { [weak self] in
+                guard let strongSelf = self else { return }
+                strongSelf.view?.didStartLoading()
+                strongSelf.interactor.submitExtrinsic(
+                    nft: strongSelf.nft,
+                    receiverAddress: strongSelf.receiverAddress
+                )
+            }
         }
     }
 }
@@ -170,6 +190,11 @@ extension NftSendConfirmPresenter: NftSendConfirmInteractorOutput {
                 router.complete(on: view, title: hash, chainAsset: chainAsset)
             }
         case let .failure(error):
+            if let pendingSendError = error as? PendingSendError {
+                // The hash of a transfer that may still land, or why nothing was sent: never "failed".
+                presentPendingSend(pendingSendError, from: view)
+                return
+            }
             if !router.present(error: error, from: view, locale: selectedLocale) {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }
@@ -202,6 +227,68 @@ extension NftSendConfirmPresenter: NftSendConfirmInteractorOutput {
         case let .failure(error):
             logger?.error("Did receive account info error: \(error)")
         }
+    }
+}
+
+// MARK: - Cancel earlier payment
+
+extension NftSendConfirmPresenter {
+    /// An unresolved earlier payment can be cancelled from the sheet that explains why nothing was sent.
+    private func presentPendingSend(_ error: PendingSendError, from view: ControllerBackedProtocol) {
+        var cancelChosen = false
+        var leadingActions: [SheetAlertPresentableAction] = []
+        if case .priorSendUnresolved = error, earlierPaymentCancelFlow != nil {
+            leadingActions.append(EvmEarlierPaymentCancelFlow.offerAction(locale: selectedLocale) {
+                cancelChosen = true
+            })
+        }
+        let viewModel = error.sheetViewModel(
+            locale: selectedLocale,
+            pasteboard: pasteboard,
+            leadingActions: leadingActions,
+            dismissCompletion: { [weak self] in
+                guard cancelChosen else { return }
+                self?.startEarlierPaymentCancel()
+            }
+        )
+        router.present(viewModel: viewModel, from: view)
+    }
+
+    private func startEarlierPaymentCancel() {
+        guard let flow = earlierPaymentCancelFlow else { return }
+        flow.start(locale: selectedLocale, presentation: EvmEarlierPaymentCancelFlow.Presentation(
+            view: { [weak self] in self?.view },
+            present: { [weak self] viewModel in
+                guard let self else { return }
+                router.present(viewModel: viewModel, from: view)
+            },
+            presentError: { [weak self] error in
+                guard let self, let view else { return }
+                if !router.present(error: error, from: view, locale: selectedLocale) {
+                    router.presentExtrinsicFailed(from: view, locale: selectedLocale)
+                }
+            },
+            setLoading: { [weak self] loading in
+                if loading {
+                    self?.view?.didStartLoading()
+                } else {
+                    self?.view?.didStopLoading()
+                }
+            },
+            formatFee: { [weak self] fee in
+                self?.formatEarlierPaymentCancelFee(fee) ?? fee.description
+            }
+        ))
+    }
+
+    /// The cancel's maximum fee in the chain's utility asset.
+    private func formatEarlierPaymentCancelFee(_ fee: BigUInt) -> String {
+        guard let utilityAsset = nft.chain.utilityChainAssets().first,
+              let factory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset),
+              let amount = Decimal.fromSubstrateAmount(fee, precision: Int16(utilityAsset.asset.precision)) else {
+            return fee.description
+        }
+        return factory.amountFromValue(amount, usageCase: .detailsCrypto).value(for: selectedLocale)
     }
 }
 

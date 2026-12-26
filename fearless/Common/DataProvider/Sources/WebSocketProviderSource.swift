@@ -69,14 +69,13 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
 
     private func replaceAndNotifyIfNeeded(_ newData: Data?) {
         let newValue = LastSeen.received(value: newData)
-        if newValue != lastSeenResult || lastSeenError != nil {
-            mutex.lock()
-
+        let changed = mutex.withLock {
+            guard newValue != lastSeenResult || lastSeenError != nil else { return false }
             lastSeenError = nil
             lastSeenResult = newValue
-
-            mutex.unlock()
-
+            return true
+        }
+        if changed {
             trigger.delegate?.didTrigger()
         }
     }
@@ -126,16 +125,7 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
     }
 
     private func subscribe(for key: Data) {
-        mutex.lock()
-
-        defer {
-            mutex.unlock()
-        }
-
-        guard subscriptionId == nil else {
-            return
-        }
-
+        // Key generation runs once at initialization. The engine can invoke either callback inline.
         do {
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
                 self?.handleUpdate(update, for: key)
@@ -155,22 +145,16 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
             )
 
             self.subscriptionId = subscriptionId
-
         } catch {
             replaceAndNotifyError(error)
         }
     }
 
     private func unsubscribe() {
-        mutex.lock()
-
-        if let subscriptionId = subscriptionId {
-            engine.cancelForIdentifier(subscriptionId)
+        if let subscriptionId {
+            // An established subscription remains on the node until it is explicitly removed.
+            try? engine.unsubsribe(subscriptionId)
         }
-
-        subscriptionId = nil
-
-        mutex.unlock()
     }
 
     private func handleUpdate(_ update: StorageSubscriptionUpdate, for key: Data) {

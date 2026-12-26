@@ -25,6 +25,8 @@ final class WalletTransactionHistoryInteractor {
     private(set) var pages: [AssetTransactionPageData] = []
 
     private var reloadTimer: Timer?
+    private var descriptorObserver: NSObjectProtocol?
+    private weak var observedProvider: SingleValueProvider<AssetTransactionPageData>?
     private var contextGeneration: UInt64 = 0
     private var requestGeneration: UInt64 = 0
     private var historyRecoveryNeeded = false
@@ -60,6 +62,10 @@ final class WalletTransactionHistoryInteractor {
         chainAsset = ChainAsset(chain: chain, asset: asset)
 
         applicationHandler.delegate = self
+    }
+
+    deinit {
+        descriptorObserver.map(NotificationCenter.default.removeObserver)
     }
 
     private func loadTransactions(for pagination: Pagination) {
@@ -253,7 +259,14 @@ final class WalletTransactionHistoryInteractor {
         return chainAsset
     }
 
-    private func setupDependencies(for chainAsset: ChainAsset) {
+    private func detachHistoryProvider() {
+        contextGeneration &+= 1
+        observedProvider?.removeObserver(self)
+        observedProvider = nil
+    }
+
+    private func setupDependencies(for chainAsset: ChainAsset, refresh: Bool = false) {
+        detachHistoryProvider()
         let context = contextGeneration
         do {
             try dependencyContainer.createDependencies(for: chainAsset, selectedAccount: selectedAccount)
@@ -264,8 +277,8 @@ final class WalletTransactionHistoryInteractor {
                     switch change {
                     case let .insert(item), let .update(item):
                         self.handleDataProvider(transactionData: item)
-                    default:
-                        break
+                    case .delete:
+                        self.handleDataProvider(transactionData: AssetTransactionPageData(transactions: []))
                     }
                 } else {
                     self.handleDataProvider(transactionData: nil)
@@ -276,19 +289,23 @@ final class WalletTransactionHistoryInteractor {
                 guard let self, context == self.contextGeneration else { return }
                 self.handleDataProvider(error: error)
             }
-            guard dependencyContainer.dependencies?.dataProvider != nil else {
-                reload()
+            guard let provider = dependencyContainer.dependencies?.dataProvider else {
+                requestFirstPage()
                 return
             }
 
             let options = DataProviderObserverOptions(alwaysNotifyOnRefresh: true)
-            dependencyContainer.dependencies?.dataProvider?.addObserver(
+            observedProvider = provider
+            provider.addObserver(
                 self,
                 deliverOn: .main,
                 executing: changesBlock,
                 failing: failBlock,
                 options: options
             )
+            if refresh {
+                requestFirstPage()
+            }
         } catch {
             dependencyContainer.dependencies = nil
             historyRecoveryNeeded = true
@@ -302,12 +319,22 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
     func setup(with presenter: WalletTransactionHistoryInteractorOutputProtocol?) {
         self.presenter = presenter
 
+        // A recovery opt-in or descriptor backfill changes ownership without switching wallets.
+        // Drop the previous rows and reject outstanding pages before rebuilding the provider.
+        descriptorObserver.map(NotificationCenter.default.removeObserver)
+        descriptorObserver = NotificationCenter.default.addObserver(
+            forName: .bitcoinAccountDescriptorsSaved, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let self, BitcoinHistoryOperationFactory.supports(chain: self.chainAsset.chain),
+                  notification.userInfo?["walletId"] as? String == self.selectedAccount.metaId else { return }
+            self.resetHistoryContext()
+        }
         setupDependencies(for: chainAsset)
         setupReloadTimer()
 
         presenter?.didReceive(filters: filters)
 
-        eventCenter.add(observer: self)
+        eventCenter.add(observer: self, dispatchIn: .main)
     }
 
     func loadNext() -> Bool {
@@ -348,20 +375,22 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
         historyRecoveryNeeded = false
         if dependencyContainer.dependencies == nil {
             dataLoadingState = .waitingCached
-            setupDependencies(for: chainAsset)
+            setupDependencies(for: chainAsset, refresh: true)
             return
         }
+        requestFirstPage()
+    }
+
+    private func requestFirstPage() {
         let pagination = Pagination(count: transactionsPerPage)
         dataLoadingState = .filtering(page: pagination, previousPage: nil)
         loadTransactions(for: pagination)
     }
 
     func applyFilters(_ filters: [FilterSet]) {
-        contextGeneration &+= 1
+        detachHistoryProvider()
         historyRecoveryNeeded = false
         self.filters = filters
-
-        dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
 
         let pagination = Pagination(count: transactionsPerPage)
         dataLoadingState = .filtering(page: pagination, previousPage: nil)
@@ -374,6 +403,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
         guard chainAsset != newChainAsset else { return }
         filters = WalletTransactionHistoryViewFactory.transactionHistoryFilters(for: newChainAsset.chain)
         chainAsset = newChainAsset
+        presenter?.didReceive(filters: filters)
         resetHistoryContext()
     }
 
@@ -397,14 +427,12 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
     }
 
     private func resetHistoryContext() {
-        contextGeneration &+= 1
         requestGeneration &+= 1
         historyRecoveryNeeded = false
-        dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
         dataLoadingState = .waitingCached
         pages = []
         presenter?.didResetHistory()
-        setupDependencies(for: chainAsset)
+        setupDependencies(for: chainAsset, refresh: true)
     }
 }
 

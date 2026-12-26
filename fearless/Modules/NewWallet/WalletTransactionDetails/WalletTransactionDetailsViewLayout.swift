@@ -1,11 +1,11 @@
 import UIKit
-
 import SSFUtils
 
 final class WalletTransactionDetailsViewLayout: UIView {
     lazy var navigationBar: BaseNavigationBar = {
         let navBar = BaseNavigationBar()
         navBar.set(.present)
+        navBar.backgroundColor = .clear
         return navBar
     }()
 
@@ -44,10 +44,13 @@ final class WalletTransactionDetailsViewLayout: UIView {
         }
     }
 
+    /// Sun-lit page with the details on one Raised-2 card and the status as a live ring.
+    let sunlitParts = (background: FWSunlitBackgroundView(), card: FWNeuView(), ring: FWTxStatusView())
+
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        backgroundColor = .black
+        backgroundColor = FWSunlit.Palette.background
 
         setupLayout()
         applyLocalization()
@@ -59,11 +62,18 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     func bind(to viewModel: WalletTransactionDetailsViewModel) {
+        applyLocalization()
+        let detailRows: [UIView] = [senderView, receiverView, amountView, feeView,
+                                    moduleView, callView, eraView, slashView, rewardView]
+        detailRows.forEach { $0.isHidden = true }
+        senderView.iconImage = nil
+        receiverView.iconImage = nil
         extrinsicHashView.isHidden = viewModel.extrinsicHash.count == 0
         extrinsicHashView.subtitleLabel?.text = viewModel.extrinsicHash
         statusView.valueLabel.text = viewModel.status
         dateView.valueLabel.text = viewModel.dateString
         statusView.imageView.image = viewModel.statusIcon
+        bindStatusRing(viewModel.transaction.status)
 
         switch viewModel.transactionType {
         case .incoming, .outgoing:
@@ -88,6 +98,8 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     private func bindTransfer(viewModel: TransferTransactionDetailsViewModel) {
+        let transferRows: [UIView] = [senderView, receiverView, amountView, feeView]
+        transferRows.forEach { $0.isHidden = false }
         moduleView.isHidden = true
         callView.isHidden = true
         eraView.isHidden = true
@@ -101,33 +113,32 @@ final class WalletTransactionDetailsViewLayout: UIView {
 
         switch viewModel.transaction.status {
         case .commited:
-            amountView.valueLabel.textColor = viewModel.transactionType == .incoming ? R.color.colorGreen() : R.color.colorWhite()
+            amountView.valueLabel.textColor = viewModel.transactionType == .incoming ? R.color.colorGreen() : R.color
+                .colorWhite()
         case .pending, .rejected:
-            amountView.valueLabel.textColor = R.color.colorWhite16()
+            amountView.valueLabel.textColor = FWSunlit.Palette.textSecondary
         }
 
-        if let from = viewModel.from {
-            if let icon = try? UniversalIconGenerator().generateFromAddress(from) {
-                senderView.iconImage = icon.imageWithFillColor(
-                    UIColor.black,
-                    size: UIConstants.smallAddressIconSize,
-                    contentScale: UIScreen.main.scale
-                )
-            }
+        if let from = viewModel.from, let icon = try? UniversalIconGenerator().generateFromAddress(from) {
+            senderView.iconImage = icon.imageWithFillColor(
+                UIColor.black,
+                size: UIConstants.smallAddressIconSize,
+                contentScale: UIScreen.main.scale
+            )
         }
 
-        if let to = viewModel.to {
-            if let icon = try? UniversalIconGenerator().generateFromAddress(to) {
-                receiverView.iconImage = icon.imageWithFillColor(
-                    UIColor.black,
-                    size: UIConstants.smallAddressIconSize,
-                    contentScale: UIScreen.main.scale
-                )
-            }
+        if let to = viewModel.to, let icon = try? UniversalIconGenerator().generateFromAddress(to) {
+            receiverView.iconImage = icon.imageWithFillColor(
+                UIColor.black,
+                size: UIConstants.smallAddressIconSize,
+                contentScale: UIScreen.main.scale
+            )
         }
     }
 
     private func bindReward(viewModel: RewardTransactionDetailsViewModel) {
+        eraView.isHidden = false
+        rewardView.isHidden = false
         amountView.isHidden = true
 
         feeView.isHidden = true
@@ -137,25 +148,28 @@ final class WalletTransactionDetailsViewLayout: UIView {
         senderView.isHidden = true
 
         receiverView.isHidden = viewModel.validator.isNullOrEmpty
-        extrinsicHashView.titleLabel.text = R.string.localizable.stakingCommonEventId(preferredLanguages: locale.rLanguages)
-        receiverView.titleLabel.text = R.string.localizable.stakingCommonValidator(preferredLanguages: locale.rLanguages)
+        extrinsicHashView.titleLabel.text = R.string.localizable
+            .stakingCommonEventId(preferredLanguages: locale.rLanguages)
+        receiverView.titleLabel.text = R.string.localizable
+            .stakingCommonValidator(preferredLanguages: locale.rLanguages)
 
         eraView.valueLabel.text = viewModel.era
         rewardView.valueLabel.text = viewModel.reward
         receiverView.subtitleLabel?.text = viewModel.validator
 
-        if let validator = viewModel.validator {
-            if let icon = try? UniversalIconGenerator().generateFromAddress(validator) {
-                receiverView.iconImage = icon.imageWithFillColor(
-                    UIColor.black,
-                    size: UIConstants.smallAddressIconSize,
-                    contentScale: UIScreen.main.scale
-                )
-            }
+        if let validator = viewModel.validator,
+           let icon = try? UniversalIconGenerator().generateFromAddress(validator) {
+            receiverView.iconImage = icon.imageWithFillColor(
+                UIColor.black,
+                size: UIConstants.smallAddressIconSize,
+                contentScale: UIScreen.main.scale
+            )
         }
     }
 
     private func bindSlash(viewModel: SlashTransactionDetailsViewModel) {
+        eraView.isHidden = false
+        slashView.isHidden = false
         amountView.isHidden = true
 
         feeView.isHidden = true
@@ -163,26 +177,29 @@ final class WalletTransactionDetailsViewLayout: UIView {
         callView.isHidden = true
         rewardView.isHidden = true
 
-        receiverView.isHidden = viewModel.validator?.count == 0
+        receiverView.isHidden = viewModel.validator.isNullOrEmpty
 
-        receiverView.titleLabel.text = R.string.localizable.stakingCommonValidator(preferredLanguages: locale.rLanguages)
+        receiverView.titleLabel.text = R.string.localizable
+            .stakingCommonValidator(preferredLanguages: locale.rLanguages)
 
         eraView.valueLabel.text = viewModel.era
         slashView.valueLabel.text = viewModel.slash
         receiverView.subtitleLabel?.text = viewModel.validator
 
-        if let validator = viewModel.validator {
-            if let icon = try? UniversalIconGenerator().generateFromAddress(validator) {
-                receiverView.iconImage = icon.imageWithFillColor(
-                    UIColor.black,
-                    size: UIConstants.smallAddressIconSize,
-                    contentScale: UIScreen.main.scale
-                )
-            }
+        if let validator = viewModel.validator,
+           let icon = try? UniversalIconGenerator().generateFromAddress(validator) {
+            receiverView.iconImage = icon.imageWithFillColor(
+                UIColor.black,
+                size: UIConstants.smallAddressIconSize,
+                contentScale: UIScreen.main.scale
+            )
         }
     }
 
     private func bindExtrinsic(viewModel: ExtrinsicTransactionDetailsViewModel) {
+        moduleView.isHidden = false
+        callView.isHidden = false
+        feeView.isHidden = false
         amountView.isHidden = true
         slashView.isHidden = true
         rewardView.isHidden = true
@@ -195,21 +212,21 @@ final class WalletTransactionDetailsViewLayout: UIView {
         senderView.subtitleLabel?.text = viewModel.sender
         feeView.valueLabel.text = viewModel.fee
 
-        if let sender = viewModel.sender {
-            if let icon = try? UniversalIconGenerator().generateFromAddress(sender) {
-                senderView.iconImage = icon.imageWithFillColor(
-                    UIColor.black,
-                    size: UIConstants.smallAddressIconSize,
-                    contentScale: UIScreen.main.scale
-                )
-            }
+        if let sender = viewModel.sender, let icon = try? UniversalIconGenerator().generateFromAddress(sender) {
+            senderView.iconImage = icon.imageWithFillColor(
+                UIColor.black,
+                size: UIConstants.smallAddressIconSize,
+                contentScale: UIScreen.main.scale
+            )
         }
     }
 
     private func applyLocalization() {
-        extrinsicHashView.titleLabel.text = R.string.localizable.transactionDetailsHashTitle(preferredLanguages: locale.rLanguages)
+        extrinsicHashView.titleLabel.text = R.string.localizable
+            .transactionDetailsHashTitle(preferredLanguages: locale.rLanguages)
         senderView.titleLabel.text = R.string.localizable.transactionDetailsFrom(preferredLanguages: locale.rLanguages)
-        receiverView.titleLabel.text = R.string.localizable.walletSendReceiverTitle(preferredLanguages: locale.rLanguages)
+        receiverView.titleLabel.text = R.string.localizable
+            .walletSendReceiverTitle(preferredLanguages: locale.rLanguages)
         statusView.titleLabel.text = R.string.localizable.transactionDetailStatus(preferredLanguages: locale.rLanguages)
         dateView.titleLabel.text = R.string.localizable.transactionDetailDate(preferredLanguages: locale.rLanguages)
         amountView.titleLabel.text = R.string.localizable.walletSendAmountTitle(preferredLanguages: locale.rLanguages)
@@ -222,6 +239,7 @@ final class WalletTransactionDetailsViewLayout: UIView {
     }
 
     private func setupLayout() {
+        installSunlitBackground()
         addSubview(navigationBar)
         navigationBar.setCenterViews([navigationTitleLabel])
 
@@ -282,6 +300,7 @@ final class WalletTransactionDetailsViewLayout: UIView {
             make.height.equalTo(UIConstants.cellHeight)
             make.width.equalTo(safeAreaLayoutGuide).offset(-2.0 * UIConstants.horizontalInset)
         }
+        installSunlitCard()
 
         dateView.snp.makeConstraints { make in
             make.height.equalTo(UIConstants.cellHeight)
@@ -322,5 +341,46 @@ final class WalletTransactionDetailsViewLayout: UIView {
             make.height.equalTo(UIConstants.cellHeight)
             make.width.equalTo(safeAreaLayoutGuide).offset(-2.0 * UIConstants.horizontalInset)
         }
+    }
+}
+
+// MARK: - Sun-lit redesign
+
+extension WalletTransactionDetailsViewLayout {
+    private func installSunlitBackground() {
+        addSubview(sunlitParts.background)
+        sunlitParts.background.snp.makeConstraints { make in make.edges.equalToSuperview() }
+    }
+
+    /// The details sit on one Raised-2 card; the status shows as a ring in place of its icon.
+    private func installSunlitCard() {
+        let card = sunlitParts.card
+        card.style = .raised
+        card.isUserInteractionEnabled = false
+        card.shape = { UIBezierPath(roundedRect: $0, cornerRadius: FWSunlit.Radius.card) }
+        contentView.stackView.insertSubview(card, at: 0)
+        card.snp.makeConstraints { make in
+            make.top.equalTo(statusView).offset(-8)
+            make.bottom.equalTo(contentView.stackView.snp.bottom).offset(8)
+            make.leading.equalTo(statusView).offset(-8)
+            make.trailing.equalTo(statusView).offset(8)
+        }
+        statusView.addSubview(sunlitParts.ring)
+        sunlitParts.ring.snp.makeConstraints { make in
+            make.center.equalTo(statusView.imageView)
+            make.size.equalTo(20)
+        }
+    }
+
+    /// A pending transfer breathes; one that settles while on screen fills or shakes once.
+    private func bindStatusRing(_ status: AssetTransactionStatus) {
+        let ringStatus: FWTxStatusView.Status
+        switch status {
+        case .commited: ringStatus = .success
+        case .pending: ringStatus = .pending
+        case .rejected: ringStatus = .failed
+        }
+        statusView.imageView.alpha = 0
+        sunlitParts.ring.setStatus(ringStatus, animated: sunlitParts.ring.status == .pending)
     }
 }

@@ -161,11 +161,11 @@ final class EmptyView: UIView {
             aligmentContainer.alignment = .bottom
         }
 
-        aligmentContainer.snp.makeConstraints { make in
+        aligmentContainer.snp.remakeConstraints { make in
             make.edges.equalToSuperview()
         }
 
-        contentContainer.snp.makeConstraints { make in
+        contentContainer.snp.remakeConstraints { make in
             make.leading.trailing.equalToSuperview()
         }
 
@@ -175,18 +175,18 @@ final class EmptyView: UIView {
             make.size.equalTo(iconMode.iconSize)
         }
 
-        imageView.snp.makeConstraints { make in
+        imageView.snp.remakeConstraints { make in
             make.size.equalTo(LayoutConstants.imageSize)
             make.center.equalTo(imageBackgroundView.snp.center)
         }
 
-        titleLabel.snp.makeConstraints { make in
+        titleLabel.snp.remakeConstraints { make in
             make.leading.equalToSuperview().offset(UIConstants.bigOffset)
             make.trailing.equalToSuperview().offset(-UIConstants.bigOffset)
             make.top.equalTo(imageBackgroundView.snp.bottom).offset(UIConstants.bigOffset)
         }
 
-        descriptionLabel.snp.makeConstraints { make in
+        descriptionLabel.snp.remakeConstraints { make in
             make.leading.equalToSuperview().offset(UIConstants.bigOffset)
             make.trailing.equalToSuperview().offset(-UIConstants.bigOffset)
             make.top.equalTo(titleLabel.snp.bottom).offset(UIConstants.bigOffset)

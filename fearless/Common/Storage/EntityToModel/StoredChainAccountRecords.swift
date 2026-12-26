@@ -32,6 +32,14 @@ struct StoredChainAccountRecords: Equatable {
     /// Rows that failed validation. They are skipped, never rewritten and never deleted.
     let unusable: [UnusableStoredChainAccount]
 
+    var blockedIrohaChainIds: Set<String>? {
+        let blocked = Set(unusable.compactMap { record -> String? in
+            guard let id = record.chainId else { return nil }
+            return UniversalWalletChainAccountSupport.irohaNetworkForRejection(id)?.chainId
+        })
+        return blocked.isEmpty ? nil : blocked
+    }
+
     /// The wallet with its per-chain accounts as an ordinary save stores them: an account
     /// the model still carries but the store keeps as an alternative gives way to the
     /// account in use on that chain (or to the wallet's own account when none is), and an
@@ -68,11 +76,9 @@ struct StoredChainAccountRecords: Equatable {
             accounts.insert(inUse)
         }
 
-        guard accounts != wallet.chainAccounts else {
-            return wallet
-        }
-
-        return wallet.replacingChainAccounts(accounts)
+        var updated = accounts == wallet.chainAccounts ? wallet : wallet.replacingChainAccounts(accounts)
+        updated.blockedIrohaChainIds = blockedIrohaChainIds
+        return updated
     }
 }
 
@@ -273,7 +279,8 @@ enum StoredChainAccountClassifier {
             return unusable(.missingField)
         }
 
-        guard !chainId.isEmpty, chainId == chainId.trimmingCharacters(in: .whitespacesAndNewlines) else {
+        guard !chainId.isEmpty, chainId == chainId.trimmingCharacters(in: .whitespacesAndNewlines),
+              !UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity(chainId) else {
             return unusable(.invalidChainId)
         }
 

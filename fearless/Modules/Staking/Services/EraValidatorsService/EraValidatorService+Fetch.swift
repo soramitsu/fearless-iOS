@@ -26,10 +26,12 @@ extension EraValidatorService {
 
             if isPagedValidatorsRequest {
                 fetchEraStakersPaged(activeEra: era.index, read: generation) { [weak self] eraStakers in
+                    guard self?.isCurrentRead(generation) == true else { return }
                     self?.didReceiveSnapshot(eraStakers)
                 }
             } else {
                 fetchEraStakers(activeEra: era.index) { [weak self] eraStakers in
+                    guard self?.isCurrentRead(generation) == true else { return }
                     self?.didReceiveSnapshot(eraStakers)
                 }
             }

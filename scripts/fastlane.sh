@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly REQUIRED_FASTLANE_VERSION="2.238.0"
+readonly REQUIRED_FASTLANE_VERSION="2.241.1"
 readonly LOG_PREFIX="[fearless-fastlane]"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly SCRIPT_DIR
@@ -15,12 +15,8 @@ fail() {
 
 if [[ -n "${FASTLANE_BIN:-}" ]]; then
   fastlane_bin="$FASTLANE_BIN"
-elif [[ -x /opt/homebrew/bin/fastlane ]]; then
-  fastlane_bin=/opt/homebrew/bin/fastlane
-elif command -v fastlane >/dev/null 2>&1; then
-  fastlane_bin="$(command -v fastlane)"
 else
-  fail "Fastlane is unavailable. Install Homebrew Fastlane ${REQUIRED_FASTLANE_VERSION}."
+  fastlane_bin="$SCRIPT_DIR/fastlane-bundle.sh"
 fi
 
 [[ -x "$fastlane_bin" ]] || fail "Fastlane is not executable: $fastlane_bin"

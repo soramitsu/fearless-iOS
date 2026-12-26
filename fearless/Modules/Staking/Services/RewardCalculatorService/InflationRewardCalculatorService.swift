@@ -8,7 +8,7 @@ final class InflationRewardCalculatorService {
     static let queueLabelPrefix = "jp.co.fearless.rewcalculator"
 
     private struct PendingRequest {
-        let resultClosure: (RewardCalculatorEngineProtocol) -> Void
+        let resultClosure: (Result<RewardCalculatorEngineProtocol, Error>) -> Void
         let queue: DispatchQueue?
     }
 
@@ -17,10 +17,12 @@ final class InflationRewardCalculatorService {
         qos: .userInitiated
     )
 
+    private var subscriptionId: UUID?
+    private var issuanceRequestId: UUID?
     private var isActive: Bool = false
-    private var snapshot: BigUInt?
+    private var snapshot: Result<BigUInt, Error>?
 
-    private var totalIssuanceDataProvider: StreamableProvider<ChainStorageItem>?
+    private var totalIssuanceDataProvider: ChainStorageProviderProtocol?
     private var pendingRequests: [PendingRequest] = []
 
     let chainAsset: ChainAsset
@@ -59,12 +61,12 @@ final class InflationRewardCalculatorService {
 
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (RewardCalculatorEngineProtocol) -> Void
+        executing closure: @escaping (Result<RewardCalculatorEngineProtocol, Error>) -> Void
     ) {
         let request = PendingRequest(resultClosure: closure, queue: queue)
 
         if let snapshot = snapshot {
-            deliver(snapshot: snapshot, to: request, chainId: chainAsset.chain.chainId, assetPrecision: assetPrecision)
+            complete(request, with: snapshot)
         } else {
             pendingRequests.append(request)
         }
@@ -78,6 +80,9 @@ final class InflationRewardCalculatorService {
     ) {
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainId) else {
             logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+            dispatchInQueueWhenPossible(request.queue) {
+                request.resultClosure(.failure(ChainRegistryError.runtimeMetadaUnavailable))
+            }
             return
         }
 
@@ -107,11 +112,13 @@ final class InflationRewardCalculatorService {
             dispatchInQueueWhenPossible(request.queue) {
                 switch mapOperation.result {
                 case let .success(calculator):
-                    request.resultClosure(calculator)
+                    request.resultClosure(.success(calculator))
                 case let .failure(error):
                     self?.logger?.error("Era stakers info fetch error: \(error)")
+                    request.resultClosure(.failure(error))
                 case .none:
                     self?.logger?.warning("Era stakers info fetch cancelled")
+                    request.resultClosure(.failure(BaseOperationError.parentOperationCancelled))
                 }
             }
         }
@@ -122,26 +129,29 @@ final class InflationRewardCalculatorService {
         )
     }
 
-    private func notifyPendingClosures(with totalIssuance: BigUInt) {
-        logger?.debug("Attempt fulfill pendings \(pendingRequests.count)")
-
-        guard !pendingRequests.isEmpty else {
-            return
-        }
-
-        let requests = pendingRequests
-        pendingRequests = []
-
-        requests.forEach {
+    private func complete(_ request: PendingRequest, with result: Result<BigUInt, Error>) {
+        switch result {
+        case let .success(totalIssuance):
             deliver(
                 snapshot: totalIssuance,
-                to: $0,
+                to: request,
                 chainId: chainAsset.chain.chainId,
                 assetPrecision: assetPrecision
             )
+        case let .failure(error):
+            dispatchInQueueWhenPossible(request.queue) { request.resultClosure(.failure(error)) }
         }
+    }
 
-        logger?.debug("Fulfilled pendings")
+    private func notifyPendingClosures(with result: Result<BigUInt, Error>) {
+        let requests = pendingRequests
+        pendingRequests = []
+        requests.forEach { complete($0, with: result) }
+    }
+
+    private func acceptIssuance(_ result: Result<BigUInt, Error>) {
+        snapshot = result
+        notifyPendingClosures(with: result)
     }
 
     private func handleTotalIssuanceDecodingResult(
@@ -149,22 +159,27 @@ final class InflationRewardCalculatorService {
     ) {
         switch result {
         case let .success(totalIssuance):
-            snapshot = totalIssuance.value
-            notifyPendingClosures(with: totalIssuance.value)
+            acceptIssuance(.success(totalIssuance.value))
         case let .failure(error):
             logger?.error("Did receive total issuance decoding error: \(error)")
+            acceptIssuance(.failure(error))
         case .none:
             logger?.warning("Error decoding operation canceled")
+            acceptIssuance(.failure(BaseOperationError.parentOperationCancelled))
         }
     }
 
     private func didUpdateTotalIssuanceItem(_ totalIssuanceItem: ChainStorageItem?) {
-        guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
-            logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+        let requestId = UUID()
+        issuanceRequestId = requestId
+        guard let totalIssuanceItem = totalIssuanceItem else {
+            snapshot = nil
             return
         }
-
-        guard let totalIssuanceItem = totalIssuanceItem else {
+        guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId)
+        else {
+            logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+            acceptIssuance(.failure(ChainRegistryError.runtimeMetadaUnavailable))
             return
         }
 
@@ -187,7 +202,8 @@ final class InflationRewardCalculatorService {
 
         decodingOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
-                self?.handleTotalIssuanceDecodingResult(result: decodingOperation.result)
+                guard let self, self.isActive, self.issuanceRequestId == requestId else { return }
+                self.handleTotalIssuanceDecodingResult(result: decodingOperation.result)
             }
         }
 
@@ -197,7 +213,7 @@ final class InflationRewardCalculatorService {
         )
     }
 
-    private func subscribe() {
+    private func subscribe(subscriptionId: UUID) {
         do {
             let localKey = try LocalStorageKeyFactory().createFromStoragePath(
                 .totalIssuance,
@@ -207,6 +223,7 @@ final class InflationRewardCalculatorService {
             let totalIssuanceDataProvider = providerFactory.createStorageProvider(for: localKey)
 
             let updateClosure: ([DataProviderChange<ChainStorageItem>]) -> Void = { [weak self] changes in
+                guard let self, self.isActive, self.subscriptionId == subscriptionId else { return }
                 let finalValue: ChainStorageItem? = changes.reduce(nil) { _, item in
                     switch item {
                     case let .insert(newItem), let .update(newItem):
@@ -216,24 +233,27 @@ final class InflationRewardCalculatorService {
                     }
                 }
 
-                self?.didUpdateTotalIssuanceItem(finalValue)
+                self.didUpdateTotalIssuanceItem(finalValue)
             }
 
             let failureClosure: (Error) -> Void = { [weak self] error in
-                self?.logger?.error("Did receive error: \(error)")
+                guard let self, self.isActive, self.subscriptionId == subscriptionId else { return }
+                self.issuanceRequestId = nil
+                self.logger?.error("Did receive error: \(error)")
+                self.acceptIssuance(.failure(error))
             }
 
             totalIssuanceDataProvider.addObserver(
                 self,
                 deliverOn: syncQueue,
                 executing: updateClosure,
-                failing: failureClosure,
-                options: StreamableProviderObserverOptions.substrateSource()
+                failing: failureClosure
             )
 
             self.totalIssuanceDataProvider = totalIssuanceDataProvider
         } catch {
             logger?.error("Can't make subscription")
+            acceptIssuance(.failure(error))
         }
     }
 
@@ -245,36 +265,46 @@ final class InflationRewardCalculatorService {
 
 extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
-        eraValidatorsService.setup()
-
         syncQueue.async {
             guard !self.isActive else {
                 return
             }
 
             self.isActive = true
-
-            self.subscribe()
+            if case .failure? = self.snapshot {
+                self.snapshot = nil
+            }
+            self.eraValidatorsService.setup()
+            let subscriptionId = UUID()
+            self.subscriptionId = subscriptionId
+            self.issuanceRequestId = nil
+            self.subscribe(subscriptionId: subscriptionId)
         }
     }
 
     func throttle() {
         syncQueue.async {
-            guard !self.isActive else {
+            guard self.isActive else {
                 return
             }
 
             self.isActive = false
+            self.subscriptionId = nil
+            self.issuanceRequestId = nil
 
             self.unsubscribe()
+            self.notifyPendingClosures(with: .failure(BaseOperationError.parentOperationCancelled))
         }
     }
 
     func fetchCalculatorOperation() -> BaseOperation<RewardCalculatorEngineProtocol> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            guard let self = self else { throw BaseOperationError.parentOperationCancelled }
+            return try await withCheckedThrowingContinuation { continuation in
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

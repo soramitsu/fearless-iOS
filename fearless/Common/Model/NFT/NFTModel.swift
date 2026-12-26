@@ -16,7 +16,7 @@ struct NFT: Codable, Equatable, Hashable {
 
     var thumbnailURL: URL? {
         if let mediaThumbnail = mediaThumbnail {
-            return URL(string: mediaThumbnail)
+            return URL(string: mediaThumbnail)?.normalizedIpfsURL
         }
 
         if metadata?.imageURL != nil {
@@ -147,7 +147,7 @@ struct NFTCollection: Codable, Equatable, Hashable {
 
     var displayImageUrl: URL? {
         if let imageUrl = opensea?.imageUrl {
-            return URL(string: imageUrl)
+            return URL(string: imageUrl)?.normalizedIpfsURL
         }
 
         if let url = media?.first(where: { $0.isImage })?.normalizedURL {
@@ -159,7 +159,7 @@ struct NFTCollection: Codable, Equatable, Hashable {
 
     var displayThumbnailImageUrl: URL? {
         if let imageUrl = opensea?.imageUrl {
-            return URL(string: imageUrl)
+            return URL(string: imageUrl)?.normalizedIpfsURL
         }
 
         if let url = media?.first(where: { $0.isImage })?.normalizedThumbnailURL {

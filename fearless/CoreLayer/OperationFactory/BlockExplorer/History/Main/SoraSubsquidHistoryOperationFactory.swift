@@ -25,12 +25,17 @@ class SoraSubsquidHistoryOperationFactory {
         url: URL,
         filters: [WalletTransactionHistoryFilter]
     ) -> BaseOperation<SoraSubsquidHistoryConnectionResponse> {
-        let queryString = prepareQueryForAddress(
-            address,
-            count: count,
-            cursor: cursor,
-            filters: filters
-        )
+        let queryString: String
+        do {
+            queryString = try prepareQueryForAddress(
+                address,
+                count: count,
+                cursor: cursor,
+                filters: filters
+            )
+        } catch {
+            return BaseOperation.createWithError(error)
+        }
 
         let requestFactory = BlockNetworkRequestFactory {
             var request = URLRequest(url: url)
@@ -124,8 +129,8 @@ class SoraSubsquidHistoryOperationFactory {
         count: Int,
         cursor: String?,
         filters: [WalletTransactionHistoryFilter]
-    ) -> String {
-        let after: String = cursor.map { "\($0)" } ?? "1"
+    ) throws -> String {
+        let after = try GraphQLQueryLiteral.string(cursor ?? "1")
         let filter = prepareFilter(filters: filters)
 
         return """
@@ -137,7 +142,7 @@ class SoraSubsquidHistoryOperationFactory {
                         { dataTo_eq: "\(address)"\(filter) },
                       ]
                     },
-                    after: "\(after)"
+                    after: \(after)
                     first: \(count),
                     orderBy: timestamp_DESC,
                   ) {
@@ -256,7 +261,7 @@ class SoraSubsquidHistoryOperationFactory {
                     asset: asset
                 )
                 return manager.merge(
-                    subscanItems: remoteTransactions,
+                    subscanItems: filteredTransactions,
                     localItems: localTransactions
                 )
             } else {
@@ -320,12 +325,7 @@ extension SoraSubsquidHistoryOperationFactory: HistoryOperationFactoryProtocol {
         }
         let runtimeOperation = runtimeService.fetchCoderFactoryOperation()
 
-        let historyContext = TransactionHistoryContext(
-            context: pagination.context ?? [:],
-            defaultRow: pagination.count
-        ).byApplying(filters: filters)
-
-        guard !historyContext.isComplete else {
+        guard filters.contains(where: { $0.selected }) else {
             let pageData = AssetTransactionPageData(
                 transactions: [],
                 context: nil

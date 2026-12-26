@@ -10,7 +10,7 @@ import SSFSingleValueCache
 
 protocol SubstrateRepositoryFactoryProtocol {
     func createChainStorageItemRepository() -> AnyDataProviderRepository<ChainStorageItem>
-    func createStashItemRepository() -> AnyDataProviderRepository<StashItem>
+    func createStashItemRepository(for address: String?, chainId: String?) -> AnyDataProviderRepository<StashItem>
     func createSingleValueRepository() -> AnyDataProviderRepository<SingleValueProviderObject>
 }
 
@@ -35,13 +35,13 @@ final class SubstrateRepositoryFactory: SubstrateRepositoryFactoryProtocol {
         return AnyDataProviderRepository(repository)
     }
 
-    func createStashItemRepository() -> AnyDataProviderRepository<StashItem> {
+    func createStashItemRepository(for address: String?, chainId: String?) -> AnyDataProviderRepository<StashItem> {
         let mapper: CodableCoreDataMapper<StashItem, CDStashItem> =
             CodableCoreDataMapper(entityIdentifierFieldName: #keyPath(CDStashItem.stash))
 
         let repository: CoreDataRepository<StashItem, CDStashItem> =
             storageFacade.createRepository(
-                filter: nil,
+                filter: address.map { NSPredicate.filterByStashOrController(StashItem.storageAddress($0, chainId: chainId)) },
                 sortDescriptors: [],
                 mapper: AnyCoreDataMapper(mapper)
             )

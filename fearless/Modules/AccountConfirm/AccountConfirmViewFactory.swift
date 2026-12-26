@@ -15,7 +15,12 @@ final class AccountConfirmViewFactory: AccountConfirmViewFactoryProtocol {
         }
 
         let wireframe = AccountConfirmWireframe()
-
+        if case .wallet = flow {
+            return createView(for: interactor, wireframe: wireframe, proceedToFileBackup: { [weak interactor] view in
+                guard let wallet = interactor?.savedWallet else { return }
+                wireframe.showPin(from: view, backupWallet: wallet)
+            })
+        }
         return createView(for: interactor, wireframe: wireframe)
     }
 
@@ -48,7 +53,8 @@ final class AccountConfirmViewFactory: AccountConfirmViewFactoryProtocol {
 
     private static func createView(
         for interactor: BaseAccountConfirmInteractor,
-        wireframe: AccountConfirmWireframeProtocol
+        wireframe: AccountConfirmWireframeProtocol,
+        proceedToFileBackup: ((AccountConfirmViewProtocol?) -> Void)? = nil
     ) -> AccountConfirmViewProtocol? {
         let localizationManager = LocalizationManager.shared
 
@@ -62,8 +68,12 @@ final class AccountConfirmViewFactory: AccountConfirmViewFactoryProtocol {
         let presenter = AccountConfirmPresenter(
             interactor: interactor,
             wireframe: wireframe,
-            localizationManager: localizationManager
+            localizationManager: localizationManager,
+            proceedToFileBackup: proceedToFileBackup
         )
+        if proceedToFileBackup != nil {
+            view.useEncryptedBackup = { [weak presenter] in presenter?.useEncryptedBackup() }
+        }
 
         view.presenter = presenter
         interactor.presenter = presenter
@@ -73,7 +83,7 @@ final class AccountConfirmViewFactory: AccountConfirmViewFactoryProtocol {
 
     private static func createAccountConfirmInteractor(
         flow: AccountConfirmFlow
-    ) -> BaseAccountConfirmInteractor? {
+    ) -> AccountConfirmInteractor? {
         let keychain = Keychain()
         let settings = SelectedWalletSettings.shared
 

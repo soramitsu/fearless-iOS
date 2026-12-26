@@ -1,0 +1,241 @@
+Building for debugging...
+[Pre-planning 1 / 124]
+[Planning deferred tasks]
+[37 / 76]
+[38 / 77] Starscream
+[48 / 134]
+[53 / 134]
+[59 / 134]
+[60 / 134]
+[64 / 134]
+[66 / 134]
+[70 / 134]
+[74 / 134]
+[75 / 134]
+[76 / 134]
+[77 / 134]
+[95 / 134] Starscream
+[96 / 134] Starscream
+/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-starscream-host-header-20261030/Sources/Transport/FoundationTransport.swift:149:13: warning: 'SSLGetPeerDomainNameLength' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+147 |             let sslContextOut = CFWriteStreamCopyProperty(outputStream, CFStreamPropertyKey(rawValue: kCFStreamPropertySSLContext)) as! SSLContext? {
+148 |             var peerNameLen: Int = 0
+149 |             SSLGetPeerDomainNameLength(sslContextOut, &peerNameLen)
+    |             `- warning: 'SSLGetPeerDomainNameLength' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+150 |             var peerName = Data(count: peerNameLen)
+151 |             let _ = peerName.withUnsafeMutableBytes { (peerNamePtr: UnsafeMutablePointer<Int8>) in
+
+/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-starscream-host-header-20261030/Sources/Transport/FoundationTransport.swift:152:17: warning: 'SSLGetPeerDomainName' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+150 |             var peerName = Data(count: peerNameLen)
+151 |             let _ = peerName.withUnsafeMutableBytes { (peerNamePtr: UnsafeMutablePointer<Int8>) in
+152 |                 SSLGetPeerDomainName(sslContextOut, peerNamePtr, &peerNameLen)
+    |                 `- warning: 'SSLGetPeerDomainName' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+153 |             }
+154 |             if let peerDomain = String(bytes: peerName, encoding: .utf8), peerDomain.count > 0 {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-starscream-host-header-20261030/Sources/Security/FoundationSecurity.swift:67:9: warning: 'SecTrustEvaluate' was deprecated in macOS 10.15: renamed to 'SecTrustEvaluateWithError(_:_:)' [#DeprecatedDeclaration]
+ 65 |     private func handleOldSecurityTrust(trust: SecTrust, completion: ((PinningState) -> ())) {
+ 66 |         var result: SecTrustResultType = .unspecified
+ 67 |         SecTrustEvaluate(trust, &result)
+    |         |- warning: 'SecTrustEvaluate' was deprecated in macOS 10.15: renamed to 'SecTrustEvaluateWithError(_:_:)' [#DeprecatedDeclaration]
+    |         `- note: use 'SecTrustEvaluateWithError(_:_:)' instead
+ 68 |         if result == .unspecified || result == .proceed {
+ 69 |             completion(.success)
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[105 / 134] Starscream
+[114 / 136] LegacyRegressionTests-product
+[130 / 181]
+[136 / 181]
+[138 / 181]
+[141 / 181]
+[142 / 181]
+[144 / 181]
+[145 / 181]
+[146 / 181]
+[147 / 181]
+[159 / 181] LegacyRegressionTests-product
+[169 / 181] LegacyRegressionTests-product
+[171 / 181] AuthorizedWriteTests-product
+[173 / 181] LegacyRegressionTests-product
+[179 / 181] AuthorizedWriteTests-product
+Build complete! (13.07秒)
+Test Suite 'All tests' started at 0008-10-30 03:55:25.579.
+Test Suite 'LegacyRegressionTests.xctest' started at 0008-10-30 03:55:25.581.
+Test Suite 'CompressionTests' started at 0008-10-30 03:55:25.581.
+Test Case '-[LegacyRegressionTests.CompressionTests testBasic]' started.
+Test Case '-[LegacyRegressionTests.CompressionTests testBasic]' passed (0.001 seconds).
+Test Case '-[LegacyRegressionTests.CompressionTests testHugeData]' started.
+Test Case '-[LegacyRegressionTests.CompressionTests testHugeData]' passed (0.009 seconds).
+Test Suite 'CompressionTests' passed at 0008-10-30 03:55:25.591.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.010 (0.010) seconds
+Test Suite 'FuzzingTests' started at 0008-10-30 03:55:25.591.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase1]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase1]' passed (0.002 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase10]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase10]' passed (0.000 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase11]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase11]' passed (0.000 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase12]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase12]' passed (0.000 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase13]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase13]' passed (0.000 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase14]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase14]' passed (0.022 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase15]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase15]' passed (0.022 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase2]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase2]' passed (0.001 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase3]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase3]' passed (0.000 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase4]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase4]' passed (0.000 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase5]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase5]' passed (0.000 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase6]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase6]' passed (0.022 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase7]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase7]' passed (0.022 seconds).
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase9]' started.
+Test Case '-[LegacyRegressionTests.FuzzingTests testCase9]' passed (0.001 seconds).
+Test Suite 'FuzzingTests' passed at 0008-10-30 03:55:25.686.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.094 (0.095) seconds
+Test Suite 'LegacyRegressionTests.xctest' passed at 0008-10-30 03:55:25.686.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.103 (0.105) seconds
+Test Suite 'All tests' passed at 0008-10-30 03:55:25.686.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.103 (0.107) seconds
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+reason:  code: 1000
+Test Suite 'All tests' started at 0008-10-30 03:55:25.993.
+Test Suite 'AuthorizedWriteTests.xctest' started at 0008-10-30 03:55:25.994.
+Test Suite 'AuthorizedWriteTests' started at 0008-10-30 03:55:25.994.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCallbackCanReenterCancellationOutsideLocks]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCallbackCanReenterCancellationOutsideLocks]' passed (0.001 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCancelAfterHandoffIsUnknownAndNeverResubmits]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCancelAfterHandoffIsUnknownAndNeverResubmits]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCancelBeforeHandoffPreventsAuthorityAndWrite]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCancelBeforeHandoffPreventsAuthorityAndWrite]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCompressionFailsClosedBeforeStatefulPreparation]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testCompressionFailsClosedBeforeStatefulPreparation]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testDeniedAuthorityNeverHandsOff]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testDeniedAuthorityNeverHandsOff]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testDisconnectDuringPreparationRejectsOldAndNewWrites]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testDisconnectDuringPreparationRejectsOldAndNewWrites]' passed (0.001 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testDisconnectedAndUnqualifiedTransportFailClosed]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testDisconnectedAndUnqualifiedTransportFailClosed]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testFinalAuthorizationFollowsTransportLockWait]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testFinalAuthorizationFollowsTransportLockWait]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testFramePreparationPrecedesFinalAuthorization]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testFramePreparationPrecedesFinalAuthorization]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testInlineTransportCallbackCanReenterEngineWithoutDeadlock]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testInlineTransportCallbackCanReenterEngineWithoutDeadlock]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testLegacyWriteContinuesWithoutAuthorization]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testLegacyWriteContinuesWithoutAuthorization]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testMissingAndDuplicateHandoffsFailWithoutDuplicateBytes]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testMissingAndDuplicateHandoffsFailWithoutDuplicateBytes]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testQueuedCancellationPreventsBytesAndCompletesOnce]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testQueuedCancellationPreventsBytesAndCompletesOnce]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testReconnectedEngineNeverReplaysOldGeneration]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testReconnectedEngineNeverReplaysOldGeneration]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testStopCancelsDequeuedWriteWhileItWaitsForAuthority]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testStopCancelsDequeuedWriteWhileItWaitsForAuthority]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testThrowBeforeTransportAcceptancePreservesKnownFailure]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testThrowBeforeTransportAcceptancePreservesKnownFailure]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testTransportFailureAfterAcceptanceHasUnknownOutcome]' started.
+Test Case '-[AuthorizedWriteTests.AuthorizedWriteTests testTransportFailureAfterAcceptanceHasUnknownOutcome]' passed (0.103 seconds).
+Test Suite 'AuthorizedWriteTests' passed at 0008-10-30 03:55:26.103.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.108 (0.109) seconds
+Test Suite 'HandshakeSecurityTests' started at 0008-10-30 03:55:26.103.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testMissingMalformedDuplicateAndWrongAcceptCannotConnect]' started.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testMissingMalformedDuplicateAndWrongAcceptCannotConnect]' passed (0.001 seconds).
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testRFCHandshakeAndCaseInsensitiveHTTPFields]' started.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testRFCHandshakeAndCaseInsensitiveHTTPFields]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostBracketsIPv6WithoutDuplicatingBrackets]' started.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostBracketsIPv6WithoutDuplicatingBrackets]' passed (0.002 seconds).
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostExcludesUserInfoPathQueryAndFragment]' started.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostExcludesUserInfoPathQueryAndFragment]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostOmitsImplicitAndExplicitDefaultPorts]' started.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostOmitsImplicitAndExplicitDefaultPorts]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostPreservesExplicitCaseInsensitiveOverride]' started.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostPreservesExplicitCaseInsensitiveOverride]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostPreservesNonDefaultPorts]' started.
+Test Case '-[AuthorizedWriteTests.HandshakeSecurityTests testUpgradeHostPreservesNonDefaultPorts]' passed (0.000 seconds).
+Test Suite 'HandshakeSecurityTests' passed at 0008-10-30 03:55:26.108.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'TCPAuthorizedWriteTests' started at 0008-10-30 03:55:26.108.
+Test Case '-[AuthorizedWriteTests.TCPAuthorizedWriteTests testActualTCPHandoffRejectsDeniedBytesAndSendsExactApprovedBytes]' started.
+Test Case '-[AuthorizedWriteTests.TCPAuthorizedWriteTests testActualTCPHandoffRejectsDeniedBytesAndSendsExactApprovedBytes]' passed (0.006 seconds).
+Test Case '-[AuthorizedWriteTests.TCPAuthorizedWriteTests testCancellationAfterActualTCPAcceptanceReportsUnknown]' started.
+Test Case '-[AuthorizedWriteTests.TCPAuthorizedWriteTests testCancellationAfterActualTCPAcceptanceReportsUnknown]' passed (0.002 seconds).
+Test Case '-[AuthorizedWriteTests.TCPAuthorizedWriteTests testDisconnectedTCPContextCannotAuthorizeOrWrite]' started.
+Test Case '-[AuthorizedWriteTests.TCPAuthorizedWriteTests testDisconnectedTCPContextCannotAuthorizeOrWrite]' passed (0.002 seconds).
+Test Suite 'TCPAuthorizedWriteTests' passed at 0008-10-30 03:55:26.118.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.010 (0.010) seconds
+Test Suite 'TCPGenerationTests' started at 0008-10-30 03:55:26.118.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testActualTCPReceiveLoopReconnectsOnSameTransport]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testActualTCPReceiveLoopReconnectsOnSameTransport]' passed (0.002 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testBlockedEventCallbackDoesNotAddWriterWaitAfterAuthorization]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testBlockedEventCallbackDoesNotAddWriterWaitAfterAuthorization]' passed (0.002 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testBuiltInHTTPParsersResetIncompletePriorHandshake]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testBuiltInHTTPParsersResetIncompletePriorHandshake]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testCurrentTLSVerificationPreservesSuccessAndFailure]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testCurrentTLSVerificationPreservesSuccessAndFailure]' passed (0.001 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testDeferredOldHTTPAndFrameCallbacksCannotActivateOrPublishOnNewSession]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testDeferredOldHTTPAndFrameCallbacksCannotActivateOrPublishOnNewSession]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testDisconnectBeforeHandshakeRetiresTransportAndAllowsFollowingStart]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testDisconnectBeforeHandshakeRetiresTransportAndAllowsFollowingStart]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testDisconnectRetiresReadLoopAndCannotRestoreWriteContext]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testDisconnectRetiresReadLoopAndCannotRestoreWriteContext]' passed (0.001 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testForceStopDropsQueuedNonterminalEventsButRetainsCurrentError]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testForceStopDropsQueuedNonterminalEventsButRetainsCurrentError]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testForceStopRejectsDeferredParserCallbacksBeforeFollowingStart]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testForceStopRejectsDeferredParserCallbacksBeforeFollowingStart]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testGracefulStopCannotBeReopenedByDeferredHandshakeWhileCloseWaits]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testGracefulStopCannotBeReopenedByDeferredHandshakeWhileCloseWaits]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testOldCloseCompletionCannotDisconnectReplacement]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testOldCloseCompletionCannotDisconnectReplacement]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testOldCloseContextCannotWriteBytesToActualReplacementTCP]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testOldCloseContextCannotWriteBytesToActualReplacementTCP]' passed (0.002 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testQueuedErrorCannotSurviveReplacementSession]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testQueuedErrorCannotSurviveReplacementSession]' passed (0.108 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testQueuedFramerRetainsOriginalDelegateAndResetsPartialBytes]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testQueuedFramerRetainsOriginalDelegateAndResetsPartialBytes]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testQueuedWebSocketEventsAreRejectedAfterReplacementSession]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testQueuedWebSocketEventsAreRejectedAfterReplacementSession]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testReconnectWaitsForAlreadyAdmittedCallbackAndRejectsItsContinuation]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testReconnectWaitsForAlreadyAdmittedCallbackAndRejectsItsContinuation]' passed (0.057 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testRetiredStateReadViabilityAndPathCallbacksCannotAffectReplacement]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testRetiredStateReadViabilityAndPathCallbacksCannotAffectReplacement]' passed (0.002 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testRetiredTLSVerificationCompletesExactlyOnceWithoutObsoleteFailure]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testRetiredTLSVerificationCompletesExactlyOnceWithoutObsoleteFailure]' passed (0.001 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testStartDuringQueuedCloseRejectsOldControlFrameOnReplacement]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testStartDuringQueuedCloseRejectsOldControlFrameOnReplacement]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testStopAndReconnectWhileFinalAuthorityWaitsCancelsWithoutLockInversion]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testStopAndReconnectWhileFinalAuthorityWaitsCancelsWithoutLockInversion]' passed (0.000 seconds).
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testTerminalErrorStillDeliversBeforeReplacementStarts]' started.
+Test Case '-[AuthorizedWriteTests.TCPGenerationTests testTerminalErrorStillDeliversBeforeReplacementStarts]' passed (0.000 seconds).
+Test Suite 'TCPGenerationTests' passed at 0008-10-30 03:55:26.299.
+	 Executed 21 tests, with 0 failures (0 unexpected) in 0.179 (0.181) seconds
+Test Suite 'AuthorizedWriteTests.xctest' passed at 0008-10-30 03:55:26.299.
+	 Executed 48 tests, with 0 failures (0 unexpected) in 0.300 (0.305) seconds
+Test Suite 'All tests' passed at 0008-10-30 03:55:26.299.
+	 Executed 48 tests, with 0 failures (0 unexpected) in 0.300 (0.306) seconds
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

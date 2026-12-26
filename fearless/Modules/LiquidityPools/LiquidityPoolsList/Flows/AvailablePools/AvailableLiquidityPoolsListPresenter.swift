@@ -85,8 +85,7 @@ extension AvailableLiquidityPoolsListPresenter: LiquidityPoolsListViewOutput {
 
         let reserves = reserves?.value?.first(where: { $0.poolId == liquidityPair.pairId })
         let reservesAddress = liquidityPair.reservesId
-            .flatMap { try? Data(hexStringSSF: $0) }
-            .flatMap { try? AddressFactory.address(for: $0, chain: chain) }
+            .flatMap { try? LiquidityPoolReservesId.address(from: $0, chain: chain) }
         let apyInfo = apy?.first(where: { $0.poolId == reservesAddress })
 
         let assetIdPair = AssetIdPair(baseAssetIdCode: liquidityPair.baseAssetId, targetAssetIdCode: liquidityPair.targetAssetId)
@@ -150,10 +149,14 @@ extension AvailableLiquidityPoolsListPresenter: AvailableLiquidityPoolsListInter
 
     func didReceivePoolsReservesError(error: Error) {
         logger.customError(error)
+        reserves = reserves ?? CachedStorageResponse(value: [], type: .remote)
+        provideViewModel()
     }
 
     func didReceivePoolsApyError(error: Error) {
         logger.customError(error)
+        apy = apy ?? []
+        provideViewModel()
     }
 }
 

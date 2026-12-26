@@ -37,7 +37,8 @@ protocol RelaychainStakingLocalStorageSubscriber where Self: AnyObject {
     ) -> AnySingleValueProvider<TotalRewardItem>?
 
     func subscribeStashItemProvider(
-        for address: AccountAddress
+        for address: AccountAddress,
+        chainId: ChainModel.Id
     ) -> StreamableProvider<StashItem>?
 
     func subscribeToPoolMembers(
@@ -471,9 +472,10 @@ extension RelaychainStakingLocalStorageSubscriber {
     }
 
     func subscribeStashItemProvider(
-        for address: AccountAddress
+        for address: AccountAddress,
+        chainId: ChainModel.Id
     ) -> StreamableProvider<StashItem>? {
-        let provider = stakingLocalSubscriptionFactory.getStashItemProvider(for: address)
+        let provider = stakingLocalSubscriptionFactory.getStashItemProvider(for: address, chainId: chainId)
 
         let changesClosure: ([DataProviderChange<StashItem>]) -> Void = { [weak self] changes in
             let stashItem = changes.reduceToLastChange()

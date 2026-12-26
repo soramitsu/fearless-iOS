@@ -1,5 +1,5 @@
 import Foundation
-import WalletConnectSign
+import FearlessWalletConnect
 import SSFModels
 
 protocol WalletConnectProposalViewModelFactory {
@@ -26,12 +26,16 @@ protocol WalletConnectProposalViewModelFactory {
 final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalViewModelFactory {
     private let walletConnectModelFactory: WalletConnectModelFactory
     private let status: WalletConnectProposalPresenter.SessionStatus
+    private let verification: WalletConnectVerification?
+    private var activeExpiryDate: String?
 
     init(
         status: WalletConnectProposalPresenter.SessionStatus,
+        verification: WalletConnectVerification? = nil,
         walletConnectModelFactory: WalletConnectModelFactory
     ) {
         self.status = status
+        self.verification = verification
         self.walletConnectModelFactory = walletConnectModelFactory
     }
 
@@ -41,7 +45,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         wallets: [MetaAccountModel],
         locale: Locale
     ) throws -> WalletConnectProposalViewModel {
-        let dApp = createDAppViewModel(from: proposal)
+        let dApp = createDAppViewModel(from: proposal, locale: locale)
 
         let requiredNetworks = try createNetworksViewModel(
             from: proposal.requiredNamespaces,
@@ -71,8 +75,20 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
 
         let walletCellViewModels = createWalletsCellModels(from: wallets, forActiveSession: false)
 
+        // What WalletConnect Verify reports about the app, right below it.
+        let verificationCell = verification.map { verification in
+            WalletConnectProposalCellModel.dAppInfo(
+                WalletConnectProposalCellModel.DetailsViewModel(
+                    title: R.string.localizable.walletConnectVerifyTitle(preferredLanguages: locale.rLanguages),
+                    subtitle: verification.title(for: locale),
+                    icon: nil
+                )
+            )
+        }
+
         let infoCells = [
             WalletConnectProposalCellModel.dAppInfo(dApp),
+            verificationCell,
             WalletConnectProposalCellModel(requiredNetworksViewModel: requiredNetworks),
             WalletConnectProposalCellModel(requiredExpandableViewModel: requiredExpandable),
             WalletConnectProposalCellModel(optionalNetworksCaseViewModel: optionalNetworks),
@@ -96,7 +112,8 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
     ) throws -> WalletConnectProposalViewModel {
         let dApp = WalletConnectProposalCellModel.DetailsViewModel(
             title: session.peer.name,
-            subtitle: URL(string: session.peer.url)?.host ?? session.peer.url,
+            subtitle: WalletConnectVerification.host(of: session.peer.url)
+                ?? R.string.localizable.commonNotAvailableShort(preferredLanguages: locale.rLanguages),
             icon: RemoteImageViewModel(string: session.peer.url)
         )
 
@@ -125,6 +142,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         let cells = [infoCells, walletCellViewModels].reduce([], +)
 
         let dateString = DateFormatter.connectionExpiry.value(for: locale).string(from: session.expiryDate)
+        activeExpiryDate = dateString
 
         return WalletConnectProposalViewModel(
             indexPath: nil,
@@ -162,18 +180,19 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         return WalletConnectProposalViewModel(
             indexPath: indexPath,
             cells: updatedCells,
-            expiryDate: nil
+            expiryDate: activeExpiryDate
         )
     }
 
     // MARK: - Private methods
 
     private func createDAppViewModel(
-        from proposal: Session.Proposal
+        from proposal: Session.Proposal, locale: Locale
     ) -> WalletConnectProposalCellModel.DetailsViewModel {
         WalletConnectProposalCellModel.DetailsViewModel(
             title: proposal.proposer.name,
-            subtitle: URL(string: proposal.proposer.url)?.host ?? proposal.proposer.url,
+            subtitle: (verification ?? .unverified).website(claimed: proposal.proposer.url)
+                ?? R.string.localizable.commonNotAvailableShort(preferredLanguages: locale.rLanguages),
             icon: RemoteImageViewModel(string: proposal.proposer.icons.first)
         )
     }

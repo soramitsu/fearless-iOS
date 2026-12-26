@@ -1,10 +1,13 @@
 import UIKit
+import Kingfisher
 
 class NftHeaderCell: UICollectionViewCell {
     enum LayoutConstants {
         static let imageSize: CGFloat = 152.0
         static let labelFont: UIFont = .p1Paragraph
     }
+
+    private var imageViewModel: ImageViewModelProtocol?
 
     let imageView: UIImageView = {
         let imageView = UIImageView()
@@ -31,6 +34,21 @@ class NftHeaderCell: UICollectionViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        retireImage()
+        titleLabel.text = nil
+    }
+
+    private func retireImage() {
+        imageViewModel?.cancel(on: imageView)
+        imageViewModel = nil
+        imageView.kf.cancelDownloadTask()
+        // Clearing the source invalidates callbacks already queued for the main thread.
+        imageView.kf.setImage(with: nil as Source?)
+        imageView.image = nil
+    }
+
     private func setupSubviews() {
         addSubview(imageView)
         addSubview(titleLabel)
@@ -51,6 +69,8 @@ class NftHeaderCell: UICollectionViewCell {
     }
 
     func bind(cellModel: NftHeaderCellViewModel) {
+        retireImage()
+        imageViewModel = cellModel.imageViewModel
         if let imageViewModel = cellModel.imageViewModel {
             imageViewModel.loadImage(on: imageView, targetSize: CGSize(width: LayoutConstants.imageSize, height: LayoutConstants.imageSize), animated: true, cornerRadius: 0)
         } else {

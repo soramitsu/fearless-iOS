@@ -10,7 +10,9 @@
 
 typedef NS_ENUM(NSUInteger, SNKeyFactoryError) {
     SNKeyFactoryErrorInvalidSeed,
-    SNKeyFactoryErrorInvalidChaincode
+    SNKeyFactoryErrorInvalidChaincode,
+    SNKeyFactoryErrorInvalidKeypair,
+    SNKeyFactoryErrorInvalidPublicKey
 };
 
 @protocol SNKeyFactoryProtocol

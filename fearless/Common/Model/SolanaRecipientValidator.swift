@@ -22,9 +22,6 @@ enum SolanaRecipientValidator {
         SolanaTransferTransactionBuilder.token2022ProgramAddress
     ]
 
-    /// The size of an SPL token account, whose rent a transfer pays when it opens one.
-    static let tokenAccountDataLength = 165
-
     /// Returns the normalized address and its account as the chain has it (nil if it does not
     /// exist yet), or throws the reason the address cannot receive this transfer.
     static func validateRecipientAddress(
@@ -58,6 +55,43 @@ enum SolanaRecipientValidator {
     }
 }
 
+extension SolanaTokenPaymentAccounts {
+    /// Admit plain mints only. A parsed balance alone cannot rule out fees, transfer
+    /// hooks, a frozen account or a classic associated account whose owner changed.
+    func validate(
+        program: SolanaTokenProgram, mintAddress: String, decimals: Int,
+        sender: String, recipient: String, plan: SolanaTokenPlan
+    ) throws {
+        guard mint.program == program.programAddress,
+              mint.bytes.count == 82, mint.bytes[44] == decimals, mint.bytes[45] == 1 else {
+            throw SolanaTransferRefusal.unsupportedTokenProgram
+        }
+
+        let mintKey = try SolanaTransferTransactionBuilder.decodePublicKey(mintAddress, error: .invalidMint)
+        func validateAccount(_ account: Account, wallet: String) throws {
+            let owner = try SolanaTransferTransactionBuilder.decodePublicKey(wallet, error: .invalidWallet)
+            let bytes = account.bytes
+            let immutableOwner = program == .token2022 && bytes.count == 170 &&
+                bytes.suffix(5).elementsEqual([2, 7, 0, 0, 0])
+            guard account.program == program.programAddress, bytes.count == 165 || immutableOwner,
+                  bytes.prefix(32) == mintKey, bytes[32 ..< 64] == owner,
+                  bytes[108] == 1, bytes[109 ..< 113].allSatisfy({ $0 == 0 }) else {
+                throw SolanaTransferRefusal.unsupportedTokenProgram
+            }
+        }
+
+        guard sources.count == plan.debits.count else { throw SolanaTransferRefusal.unsupportedTokenProgram }
+        for (source, debit) in zip(sources, plan.debits) {
+            try validateAccount(source, wallet: sender)
+            let available = source.bytes[64 ..< 72].reversed().reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+            guard available >= debit.units else { throw SolanaTransferRefusal.insufficientTokenBalance }
+        }
+        if let destination {
+            try validateAccount(destination, wallet: recipient)
+        }
+    }
+}
+
 struct SolanaValidatedRecipient: Equatable {
     let address: String
     /// nil when the account does not exist yet.
@@ -81,10 +115,9 @@ enum SolanaTransferRefusal: Error, Equatable {
     /// transfer opens.
     case insufficientSol
     case insufficientTokenBalance
-    /// The wallet holds the amount only across several token accounts of the mint, and one
-    /// transfer moves tokens out of one account.
+    /// The amount needs more token accounts than one payment supports.
     case tokenBalanceSplit
-    /// The token is held under a program this version cannot send yet (Token-2022).
+    /// The mint or the token accounts could not be verified for a plain transfer.
     case unsupportedTokenProgram
 }
 
@@ -219,9 +252,7 @@ extension SolanaTransferRefusal: ErrorContentConvertible {
                 message: NSLocalizedString(
                     "solana.transfer.token_balance_split.message",
                     bundle: bundle,
-                    value: "Your balance of this token is split across several token accounts, and none " +
-                        "of them holds this amount alone. Send a smaller amount first, then send the rest. " +
-                        "Nothing was sent.",
+                    value: "This payment needs more than 16 token accounts. Try a smaller amount. Nothing was sent.",
                     comment: ""
                 )
             )
@@ -236,8 +267,7 @@ extension SolanaTransferRefusal: ErrorContentConvertible {
                 message: NSLocalizedString(
                     "solana.transfer.token_program_unsupported.message",
                     bundle: bundle,
-                    value: "This version can send SOL and standard SPL tokens. This token uses Token-2022, " +
-                        "which isn't supported yet. It stays in your wallet, and you can still receive it.",
+                    value: "We couldn't verify a standard SPL or plain Token-2022 transfer. Nothing was sent.",
                     comment: ""
                 )
             )

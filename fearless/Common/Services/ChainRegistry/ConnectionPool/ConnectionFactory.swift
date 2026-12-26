@@ -21,7 +21,15 @@ final class FailoverChainConnection: JSONRPCEngine, WebSocketEngineDelegate {
     private weak var externalDelegate: WebSocketEngineDelegate?
 
     private var currentConnection: WebSocketEngine?
-    private var failedUrls: Set<URL> = []
+    private let stateLock = NSLock()
+    private var reportedState: WebSocketEngine.State = .notConnected
+
+    // A screen may be opened after the engine has already delivered its last transition.
+    var connectionState: WebSocketEngine.State {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return reportedState
+    }
 
     var connectionName: String? {
         get { currentConnection?.connectionName }
@@ -101,6 +109,10 @@ final class FailoverChainConnection: JSONRPCEngine, WebSocketEngineDelegate {
         currentConnection?.cancelForIdentifier(identifier, writeAuthorization: writeAuthorization)
     }
 
+    func cancelQueuedRequest(_ identifier: UInt16) -> Bool {
+        currentConnection?.cancelQueuedRequest(identifier) ?? false
+    }
+
     func generateRequestId() -> UInt16 {
         currentConnection?.generateRequestId() ?? 0
     }
@@ -121,6 +133,10 @@ final class FailoverChainConnection: JSONRPCEngine, WebSocketEngineDelegate {
         currentConnection?.connectIfNeeded()
     }
 
+    func retryNow() {
+        currentConnection?.retryNow()
+    }
+
     func disconnectIfNeeded() {
         currentConnection?.disconnectIfNeeded()
     }
@@ -134,22 +150,38 @@ final class FailoverChainConnection: JSONRPCEngine, WebSocketEngineDelegate {
         from oldState: WebSocketEngine.State,
         to newState: WebSocketEngine.State
     ) {
-        externalDelegate?.webSocketDidChangeState(engine: engine, from: oldState, to: newState)
+        // Transport upgrades alone do not establish that a wallet RPC can be served.
+        let visibleState: WebSocketEngine.State
+        if case .connected = newState, engine.pingInterval > 0, !engine.hasReceivedRPCResponse {
+            visibleState = .connecting(attempt: 0)
+        } else {
+            visibleState = newState
+        }
+        stateLock.lock()
+        reportedState = visibleState
+        stateLock.unlock()
+        externalDelegate?.webSocketDidChangeState(engine: engine, from: oldState, to: visibleState)
 
         guard let previousUrl = engine.url else {
             return
         }
 
-        switch newState {
-        case .connected:
-            failedUrls.removeAll()
-        case let .waitingReconnection(attempt: attempt):
-            if attempt > NetworkConstants.websocketReconnectAttemptsLimit {
-                rotateConnection(ignoring: previousUrl)
-            }
-        default:
-            break
+        if case let .waitingReconnection(attempt) = newState,
+           attempt > NetworkConstants.websocketReconnectAttemptsLimit {
+            rotateConnection(ignoring: previousUrl)
         }
+    }
+
+    func webSocketDidReceiveFirstResponse(engine: WebSocketEngine) {
+        stateLock.lock()
+        let previous = reportedState
+        guard case .connecting = previous else {
+            stateLock.unlock()
+            return
+        }
+        reportedState = .connected
+        stateLock.unlock()
+        externalDelegate?.webSocketDidChangeState(engine: engine, from: previous, to: .connected)
     }
 }
 
@@ -182,21 +214,13 @@ private extension FailoverChainConnection {
     }
 
     func nextAvailableURL(ignoring ignoredURL: URL?) -> URL? {
-        urls.first { url in
-            url != ignoredURL && !failedUrls.contains(url)
-        }
+        // A node may accept an upgrade and subsequently fail every health check.
+        // Continue around the whole list even after a successful handshake.
+        guard let ignoredURL, let index = urls.firstIndex(of: ignoredURL) else { return urls.first }
+        return (urls[(index + 1)...].first { $0 != ignoredURL }) ?? urls[..<index].first { $0 != ignoredURL }
     }
 
     func rotateConnection(ignoring ignoredURL: URL?) {
-        if let ignoredURL {
-            failedUrls.insert(ignoredURL)
-        }
-
-        if nextAvailableURL(ignoring: ignoredURL) == nil {
-            // Failed nodes may recover. Start another cycle instead of leaving
-            // every earlier candidate permanently excluded after an outage.
-            failedUrls.removeAll()
-        }
         guard let nextURL = nextAvailableURL(ignoring: ignoredURL) else {
             return
         }
@@ -221,9 +245,12 @@ protocol ConnectionFactoryProtocol {
 
 final class ConnectionFactory {
     private let logger: SDKLoggerProtocol
-    private lazy var processingQueue: DispatchQueue = {
-        DispatchQueue(label: "jp.co.soramitsu.fearless.wallet.ws.processing", qos: .userInitiated)
-    }()
+    /// Not lazy: connections are created on several threads. Making the queue on first use there could release it once
+    /// too often, and the app then crashed when the last connection using it closed.
+    private let processingQueue = DispatchQueue(
+        label: "jp.co.soramitsu.fearless.wallet.ws.processing",
+        qos: .userInitiated
+    )
 
     init(logger: SDKLoggerProtocol) {
         self.logger = logger

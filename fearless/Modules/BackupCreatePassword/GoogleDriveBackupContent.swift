@@ -27,6 +27,10 @@ struct GoogleDriveBackupContent {
             throw reason
         }
 
+        guard accounts.allSatisfy({ $0.matchesWallet(wallet) }) else {
+            throw BackupCreatePasswordError.incompleteBackupMaterial
+        }
+
         guard let substrate = accounts.first(where: {
             Self.isWalletOwnAccount($0.account, of: wallet, ethereumBased: false)
         }) else {

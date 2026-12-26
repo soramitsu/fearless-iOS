@@ -2,12 +2,13 @@ import Foundation
 import SSFModels
 
 enum UniversalWalletRegistry {
-    static let bitcoinMainnetIndexerBaseURL = URL(string: "https://mempool.space/api")!
-    static let bitcoinTestnetIndexerBaseURL = URL(string: "https://mempool.space/testnet/api")!
+    /// The Esplora service the wallet asks first, as web and Android do.
+    static let bitcoinMainnetIndexerBaseURL = URL(string: "https://blockstream.info/api")!
+    static let bitcoinTestnetIndexerBaseURL = URL(string: "https://blockstream.info/testnet/api")!
     /// A second public Esplora service. Balances, fee estimates and broadcasts fail over to it
-    /// when mempool.space is unreachable or rate limits the app.
-    static let bitcoinMainnetFallbackIndexerBaseURL = URL(string: "https://blockstream.info/api")!
-    static let bitcoinTestnetFallbackIndexerBaseURL = URL(string: "https://blockstream.info/testnet/api")!
+    /// when blockstream.info is unreachable or rate limits the app.
+    static let bitcoinMainnetFallbackIndexerBaseURL = URL(string: "https://mempool.space/api")!
+    static let bitcoinTestnetFallbackIndexerBaseURL = URL(string: "https://mempool.space/testnet/api")!
     static let bitcoinIconURL = URL(
         string: "https://bitcoin.org/img/icons/logotop.svg"
     )!
@@ -89,7 +90,7 @@ enum UniversalWalletRegistry {
         )
         let indexerNode = ChainNodeModel(
             url: bitcoinMainnet.indexerBaseURL,
-            name: "Mempool.space Public API",
+            name: "Blockstream.info Public API",
             apikey: nil
         )
         let history = ChainModel.BlockExplorer(
@@ -278,6 +279,7 @@ enum UniversalWalletRegistry {
     static let taira = IrohaNetwork(
         id: "taira-testnet",
         chainId: "iroha3-taira",
+        protocolChainId: "fc56984b-2be7-431d-840e-21514d1883f0",
         chainDiscriminant: 369,
         toriiBaseURL: URL(string: "https://taira.sora.org")!,
         enabledByDefault: true,
@@ -289,14 +291,11 @@ enum UniversalWalletRegistry {
     /// reviewed `../iroha` `optimizations` revision `d8544f1d4d3a` and are
     /// revalidated against Torii before a balance is accepted.
     ///
-    /// Taira's canonical XOR uses an unconstrained Iroha `NumericSpec`. The
-    /// wallet's fixed-point adapter therefore uses Iroha's maximum permitted
-    /// decimal scale so every valid wire quantity remains exact. The distinct
-    /// scale-9 `xor#sora.universal` definition is discovered as a separate
-    /// held asset and must never replace this native XOR identity.
+    /// Torii publishes a fixed scale of nine for this exact definition. Other
+    /// XOR aliases identify separate assets and retain their own metadata.
     static let tairaNativeXorAssetDefinitionId = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"
     static let tairaNativeXorAlias = "xor#universal"
-    static let tairaNativeXorPrecision: UInt16 = 28
+    static let tairaNativeXorPrecision: UInt16 = 9
     static let tairaChainIconURL = URL(
         string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/SORA.svg"
     )!
@@ -304,9 +303,23 @@ enum UniversalWalletRegistry {
         string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/tokens/coloured/XOR.svg"
     )!
 
-    static let tairaChainModel: ChainModel = {
+    // Stable Nexus storage identifiers preserve existing wallets across the Minamoto launch.
+    static let minamotoNativeXorAssetDefinitionId = "6QkzMtaz7jvBUWnMcuqmR59X4JU2"
+    static let tairaChainModel = irohaChainModel(taira, name: "SORA Taira Testnet")
+    static let minamotoChainModel = irohaChainModel(nexus, name: "SORA Minamoto Mainnet")
+
+    static func irohaNetwork(for chainId: String) -> IrohaNetwork? {
+        switch UniversalWalletChainAccountSupport.canonicalChainId(for: chainId) {
+        case taira.chainId: return taira
+        case nexus.chainId: return nexus
+        default: return nil
+        }
+    }
+
+    private static func irohaChainModel(_ network: IrohaNetwork, name: String) -> ChainModel {
+        let assetId = network.nativeXorId
         let asset = AssetModel(
-            id: tairaNativeXorAssetDefinitionId,
+            id: assetId,
             name: "SORA XOR",
             symbol: "XOR",
             precision: tairaNativeXorPrecision,
@@ -323,31 +336,33 @@ enum UniversalWalletRegistry {
             coingeckoPriceId: nil
         )
         let toriiNode = ChainNodeModel(
-            url: taira.toriiBaseURL!,
-            name: "Taira Torii",
+            url: network.toriiBaseURL!,
+            name: network == taira ? "Taira Torii" : "Minamoto Torii",
             apikey: nil
         )
         let history = ChainModel.BlockExplorer(
             // History routing is selected by the canonical Iroha chain ID.
             // `subsquid` is only a persisted carrier accepted by SSFModels.
             type: "subsquid",
-            url: taira.toriiBaseURL!
+            url: network.toriiBaseURL!
         )
 
         return ChainModel(
-            rank: 2,
-            disabled: false,
-            chainId: taira.chainId,
+            rank: network == taira ? 2 : 4,
+            // Minamoto is a read-only network: balance, history and receive. Its
+            // send gate is `IrohaNetwork.enabledByDefault` and stays closed.
+            disabled: !(network.enabledByDefault || network.features.contains("receive")),
+            chainId: network.chainId,
             parentId: nil,
             paraId: nil,
-            name: "Taira Testnet",
+            name: name,
             assets: [asset],
             xcm: nil,
             nodes: [toriiNode],
             addressPrefix: 0,
             types: nil,
             icon: tairaChainIconURL,
-            options: [.testnet],
+            options: network == taira ? [.testnet] : nil,
             externalApi: ChainModel.ExternalApiSet(
                 staking: nil,
                 history: history,
@@ -359,21 +374,50 @@ enum UniversalWalletRegistry {
             iosMinAppVersion: nil,
             identityChain: nil
         )
+    }
+
+    // The v13 feed still disables -3 and supplies mainnet pricing and explorer metadata.
+    // Keep the testnet entry independent of the legacy TON Connect environment preference.
+    static let tonTestnetChainModel: ChainModel = {
+        let origin = TonAPIClientFactory.canonicalTestnetOrigin
+        let icons = "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/"
+        let asset = AssetModel(
+            id: tonNativeAssetId, name: "Toncoin", symbol: "TON", precision: 9,
+            icon: URL(string: icons + "tokens/coloured/TON.svg"), currencyId: nil,
+            color: "0098EA", isUtility: true, isNative: true, staking: nil, purchaseProviders: nil,
+            type: .normal, ethereumType: nil, priceProvider: nil, coingeckoPriceId: nil
+        )
+        return ChainModel(
+            rank: nil, disabled: false, chainId: TonChainSelection.testnetChainId, parentId: nil, paraId: nil,
+            name: "TON Testnet", assets: [asset], xcm: nil,
+            nodes: [ChainNodeModel(url: origin, name: "TonAPI Testnet", apikey: nil)],
+            addressPrefix: 0, types: nil, icon: URL(string: icons + "chains/white/tonchain.svg"),
+            options: [.testnet],
+            externalApi: .init(explorers: [
+                .init(type: .unknown, types: [.tx], url: "https://testnet.tonviewer.com/transaction/{value}"),
+                .init(type: .unknown, types: [.account], url: "https://testnet.tonviewer.com/{value}")
+            ]),
+            selectedNode: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil
+        )
     }()
 
     static let appOwnedProductionChains = [
+        tonTestnetChainModel,
         bitcoinMainnetChainModel,
         tairaChainModel,
-        solanaMainnetChainModel
+        solanaMainnetChainModel,
+        minamotoChainModel
     ]
 
     static let nexus = IrohaNetwork(
         id: "sora-nexus-mainnet",
         chainId: "sora:nexus:global",
+        protocolChainId: "sora:nexus:global",
         chainDiscriminant: 753,
         toriiBaseURL: URL(string: "https://minamoto.sora.org")!,
+        // Keep the deployment's send gate closed. The receive-only catalog entry is independent.
         enabledByDefault: false,
-        features: ["transfer", "offline-cash", "sccp", "governance"]
+        features: ["receive"]
     )
 
     static let bitcoinMainnetRegistryEntry = makeBitcoinRegistryEntry(bitcoinMainnet)
@@ -411,8 +455,8 @@ enum UniversalWalletRegistry {
         derivationPath: UniversalWalletDerivationPaths.solanaDefault,
         slip44CoinType: 501
     )
-    static let tairaRegistryEntry = makeIrohaRegistryEntry(taira, displayName: "Taira Testnet")
-    static let nexusRegistryEntry = makeIrohaRegistryEntry(nexus, displayName: "SORA Nexus")
+    static let tairaRegistryEntry = makeIrohaRegistryEntry(taira, displayName: tairaChainModel.name)
+    static let nexusRegistryEntry = makeIrohaRegistryEntry(nexus, displayName: minamotoChainModel.name)
     static let chainRegistry = UniversalWalletChainRegistry(
         chains: [
             bitcoinMainnetRegistryEntry,
@@ -427,7 +471,14 @@ enum UniversalWalletRegistry {
 
     struct IrohaNetwork: Equatable {
         let id: String
+        /// Stable chain key used in the local registry, wallet accounts and balance storage.
         let chainId: String
+        /// Configured transaction-envelope identifier. Signing availability is independently gated.
+        let protocolChainId: String
+        var nativeXorId: String {
+            self == UniversalWalletRegistry.nexus ? minamotoNativeXorAssetDefinitionId : tairaNativeXorAssetDefinitionId
+        }
+
         let chainDiscriminant: Int
         let toriiBaseURL: URL?
         let enabledByDefault: Bool
@@ -540,21 +591,19 @@ enum UniversalWalletRegistry {
         _ network: IrohaNetwork,
         displayName: String
     ) -> UniversalWalletChainRegistryEntry {
-        let nativeAsset: UniversalWalletRegistryAsset? = network == taira
-            ? UniversalWalletRegistryAsset(
-                id: tairaNativeXorAssetDefinitionId,
-                symbol: "XOR",
-                decimals: Int(tairaNativeXorPrecision),
-                name: "SORA XOR"
-            )
-            : nil
+        let nativeAsset = UniversalWalletRegistryAsset(
+            id: network.nativeXorId,
+            symbol: "XOR",
+            decimals: Int(tairaNativeXorPrecision),
+            name: "SORA XOR"
+        )
         let endpoints = network.toriiBaseURL.map { toriiBaseURL in
             [
                 UniversalWalletRegistryEndpoint(
                     id: "\(network.id)-torii",
                     kind: .torii,
                     url: toriiBaseURL.absoluteString,
-                    readOnly: false
+                    readOnly: !network.enabledByDefault
                 )
             ]
         } ?? []
@@ -562,9 +611,9 @@ enum UniversalWalletRegistry {
         return UniversalWalletChainRegistryEntry(
             id: network.id,
             ecosystem: .iroha,
-            chainId: network.chainId,
+            chainId: network.protocolChainId,
             displayName: displayName,
-            enabledByDefault: network.enabledByDefault,
+            enabledByDefault: network.features.contains("receive") && !endpoints.isEmpty,
             nativeAsset: nativeAsset,
             derivationPath: UniversalWalletDerivationPaths.irohaDefault,
             slip44CoinType: 617,
@@ -583,15 +632,20 @@ enum UniversalWalletAccountProvisioning {
     /// `passphrase` is the wallet password. A missing network gets the account that password
     /// protects unless `enrollment` keeps the one the words alone open (see
     /// `UniversalWalletPasswordEnrollment`); an account already present is never replaced.
+    ///
+    /// The phrase is in hand here, so the public descriptor of each Bitcoin account the result
+    /// holds is saved to `descriptorStore`: refresh then covers every address without the phrase.
     static func addingMissingAppOwnedAccounts(
         to wallet: MetaAccountModel,
         mnemonic: String,
         passphrase: String = "",
-        enrollment: UniversalWalletPasswordEnrollment = .unchecked
+        enrollment: UniversalWalletPasswordEnrollment = .unchecked,
+        descriptorStore: BitcoinAccountDescriptorStore? = .shared
     ) throws -> MetaAccountModel {
         var accounts = wallet.chainAccounts
         let slots: [UniversalWalletSlot] = [.bitcoinMainnet, .bitcoinTestnet, .ton, .taira]
         for slot in slots {
+            if slot == .taira, wallet.blocksIrohaAccount(UniversalWalletRegistry.taira) { continue }
             guard !accounts.contains(where: {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: slot.chainId)
             }) else { continue }
@@ -612,11 +666,47 @@ enum UniversalWalletAccountProvisioning {
             ))
         }
         let updatedWallet = accounts == wallet.chainAccounts ? wallet : wallet.replacingChainAccounts(accounts)
-        return try addingSolanaMainnetAccount(
+        let result = try addingSolanaMainnetAccount(
             to: updatedWallet,
             mnemonic: mnemonic,
             passphrase: enrollment.passphrase(for: .solana, password: passphrase)
         )
+        if let descriptorStore {
+            recordBitcoinDescriptors(
+                of: result,
+                secret: UniversalWalletSecret(mnemonic: mnemonic, passphrase: passphrase),
+                store: descriptorStore
+            )
+        }
+        return result
+    }
+
+    /// Saves the descriptor of each Bitcoin account of `wallet` that `secret` (with or without its
+    /// passphrase) derives. Accounts from another phrase are left alone.
+    static func recordBitcoinDescriptors(
+        of wallet: MetaAccountModel,
+        secret: UniversalWalletSecret,
+        store: BitcoinAccountDescriptorStore
+    ) {
+        for slot in [UniversalWalletSlot.bitcoinMainnet, .bitcoinTestnet] {
+            guard let network = slot.bitcoinNetwork,
+                  let account = slot.storedAccount(in: wallet),
+                  !store.hasDescriptor(walletId: wallet.metaId, network: network, accountPublicKey: account.publicKey)
+            else {
+                continue
+            }
+            for candidate in secret.candidates {
+                guard let descriptor = try? BitcoinKeyDerivation.deriveAccountDescriptor(
+                    mnemonic: candidate.mnemonic,
+                    passphrase: candidate.passphrase,
+                    network: network
+                ), (try? descriptor.firstReceivePublicKey()) == account.publicKey else {
+                    continue
+                }
+                try? store.save(descriptor, walletId: wallet.metaId)
+                break
+            }
+        }
     }
 
     /// The networks `addingMissingAppOwnedAccounts` would add to `wallet`.
@@ -627,6 +717,8 @@ enum UniversalWalletAccountProvisioning {
                 return !wallet.chainAccounts.contains {
                     UniversalWalletChainAccountSupport.isValidSolanaAccount($0, chainId: slot.chainId)
                 }
+            case .taira where wallet.blocksIrohaAccount(UniversalWalletRegistry.taira):
+                return false
             case .ton where wallet.legacyTonAccount != nil:
                 return false
             default:
@@ -635,6 +727,25 @@ enum UniversalWalletAccountProvisioning {
                 }
             }
         })
+    }
+
+    /// `wallet` with the accounts of `enrolled` for the networks it lacks. `wallet` may be newer than
+    /// the copy `enrolled` was made from: everything it holds is kept, and a wallet with another
+    /// root gets nothing.
+    static func fillingMissingAccounts(
+        in wallet: MetaAccountModel,
+        from enrolled: MetaAccountModel
+    ) -> MetaAccountModel {
+        guard wallet.metaId == enrolled.metaId,
+              wallet.substrateAccountId == enrolled.substrateAccountId,
+              wallet.substratePublicKey == enrolled.substratePublicKey else {
+            return wallet
+        }
+        let additions = missingSlots(in: wallet).compactMap { $0.storedAccount(in: enrolled) }
+        guard !additions.isEmpty else {
+            return wallet
+        }
+        return wallet.replacingChainAccounts(wallet.chainAccounts.union(additions))
     }
 
     static func addingAppOwnedAccounts(
@@ -677,6 +788,10 @@ enum UniversalWalletAccountProvisioning {
         candidatePublicKeys: [Data],
         isStructurallyValid: (ChainAccountModel) -> Bool
     ) throws -> Bool {
+        if let network = UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chainId),
+           wallet.blocksIrohaAccount(network) {
+            throw UniversalWalletRootRecoveryError.existingAccountUsesDifferentPhrase
+        }
         let accounts = wallet.chainAccounts.filter {
             UniversalWalletChainAccountSupport.chainId($0.chainId, matches: chainId)
         }

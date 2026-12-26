@@ -24,10 +24,17 @@ final class SelectedValidatorListRelaychainViewModelState: SelectedValidatorList
     }
 
     func validatorInfoFlow(validatorIndex: Int) -> ValidatorInfoFlow? {
-        .relaychain(validatorInfo: selectedValidatorList[validatorIndex], address: nil)
+        guard let validator = selectedValidatorList[safe: validatorIndex] else { return nil }
+        switch baseFlow {
+        case .poolInitiated, .poolExisting:
+            return .pool(validatorInfo: validator, address: nil)
+        case .relaychainInitiated, .relaychainExisting:
+            return .relaychain(validatorInfo: validator, address: nil)
+        }
     }
 
     func selectValidatorsConfirmFlow() -> SelectValidatorsConfirmFlow? {
+        guard !selectedValidatorList.isEmpty else { return nil }
         switch baseFlow {
         case let .relaychainInitiated(_, maxTargets, state):
             return .relaychainInitiated(targets: selectedValidatorList, maxTargets: maxTargets, bonding: state)
@@ -43,11 +50,10 @@ final class SelectedValidatorListRelaychainViewModelState: SelectedValidatorList
 
 extension SelectedValidatorListRelaychainViewModelState: SelectedValidatorListUserInputHandler {
     func removeItem(at index: Int) {
-        let validator = selectedValidatorList[index]
+        guard selectedValidatorList.indices.contains(index) else { return }
+        let validator = selectedValidatorList.remove(at: index)
 
-        selectedValidatorList.remove(at: index)
-
-        stateListener?.modelStateDidChanged(viewModelState: self)
+        stateListener?.validatorRemovedAtIndex(index, viewModelState: self)
 
         delegate?.didRemove(validatorAddress: validator.address)
     }

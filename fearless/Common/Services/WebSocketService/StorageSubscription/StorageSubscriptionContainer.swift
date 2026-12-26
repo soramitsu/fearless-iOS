@@ -13,19 +13,19 @@ final class StorageSubscriptionContainer {
         engine: JSONRPCEngine,
         children: [StorageChildSubscribing],
         logger: LoggerProtocol
-    ) {
+    ) throws {
         self.children = children
         self.engine = engine
         self.logger = logger
 
-        subscribe()
+        try subscribe()
     }
 
     deinit {
         unsubscribe()
     }
 
-    private func subscribe() {
+    private func subscribe() throws {
         do {
             let storageKeys = children.map { $0.remoteStorageKey.toHex(includePrefix: true) }
 
@@ -45,12 +45,23 @@ final class StorageSubscriptionContainer {
             )
         } catch {
             logger.error("Can't subscribe to storage: \(error)")
+            throw error
         }
     }
 
     private func unsubscribe() {
-        if let identifier = subscriptionId {
-            engine.cancelForIdentifier(identifier)
+        guard let identifier = subscriptionId else {
+            return
+        }
+
+        subscriptionId = nil
+
+        // cancelForIdentifier only withdraws an unanswered request; an established
+        // subscription keeps running on the node until it is unsubscribed.
+        do {
+            try engine.unsubsribe(identifier)
+        } catch {
+            logger.error("Can't unsubscribe from storage: \(error)")
         }
     }
 

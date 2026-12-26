@@ -31,6 +31,10 @@ final class CrossChainPresenter {
     // MARK: Private properties
 
     private weak var view: CrossChainViewInput?
+    private var isShowingConfirmation = false
+    private var isActive = true
+    private var formRevision = UUID()
+    private weak var validationRunner: DataValidationRunner?
     private let router: CrossChainRouterInput
     private let interactor: CrossChainInteractorInput
     private let logger: LoggerProtocol
@@ -234,14 +238,19 @@ final class CrossChainPresenter {
     }
 
     private func handle(newAddress: String) {
+        invalidateReview()
+        recipientAddress = newAddress.isEmpty ? nil : newAddress
+        destAccountInfo = nil
+        loadingCollector.destinationBalanceReady = false
         loadingCollector.addressExists = !newAddress.isEmpty
         checkLoadingState()
-        interactor.fetchDestinationAccountInfo(address: newAddress)
-        recipientAddress = newAddress
         let isValid = selectedDestChainModel.map {
             interactor.validate(address: recipientAddress, for: $0).isValidOrSame &&
                 !recipientIsSystemAccount(newAddress, on: $0)
         }.or(true)
+        if isValid, newAddress.isNotEmpty {
+            interactor.fetchDestinationAccountInfo(address: newAddress)
+        }
         if selectedDestChainModel != nil, !isValid, newAddress.isNotEmpty {
             showInvalidAddressAlert()
         }
@@ -283,7 +292,7 @@ final class CrossChainPresenter {
         guard let amountInputResult else {
             return nil
         }
-        let available = originNetworkSelectedAssetBalance - (destNetworkFee ?? .zero) - originNetworkFeeIfRequired()
+        let available = max(Decimal.zero, originNetworkSelectedAssetBalance)
         let value = amountInputResult.absoluteValue(from: available)
         guard case .rate = amountInputResult else {
             return value
@@ -320,8 +329,9 @@ final class CrossChainPresenter {
         guard let amount, amount > .zero else {
             return ReviewedCrossChainSubmissionError.invalidAmount.localizedDescription
         }
-        if let selectedDestChainModel, let recipientAddress,
-           recipientIsSystemAccount(recipientAddress, on: selectedDestChainModel) {
+        guard let selectedDestChainModel, let recipientAddress,
+              interactor.validate(address: recipientAddress, for: selectedDestChainModel).isValidOrSame,
+              !recipientIsSystemAccount(recipientAddress, on: selectedDestChainModel) else {
             return ReviewedCrossChainSubmissionError.invalidRecipient.localizedDescription
         }
         return nil
@@ -355,7 +365,18 @@ final class CrossChainPresenter {
         return current + amount
     }
 
+    private func invalidateReview() {
+        formRevision = UUID()
+        validationRunner = nil
+    }
+
     private func continueWithValidation() {
+        guard isActive, !isShowingConfirmation, validationRunner == nil else { return }
+        if let destinationProblem {
+            presentRouteProblem(destinationProblem.localizedDescription)
+            return
+        }
+        guard loadingCollector.originFeeReady == true, loadingCollector.destinationFeeReady == true else { return }
         guard let utilityChainAsset = selectedAmountChainAsset.chain.utilityChainAssets().first else {
             return
         }
@@ -452,13 +473,18 @@ final class CrossChainPresenter {
             reviewedMinimumIsNotViolated,
             destinationExistentialDepositIsNotViolated
         ]
-        DataValidationRunner(validators: validators)
-            .runValidation { [weak self] in
-                self?.prepareAndShowConfirmation()
-            }
+        let revision = formRevision
+        let runner = DataValidationRunner(validators: validators)
+        validationRunner = runner
+        runner.runValidation { [weak self] in
+            guard let self, self.isActive, self.formRevision == revision else { return }
+            self.validationRunner = nil
+            self.prepareAndShowConfirmation()
+        }
     }
 
     private func prepareAndShowConfirmation() {
+        guard !isShowingConfirmation, view != nil else { return }
         guard let selectedDestChainModel = selectedDestChainModel,
               let originChainFee = originNetworkFeeViewModel,
               let destChainFee = destNetworkFeeViewModel,
@@ -500,6 +526,7 @@ final class CrossChainPresenter {
         guard addressIsValid() else {
             return
         }
+        isShowingConfirmation = true
         router.showConfirmation(
             from: view,
             data: data
@@ -507,10 +534,19 @@ final class CrossChainPresenter {
     }
 
     private func estimateFee() {
+        invalidateReview()
         guard let selectedDestChainModel = selectedDestChainModel else {
             return
         }
         let inputAmount = calculateAbsoluteValue().or(1)
+        originNetworkFee = nil
+        destNetworkFee = nil
+        originNetworkFeeViewModel = nil
+        destNetworkFeeViewModel = nil
+        loadingCollector.originFeeReady = false
+        loadingCollector.destinationFeeReady = false
+        view?.didReceive(originFeeViewModel: nil)
+        view?.didReceive(destinationFeeViewModel: nil)
         view?.setButtonLoadingState(isLoading: true)
         interactor.estimateFee(
             originChainAsset: selectedAmountChainAsset,
@@ -599,6 +635,10 @@ final class CrossChainPresenter {
 // MARK: - CrossChainViewOutput
 
 extension CrossChainPresenter: CrossChainViewOutput {
+    func didAppear() {
+        isShowingConfirmation = false
+    }
+
     func selectAmountPercentage(_ percentage: Float) {
         loadingCollector.originFeeReady = false
         amountInputResult = .rate(Decimal(Double(percentage)))
@@ -644,6 +684,8 @@ extension CrossChainPresenter: CrossChainViewOutput {
     }
 
     func didTapBackButton() {
+        isActive = false
+        invalidateReview()
         router.dismiss(view: view)
     }
 
@@ -688,6 +730,7 @@ extension CrossChainPresenter: CrossChainViewOutput {
 
 extension CrossChainPresenter: CrossChainInteractorOutput {
     func didReceiveDestinationFee(result: Result<Decimal, Error>) {
+        invalidateReview()
         switch result {
         case let .success(fee):
             destNetworkFee = fee
@@ -704,6 +747,7 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
     }
 
     func didReceiveOriginFee(result: Result<BigUInt, Error>) {
+        invalidateReview()
         switch result {
         case let .success(fee):
             originNetworkFee = selectedAmountChainAsset.chain.utilityChainAssets().first.flatMap {
@@ -725,12 +769,16 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
         accountId: AccountId,
         chainAsset: ChainAsset
     ) {
+        guard accountId == wallet.fetch(for: selectedAmountChainAsset.chain.accountRequest())?.accountId,
+              chainAsset.chain.chainId == selectedAmountChainAsset.chain.chainId else { return }
         let receiveUniqueKey = chainAsset.uniqueKey(accountId: accountId)
         let isSelectedAsset = receiveUniqueKey == selectedAmountChainAsset.uniqueKey(accountId: accountId)
         let isUtilityAsset = selectedAmountChainAsset.chain.utilityChainAssets().first.map {
             receiveUniqueKey == $0.uniqueKey(accountId: accountId)
         } ?? false
 
+        guard isSelectedAsset || isUtilityAsset else { return }
+        invalidateReview()
         switch result {
         case let .success(success):
             // The utility asset's account info arrives through the same callback; it must not overwrite the balance of
@@ -782,6 +830,7 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
     }
 
     func didReceiveExistentialDeposit(result: Result<BigUInt, Error>) {
+        invalidateReview()
         switch result {
         case let .success(existentialDeposit):
             self.existentialDeposit = existentialDeposit
@@ -795,6 +844,7 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
     }
 
     func didReceiveDestinationExistentialDeposit(result: Result<BigUInt, Error>) {
+        invalidateReview()
         switch result {
         case let .success(value):
             destExistentialDeposit = value
@@ -811,18 +861,21 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
     }
 
     func didReceiveDestinationAccountInfo(accountInfo: AccountInfo?) {
+        invalidateReview()
         destAccountInfo = accountInfo
         loadingCollector.destinationBalanceReady = true
         checkLoadingState()
     }
 
     func didReceiveDestinationAccountInfoError(error: Error) {
+        invalidateReview()
         logger.customError(error)
         loadingCollector.destinationBalanceReady = true
         checkLoadingState()
     }
 
     func didReceiveAssetAccountInfo(assetAccountInfo: AssetAccountInfo?) {
+        invalidateReview()
         loadingCollector.assetAccountInfoReady = true
         checkLoadingState()
         self.assetAccountInfo = assetAccountInfo
@@ -831,6 +884,7 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
     }
 
     func didReceiveAssetAccountInfoError(error: Error) {
+        invalidateReview()
         loadingCollector.assetAccountInfoReady = true
         logger.customError(error)
         checkLoadingState()
@@ -867,6 +921,7 @@ extension CrossChainPresenter: SelectAssetModuleOutput {
 
         selectedAmountChainAsset = chainAsset
         selectedDestChainModel = nil
+        provideDestSelectNetworkViewModel()
         interactor.didReceive(originChainAsset: chainAsset)
         estimateFee()
         provideInputViewModel()
@@ -933,18 +988,19 @@ extension CrossChainPresenter: ContactsModuleOutput {
 
 extension CrossChainPresenter: WalletsManagmentModuleOutput {
     func selectedWallet(_ wallet: MetaAccountModel, for _: Int) {
+        invalidateReview()
         destWallet = wallet
         guard let address = processDestinationWallet() else {
+            recipientAddress = nil
+            destAccountInfo = nil
+            loadingCollector.addressExists = false
+            loadingCollector.destinationBalanceReady = false
+            checkLoadingState()
             let viewModel = viewModelFactory.buildRecipientViewModel(address: wallet.name, isValid: false)
             view?.didReceive(recipientViewModel: viewModel)
             return
         }
 
-        let viewModel = viewModelFactory.buildRecipientViewModel(address: address, isValid: true)
-        view?.didReceive(recipientViewModel: viewModel)
-        recipientAddress = address
-        loadingCollector.addressExists = true
-        checkLoadingState()
-        interactor.fetchDestinationAccountInfo(address: address)
+        handle(newAddress: address)
     }
 }

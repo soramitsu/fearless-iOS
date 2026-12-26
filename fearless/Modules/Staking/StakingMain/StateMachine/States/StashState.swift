@@ -12,11 +12,13 @@ final class StashState: BaseStakingState {
         commonData: StakingStateCommonData,
         stashItem: StashItem,
         ledgerInfo: StakingLedger?,
-        totalReward: TotalRewardItem?
+        totalReward: TotalRewardItem?,
+        payee: RewardDestinationArg? = nil
     ) {
         self.stashItem = stashItem
         self.ledgerInfo = ledgerInfo
         self.totalReward = totalReward
+        self.payee = payee
 
         super.init(stateMachine: stateMachine, commonData: commonData)
     }

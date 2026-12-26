@@ -59,7 +59,7 @@ final class WarningAlertViewLayout: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        backgroundColor = .black
+        backgroundColor = R.color.colorBlack()
 
         setupLayout()
     }

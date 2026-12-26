@@ -89,6 +89,24 @@ final class IOSPortableWalletSemanticMaterialTests: XCTestCase {
         XCTAssertEqual(try Codec.encode(decoded), encoded)
     }
 
+    func testTextStartingWithByteOrderMarkRoundtrips() throws {
+        // Android keeps a leading U+FEFF, so the same bytes must decode and encode here too.
+        for name in ["\u{FEFF}E", "\u{FEFF}\u{FEFF}E", "E\u{FEFF}", "\u{FEFF}"] {
+            var source = Codec.Snapshot(selectedIndex: 0, wallets: [wallet(name: name, slots: [evmSlot()])])
+            defer { source.clearSecrets() }
+            let encoded = try Codec.encode(source)
+            var decoded = try Codec.decode(encoded)
+            defer { decoded.clearSecrets() }
+            XCTAssertEqual(Array(decoded.wallets[0].name.utf8), Array(name.utf8))
+            XCTAssertEqual(try Codec.encode(decoded), encoded)
+        }
+        XCTAssertEqual(try Codec.strictText([0xEF, 0xBB, 0xBF, 0x41], allowEmpty: false), "\u{FEFF}A")
+        XCTAssertEqual(try Codec.strictText([0xEF, 0xBF, 0xBD], allowEmpty: false), "\u{FFFD}")
+        for invalid: [UInt8] in [[0xEF, 0xBB], [0xFF, 0x41], [0xC0, 0x80], [0xED, 0xA0, 0x80], [0x41, 0x80]] {
+            XCTAssertThrowsError(try Codec.strictText(invalid, allowEmpty: true))
+        }
+    }
+
     func testRejectsMalformedUnknownNoncanonicalAndOversizedAndroidBytes() throws {
         let valid = try data(hex: evmGoldenHex)
         var malformed = [Data(valid.dropLast()), valid + Data([0])]

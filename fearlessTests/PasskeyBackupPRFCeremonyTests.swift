@@ -165,9 +165,8 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
             let context = try PasskeyBackupKeyWrapperContext(
                 ownerSubject: "owner:ERERERERERERERERERERERERERERERERERERERERERE",
                 credentialId: base64URL(credentialID), keyEpoch: 7,
-                envelopeMetadata: PasskeyBackupEnvelopeMetadata(
-                    storageKey: "wallet-1234", walletId: "wallet-001", accountName: "alice@example.com",
-                    createdAtMillis: 1_767_225_600_000
+                envelopeMetadata: PasskeyBackupGenerationEnvelopeMetadata(
+                    storageKey: "wallet-1234", walletId: "wallet-001", createdAtMillis: 1_767_225_600_000
                 )
             )
             let wrapper = PasskeyBackupCredentialKeyWrapper()
@@ -208,7 +207,7 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
         let provider = try PasskeyBackupVerifiedPRFKeyProvider(
             verifiedPRF: output, record: record, expectedContext: record.context
         )
-        let metadata = try generation.envelope.envelopeMetadata()
+        let metadata = generation.envelope.metadata
         var key = try await provider.backupKey(for: metadata)
         XCTAssertEqual(key, Data(repeating: 0x77, count: 32))
         key.resetBytes(in: 0 ..< key.count)
@@ -223,7 +222,7 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
     func testScopedKeyProviderRejectsSubstitutedOwnerEpochCredentialSaltAndMetadata() async throws {
         let generation = try generation()
         let record = try XCTUnwrap(generation.wrappers.first)
-        let metadata = try generation.envelope.envelopeMetadata()
+        let metadata = generation.envelope.metadata
         let otherOwner = try PasskeyBackupKeyWrapperContext(
             ownerSubject: "owner:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             credentialId: record.context.credentialId, keyEpoch: record.context.keyEpoch,
@@ -256,9 +255,8 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
         let provider = try PasskeyBackupVerifiedPRFKeyProvider(
             verifiedPRF: metadataOutput, record: record, expectedContext: record.context
         )
-        let otherMetadata = try PasskeyBackupEnvelopeMetadata(
-            storageKey: metadata.storageKey, walletId: "wallet-9999", accountName: metadata.accountName,
-            createdAtMillis: metadata.createdAtMillis
+        let otherMetadata = try PasskeyBackupGenerationEnvelopeMetadata(
+            storageKey: metadata.storageKey, walletId: "wallet-9999", createdAtMillis: metadata.createdAtMillis
         )
         do {
             _ = try await provider.backupKey(for: otherMetadata)
@@ -289,7 +287,7 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
         let second = try PasskeyBackupVerifiedPRFKeyProvider(
             verifiedPRF: output, record: record, expectedContext: record.context
         )
-        let metadata = try generation.envelope.envelopeMetadata()
+        let metadata = generation.envelope.metadata
         var key = try await first.backupKey(for: metadata)
         key.resetBytes(in: 0 ..< key.count)
         do {
@@ -308,7 +306,7 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
         let second = try PasskeyBackupVerifiedPRFKeyProvider(
             verifiedPRF: output, record: record, expectedContext: record.context
         )
-        let metadata = try generation.envelope.envelopeMetadata()
+        let metadata = generation.envelope.metadata
         let cancelled = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try await first.backupKey(for: metadata)
@@ -369,6 +367,26 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
             XCTFail("Wrong wallet identity accepted")
         } catch {
             XCTAssertEqual(error as? PasskeyBackupGenerationCoordinatorError, .walletIdentityMismatch)
+        }
+        XCTAssertEqual(local.calls, 0)
+        // FPBKGEN2 names no wallet: a reader whose head names another wallet decodes the same bytes,
+        // and the passkey's unwrap refuses them before any plaintext reaches the wallet verifier.
+        let bytes = try PasskeyBackupGenerationV1Format.encode(generation())
+        let wrongWallet = try PasskeyBackupExpectedWalletIdentity(
+            storageKey: "wallet-1234", walletId: "wallet-009",
+            publicIdentitySha256: identity.publicIdentitySha256
+        )
+        let reread = try PasskeyBackupGenerationV1Format.decode(
+            bytes, expectedContext: generation().context,
+            expectedSha256: PasskeyBackupGenerationV1Format.sha256(bytes), expectedWallet: wrongWallet
+        )
+        do {
+            _ = try await verifier.verify(
+                reread, verifiedPRF: try await verifiedOutput(), expectedIdentity: wrongWallet
+            )
+            XCTFail("A wallet the generation was not sealed for opened it")
+        } catch {
+            XCTAssertEqual(error as? PasskeyBackupKeyWrapperError, .authenticationFailed)
         }
         XCTAssertEqual(local.calls, 0)
         local.failedCheck = 1
@@ -689,15 +707,14 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
 
     private func generation() throws -> PasskeyBackupGenerationV1 {
         let owner = "owner:ERERERERERERERERERERERERERERERERERERERERERE"
-        let metadata = try PasskeyBackupEnvelopeMetadata(
-            storageKey: "wallet-1234", walletId: "wallet-001", accountName: "alice@example.com",
-            createdAtMillis: 1_767_225_600_000
+        let metadata = try PasskeyBackupGenerationEnvelopeMetadata(
+            storageKey: "wallet-1234", walletId: "wallet-001", createdAtMillis: 1_767_225_600_000
         )
-        let envelope = try PasskeyBackupEncryptedRecord(
-            storageKey: metadata.storageKey, walletId: metadata.walletId,
-            accountName: metadata.accountName, createdAtMillis: metadata.createdAtMillis,
+        // The shared FPBKGEN2 vector's envelope and wrapper (passkey-generation-v2.json).
+        let envelope = try PasskeyBackupGenerationEnvelope(
+            metadata: metadata,
             encryptedPayload: PasskeyBackupContract.decodeBase64URL(
-                "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fJxz0FX_uLctQsHJRM3AfVA"
+                "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fQeNEWAdr4FXqC0xTJc7uYA"
             )
         )
         let wrapper = try PasskeyBackupCredentialKeyWrapperRecord(
@@ -708,7 +725,7 @@ final class PasskeyBackupPRFCeremonyTests: XCTestCase {
             prfSalt: salt, hkdfSalt: Data(repeating: 0x44, count: 32),
             nonce: Data(repeating: 0x55, count: 12),
             ciphertextAndTag: PasskeyBackupContract.decodeBase64URL(
-                "m_xnd6ezMk5VjmGJjqjAVrBDJYQTp7NxcktIT8CmyM8uzo4ZphIMYP-2QRflGgs5"
+                "EdqHWPulyBeuweNuZYsKQhnz7NnzCDBV1ezQxotwGtprFplOmYFjrqcz_XMXYfVL"
             )
         )
         return try PasskeyBackupGenerationV1(

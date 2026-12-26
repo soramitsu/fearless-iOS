@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUDIT="$ROOT_DIR/scripts/audit-ton-production-send-readiness.sh"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ton-send-readiness-test.XXXXXX")"
 CASES=0
-EXPECTED_CASES=86
+EXPECTED_CASES=90
 
 cleanup() {
   rm -rf "$TMP_DIR"
@@ -42,6 +42,7 @@ make_fixture() {
   cp "$ROOT_DIR/fearless/Common/Services/ChainRegistry/ChainRegistry.swift" "$fixture/fearless/Common/Services/ChainRegistry/"
   cp "$ROOT_DIR/fearless/Common/Model/TonTransferTransactionBuilder.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearless/Common/Model/TonSendService.swift" "$fixture/fearless/Common/Model/"
+  cp "$ROOT_DIR/fearless/Common/Model/TonAPIRemoteClient.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearless/Common/Model/TonKeyDerivation.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/scripts/ci/run-pr.sh" "$fixture/scripts/ci/"
   cp "$ROOT_DIR/.github/workflows/codecov.yml" "$fixture/.github/workflows/"
@@ -474,11 +475,11 @@ perl -0pi -e 's/usesAuthorization && Self\.isReviewedProductionSendServerURL\(to
 expect_failure "missing credential/origin binding" "$fixture" "TonAPI signed-operation credential/origin binding drifted"
 
 fixture="$(new_fixture unsigned-signature-check)"
-perl -0pi -e 's/ignore_signature_check: true/ignore_signature_check: false/' "$fixture/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/ignore_signature_check: true/ignore_signature_check: false/' "$fixture/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "unsigned emulation signature-bypass drift" "$fixture" "TonAPI unsigned signature-bypass emulation seam drifted"
 
 fixture="$(new_fixture signed-endpoint-guard)"
-perl -0pi -e 's/(func emulateSigned\([\s\S]{0,300}?)try requireTrustedSignedOperationEndpoint\(\)/$1/' "$fixture/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/(func emulateSigned\([\s\S]{0,300}?)try requireTrustedSignedOperationEndpoint\(\)/$1/' "$fixture/fearless/Common/Model/TonAPIRemoteClient.swift"
 expect_failure "removed signed-emulation endpoint guard" "$fixture" "TonAPI signed Wallet V4R2 emulation seam drifted"
 
 fixture="$(new_fixture signed-fee-drift)"
@@ -508,6 +509,22 @@ expect_failure "unqualified legacy entry" "$fixture" "legacy TON entry guard mus
 fixture="$(new_fixture unqualified-legacy-factory)"
 perl -0pi -e 's/tonSendReleasePolicy\.isEnabled \|\| wallet\.legacyTonAccount != nil/tonSendReleasePolicy.isEnabled || true/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
 expect_failure "unqualified legacy factory" "$fixture" "legacy TON factory guard must exclude unqualified accounts"
+
+fixture="$(new_fixture wrong-entry-network)"
+perl -0pi -e 's/TonChainSelection\.network\(for: chainAsset\.chain\) != \.testnet/TonChainSelection.network(for: chainAsset.chain) != .mainnet/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
+expect_failure "mainnet entry exception" "$fixture" "legacy TON entry guard must exclude unqualified accounts"
+
+fixture="$(new_fixture wrong-factory-network)"
+perl -0pi -e 's/guard network == \.testnet/guard network == .mainnet/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
+expect_failure "mainnet factory exception" "$fixture" "legacy TON factory guard must exclude unqualified accounts"
+
+fixture="$(new_fixture wrong-factory-origin)"
+perl -0pi -e 's/reviewedSendNetwork\(for: factory\.serverURL\) == network/reviewedSendNetwork(for: factory.serverURL) != network/' "$fixture/fearless/Modules/Send/SendDependencyContainer.swift"
+expect_failure "wrong factory origin" "$fixture" "TON factory must bind the selected chain to its reviewed network"
+
+fixture="$(new_fixture wrong-journal-origin)"
+perl -0pi -e 's/requireNetworkOrigin\(\.testnet\)/requireNetworkOrigin(.mainnet)/' "$fixture/fearless/Common/Model/TonSendService.swift"
+expect_failure "wrong journal origin" "$fixture" "TON testnet requires the reviewed testnet origin before journal access"
 
 fixture="$(new_fixture mismatched-legacy-request-key)"
 perl -0pi -e 's/nativeAccount\.publicKey == request\.publicKey/nativeAccount.publicKey != request.publicKey/' "$fixture/fearless/Common/Model/TonSendService.swift"

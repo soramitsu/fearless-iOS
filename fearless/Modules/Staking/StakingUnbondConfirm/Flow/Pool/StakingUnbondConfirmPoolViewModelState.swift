@@ -4,7 +4,7 @@ import SSFUtils
 import SSFModels
 
 final class StakingUnbondConfirmPoolViewModelState: StakingUnbondConfirmViewModelState {
-    var stateListener: StakingUnbondConfirmModelStateListener?
+    weak var stateListener: StakingUnbondConfirmModelStateListener?
     let chainAsset: ChainAsset
     let wallet: MetaAccountModel
     let dataValidatingFactory: StakingDataValidatingFactory
@@ -98,11 +98,10 @@ final class StakingUnbondConfirmPoolViewModelState: StakingUnbondConfirmViewMode
 
 extension StakingUnbondConfirmPoolViewModelState: StakingUnbondConfirmPoolStrategyOutput {
     func didReceive(stakeInfo: StakingPoolMember?) {
-        if let bonded = stakeInfo?.points {
-            self.bonded = Decimal.fromSubstrateAmount(bonded, precision: Int16(chainAsset.asset.precision))
-
-            stateListener?.provideAssetViewModel()
+        bonded = stakeInfo.flatMap {
+            Decimal.fromSubstrateAmount($0.points, precision: Int16(chainAsset.asset.precision))
         }
+        stateListener?.provideAssetViewModel()
     }
 
     func didReceive(error: Error) {
@@ -134,6 +133,8 @@ extension StakingUnbondConfirmPoolViewModelState: StakingUnbondConfirmPoolStrate
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
             stateListener?.didReceiveFeeError()
         }

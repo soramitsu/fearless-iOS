@@ -322,7 +322,7 @@ platform :ios do
       "gitCommit" => signed.fetch("gitCommit"),
       "archiveTreeSHA256" => signed.fetch("archiveTreeSHA256"),
       "executableSHA256" => signed.fetch("executableSHA256"),
-      "uploadMethod" => "fastlane-pilot-2.238.0",
+      "uploadMethod" => "fastlane-pilot-2.241.1",
       "uploadedAtUTC" => Time.now.utc.iso8601,
       "appleUploadAccepted" => true,
       "appleProcessingState" => "uploaded-awaiting-processing",

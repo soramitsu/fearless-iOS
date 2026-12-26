@@ -60,6 +60,22 @@ no LICENSE/NOTICE, SBOM, build provenance, or artifact attestation, and its Git
 tag has no cryptographic signature. Source-to-binary reproducibility is not
 proven.
 
+### Release recheck on 13 December 2026
+
+The [published SDK](https://github.com/hyperledger-iroha/iroha/releases/tag/v2.0.0-rc.2.1-fearless-mobile-sdk.3)
+now serves a different archive under the same name. Its size is 393295676 bytes
+and its SHA-256 is
+`475035c7173fa6a3ea660ceae2c3f524089826dcfc78b2f74273aff43965919e`.
+The download agrees with the distributor's current checksums and manifests.
+All three libraries differ from both the original assessment above and the
+tagged loader below. The original review stays pinned. Keep linkage disabled.
+
+Run `bash scripts/check-iroha-mobile-sdk-release-assets.sh --release-dir <dir>`
+on the complete download. The checker reads the ZIP without loading the bridge
+and reports the archive and library hashes. A mismatch with either set of
+reviewed identities fails the command. For other tags the command only checks
+distribution integrity. Use `--self-test` to exercise the checker offline.
+
 ## Package, platform, and binary-identity blockers
 
 The app and the assessed `IrohaSwift` binary now both require iOS `15.0`. This
@@ -104,51 +120,110 @@ published XCFramework's provenance, and has not produced a reviewed release.
 
 ## Protocol and live-state blockers
 
-The registry label `iroha3-taira` currently also flows into the signing
-request's `chainId`. A route label must not be assumed to be the protocol
-transaction chain identifier; an authoritative mapping is required before any
-signer can be enabled.
+Taira transaction envelopes and public registry entries use the protocol UUID
+`fc56984b-2be7-431d-840e-21514d1883f0`. The ledger reset configuration pins this
+value in `crates/iroha_cli/src/taira_public_reset.rs` at Iroha commit
+`eea7925c0634f020d37b0db2d748c6a484ddeffb`. Local wallet accounts and balances
+retain their `iroha3-taira` storage key. The app accepts the UUID and `taira-testnet` as
+aliases for those records. Iroha Connect v1 uses the genesis block hash for its
+network ID. `https://taira.sora.org` answers for the ledger of 22 October 2026, on data
+model 4, with genesis
+`hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774`
+(`GET /v1/accounts/capabilities` and `GET /v1/node/capabilities`, 25 December 2026).
+On 23 December 2026 the same host answered for a ledger that a reset had founded the day
+before, on data model 5, with genesis `hash:2536F596…EE5B#21F5`. That ledger now has its own
+names under `sorafs.taira.sora.org`, and the app does not use it.
+SORA Nexus runs data model 4 with genesis
+`hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85`.
 
-The tagged send fixture uses asset definition
-`61CtjvNd9T3THAR65GsMVHr82Bjc`. The reviewed read-only wallet wire contract is
-instead grounded in the sibling Iroha repository's `optimizations` branch at
-commit `d8544f1d4d3a73c4a17873250a483208c9aafc16` and the canonical
-`https://taira.sora.org` Torii root. That source defines canonical Taira XOR as
-`6TEAJqbb8oEPmLncoNiMRbLEK6tw`, alias `xor#universal`, with unconstrained
-`NumericSpec`; the wallet adapter uses precision `28`. Definition
-`61CtjvNd9T3THAR65GsMVHr82Bjc`, alias `xor#sora.universal`, is a distinct
-scale-`9` asset. The tagged send fixture therefore must not be treated as the
-canonical wallet asset. The unreachable send seam still returns a hard-coded
-zero fee, so production Send must validate live asset identity and numeric
-schema at use and resolve an authoritative fee policy before enablement.
+`IrohaPinnedLedger` pins the genesis, address prefix and data model of each network
+together. The data model decides the account ID and the shape of the transaction:
 
-The deployed Taira node reported version `2.0.0-rc.2.0` at commit
-`039af2d65e10b773be5031ab8fc07cf27b40e30d`, while the SDK tag is commit
-`4f8cfbdd17aa6a3b049e619f23ec02501e5297b6`. Wire, registry, fee, and hash
-compatibility across that revision gap is not proven. Using the reviewed local
-`optimizations` revision for the read-only alias/schema adapter does not link
-the blocked send SDK, approve the published XCFramework, or establish
-transaction compatibility.
+- Data model 4: the address holds the public key (`testuﾛ1…`, `sorauﾛ1…`).
+- Data model 5, which no pinned ledger uses yet: the address is a digest of the key (`testQ…`), so nothing can read a key
+  from it, and a signed transaction carries the signer's key in `authority_witness`.
+
+The app reads both capability routes before it shows a balance, sends an address or signs,
+and stops when any of the three values differs. A payment also stops when the node reports an
+unknown transaction schema; balances and history do not. One network's format is never signed for the
+other. An address in the other format is refused as a recipient with its own message, and a
+payment in progress keeps its record when both addresses change format.
+
+After a network reset or migration, change `IrohaPinnedLedger` once: the genesis, and the
+data model if it changed. Then run `IrohaAccountIDTests`, `IrohaPaymentFormatTests` and the
+Connect vectors. The tests of a first payment on data model 5 skip themselves until a pinned
+ledger uses it.
+
+The canonical public XOR definition is
+`6TEAJqbb8oEPmLncoNiMRbLEK6tw`, alias `xor#universal`, with fixed scale `9`.
+The registry and canonical-XOR balance validation now agree with the read-only
+public catalogue response. Missing or different canonical XOR scales are
+rejected. The other definition `61CtjvNd9T3THAR65GsMVHr82Bjc` remains a distinct
+asset; the old tagged send fixture is not evidence for sending canonical XOR.
+
+The wallet uses the pinned Torii REST origin. Its no-redirect transport
+rejects partial routed responses before decoding balances or status. The
+independent public verification tools use native MCP.
+
+The read-only catalogue was rechecked on 2026-10-28 through native Torii MCP
+`iroha.assets.definitions` at `https://taira.sora.org/v1/mcp`, filtering the exact
+canonical definition. It returned one item, `next_cursor: null`, alias
+`xor#universal` and `spec.scale: 9`. The complete JSON-RPC response SHA-256 is
+`42e299356c14e4621c5d940bb609ace2c43f6723ab0809fc1bd6461e09268913`.
+The manifest's `historicalReadOnlySDK*` and `historicalLiveTairaNodeCommit`
+fields retain the 2026-08-20 SDK/node assessment; they are not current deployment
+identity or approval. Live signing-chain compatibility remains unproven,
+regardless of the now-correct configured UUID and read-only asset scale.
+
+Production Send remains disabled. An unavailable fee now raises a typed
+estimation error. The injected Taira adapter verifies the live deployment,
+definition, scale and fee parameters. On data model 5 it also reads whether the
+ledger holds the sender's key (`controller.status` of `GET /v1/accounts/{id}`).
+An account's first transaction writes the key and pays 143 gas more, so its fee
+is 0.01715 XOR instead of 0.01, and the node refuses a lower limit. Before
+accessing the selected key it
+checks paginated global XOR holdings against the amount plus the fee.
+A repeated cursor, another owner or duplicate global balance fails closed.
+The Torii transport rejects partial routed pages. Wallet balance and history
+still require independent checks of cursor pagination and account binding.
+Authoritative fee resolution and SDK transaction compatibility remain unproven.
+None of these transport fixes approves the blocked signing SDK or release.
 
 ## Secret and submission-integrity blockers
 
-`IrohaTransferSigningRequest` carries mnemonic or seed material in an immutable
-Swift `String`. Copies of that value cannot be reliably zeroized. A production
+`IrohaTransferSigningRequest` carries only public payment data. Fee estimation
+and disabled signers require no wallet secret. The staged Taira adapter checks
+the fee policy, re-decodes the payload and requests a signature over its hash.
+The selected key must match that request. The existing mnemonic provider still
+returns a Swift `String` whose copies cannot be reliably zeroized. A production
 adapter needs a reviewed, minimal-lifetime secret boundary, local key/account
 binding, best-effort cleanup of every mutable copy, and explicit acceptance of
 any provider-owned residual copy.
 
-The current unreachable submission seam prefers a locally supplied hash, then
-falls back to either receipt hash, without requiring equality. It also returns
-after submission without proving accepted and finalized status. Before
-enablement, the locally computed canonical hash must exactly match Torii's
-receipt, disagreement or missing hashes must fail closed, and accepted plus
-finalized status must be independently recorded.
+The disabled submission path checks the canonical ledger origin, genesis and
+prefix before an injected signer may sign. The locally supplied hash must match
+both receipt hashes and any legacy alias. Only a matching global, state-resolved
+`Applied` result above height zero returns success. Ambiguous writes stay pending
+across retries, and the wallet reconciles them before unlocking a key or
+repeating a payment. Before posting, the client writes a protected reservation keyed
+by the payment digest. A matching response adds the receipt hashes to that
+reservation. Settlement rechecks those hashes on both initial and resumed
+requests. A lost or conflicting receipt, including older records containing
+only a local hash, cannot turn into a successful payment on a later status
+check. A globally applied payment with no verified receipt stays reserved for
+manual review, even if a later response contradicts that status. For payments
+outside that hold, only a verified application or a definitive state rejection
+or expiry clears the reservation. The client never resubmits to recover a receipt.
 
-No funded Taira broadcast, funded Nexus broadcast, local/receipt hash-equality
-record, accepted-status record, finalized-status record, or confirmed Nexus
-production endpoint is present. Archive validation and local fixtures cannot
-substitute for those live artifacts.
+These checks cannot prove that a signer computed the canonical
+hash of the signed bytes. Production still requires independent parity, receipt
+agreement, and separately recorded accepted plus finalized status.
+
+The December 12 simulator funded Taira broadcast at block 21708 exercised
+the injected adapter before these additional checks. It cannot certify the
+published SDK. The production manifest tracks the SDK separately. Its
+accepted plus finalized status evidence, mainnet broadcast, provenance and
+hardware review are still required before release.
 
 ## Enforced blocker
 
@@ -166,7 +241,7 @@ The audit fails if the manifest changes without review, Nexus becomes enabled
 by default, the unavailable signer is replaced or bypassed, the enforced iOS
 15 product minimum drifts, an IrohaSwift or NoritoBridge dependency/binary is
 added, the
-known route-label, secret, zero-fee, or receipt-integrity risks are obscured,
+configured canonical chain/asset contract, secret-lifetime, fee or settlement checks regress,
 negative signer tests disappear, the exact four-field wallet-smoke metadata
 boundary weakens, or exact evidence markers drift.
 

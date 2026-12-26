@@ -113,7 +113,7 @@ final class ValidatorInfoViewLayout: UIView {
             make.width.equalTo(safeAreaLayoutGuide)
         }
 
-        if viewModel.slashed {
+        if viewModel.slashed == true {
             rowView.borderView.borderType = .none
 
             let text = R.string.localizable.stakingValidatorSlashedDesc(

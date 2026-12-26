@@ -94,3 +94,22 @@ enum WalletConnectProposalCellModel {
         }
     }
 }
+
+extension WalletConnectProposalViewModel {
+    func preservingWalletSelection(from previous: WalletConnectProposalViewModel?) -> WalletConnectProposalViewModel {
+        guard let previous = previous else { return self }
+        let selectedIds = Set(previous.cells.compactMap { cell -> String? in
+            guard case let .wallet(wallet) = cell, wallet.isSelected else { return nil }
+            return wallet.metaId
+        })
+        let updatedCells = cells.map { cell -> WalletConnectProposalCellModel in
+            guard case let .wallet(wallet) = cell else { return cell }
+            return .wallet(.init(
+                metaId: wallet.metaId,
+                walletName: wallet.walletName,
+                isSelected: selectedIds.contains(wallet.metaId)
+            ))
+        }
+        return WalletConnectProposalViewModel(indexPath: indexPath, cells: updatedCells, expiryDate: expiryDate)
+    }
+}

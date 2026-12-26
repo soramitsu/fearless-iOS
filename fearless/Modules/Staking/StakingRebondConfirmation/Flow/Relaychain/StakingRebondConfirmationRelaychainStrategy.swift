@@ -74,6 +74,7 @@ final class StakingRebondConfirmationRelaychainStrategy: AccountFetching {
             cryptoType: accountItem.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 
@@ -88,7 +89,7 @@ final class StakingRebondConfirmationRelaychainStrategy: AccountFetching {
 extension StakingRebondConfirmationRelaychainStrategy: StakingRebondConfirmationStrategy {
     func setup() {
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         activeEraProvider = subscribeActiveEra(for: chainAsset.chain.chainId)

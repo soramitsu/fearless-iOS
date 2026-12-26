@@ -19,6 +19,7 @@ final class StorageKeysQueryService<T>: Longrunable {
     let connection: JSONRPCEngine
     let operationManager: OperationManagerProtocol
     let pageSize: UInt32
+    let blockHash: Data?
     let prefixKeyClosure: () throws -> Data
     let mapper: AnyMapper<Data, T>
 
@@ -32,12 +33,14 @@ final class StorageKeysQueryService<T>: Longrunable {
         operationManager: OperationManagerProtocol,
         prefixKeyClosure: @escaping () throws -> Data,
         mapper: AnyMapper<Data, T>,
-        pageSize: UInt32 = 1000
+        pageSize: UInt32 = 1000,
+        blockHash: Data? = nil
     ) {
         self.connection = connection
         self.operationManager = operationManager
         self.prefixKeyClosure = prefixKeyClosure
         self.pageSize = pageSize
+        self.blockHash = blockHash
         self.mapper = mapper
     }
 
@@ -52,7 +55,8 @@ final class StorageKeysQueryService<T>: Longrunable {
             let request = PagedKeysRequest(
                 key: prefixKey.toHex(includePrefix: true),
                 count: pageSize,
-                offset: lastKey.map { $0 }
+                offset: lastKey,
+                blockHash: blockHash
             )
 
             let operation = JSONRPCOperation<PagedKeysRequest, [String]>(

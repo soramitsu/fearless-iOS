@@ -21,8 +21,8 @@ enum PortfolioFundingPolicy {
                   address(for: asset, wallet: wallet) != nil,
                   seen.insert(asset.assetKey).inserted else { return false }
             if action == .buy {
-                return !PortfolioTestnetChainList.bundled.isTestnet(asset.chain) && supportsPurchase(asset) && asset
-                    .asset.purchaseProviders?.isEmpty == false
+                return !PortfolioTestnetChainList.bundled.isTestnet(asset.chain) && supportsPurchase(asset) &&
+                    !workingProviders(for: asset).isEmpty
             }
             return true
         }.sorted {
@@ -39,6 +39,12 @@ enum PortfolioFundingPolicy {
             asset.asset.symbolUppercased == "DOT" && asset.asset.isUtility
     }
 
+    /// The declared providers whose page opens for this app. Ramp answers "Invalid host API key" to
+    /// `RampProvider.pubToken` (checked 2026-12-24), so it stays out until the app has a live key.
+    private static func workingProviders(for asset: ChainAsset) -> [PurchaseProvider] {
+        (asset.asset.purchaseProviders ?? []).filter { $0 != .ramp }
+    }
+
     static func address(for asset: ChainAsset, wallet: MetaAccountModel) -> String? {
         UniversalWalletAccountAddressResolver.address(for: asset.chain, wallet: wallet)
     }
@@ -46,18 +52,16 @@ enum PortfolioFundingPolicy {
     static func purchaseActions(for asset: ChainAsset, wallet: MetaAccountModel) -> [PurchaseAction] {
         guard candidates([asset], wallet: wallet, action: .buy).count == 1,
               let address = address(for: asset, wallet: wallet) else { return [] }
-        let providers: [PurchaseProviderProtocol] = (asset.asset.purchaseProviders ?? []).map { provider in
+        let declared = workingProviders(for: asset)
+        let providers: [PurchaseProviderProtocol] = declared.map { provider in
             switch provider {
             case .moonpay:
-                return MoonpayProviderFactory().createProvider(
-                    with: Data(MoonPayKeys.secretKey.utf8),
-                    apiKey: ApplicationConfig.shared.moonPayApiKey
-                )
+                return MoonpayProviderFactory().createProvider(apiKey: ApplicationConfig.shared.moonPayApiKey)
             case .ramp:
                 return RampProvider()
             }
         }
-        let allowedTitles = Set((asset.asset.purchaseProviders ?? [])
+        let allowedTitles = Set(declared
             .map { $0 == .moonpay ? MoonpayProvider.Constants.title : RampProvider.Constants.title })
         // The legacy aggregator adds Coinbase generically. The funding entry only
         // exposes providers explicitly declared for this exact registry asset.

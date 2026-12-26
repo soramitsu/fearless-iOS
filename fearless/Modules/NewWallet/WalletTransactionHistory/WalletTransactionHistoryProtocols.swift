@@ -9,12 +9,17 @@ protocol WalletTransactionHistoryViewProtocol: ControllerBackedProtocol, Draggab
 }
 
 protocol WalletTransactionHistoryPresenterProtocol: AnyObject {
+    var isBitcoinHistory: Bool { get }
     func setup(with view: WalletTransactionHistoryViewProtocol)
     func loadNext() -> Bool
     func retryHistory()
     func viewHistoryOnExplorer()
     func didSelect(viewModel: WalletTransactionHistoryCellViewModel)
     func didTapFiltersButton()
+}
+
+extension WalletTransactionHistoryPresenterProtocol {
+    var isBitcoinHistory: Bool { false }
 }
 
 protocol WalletTransactionHistoryInteractorInputProtocol: AnyObject {

@@ -127,9 +127,13 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(nexusRow.account?.toAddress(), nexusAddress)
         XCTAssertEqual(nexusRow.account?.publicKey.hexString, nexus["publicKeyHex"] as? String)
         XCTAssertNotEqual(nexusAddress, tairaAddress)
+        let minamoto = UniversalWalletRegistry.minamotoChainModel
+        XCTAssertEqual(UniversalWalletAccountAddressResolver.address(for: minamoto, wallet: wallet), nexusAddress)
+        XCTAssertTrue(UniversalWalletChainAccountSupport.hasValidDedicatedAccount(in: wallet, for: minamoto.chainId))
         XCTAssertTrue(nexusRow.chain.disabled)
         XCTAssertTrue(nexusRow.chain.nodes.isEmpty)
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
         XCTAssertTrue(UniversalWalletRegistry.taira.enabledByDefault)
 
         XCTAssertEqual(Set(wallet.chainAccounts.map(\.chainId)), [
@@ -249,8 +253,8 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
     func testRegistryDefinesPublicIndexersAndGatedIrohaNetworks() {
         XCTAssertEqual(UniversalWalletRegistry.tonIndexerBaseURL.absoluteString, "https://ti.soramitsu.io")
         XCTAssertEqual(UniversalWalletRegistry.solanaIndexerBaseURL.absoluteString, "https://si.soramitsu.io")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnetIndexerBaseURL.absoluteString, "https://mempool.space/api")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnetIndexerBaseURL.absoluteString, "https://mempool.space/testnet/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnetIndexerBaseURL.absoluteString, "https://blockstream.info/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnetIndexerBaseURL.absoluteString, "https://blockstream.info/testnet/api")
 
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.id, "bitcoin-mainnet")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.chainId, "bitcoin:mainnet")
@@ -259,7 +263,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.addressHrp, "bc")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.accountPath, "m/84'/0'/0'")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.firstReceivePath, "m/84'/0'/0'/0/0")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.indexerBaseURL.absoluteString, "https://mempool.space/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.indexerBaseURL.absoluteString, "https://blockstream.info/api")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.defaultGapLimit, 20)
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.nativeAsset.id, "BTC")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnet.nativeAsset.symbol, "BTC")
@@ -273,7 +277,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.addressHrp, "tb")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.accountPath, "m/84'/1'/0'")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.firstReceivePath, "m/84'/1'/0'/0/0")
-        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.indexerBaseURL.absoluteString, "https://mempool.space/testnet/api")
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.indexerBaseURL.absoluteString, "https://blockstream.info/testnet/api")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.defaultGapLimit, 20)
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.nativeAsset.id, "BTC")
         XCTAssertEqual(UniversalWalletRegistry.bitcoinTestnet.nativeAsset.symbol, "BTC")
@@ -302,6 +306,11 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
 
         XCTAssertEqual(UniversalWalletRegistry.taira.id, "taira-testnet")
         XCTAssertEqual(UniversalWalletRegistry.taira.chainId, "iroha3-taira")
+        XCTAssertEqual(UniversalWalletRegistry.taira.protocolChainId, "fc56984b-2be7-431d-840e-21514d1883f0")
+        for candidate in [UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id] {
+            XCTAssertEqual(UniversalWalletChainAccountSupport.canonicalChainId(for: candidate), "iroha3-taira")
+            XCTAssertTrue(UniversalWalletChainAccountSupport.chainId(UniversalWalletRegistry.taira.chainId, matches: candidate))
+        }
         XCTAssertEqual(UniversalWalletRegistry.taira.chainDiscriminant, 369)
         XCTAssertEqual(UniversalWalletRegistry.taira.toriiBaseURL?.absoluteString, "https://taira.sora.org")
         XCTAssertEqual(UniversalWalletRegistry.tairaRegistryEntry.endpoints.map(\.url), ["https://taira.sora.org"])
@@ -313,6 +322,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         XCTAssertEqual(UniversalWalletRegistry.nexus.toriiBaseURL?.absoluteString, "https://minamoto.sora.org")
         XCTAssertEqual(UniversalWalletRegistry.nexusRegistryEntry.endpoints.map(\.url), ["https://minamoto.sora.org"])
         XCTAssertFalse(UniversalWalletRegistry.nexus.enabledByDefault)
+        XCTAssertTrue(UniversalWalletRegistry.nexusRegistryEntry.enabledByDefault)
     }
 
     func testDerivationConstantsMatchFixtureDefaults() throws {
@@ -596,7 +606,8 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
             XCTAssertEqual(account.derivationPath, UniversalWalletDerivationPaths.irohaDefault)
             XCTAssertEqual(account.derivationPath, iroha["derivationPath"] as? String)
             XCTAssertEqual(account.publicKeyHex, taira["publicKeyHex"] as? String)
-            XCTAssertEqual(account.canonicalHex, taira["canonicalHex"] as? String)
+            XCTAssertEqual(tairaAddress.canonicalHex, taira["canonicalHex"] as? String)
+            XCTAssertEqual(nexusAddress.canonicalHex, nexus["canonicalHex"] as? String)
             XCTAssertEqual(tairaAddress.i105, taira["i105"] as? String)
             XCTAssertEqual(nexusAddress.i105, nexus["i105"] as? String)
             XCTAssertEqual(taira["publicKeyHex"] as? String, nexus["publicKeyHex"] as? String)
@@ -618,9 +629,7 @@ final class UniversalWalletV2VectorsTests: XCTestCase {
         )
 
         XCTAssertNotEqual(wrongPath.publicKeyHex, taira["publicKeyHex"] as? String)
-        XCTAssertNotEqual(wrongPath.canonicalHex, taira["canonicalHex"] as? String)
         XCTAssertNotEqual(withPassphrase.publicKeyHex, taira["publicKeyHex"] as? String)
-        XCTAssertNotEqual(withPassphrase.canonicalHex, taira["canonicalHex"] as? String)
     }
 
     func testIrohaKeyDerivationRejectsMalformedInputs() throws {

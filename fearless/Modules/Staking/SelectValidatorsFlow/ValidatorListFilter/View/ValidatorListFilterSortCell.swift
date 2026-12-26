@@ -43,7 +43,7 @@ final class ValidatorListFilterSortCell: UITableViewCell {
         contentView.addSubview(titleLabel)
         titleLabel.snp.makeConstraints { make in
             make.leading.equalToSuperview().offset(UIConstants.bigOffset)
-            make.trailing.greaterThanOrEqualTo(selectionImageView.snp.trailing).offset(UIConstants.bigOffset)
+            make.trailing.lessThanOrEqualTo(selectionImageView.snp.leading).offset(-UIConstants.bigOffset)
             make.centerY.equalToSuperview()
         }
     }

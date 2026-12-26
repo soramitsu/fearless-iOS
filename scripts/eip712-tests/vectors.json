@@ -1,0 +1,362 @@
+{
+  "oracle": "@metamask/eth-sig-util 7.0.3",
+  "reference": "https://github.com/MetaMask/eth-sig-util/blob/v7.0.3/src/sign-typed-data.test.ts",
+  "vectors": [
+    {
+      "name": "empty uint array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "uint256[]"
+          }
+        ]
+      },
+      "data": {
+        "value": []
+      },
+      "encoded": "178db3823e6003ca70f948208a6066a4f400a8e5fbc06f9dae740b8ece5903fcc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470",
+      "hash": "175504c6abb8823ab15e5610386c9a4d69eeef2d7b196ab720f29106d8ffdd6a"
+    },
+    {
+      "name": "uint array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "uint256[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          0,
+          1,
+          "340282366920938463463374607431768211455"
+        ]
+      },
+      "encoded": "178db3823e6003ca70f948208a6066a4f400a8e5fbc06f9dae740b8ece5903fca540b3fe3a2332b300288bc09e1def8d6fa66c8d54c59781990e2bf13fbeaf22",
+      "hash": "fefe05328cb1314ea90809d6d5d3a2cb915faeec6d400171c2272886100fa578"
+    },
+    {
+      "name": "signed array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "int256[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          -2,
+          0,
+          2
+        ]
+      },
+      "encoded": "8bd35357ccfa2fc4c7960c0e4b8f60333fabfdf3675f2f1aae75bc186102b73b88eaf9afbf7b490e283c3cc3a4fe97181dd566c9119b8d8a591741ff015d47c1",
+      "hash": "be9282039f6768003ccef9765524051055673161cc4bcb79b9010e7ae0d7fea0"
+    },
+    {
+      "name": "string array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "string[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          "",
+          "Fearless",
+          "こんにちは"
+        ]
+      },
+      "encoded": "a4c7dc0f29e6f10dcaecdaa689dfd00dbe2a017e6f4951345ecb814b1b2459cc6e543c65da7f5102478fe29d6d173cc37f2c48c67223474e513817b46b5e8a42",
+      "hash": "6d048b22efdaea8e5075378ea05e37c4ffe924a9a5cbfed0f9f35269f9d9925a"
+    },
+    {
+      "name": "bytes array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "bytes[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          "0x",
+          "0x1234",
+          "0xab"
+        ]
+      },
+      "encoded": "b848e894f270b44693ae5b189e47e965b0224e416c45414c98f7be3a4e11d107ee0ab2eb2d78a7c76d0c86a344280a1d203f45cdf037d397591840a833995b92",
+      "hash": "7800d4d5e0991d24f5c40d41420e15b9c059234529dc6835051cca5ad4409ad6"
+    },
+    {
+      "name": "bool array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "bool[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          true,
+          false,
+          true
+        ]
+      },
+      "encoded": "7ae51805394d812825382667f0b464e35008939b11faa46e7bdae4909ef116945c6090c0461491a2941743bda5c3658bf1ea53bbd3edcde54e16205e18b45792",
+      "hash": "8cd659658ad4df357357a035bfa9014f588e023ce7c1df632db9dbe11c0112c2"
+    },
+    {
+      "name": "address array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "address[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          "0x0000000000000000000000000000000000000001"
+        ]
+      },
+      "encoded": "2541d1278197664a49ee3460a0dbc8df43287aea8d0bf55766ef783f14b4584bb10e2d527612073b26eecdfd717e6a320cf44b4afac2b0732d9fcbe2b7fa0cf6",
+      "hash": "1d61d7a46cae10260fab77a556b52f5aa451b4dddc2c8c038a913f0167ed8fd1"
+    },
+    {
+      "name": "fixed array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "uint256[2]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          1,
+          2
+        ]
+      },
+      "encoded": "dd098b7789f57923777a8d324b84e00ce05ad1205899b978067a46dbd4e598c6e90b7bceb6e7df5418fb78d8ee546e97c83a08bbccc01a0644d599ccd2a7c2e0",
+      "hash": "2dc01a2d0473955ca86d2db36a0b2d8d9fc5bd485e9217ac9bd85ed55ce11bb6"
+    },
+    {
+      "name": "nested arrays",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "uint256[][]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          [
+            1,
+            2
+          ],
+          [],
+          [
+            3
+          ]
+        ]
+      },
+      "encoded": "181fc8c9b192468b6ed773087e77da3e3046cf5803dedf4abf2de392658e4251c96c4921c686496fe873c9d86d121980cb3b6e170bd162e64467253bb3804915",
+      "hash": "7a07069c7650347635443949b7c6f797bcef8705857d2534720d3b04ab51eabe"
+    },
+    {
+      "name": "fixed byte array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "bytes4[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          "0x12345678",
+          "0xaabbccdd"
+        ]
+      },
+      "encoded": "0c5a308a1d0777563116859f1197e969967dc97a2b82f8ba776f6f6f0a98835707ffe74e300eb27879c003670b68103eeb61950d792ef91f0ba622d8300e9d09",
+      "hash": "fb8afd07402d837152f63532ef789e178932285574d6521cf59bcca73027414f"
+    },
+    {
+      "name": "struct array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "Person[]"
+          }
+        ],
+        "Person": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "wallets",
+            "type": "address[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          {
+            "name": "Alice",
+            "wallets": [
+              "0x0000000000000000000000000000000000000001"
+            ]
+          },
+          {
+            "name": "Bob",
+            "wallets": []
+          }
+        ]
+      },
+      "encoded": "f0d748766fdb350f4755590d928251fa5b4f5b1dfa4d710ce3ed6a26b44a16b08d60d2bffd5ccb1e54d8f9375ed094f6dd0e4ce1cb5e93be6120968936eb637d",
+      "hash": "82e58da7c274432507f2f3e3475126035eb44e542878f38e13151365ea54218a"
+    },
+    {
+      "name": "null struct",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "Person"
+          }
+        ],
+        "Person": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "wallets",
+            "type": "address[]"
+          }
+        ]
+      },
+      "data": {
+        "value": null
+      },
+      "encoded": "8a3c88e1f708e54a725461329157b9184e8e3df91e3e23dd5172dcd8bcfd5f370000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "c4aceb810191348aa22a907725c3a8df8b3b4ddf1eac6cb26b904ad94251fc65"
+    },
+    {
+      "name": "omitted struct",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "Person"
+          }
+        ],
+        "Person": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "wallets",
+            "type": "address[]"
+          }
+        ]
+      },
+      "data": {},
+      "encoded": "8a3c88e1f708e54a725461329157b9184e8e3df91e3e23dd5172dcd8bcfd5f370000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "c4aceb810191348aa22a907725c3a8df8b3b4ddf1eac6cb26b904ad94251fc65"
+    },
+    {
+      "name": "null struct inside array",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "Person[]"
+          }
+        ],
+        "Person": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "wallets",
+            "type": "address[]"
+          }
+        ]
+      },
+      "data": {
+        "value": [
+          null
+        ]
+      },
+      "encoded": "f0d748766fdb350f4755590d928251fa5b4f5b1dfa4d710ce3ed6a26b44a16b0290decd9548b62a8d60345a988386fc84ba6bc95484008f6362f93160ef3e563",
+      "hash": "42edceb8020207dd4a9127d862676dd935c254e39d2e4b4e7c37f6e38c74f821"
+    },
+    {
+      "name": "recursive struct",
+      "primaryType": "Message",
+      "types": {
+        "Message": [
+          {
+            "name": "value",
+            "type": "Node"
+          }
+        ],
+        "Node": [
+          {
+            "name": "value",
+            "type": "uint256"
+          },
+          {
+            "name": "next",
+            "type": "Node"
+          }
+        ]
+      },
+      "data": {
+        "value": {
+          "value": 7,
+          "next": null
+        }
+      },
+      "encoded": "bac3edfd27b6b192b58e74e57a532ac1f95527f2a61448d83d039fbe7b0238f5fabc84ee49563568d12ce79726ca9115131680b31aec7ebb06ee2bbbd177a195",
+      "hash": "af38970d9e28b118242eefd3f1ba284a60d875cfc4761f53f6e74c5cb7b2581d"
+    }
+  ]
+}

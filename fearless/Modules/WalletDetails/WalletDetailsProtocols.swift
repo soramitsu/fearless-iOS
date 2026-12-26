@@ -19,6 +19,7 @@ protocol WalletDetailsInteractorInputProtocol: AnyObject {
     func getAvailableExportOptions(for chainAccount: ChainAccountInfo)
     func markUnused(chain: ChainModel)
     func selectChainAccount(_ selection: ChainAccountSelection, chain: ChainModel)
+    func setWrappedBitcoin(_ enabled: Bool, chain: ChainModel)
     func switchToPasswordAccount(_ account: UniversalWalletNoPasswordAccount)
 }
 

@@ -5,8 +5,11 @@ import SSFModels
 
 final class SelectValidatorsConfirmRelaychainInitiatedViewModelState: SelectValidatorsConfirmViewModelState {
     var balance: Decimal?
-    var amount: Decimal? { initiatedBonding.amount }
-    var stateListener: SelectValidatorsConfirmModelStateListener?
+    var amount: Decimal? {
+        initiatedBonding.amount
+    }
+
+    weak var stateListener: SelectValidatorsConfirmModelStateListener?
     let targets: [SelectedValidatorInfo]
     let maxTargets: Int
     let initiatedBonding: InitiatedBonding

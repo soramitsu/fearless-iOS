@@ -55,6 +55,12 @@ class ConnectionPoolTests: XCTestCase {
         XCTAssertNil(pool.getConnection(for: chainId))
     }
 
+    /// Making it on first use is a race that ends in a crash, which a test could only catch by luck.
+    func testTheConnectionQueueExistsBeforeTheFirstConnection() {
+        let factory = Mirror(reflecting: ConnectionFactory(logger: SilentSubstrateLogger()))
+        XCTAssertTrue(factory.descendant("processingQueue") is DispatchQueue)
+    }
+
     func testAtomicConnectionLookupKeepsSnapshotDuringConcurrentReset() {
         let pool = ConnectionPool(connectionFactory: RecordingSubstrateFactory())
         let first = MockConnection()
@@ -217,6 +223,101 @@ class ConnectionPoolTests: XCTestCase {
 }
 
 final class SubstrateNodeSelectionTests: XCTestCase {
+    func testProviderBackupRequiresAConfiguredKeyAndKnownChainAndHost() throws {
+        let cases = [
+            ("a85cfb9b9fd4d622a5b28289a02347af987d8f73fa3108450e2b4a11c1ce5755", "rpc.basilisk.cloud", "basilisk"),
+            ("e7e0962324a3b86c83404dbea483f25fb5dab4c224791c81b756cfc948006174", "parachain-rpc.origin-trail.network", "neuroweb"),
+            ("5d3c298622d5634ed019bf61ea4b71655030015bde9beb0d6a24743714462c86", "rpc-pendulum.prd.pendulumchain.tech", "pendulum"),
+            (Chain.soraMain.genesisHash, "mof2.sora.org", "sora-mainnet"),
+            (Chain.liberland.genesisHash, "liberland-rpc.n.dwellir.com", "liberland")
+        ]
+        for (id, host, provider) in cases {
+            let primary = node("wss://\(host)")
+            let chain = makeChain(nodes: [primary], selected: nil, chainId: id)
+            for key in ["", "false", "invalid/key"] {
+                XCTAssertNil(NodeApiKeyInjector(apiKey: key).authenticatedBackup(for: id, catalog: [primary]))
+            }
+            let injector = NodeApiKeyInjector(apiKey: "test-key")
+            let backup = try XCTUnwrap(injector.authenticatedBackup(for: id, catalog: [primary]))
+            XCTAssertEqual(backup.absoluteString, "wss://api-\(provider).n.dwellir.com/test-key")
+            let factory = RecordingSubstrateFactory()
+            _ = try ConnectionPool(connectionFactory: factory, injector: injector).setupConnection(for: chain)
+            XCTAssertEqual(factory.urls, [primary.url, backup])
+            XCTAssertNil(injector.authenticatedBackup(for: "unknown", catalog: [primary]))
+            XCTAssertNil(injector.authenticatedBackup(for: id, catalog: [node("wss://new.example")]))
+        }
+    }
+
+    func testObsoleteNetworkListsRecoverByGenesisWithoutChangingSelection() throws {
+        let cases: [(String, [String], String)] = [
+            (
+                "baf5aabe40646d11f0ee8abbdc64f4a4b7674925cba08e4a05ff9ebed6e2126b",
+                ["wss://api-karura.n.dwellir.com", "wss://karura.polkawallet.io"],
+                "wss://karura-rpc.n.dwellir.com"
+            ),
+            (
+                "feb426ca713f0f46c96465b8f039890370cf6bfd687c9076ea2843f58a6ae8a7",
+                ["wss://kabocha.jelliedowl.com"],
+                "wss://kabocha-rpc.birdbrain.wtf"
+            ),
+            (Chain.liberland.genesisHash, ["wss://mainnet.liberland.org"], "wss://liberland-rpc.n.dwellir.com")
+        ]
+        for (id, obsolete, replacement) in cases {
+            let saved = node("wss://private.example/rpc?private=1")
+            let nodes = Set(obsolete.map { node($0) })
+            let chain = makeChain(nodes: nodes, selected: saved, chainId: id)
+            let factory = RecordingSubstrateFactory()
+            let pool = ConnectionPool(connectionFactory: factory, injector: NodeApiKeyInjector(apiKey: "private-key"))
+            _ = try pool.setupConnection(for: chain)
+            let urls = try XCTUnwrap(factory.urls)
+            XCTAssertEqual(urls.prefix(2).map(\.absoluteString), [saved.url.absoluteString, replacement])
+            if id == Chain.liberland.genesisHash {
+                XCTAssertEqual(urls.last?.absoluteString, "wss://api-liberland.n.dwellir.com/private-key")
+            }
+            XCTAssertEqual(chain.nodes, nodes)
+            XCTAssertEqual(chain.selectedNode, saved)
+            XCTAssertEqual(Set(urls).count, urls.count)
+            XCTAssertEqual(NodeEndpointPolicy.orderedNodes(for: makeChain(nodes: nodes, selected: nil)).count, nodes.count)
+        }
+    }
+
+    func testNewCatalogDoesNotResurrectRemovedEndpoints() {
+        let fresh = node("wss://new.example")
+        let changed = makeChain(nodes: [fresh], selected: nil, chainId: Chain.liberland.genesisHash)
+        XCTAssertEqual(NodeEndpointPolicy.orderedNodes(for: changed), [fresh])
+        let empty = makeChain(nodes: [], selected: nil, chainId: Chain.liberland.genesisHash)
+        XCTAssertTrue(NodeEndpointPolicy.orderedNodes(for: empty).isEmpty)
+    }
+
+    func testSharedPublicEndpointPrecedesOlderCatalogRoutes() throws {
+        let publicNode = node("wss://kusama-rpc.polkadot.io")
+        let api = node("wss://api-kusama.n.dwellir.com")
+        let chain = makeChain(nodes: [publicNode, api], selected: nil, chainId: Chain.kusama.genesisHash)
+        let factory = RecordingSubstrateFactory()
+        let pool = ConnectionPool(connectionFactory: factory, injector: NodeApiKeyInjector(apiKey: ""))
+        _ = try pool.setupConnection(for: chain)
+        XCTAssertEqual(factory.urls, [publicNode.url, api.url])
+    }
+
+    func testCompromisedSavedAndRemoteNodesNeverReachTheConnectionFactory() throws {
+        let good = node("wss://allowed.example/rpc")
+        for host in ["ws.mof.sora.org", "MOF.SORA.ORG", "mof3.sora.org.", "207.254.29.218"] {
+            let rejected = node("wss://\(host):443/rpc")
+            XCTAssertFalse(NodeEndpointPolicy.isAllowed(rejected.url))
+            XCTAssertTrue(NodeEndpointPolicy.isAllowed(good.url))
+            let factory = RecordingSubstrateFactory()
+            let chain = makeChain(nodes: [rejected, good], selected: rejected)
+            _ = try ConnectionPool(connectionFactory: factory).setupConnection(for: chain)
+            XCTAssertEqual(factory.urls, [good.url])
+            XCTAssertEqual(chain.selectedNode, rejected)
+            let blockedFactory = RecordingSubstrateFactory()
+            XCTAssertThrowsError(try ConnectionPool(connectionFactory: blockedFactory).setupConnection(
+                for: makeChain(nodes: [rejected], selected: rejected)
+            ))
+            XCTAssertNil(blockedFactory.urls)
+        }
+    }
+
     func testSelectedUnavailableNodeKeepsCatalogFallbacksAndStoredIdentity() throws {
         let selected = node("wss://api-polkadot.dwellir.com", name: "My saved node")
         let publicNode = node("wss://polkadot.publicnode.com/custom/path?network=dot")
@@ -285,11 +386,15 @@ final class SubstrateNodeSelectionTests: XCTestCase {
         ChainNodeModel(url: URL(string: address)!, name: name, apikey: nil)
     }
 
-    private func makeChain(nodes: Set<ChainNodeModel>, selected: ChainNodeModel?) -> ChainModel {
+    private func makeChain(
+        nodes: Set<ChainNodeModel>,
+        selected: ChainNodeModel?,
+        chainId: String = "synthetic-legacy-chain"
+    ) -> ChainModel {
         ChainModel(
             rank: nil,
             disabled: false,
-            chainId: "synthetic-legacy-chain",
+            chainId: chainId,
             parentId: nil,
             paraId: nil,
             name: "Synthetic legacy network",
@@ -305,6 +410,64 @@ final class SubstrateNodeSelectionTests: XCTestCase {
             iosMinAppVersion: nil,
             identityChain: nil
         )
+    }
+}
+
+/// Opt in with a local copy of the production catalog. Only read public block hashes.
+final class LiveSubstrateConnectionTests: XCTestCase, ConnectionPoolDelegate {
+    private let lock = NSLock()
+    private var tracker = FWSyncTracker()
+    private var pendingConnections: Set<String> = []
+    private var allConnected: XCTestExpectation?
+
+    func webSocketDidChangeState(chainId: String, state: WebSocketEngine.State) {
+        lock.lock()
+        defer { lock.unlock() }
+        tracker.connection(chainId, WalletSyncUpdate.connection(for: state))
+        if case .connected = state, pendingConnections.remove(chainId) != nil, pendingConnections.isEmpty {
+            allConnected?.fulfill()
+        }
+    }
+
+    func testAllActiveNetworksConnectAndReturnTheirOwnGenesis() throws {
+        guard let path = ProcessInfo.processInfo.environment["FEARLESS_LIVE_CHAIN_CATALOG"] else {
+            throw XCTSkip("Set FEARLESS_LIVE_CHAIN_CATALOG to enable live WebSocket checks")
+        }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let chains = try JSONDecoder().decode(
+            [ChainModel].self, from: ChainSyncService.coerceChainsPayloadForCompatibility(data)
+        ).filter { !$0.disabled && !$0.isEthereum && $0.chainId.count == 64 }
+        XCTAssertFalse(chains.isEmpty)
+        // The state delegate runs on a separate queue after a successful reply.
+        // Wait for it as well as the reads before checking the wallet dial.
+        pendingConnections = Set(chains.map(\.chainId))
+        allConnected = expectation(description: "All verified connection states reached the wallet")
+        let pool = ConnectionPool(
+            connectionFactory: ConnectionFactory(logger: SilentSubstrateLogger()),
+            injector: NodeApiKeyInjector(apiKey: "")
+        )
+        pool.setDelegate(self)
+        var connections: [ChainConnection] = []
+        defer { connections.forEach { $0.disconnectIfNeeded() } }
+        for chain in chains {
+            let connection = try pool.setupConnection(for: chain)
+            connections.append(connection)
+            let response = expectation(description: chain.name)
+            _ = try connection.callMethod(
+                "chain_getBlockHash", params: [0], options: JSONRPCOptions(resendOnReconnect: true)
+            ) { (result: Result<String, Error>) in
+                XCTAssertEqual(try? result.get().lowercased(), "0x" + chain.chainId.lowercased(), chain.name)
+                response.fulfill()
+            }
+        }
+        waitForExpectations(timeout: 90)
+        lock.lock()
+        let dial = FWDialModel.from(tracker: tracker)
+        lock.unlock()
+        XCTAssertEqual(dial, .counts(done: chains.count, failed: 0, total: chains.count))
+        let report = XCTAttachment(string: "\(dial)\n" + chains.map(\.name).sorted().joined(separator: "\n"))
+        report.lifetime = .keepAlways
+        add(report)
     }
 }
 
@@ -361,6 +524,24 @@ final class NodeApiKeyInjectorTests: XCTestCase {
 }
 
 final class FailoverChainConnectionTests: XCTestCase {
+    func testUnresponsiveUpgradesRotateThroughEveryNodeBeforeReportingSuccess() throws {
+        let urls = try ["one", "two", "three"].map { try XCTUnwrap(URL(string: "wss://\($0).example")) }
+        let transport = SyntheticSubstrateTransport { _, _ in true }
+        transport.silentURLs = Set(urls.prefix(2))
+        let delegate = RecordingSubstrateDelegate()
+        let verified = expectation(description: "A responsive third node is the first connected event")
+        delegate.onConnected = {
+            XCTAssertEqual(transport.startedURLs, urls)
+            verified.fulfill()
+        }
+        let connection = try makeConnection(urls: urls, transport: transport, delegate: delegate, pingInterval: 0.05)
+        defer { connection.disconnectIfNeeded() }
+        wait(for: [verified], timeout: 4)
+        XCTAssertEqual(connection.url, urls.last)
+        guard case .connected = connection.connectionState else { return XCTFail("Missing replayable connected state") }
+        XCTAssertEqual(Set(delegate.engineIdentifiers).count, 1)
+    }
+
     func testGuardedCancellationForwardsExactAuthorizerIdentity() throws {
         let transport = SyntheticSubstrateTransport { _, _ in false }
         transport.emitStartEvents = false
@@ -474,7 +655,12 @@ final class FailoverChainConnectionTests: XCTestCase {
         }
     }
 
-    private func makeConnection(urls: [URL], transport: SyntheticSubstrateTransport, delegate: RecordingSubstrateDelegate) throws -> FailoverChainConnection {
+    private func makeConnection(
+        urls: [URL],
+        transport: SyntheticSubstrateTransport,
+        delegate: RecordingSubstrateDelegate,
+        pingInterval: TimeInterval = 0
+    ) throws -> FailoverChainConnection {
         let queue = DispatchQueue(label: "synthetic-substrate-transport")
         return try FailoverChainConnection(
             connectionName: "synthetic-legacy-wallet",
@@ -491,7 +677,7 @@ final class FailoverChainConnectionTests: XCTestCase {
                     reconnectionStrategy: SyntheticSubstrateRetry(),
                     processingQueue: queue,
                     autoconnect: false,
-                    pingInterval: 0,
+                    pingInterval: pingInterval,
                     logger: SilentSubstrateLogger()
                 )
                 let socket = WebSocket(request: URLRequest(url: url), engine: transport)
@@ -544,6 +730,7 @@ private final class SyntheticSubstrateTransport: Engine {
     private weak var delegate: EngineDelegate?
     var shouldConnect: (URL, Int) -> Bool
     var emitStartEvents = true
+    var silentURLs: Set<URL> = []
     private(set) var startedURLs: [URL] = []
     private(set) var methods: [String] = []
 
@@ -564,8 +751,18 @@ private final class SyntheticSubstrateTransport: Engine {
         guard let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = request["id"], let method = request["method"] as? String else { return }
         methods.append(method)
+        if let current = startedURLs.last, silentURLs.contains(current) {
+            completion?()
+            return
+        }
         let isSubscription = method == "chain_subscribeNewHeads"
-        let response: [String: Any] = ["jsonrpc": "2.0", "id": id, "result": isSubscription ? "synthetic-subscription" : "synthetic-block-hash"]
+        let result: Any
+        if method == "system_health" {
+            result = ["isSyncing": false, "peers": 8, "shouldHavePeers": true] as [String: Any]
+        } else {
+            result = isSubscription ? "synthetic-subscription" : "synthetic-block-hash"
+        }
+        let response: [String: Any] = ["jsonrpc": "2.0", "id": id, "result": result]
         if let encoded = try? JSONSerialization.data(withJSONObject: response), let text = String(data: encoded, encoding: .utf8) {
             emit(.text(text))
         }

@@ -32,6 +32,17 @@ public protocol ExtrinsicOperationFactoryProtocol {
     ) -> CompoundOperationWrapper<SubmitAndWatchExtrinsicResult>
 
     func createGenesisBlockHashOperation() -> BaseOperation<String>
+
+    /// Builds and signs one extrinsic, hands its draft to `beforeSubmission` and submits it only if that returns.
+    func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure
+    ) -> CompoundOperationWrapper<String>
+
+    func finalizedHeadOperation() -> CompoundOperationWrapper<ExtrinsicFinalizedHead>
+
+    func senderNonceOperation(atBlockHash blockHash: String) -> CompoundOperationWrapper<UInt32>
 }
 
 extension ExtrinsicOperationFactoryProtocol {
@@ -104,7 +115,13 @@ final class ExtrinsicOperationFactory {
     let chainFormat: SFChainFormat
     let runtimeRegistry: RuntimeCodingServiceProtocol
     let engine: JSONRPCEngine
+    /// Genesis hash of the chain the wallet means to sign for (the catalog chain id). The node
+    /// that answers the connection is only compared with it, it never supplies it.
+    let expectedGenesisHash: String
     let eraOperationFactory: ExtrinsicEraOperationFactoryProtocol
+
+    /// One copy only: when the socket drops, the answer to a second one says nothing about the first.
+    private static let submissionOptions = JSONRPCOptions(resendOnReconnect: false)
 
     init(
         accountId: AccountId,
@@ -112,6 +129,7 @@ final class ExtrinsicOperationFactory {
         cryptoType: CryptoType,
         runtimeRegistry: RuntimeCodingServiceProtocol,
         engine: JSONRPCEngine,
+        expectedGenesisHash: String,
         eraOperationFactory: ExtrinsicEraOperationFactoryProtocol = MortalEraOperationFactory()
     ) {
         self.accountId = accountId
@@ -119,6 +137,7 @@ final class ExtrinsicOperationFactory {
         self.cryptoType = cryptoType
         self.runtimeRegistry = runtimeRegistry
         self.engine = engine
+        self.expectedGenesisHash = expectedGenesisHash
         self.eraOperationFactory = eraOperationFactory
     }
 
@@ -156,12 +175,28 @@ final class ExtrinsicOperationFactory {
         return requestOperation
     }
 
-    // swiftlint:disable:next function_body_length
     private func createExtrinsicOperation(
         customClosure: @escaping ExtrinsicBuilderIndexedClosure,
         numberOfExtrinsics: Int,
         signingClosure: @escaping (Data) throws -> Data
     ) -> CompoundOperationWrapper<[Data]> {
+        createExtrinsicOperations(
+            customClosure: customClosure,
+            numberOfExtrinsics: numberOfExtrinsics,
+            requireMortalEra: false,
+            signingClosure: signingClosure
+        ).wrapper
+    }
+
+    /// - Parameter requireMortalEra: refuse with `ExtrinsicSubmissionTrackingError.mortalEraUnavailable`, before
+    ///   anything is signed, when the era would be immortal.
+    // swiftlint:disable:next function_body_length
+    private func createExtrinsicOperations(
+        customClosure: @escaping ExtrinsicBuilderIndexedClosure,
+        numberOfExtrinsics: Int,
+        requireMortalEra: Bool,
+        signingClosure: @escaping (Data) throws -> Data
+    ) -> BuiltExtrinsicOperations {
         let currentCryptoType = cryptoType
         let currentAccountId = accountId
         let currentChainFormat = chainFormat
@@ -185,10 +220,14 @@ final class ExtrinsicOperationFactory {
         eraBlockOperation.addDependency(eraWrapper.targetOperation)
 
         let extrinsicsOperation = ClosureOperation<[Data]> {
+            // A node that serves another network fails here, before anything is built or signed.
+            let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
             let nonce = try nonceOperation.extractNoCancellableResultData()
             let codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
-            let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
             let era = try eraWrapper.targetOperation.extractNoCancellableResultData().extrinsicEra
+            if requireMortalEra, case .immortal = era {
+                throw ExtrinsicSubmissionTrackingError.mortalEraUnavailable
+            }
             let eraBlockHash = try eraBlockOperation.extractNoCancellableResultData()
 
             let account: MultiAddress = codingFactory.metadata.multiAddressParameter(
@@ -229,11 +268,19 @@ final class ExtrinsicOperationFactory {
 
         dependencies.forEach { extrinsicsOperation.addDependency($0) }
 
-        return CompoundOperationWrapper(
+        let wrapper = CompoundOperationWrapper(
             targetOperation: extrinsicsOperation,
             dependencies: dependencies
         )
+        return BuiltExtrinsicOperations(wrapper: wrapper, nonce: nonceOperation, era: eraWrapper.targetOperation)
     }
+}
+
+/// The extrinsics, and the nonce and era operations they were built from.
+private struct BuiltExtrinsicOperations {
+    let wrapper: CompoundOperationWrapper<[Data]>
+    let nonce: BaseOperation<UInt32>
+    let era: BaseOperation<ExtrinsicEraParameters>
 }
 
 extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
@@ -320,7 +367,8 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             engine: engine,
             method: "author_submitAndWatchExtrinsic",
             parameters: nil,
-            timeout: 60
+            timeout: 60,
+            requestOptions: Self.submissionOptions
         )
         submitOperation.configurationBlock = {
             do {
@@ -376,7 +424,8 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
             (0 ..< numberOfExtrinsics).map { index in
                 let submitOperation = JSONRPCListOperation<String>(
                     engine: engine,
-                    method: RPCMethod.submitExtrinsic
+                    method: RPCMethod.submitExtrinsic,
+                    requestOptions: Self.submissionOptions
                 )
 
                 submitOperation.configurationBlock = {
@@ -417,9 +466,68 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
     }
 
     func createGenesisBlockHashOperation() -> BaseOperation<String> {
-        createBlockHashOperation(
-            connection: engine,
-            for: { 0 }
+        VerifiedGenesisHashOperation(
+            engine: engine,
+            expectedGenesisHash: expectedGenesisHash
         )
+    }
+
+    func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure
+    ) -> CompoundOperationWrapper<String> {
+        // A tracked extrinsic must expire: only then can a submission whose outcome is unknown be settled.
+        let built = createExtrinsicOperations(
+            customClosure: { builder, _ in try closure(builder) },
+            numberOfExtrinsics: 1,
+            requireMortalEra: true,
+            signingClosure: { data in try signer.sign(data).rawData() }
+        )
+
+        // The draft is handed over before the extrinsic can leave the app; a failure here sends nothing.
+        let draftOperation = ClosureOperation<Data> {
+            guard let extrinsic = try built.wrapper.targetOperation.extractNoCancellableResultData().first else {
+                throw BaseOperationError.unexpectedDependentResult
+            }
+            let nonce = try built.nonce.extractNoCancellableResultData()
+            let era = try built.era.extractNoCancellableResultData()
+            try beforeSubmission(ExtrinsicSubmissionDraft(
+                extrinsic: extrinsic,
+                nonce: nonce,
+                era: era.extrinsicEra,
+                eraBlock: UInt64(era.blockNumber)
+            ))
+            return extrinsic
+        }
+        draftOperation.addDependency(built.wrapper.targetOperation)
+
+        let submitOperation = JSONRPCListOperation<String>(
+            engine: engine,
+            method: RPCMethod.submitExtrinsic,
+            requestOptions: Self.submissionOptions
+        )
+        submitOperation.configurationBlock = {
+            do {
+                let extrinsic = try draftOperation.extractNoCancellableResultData()
+                submitOperation.parameters = [extrinsic.toHex(includePrefix: true)]
+            } catch {
+                submitOperation.result = .failure(error)
+            }
+        }
+        submitOperation.addDependency(draftOperation)
+
+        return CompoundOperationWrapper(
+            targetOperation: submitOperation,
+            dependencies: built.wrapper.allOperations + [draftOperation]
+        )
+    }
+
+    func finalizedHeadOperation() -> CompoundOperationWrapper<ExtrinsicFinalizedHead> {
+        ExtrinsicSettlementReader(engine: engine).finalizedHeadOperation()
+    }
+
+    func senderNonceOperation(atBlockHash blockHash: String) -> CompoundOperationWrapper<UInt32> {
+        ExtrinsicSettlementReader(engine: engine).nonceOperation(of: accountId, atBlockHash: blockHash)
     }
 }

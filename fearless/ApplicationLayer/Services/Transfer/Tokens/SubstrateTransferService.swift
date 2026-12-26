@@ -9,15 +9,23 @@ final class SubstrateTransferService: TransferServiceProtocol {
     private let extrinsicService: SSFExtrinsicKit.ExtrinsicServiceProtocol
     private let callFactory: SubstrateCallFactoryProtocol
     private let signer: TransactionSignerProtocol
+    private let chainId: ChainModel.Id?
+    private let pendingSends: PendingSendJournal<SubstratePendingSendRecord>
 
+    /// - Parameter chainId: the chain the extrinsic service signs for. With the sender it scopes the record of a
+    ///   transfer whose outcome is unknown; a `Transfer` names its chain itself, a `XorlessTransfer` does not.
     init(
         extrinsicService: SSFExtrinsicKit.ExtrinsicServiceProtocol,
         callFactory: SubstrateCallFactoryProtocol,
-        signer: TransactionSignerProtocol
+        signer: TransactionSignerProtocol,
+        chainId: ChainModel.Id? = nil,
+        pendingSends: PendingSendJournal<SubstratePendingSendRecord> = PendingSendJournals.substrate
     ) {
         self.extrinsicService = extrinsicService
         self.callFactory = callFactory
         self.signer = signer
+        self.chainId = chainId
+        self.pendingSends = pendingSends
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
@@ -130,21 +138,43 @@ final class SubstrateTransferService: TransferServiceProtocol {
             return resultBuilder
         }
 
-        let submitResult = try await withCheckedThrowingContinuation { continuation in
-            extrinsicService.submit(extrinsicBuilderClosure, signer: signer, runningIn: .main) { result in
-                switch result {
-                case let .success(hash):
-                    continuation.resume(with: .success(hash))
-                case let .failure(error):
-                    continuation.resume(with: .failure(error))
-                }
-            }
-        }
-
-        return submitResult
+        return try await submitTracked(extrinsicBuilderClosure, chainId: transfer.chainAsset.chain.chainId)
     }
 
     func unsubscribe() {}
+
+    /// Submits through the pending-send gate: an earlier extrinsic of the sender whose outcome is unknown, a transfer
+    /// or any other the app made, is resolved first, and this one is recorded before it leaves the app.
+    /// `author_submitExtrinsic` gives up after ten seconds, so a transfer the node accepted can end in a timeout; it
+    /// is then reported with its hash instead of as a failure, and the sender's next extrinsic waits until the chain
+    /// shows what became of it.
+    private func submitTracked(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        chainId: ChainModel.Id
+    ) async throws -> String {
+        guard let sender = extrinsicService.senderAccountId,
+              let scope = SubstratePendingSendScope(chainId: chainId, sender: sender) else {
+            throw ExtrinsicSubmissionTrackingError.unsupported
+        }
+        let pendingSendGuard = SubstratePendingSendGuard(
+            journal: pendingSends,
+            lookup: SubstrateExtrinsicPendingSendLookup(service: extrinsicService)
+        )
+        let extrinsicService = extrinsicService
+        let signer = signer
+        return try await pendingSendGuard.send(scope: scope, shownHash: { $0 }) { beforeSubmission in
+            try await withCheckedThrowingContinuation { continuation in
+                extrinsicService.submit(
+                    closure,
+                    signer: signer,
+                    runningIn: .main,
+                    beforeSubmission: beforeSubmission
+                ) { result in
+                    continuation.resume(with: result)
+                }
+            }
+        }
+    }
 }
 
 extension SubstrateTransferService {
@@ -183,17 +213,6 @@ extension SubstrateTransferService {
             return resultBuilder
         }
 
-        let submitResult = try await withCheckedThrowingContinuation { continuation in
-            extrinsicService.submit(extrinsicBuilderClosure, signer: signer, runningIn: .main) { result in
-                switch result {
-                case let .success(hash):
-                    continuation.resume(with: .success(hash))
-                case let .failure(error):
-                    continuation.resume(with: .failure(error))
-                }
-            }
-        }
-
-        return submitResult
+        return try await submitTracked(extrinsicBuilderClosure, chainId: chainId ?? "")
     }
 }

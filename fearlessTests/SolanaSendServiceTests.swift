@@ -6,11 +6,19 @@ import SSFModels
 import SSFUtils
 
 final class SolanaSendServiceTests: XCTestCase {
+    func testExtractedDestinationLookupSkipsAccountRPCForExplicitTokenAccount() async throws {
+        let rpc = FakeSolanaRpcClient()
+        let value = try await SolanaSendService(rpcClient: rpc).prepareTokenTransfer(Self.tokenRequest())
+        XCTAssertTrue(rpc.accountExistsRequests.isEmpty)
+        XCTAssertFalse(value.unsigned.createsDestinationAssociatedTokenAccount)
+        XCTAssertEqual(value.unsigned.destinationTokenAccount, Self.destinationTokenAccount)
+    }
+
     func testPreparesSignedTransferWithFeeAndSimulationWithoutBroadcasting() async throws {
         let rpc = FakeSolanaRpcClient()
         let prepared = try await SolanaSendService(rpcClient: rpc).prepare(Self.request(rpcURL: Self.devnetRPC))
 
-        XCTAssertEqual(prepared.feeLamports, 5_000)
+        XCTAssertEqual(prepared.feeLamports, 5000)
         XCTAssertEqual(prepared.unsigned.senderAddress, Self.sender)
         XCTAssertEqual(prepared.unsigned.recipientAddress, Self.recipient)
         XCTAssertEqual(prepared.unsigned.recentBlockhash, Self.blockhash)
@@ -50,7 +58,7 @@ final class SolanaSendServiceTests: XCTestCase {
         let fee = try await service.estimateFee(for: transfer)
         let signature = try await service.submit(transfer: transfer)
 
-        XCTAssertEqual(fee, BigUInt(5_000))
+        XCTAssertEqual(fee, BigUInt(5000))
         XCTAssertEqual(signature, rpc.sentSignature)
         XCTAssertEqual(Set(rpc.urls), [Self.mainnetRPC])
         // Quote: recipient check, priority fee, blockhash, fee. Submit: recipient and rent
@@ -133,7 +141,8 @@ final class SolanaSendServiceTests: XCTestCase {
         // Solana takes from the sender's SOL to open one, because both leave the wallet.
         XCTAssertEqual(fee, BigUInt(5_000 + 2_039_280))
         XCTAssertEqual(signature, rpc.sentSignature)
-        XCTAssertEqual(rpc.accountExistsRequests, Array(repeating: destinationTokenAccount, count: 3))
+        XCTAssertEqual(rpc.paymentDestinations, [destinationTokenAccount, destinationTokenAccount])
+        XCTAssertEqual(rpc.accountExistsRequests, [destinationTokenAccount])
         XCTAssertEqual(rpc.rentDataLengthRequests, [165, 165])
         XCTAssertEqual(Set(rpc.urls), [Self.mainnetRPC])
         XCTAssertEqual(balanceSync.invocations, Array(
@@ -246,29 +255,29 @@ final class SolanaSendServiceTests: XCTestCase {
         }
     }
 
-    /// The balance shown sums every token account of the mint; the send picks one account that
-    /// holds the amount. An empty associated token account next to a funded one must not make
-    /// every send fail as "not enough tokens".
-    func testTokenSendSourceIsAnAccountThatHoldsTheAmount() throws {
+    func testTokenPlanPrefersOneAccountAndCombinesBalancesDeterministically() throws {
         let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-            walletAddress: Self.sender,
-            mintAddress: Self.mint,
-            tokenProgram: .splToken
+            walletAddress: Self.sender, mintAddress: Self.mint, tokenProgram: .splToken
         )
-        let pick = { (holdings: [UniversalWalletIndexedAssetBalance], amount: BigUInt) in
-            try SolanaTransferService.sourceTokenHolding(
+        func pick(_ holdings: [UniversalWalletIndexedAssetBalance], _ amount: UInt64) throws -> SolanaTokenPlan {
+            try SolanaTransferService.sourceTokenPlan(
                 among: holdings, associatedTokenAccount: associated, rawAmount: amount
-            )?.tokenAccountId
+            )
         }
-        let emptyAssociated = Self.tokenIndexedBalance(amount: "0", tokenAccount: associated)
-        let smallAssociated = Self.tokenIndexedBalance(amount: "5", tokenAccount: associated)
+        let small = Self.tokenIndexedBalance(amount: "5", tokenAccount: associated)
         let other = Self.tokenIndexedBalance(amount: "100")
-
-        XCTAssertEqual(try pick([emptyAssociated, other], 100), Self.sourceTokenAccount)
-        XCTAssertEqual(try pick([smallAssociated, other], 6), Self.sourceTokenAccount)
-        XCTAssertEqual(try pick([smallAssociated, other], 5), associated, "the associated account first when it holds the amount")
-        XCTAssertEqual(try pick([other], 101), Self.sourceTokenAccount, "too little in total is the balance check's to report")
-        XCTAssertThrowsError(try pick([smallAssociated, other], 104)) {
+        XCTAssertEqual(try pick([small, other], 6).debits.map(\.address), [Self.sourceTokenAccount])
+        XCTAssertEqual(try pick([small, other], 5).debits.map(\.address), [associated])
+        let combined = try pick([small, other], 104)
+        XCTAssertEqual(combined, try pick([other, small], 104))
+        XCTAssertEqual(combined.debits.map(\.units), [100, 4])
+        XCTAssertThrowsError(try pick([other, other], 104))
+        XCTAssertThrowsError(try pick([other], 101)) {
+            XCTAssertEqual($0 as? SolanaTransferRefusal, .insufficientTokenBalance)
+        }
+        let many = (1 ... 17).map { Self.tokenIndexedBalance(amount: "1", tokenAccount: "account-\($0)") }
+        XCTAssertEqual(try pick(many, 16).debits.count, 16)
+        XCTAssertThrowsError(try pick(many, 17)) {
             XCTAssertEqual($0 as? SolanaTransferRefusal, .tokenBalanceSplit)
         }
     }
@@ -307,22 +316,58 @@ final class SolanaSendServiceTests: XCTestCase {
         XCTAssertEqual(signature, rpc.sentSignature)
 
         let splitRpc = FakeSolanaRpcClient()
-        do {
-            _ = try await service(
-                [
-                    Self.tokenIndexedBalance(amount: "1000000", tokenAccount: associated),
-                    Self.tokenIndexedBalance(amount: "1000000")
-                ],
-                splitRpc
-            ).estimateFee(for: transfer)
-            XCTFail("an amount no single token account holds is refused")
-        } catch {
-            XCTAssertEqual(error as? SolanaTransferRefusal, .tokenBalanceSplit)
-        }
-        XCTAssertNil(splitRpc.sentSignature)
+        let split = try service([
+            Self.tokenIndexedBalance(amount: "1000000", tokenAccount: associated),
+            Self.tokenIndexedBalance(amount: "1000000")
+        ], splitRpc)
+        _ = try await split.estimateFee(for: transfer)
+        let splitSignature = try await split.submit(transfer: transfer)
+        XCTAssertEqual(splitSignature, splitRpc.sentSignature)
+        XCTAssertEqual(splitRpc.paymentSources, Array(repeating: [associated, Self.sourceTokenAccount], count: 2))
+        XCTAssertEqual(splitRpc.feeMessages.count, 2)
+        XCTAssertEqual(splitRpc.feeMessages.first, splitRpc.feeMessages.last)
+        XCTAssertEqual(splitRpc.simulatedTransactions.count, 1)
     }
 
-    func testSolanaTransferServiceRejectsToken2022UntilPolicyUIIsSupported() async throws {
+    func testSplitTokenChangesStopBeforeSigning() async throws {
+        let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let transfer = Transfer(
+            chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
+            amount: BigUInt(1_250_000), receiver: Self.recipient, tip: nil, appId: nil
+        )
+        for kind in ["source", "fee", "deposit", "frozen", "noQuote"] {
+            let rpc = FakeSolanaRpcClient()
+            let sync = FakeSolanaTransferBalanceSync(nativeLamports: "2000000000", tokenBalances: [
+                Self.tokenIndexedBalance(amount: "900000"),
+                Self.tokenIndexedBalance(amount: "800000", tokenAccount: try Self.deriveAddress(7))
+            ])
+            let service = try SolanaTransferService(
+                wallet: wallet, chain: chain, rpcClient: rpc, balanceSync: sync,
+                mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+                pendingStore: Self.isolatedPendingStore()
+            )
+            if kind != "noQuote" { _ = try await service.estimateFee(for: transfer) }
+            switch kind {
+            case "source":
+                sync.tokenBalances[1] = Self.tokenIndexedBalance(
+                    amount: "800000", tokenAccount: try Self.deriveAddress(8)
+                )
+            case "fee": rpc.fee = 5500
+            case "deposit": rpc.rentLamports += 1
+            case "frozen": rpc.freezeLast = true
+            default: break
+            }
+            do {
+                _ = try await service.submit(transfer: transfer)
+                XCTFail("Accepted \(kind)")
+            } catch {}
+            XCTAssertNil(rpc.sentSignature)
+            XCTAssertTrue(rpc.simulatedTransactions.isEmpty)
+        }
+    }
+
+    func testSolanaTransferServiceRejectsToken2022WhenMintHasAnotherOwner() async throws {
         let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
         let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
         let rpc = FakeSolanaRpcClient()
@@ -360,7 +405,124 @@ final class SolanaSendServiceTests: XCTestCase {
         } catch {
             XCTFail("Unexpected Token-2022 transfer fee error: \(error)")
         }
-        XCTAssertEqual(rpc.calls, 0)
+        XCTAssertEqual(rpc.paymentDestinations.count, 1)
+        XCTAssertTrue(rpc.feeMessages.isEmpty)
+        XCTAssertTrue(rpc.simulatedTransactions.isEmpty)
+    }
+
+    func testPlainToken2022QuotesAndSendsWithTheSameProgramAndDeposit() async throws {
+        let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let destination = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: Self.recipient, mintAddress: Self.mint, tokenProgram: .token2022
+        )
+        let transfer = Transfer(
+            chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
+            amount: BigUInt(1_250_000), receiver: Self.recipient, tip: nil, appId: nil
+        )
+        for exists in [false, true] {
+            let rpc = FakeSolanaRpcClient(rentLamports: 2_074_080, existingAccounts: exists ? [destination] : [])
+            rpc.paymentProgram = .token2022
+            let service = try SolanaTransferService(
+                wallet: wallet, chain: chain, rpcClient: rpc,
+                balanceSync: FakeSolanaTransferBalanceSync(
+                    nativeLamports: "2000000000",
+                    tokenBalances: [Self.tokenIndexedBalance(amount: "5000000", tokenProgram: "token-2022")]
+                ),
+                mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+                pendingStore: Self.isolatedPendingStore()
+            )
+            let quote = try await service.estimateFeeQuote(for: transfer)
+            XCTAssertEqual(quote.accountCreationDeposit, exists ? .zero : BigUInt(2_074_080))
+            XCTAssertEqual(quote.fee, quote.accountCreationDeposit + 5000)
+            let signature = try await service.submit(transfer: transfer)
+            XCTAssertEqual(signature, rpc.sentSignature)
+            XCTAssertEqual(rpc.paymentDestinations, [destination, destination])
+            XCTAssertEqual(rpc.rentDataLengthRequests, exists ? [] : [170, 170])
+            XCTAssertEqual(rpc.feeMessages.count, 2)
+            XCTAssertEqual(rpc.feeMessages.first, rpc.feeMessages.last)
+        }
+    }
+
+    func testPlainTokenPreflightRejectsExtensionsAndMisdirectedOrFrozenAccounts() throws {
+        let program = SolanaTokenProgram.token2022
+        let rows = try Self.paymentRows(program: program, destinationExists: true)
+        let validSource = try XCTUnwrap(rows.sources.first)
+        let destination = try XCTUnwrap(rows.destination)
+        typealias Row = SolanaTokenPaymentAccounts.Account
+        func check(_ mint: Row, _ source: Row, _ recipient: Row, amount: Int64 = 1) throws {
+            try SolanaTokenPaymentAccounts(mint: mint, sources: [source], destination: recipient).validate(
+                program: program, mintAddress: Self.mint, decimals: 6,
+                sender: Self.sender, recipient: Self.recipient,
+                plan: SolanaTokenPlan(
+                    holdings: [.init(address: Self.sourceTokenAccount, units: UInt64(amount))],
+                    associated: nil, amount: UInt64(amount)
+                )
+            )
+        }
+        func changed(_ row: Row, _ index: Int) -> Row {
+            var data = row.bytes
+            data[index] ^= 1
+            return Row(program: row.program, bytes: data)
+        }
+
+        try check(rows.mint, validSource, destination, amount: 5_000_000)
+        XCTAssertThrowsError(try check(rows.mint, validSource, destination, amount: 5_000_001))
+        let extendedMint = Row(program: rows.mint.program, bytes: rows.mint.bytes + Data([0]))
+        XCTAssertThrowsError(try check(extendedMint, validSource, destination))
+        for offset in [44, 45] {
+            XCTAssertThrowsError(try check(changed(rows.mint, offset), validSource, destination))
+        }
+        for offset in [0, 32, 108, 109, 165, 166, 167, 168, 169] {
+            XCTAssertThrowsError(try check(rows.mint, changed(validSource, offset), destination))
+            XCTAssertThrowsError(try check(rows.mint, validSource, changed(destination, offset)))
+        }
+        let wrongProgram = Row(program: SolanaTokenProgram.splToken.programAddress, bytes: destination.bytes)
+        XCTAssertThrowsError(try check(rows.mint, validSource, wrongProgram))
+        let plain = Row(program: destination.program, bytes: destination.bytes.prefix(165))
+        try check(rows.mint, validSource, plain)
+        XCTAssertThrowsError(try check(rows.mint, validSource, .init(program: plain.program, bytes: plain.bytes.dropLast())))
+    }
+
+    func testChangedDestinationOrProgramStopsTokenSigning() async throws {
+        let rpc = FakeSolanaRpcClient()
+        let service = SolanaSendService(rpcClient: rpc)
+        await assertSendError(.tokenBalanceMismatch) {
+            _ = try await service.prepareTokenTransfer(
+                Self.tokenRequest(destinationTokenAccount: nil, destinationWalletAddress: Self.destinationWallet),
+                expectedDestinationExists: true
+            )
+        }
+        let balances = FakeSolanaSendBalanceProvider(
+            nativeLamports: "9999999999",
+            tokenBalances: [Self.tokenIndexedBalance(amount: "1000000", tokenProgram: "token-2022")]
+        )
+        await assertSendError(.tokenBalanceMismatch) {
+            _ = try await SolanaSendService(rpcClient: rpc, balanceProvider: balances).prepareTokenTransfer(Self.tokenRequest())
+        }
+        XCTAssertTrue(rpc.simulatedTransactions.isEmpty)
+        XCTAssertNil(rpc.sentTransaction)
+    }
+
+    private static func paymentRows(
+        program: SolanaTokenProgram, destinationExists: Bool
+    ) throws -> SolanaTokenPaymentAccounts {
+        var mintBytes = Data(repeating: 0, count: 82)
+        mintBytes[44] = 6
+        mintBytes[45] = 1
+        func holding(_ wallet: String) throws -> SolanaTokenPaymentAccounts.Account {
+            var bytes = Data(repeating: 0, count: 165)
+            bytes[0 ..< 32] = try SolanaTransferTransactionBuilder.decodePublicKey(mint, error: .invalidMint)
+            bytes[32 ..< 64] = try SolanaTransferTransactionBuilder.decodePublicKey(wallet, error: .invalidWallet)
+            bytes[64 ..< 67] = Data([0x40, 0x4B, 0x4C])
+            bytes[108] = 1
+            if program == .token2022 { bytes.append(contentsOf: [2, 7, 0, 0, 0]) }
+            return .init(program: program.programAddress, bytes: bytes)
+        }
+        return try .init(
+            mint: .init(program: program.programAddress, bytes: mintBytes),
+            sources: [holding(sender)], destination: destinationExists ? holding(recipient) : nil
+        )
     }
 
     func testSolanaTransferServiceRejectsMissingMnemonicRootMaterial() async throws {
@@ -414,7 +576,7 @@ final class SolanaSendServiceTests: XCTestCase {
         let prepared = try await SolanaSendService(rpcClient: rpc).prepareTokenTransfer(Self.tokenRequest(rpcURL: Self.devnetRPC))
         let parsed = try SolanaTransactionSigner.parseSerializedTransaction(prepared.unsigned.transaction)
 
-        XCTAssertEqual(prepared.feeLamports, 5_000)
+        XCTAssertEqual(prepared.feeLamports, 5000)
         XCTAssertEqual(prepared.unsigned.ownerAddress, Self.sender)
         XCTAssertEqual(prepared.unsigned.sourceTokenAccount, Self.sourceTokenAccount)
         XCTAssertEqual(prepared.unsigned.destinationTokenAccount, Self.destinationTokenAccount)
@@ -647,7 +809,7 @@ final class SolanaSendServiceTests: XCTestCase {
         let rent: Int64 = 2_039_280
         let rpc = FakeSolanaRpcClient(rentLamports: rent)
         let balances = FakeSolanaSendBalanceProvider(
-            nativeLamports: String(5_000 + rent - 1),
+            nativeLamports: String(5000 + rent - 1),
             tokenBalances: [Self.tokenIndexedBalance(amount: "1000000")]
         )
 
@@ -704,10 +866,10 @@ final class SolanaSendServiceTests: XCTestCase {
     }
     func verifyCluster(rpcURL _: String?) async throws { try Task.checkCancellation() }
 
-        private let fee: Int64?
+        var fee: Int64?
         private let simulationError: String?
         private let signatureOverride: String?
-        private let rentLamports: Int64
+        var rentLamports: Int64
         private let existingAccounts: Set<String>
         private let accountInfos: [String: SolanaAccountInfo]
         private let recentFees: [Int64]
@@ -725,7 +887,7 @@ final class SolanaSendServiceTests: XCTestCase {
         private(set) var sentSignature: String?
 
         init(
-            fee: Int64? = 5_000,
+            fee: Int64? = 5000,
             simulationError: String? = nil,
             signatureOverride: String? = nil,
             rentLamports: Int64 = 2_039_280,
@@ -743,7 +905,7 @@ final class SolanaSendServiceTests: XCTestCase {
         }
 
         func latestBlockhash(
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> SolanaLatestBlockhashResponse {
             calls += 1
@@ -757,7 +919,7 @@ final class SolanaSendServiceTests: XCTestCase {
 
         func feeForMessage(
             _ messageBase64: String,
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> SolanaFeeForMessageResponse {
             calls += 1
@@ -772,7 +934,7 @@ final class SolanaSendServiceTests: XCTestCase {
 
         func minimumBalanceForRentExemption(
             dataLength: Int,
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> Int64 {
             calls += 1
@@ -783,9 +945,34 @@ final class SolanaSendServiceTests: XCTestCase {
             return dataLength == 0 ? Self.emptyAccountRentLamports : rentLamports
         }
 
+        var paymentProgram = SolanaTokenProgram.splToken
+        var freezeLast = false
+        private(set) var paymentSources: [[String]] = []
+        private(set) var paymentDestinations: [String] = []
+
+        func tokenPaymentAccounts(
+            mint: String, sources: [String], destination: String, rpcURL: String?
+        ) async throws -> SolanaTokenPaymentAccounts {
+            calls += 1
+            urls.append(rpcURL)
+            paymentDestinations.append(destination)
+            XCTAssertEqual(mint, SolanaSendServiceTests.mint)
+            paymentSources.append(sources)
+            let rows = try SolanaSendServiceTests.paymentRows(
+                program: paymentProgram, destinationExists: existingAccounts.contains(destination)
+            )
+            var accounts = Array(repeating: rows.sources[0], count: sources.count)
+            if freezeLast, !accounts.isEmpty {
+                var bytes = rows.sources[0].bytes
+                bytes[108] = 2
+                accounts[accounts.count - 1] = .init(program: paymentProgram.programAddress, bytes: bytes)
+            }
+            return .init(mint: rows.mint, sources: accounts, destination: rows.destination)
+        }
+
         func accountExists(
             address: String,
-            commitment: SolanaRpcCommitment,
+            commitment _: SolanaRpcCommitment,
             rpcURL: String?
         ) async throws -> Bool {
             calls += 1
@@ -797,7 +984,7 @@ final class SolanaSendServiceTests: XCTestCase {
 
         func simulateTransaction(
             _ transactionBase64: String,
-            options: SolanaSimulationOptions,
+            options _: SolanaSimulationOptions,
             rpcURL: String?
         ) async throws -> SolanaSimulationResponse {
             calls += 1
@@ -976,7 +1163,7 @@ final class SolanaSendServiceTests: XCTestCase {
         }
 
         private let nativeLamports: String
-        private let tokenBalances: [UniversalWalletIndexedAssetBalance]
+        var tokenBalances: [UniversalWalletIndexedAssetBalance]
         private(set) var invocations: [Invocation] = []
 
         init(
@@ -1211,9 +1398,13 @@ final class SolanaSendServiceTests: XCTestCase {
         isNative: false
     )
 
+    private static func derivationPath(_ index: Int) -> String {
+        "m/44'/501'/\(index)'/0'"
+    }
+
     private static func deriveAddress(_ index: Int) throws -> String {
         try SolanaKeyDerivation
-            .deriveAccount(mnemonic: mnemonic, derivationPath: "m/44'/501'/\(index)'/0'")
+            .deriveAccount(mnemonic: mnemonic, derivationPath: derivationPath(index))
             .address
     }
 
@@ -1361,7 +1552,7 @@ extension SolanaSendServiceTests {
     func testClusterBoundRecoveryCannotExpireUnboundRecordOnWrongCluster() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
         let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: UniversalWalletRegistry.solanaMainnet.chainId)
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let key = SolanaPendingBroadcastStore.key(for: scope)
         let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
@@ -1376,7 +1567,7 @@ extension SolanaSendServiceTests {
     func testClusterBoundRecoveryCannotReplayUnboundRecordOnWrongCluster() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
         let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: UniversalWalletRegistry.solanaMainnet.chainId)
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let key = SolanaPendingBroadcastStore.key(for: scope)
         let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
@@ -1429,10 +1620,10 @@ extension SolanaSendServiceTests {
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
 
-    func testClusterBoundRecoveryPreservesOldUnboundBytesEvenOnMatchingEndpoint() async throws {
+    func testClusterBoundRecoveryPreservesRecentUnboundBytesEvenOnMatchingEndpoint() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
         let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: "solana:mainnet")
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
         let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
@@ -1487,6 +1678,8 @@ extension SolanaSendServiceTests {
         // One host proved the expiry of a record signed long ago: it is released, but nothing
         // says the payment did not go out.
         XCTAssertEqual(state, .unverified(signature: record.signature))
+        XCTAssertNotNil(fixture.store.pending(for: scope), "Not before the user has seen it")
+        XCTAssertTrue(broadcaster.acknowledge(signature: record.signature, scope: scope))
         XCTAssertNil(fixture.store.pending(for: scope))
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
@@ -1494,7 +1687,7 @@ extension SolanaSendServiceTests {
     func testClusterBoundServicePreservesUnavailableRecordBeforeAnyKeyOrRPCWork() async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
         let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
-        let record = legacyClusterRecord(scope: scope)
+        let record = legacyClusterRecord(scope: scope, createdAt: Self.signedRecently)
         try fixture.store.save(record, for: scope)
         let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
         for retry in [false, true] {
@@ -1692,8 +1885,12 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.defaults.data(forKey: archiveKey), archived)
         let other = SolanaPendingBroadcastScope(walletId: scope.walletId + "-other", chainId: scope.chainId)
         XCTAssertEqual(reopened.readState(for: other), .absent)
-        try reopened.save(legacyClusterRecord(scope: other), for: other)
-        XCTAssertEqual(reopened.readState(for: other), .pending(legacyClusterRecord(scope: other)))
+        XCTAssertThrowsError(try reopened.save(legacyClusterRecord(scope: other), for: other),
+                             "The same account's transfer holds it in every wallet")
+        XCTAssertEqual(reopened.readState(for: other), .absent)
+        let otherAccount = try semanticPublicRecord(scope: other, account: 1)
+        try reopened.save(otherAccount, for: other)
+        XCTAssertEqual(reopened.readState(for: other), .pending(otherAccount))
     }
 
     func testUnreadableDirectBroadcasterDoesNotResolveRetryOrTransmitPreparedBytes() async throws {
@@ -1933,12 +2130,36 @@ extension SolanaSendServiceTests {
         fixture.defaults.set(try semanticEncodedRecord(semanticPublicRecord(scope: originalScope),
             changes: ["signature": "inconsistent"]), forKey: SolanaPendingBroadcastStore.key(for: originalScope))
         let other = SolanaPendingBroadcastScope(walletId: originalScope.walletId + "-independent", chainId: originalScope.chainId)
-        let legacy = legacyClusterRecord(scope: other)
+        let ownAccount = try admissionSigned(amount: 1, account: 1)
+        let legacy = SolanaPendingBroadcast(walletId: other.walletId, chainId: other.chainId,
+            signature: ownAccount.signatureBase58, transactionBase64: ownAccount.signedTransactionBase64,
+            lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false)
         try fixture.store.save(legacy, for: other)
         XCTAssertEqual(fixture.store.readState(for: originalScope), .unreadable)
         XCTAssertEqual(fixture.store.readState(for: other), .pending(legacy))
         XCTAssertNil(legacy.genesisHash)
         XCTAssertTrue(fixture.transport.requests.isEmpty)
+    }
+
+    /// The bytes of a record that can't be trusted still name the account that signed them, and
+    /// that account is held in every wallet. Bytes that name nobody hold only their own wallet
+    /// (`testUnreadableOtherWalletDoesNotBlockHealthyScopeAdmission`).
+    func testUnreadableRecordOfOneWalletHoldsItsAccountInAnother() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let other = SolanaPendingBroadcastScope(walletId: fixture.walletId + "-other", chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: other)
+        let bytes = try semanticEncodedRecord(semanticPublicRecord(scope: other), changes: ["signature": "inconsistent"])
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("The account may have paid from the other wallet")
+        } catch TransferServiceError.solanaRecoveryRecordUnreadable {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        XCTAssertThrowsError(try fixture.store.save(semanticPublicRecord(scope: scope, amount: 2), for: scope))
+        XCTAssertNoThrow(try fixture.store.save(semanticPublicRecord(scope: scope, account: 1), for: scope))
     }
 
     private func assertSemanticSubmitBlocked(changes: [String: Any], file: StaticString = #filePath, line: UInt = #line) async throws {
@@ -1971,16 +2192,18 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.defaults.data(forKey: key), bytes, file: file, line: line)
     }
 
-    func testExpiryFalseWithoutOriginalBlockProvenancePreservesRecord() async throws {
-        try await assertExpiryRecordPreserved(hint: nil)
+    // A node that can't show the block keeps a recent record. An old one is released:
+    // `SolanaRecipientSafetyTests.testPriorRecord_whenEveryNodePrunedItsBlock_...`.
+    func testExpiryFalseWithoutOriginalBlockProvenancePreservesRecentRecord() async throws {
+        try await assertExpiryRecordPreserved(hint: nil, hours: [1])
     }
 
-    func testExpiryFalseAtWrongFinalizedBlockPreservesRecord() async throws {
-        try await assertExpiryRecordPreserved { $0.finalizedBlockhash = Self.recipient }
+    func testExpiryFalseAtWrongFinalizedBlockPreservesRecentRecord() async throws {
+        try await assertExpiryRecordPreserved(hours: [1]) { $0.finalizedBlockhash = Self.recipient }
     }
 
-    func testExpiryFalseWithPrunedFinalizedBlockPreservesRecord() async throws {
-        try await assertExpiryRecordPreserved { $0.finalizedBlockhash = nil }
+    func testExpiryFalseWithPrunedFinalizedBlockPreservesRecentRecord() async throws {
+        try await assertExpiryRecordPreserved(hours: [1]) { $0.finalizedBlockhash = nil }
     }
 
     func testExpiryFalseBeforeProvenBlockContextPreservesRecord() async throws {
@@ -2042,14 +2265,13 @@ extension SolanaSendServiceTests {
         let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store)
         let result = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sentAfterAll(signature: record.signature))
+        XCTAssertTrue(broadcaster.acknowledge(signature: record.signature, scope: scope))
         XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)))
         XCTAssertEqual(fixture.keys.reads, 0)
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
 
     func testExpiryDurableNonceMarkerCannotUseRecentBlockhashExpiry() async throws {
-        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
-        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
         let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
             recipientAddress: Self.recipient, lamports: 1, recentBlockhash: Self.blockhash)
         var wire = try XCTUnwrap(Data(base64Encoded: unsigned.transactionBase64))
@@ -2061,18 +2283,23 @@ extension SolanaSendServiceTests {
         let parsed = try SolanaTransactionSigner.verifySerializedTransaction(base64: signed.signedTransactionBase64,
             expectedSignature: signed.signatureBase58)
         XCTAssertFalse(parsed.allowsRecentBlockhashExpiry)
-        let record = SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
-            signature: signed.signatureBase58, transactionBase64: signed.signedTransactionBase64,
-            lastValidBlockHeight: 1, createdAt: Date(), reportedAsSent: false,
-            genesisHash: ClusterTransport.mainnet, blockhashContextSlot: 100)
-        let original = try semanticEncodedRecord(record)
-        let key = SolanaPendingBroadcastStore.key(for: scope)
-        fixture.defaults.set(original, forKey: key)
-        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Nonce expiry is unproven") }
-        catch {}
-        XCTAssertEqual(fixture.keys.reads, 0)
-        XCTAssertEqual(fixture.defaults.data(forKey: key), original)
-        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+        // A nonce never runs out, so no age and no missing cluster identity releases it.
+        for (genesis, hours) in [(ClusterTransport.mainnet, 0), (ClusterTransport.mainnet, 96), (nil, 96)] as [(String?, Double)] {
+            let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+            let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+            let record = SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+                signature: signed.signatureBase58, transactionBase64: signed.signedTransactionBase64,
+                lastValidBlockHeight: 1, createdAt: Date(timeIntervalSinceNow: -hours * 3600), reportedAsSent: false,
+                genesisHash: genesis, blockhashContextSlot: 100)
+            let original = try semanticEncodedRecord(record)
+            let key = SolanaPendingBroadcastStore.key(for: scope)
+            fixture.defaults.set(original, forKey: key)
+            do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Nonce expiry is unproven") }
+            catch {}
+            XCTAssertEqual(fixture.keys.reads, 0)
+            XCTAssertEqual(fixture.defaults.data(forKey: key), original, "\(genesis ?? "none"), \(hours) h")
+            XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+        }
     }
 
     func testExpiryProofRequestsUseFinalizedContextAndExactSignedHash() async throws {
@@ -2138,31 +2365,35 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.keys.reads, 0)
     }
 
-    private func assertExpiryRecordPreserved(hint: Int64? = 100, fallback: Bool = false,
+    private func assertExpiryRecordPreserved(hint: Int64? = 100, fallback: Bool = false, hours: [Double] = [1, 96],
         configure: (ClusterTransport) -> Void = { _ in }, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: fallback)
-        configure(fixture.transport)
-        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
-        let record = try semanticPublicRecord(scope: scope)
-        let changes: [String: Any] = hint.map { ["blockhashContextSlot": $0] } ?? [:]
-        let original = try semanticEncodedRecord(record, changes: changes)
-        let key = SolanaPendingBroadcastStore.key(for: scope)
-        fixture.defaults.set(original, forKey: key)
-        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Unproven expiry", file: file, line: line) }
-        catch {}
-        XCTAssertEqual(fixture.keys.reads, 0, "Unproven expiry must not authorize a new signature", file: file, line: line)
-        XCTAssertEqual(fixture.defaults.data(forKey: key), original, file: file, line: line)
-        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"), file: file, line: line)
-        let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
-        XCTAssertNotEqual(reopened.readState(for: scope), .absent, file: file, line: line)
-        let independent = SolanaPendingBroadcastScope(walletId: scope.walletId + "-healthy", chainId: scope.chainId)
-        XCTAssertEqual(reopened.readState(for: independent), .absent, file: file, line: line)
-        let balance = try await fixture.client.balance(address: Self.recipient, commitment: .confirmed, rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(balance, 2_000_000_000, file: file, line: line)
+        for age in hours {
+            let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: fallback)
+            configure(fixture.transport)
+            let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+            let record = try semanticPublicRecord(scope: scope)
+            var changes: [String: Any] = ["createdAt": Int64((Date().timeIntervalSince1970 - age * 3600) * 1000)]
+            changes["blockhashContextSlot"] = hint
+            let original = try semanticEncodedRecord(record, changes: changes)
+            let key = SolanaPendingBroadcastStore.key(for: scope)
+            fixture.defaults.set(original, forKey: key)
+            do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Unproven expiry, \(age) h", file: file, line: line) }
+            catch {}
+            XCTAssertEqual(fixture.keys.reads, 0, "Unproven expiry must not authorize a new signature, \(age) h", file: file, line: line)
+            XCTAssertEqual(fixture.defaults.data(forKey: key), original, "\(age) h", file: file, line: line)
+            XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"), file: file, line: line)
+            let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
+            XCTAssertNotEqual(reopened.readState(for: scope), .absent, file: file, line: line)
+            let independent = SolanaPendingBroadcastScope(walletId: scope.walletId + "-healthy", chainId: scope.chainId)
+            XCTAssertEqual(reopened.readState(for: independent), .absent, file: file, line: line)
+            let balance = try await fixture.client.balance(address: Self.recipient, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+            XCTAssertEqual(balance, 2_000_000_000, file: file, line: line)
+        }
     }
 
     /// One host proved the expiry of a record signed long ago: the transfer stops with
-    /// "could not be verified", nothing is read or signed, and the record is released.
+    /// "could not be verified", nothing is read or signed, and the record is released once the screen
+    /// that said so was seen.
     private func assertReleasedUnverified(
         _ record: SolanaPendingBroadcast,
         fixture: ClusterFixture,
@@ -2177,16 +2408,22 @@ extension SolanaSendServiceTests {
             XCTAssertEqual(signature, record.signature, file: file, line: line)
         }
         XCTAssertEqual(fixture.keys.reads, 0, "Nothing new is read before the user confirms again", file: file, line: line)
-        XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)), file: file, line: line)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        XCTAssertNotNil(fixture.defaults.object(forKey: key), "Not seen yet", file: file, line: line)
+        _ = await fixture.service.acknowledgeSubmittedTransfer(
+            hash: record.signature, transfer: Self.nativeTransfer(chain: fixture.chain)
+        )
+        XCTAssertNil(fixture.defaults.object(forKey: key), file: file, line: line)
     }
 
-    private func semanticPublicRecord(scope: SolanaPendingBroadcastScope, amount: Int64 = 1, height: Int64 = 99) throws -> SolanaPendingBroadcast {
-        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
-            recipientAddress: Self.recipient, lamports: amount, recentBlockhash: Self.blockhash)
-        let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
-            transactionBase64: unsigned.transactionBase64, expectedSigner: Self.sender)
+    private func semanticPublicRecord(
+        scope: SolanaPendingBroadcastScope, amount: Int64 = 1, height: Int64 = 99, account index: Int = 0
+    ) throws -> SolanaPendingBroadcast {
+        let signed = try admissionSigned(amount: amount, account: index)
         let parsed = try SolanaTransactionSigner.parseSerializedTransaction(signed.signedTransaction)
-        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let account = try SolanaKeyDerivation.deriveAccount(
+            mnemonic: Self.mnemonic, derivationPath: Self.derivationPath(index)
+        )
         let signature = signed.signedTransaction.subdata(in: parsed.signaturesOffset ..< parsed.signaturesOffset + 64)
         XCTAssertTrue(try SolanaSigner.verifyMessage(publicKey: account.publicKey, message: parsed.messageBytes, signature: signature))
         return SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId, signature: signed.signatureBase58,
@@ -2212,11 +2449,16 @@ extension SolanaSendServiceTests {
             transactionBase64: unsigned.transactionBase64, expectedSigner: sender)
     }()
 
-    private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
+    /// Under six hours old, in whole seconds like the encoded record keeps it.
+    private static let signedRecently = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 3600).rounded())
+
+    private func legacyClusterRecord(
+        scope: SolanaPendingBroadcastScope, createdAt: Date = Date(timeIntervalSince1970: 1_760_000_000)
+    ) -> SolanaPendingBroadcast {
         let valid = Self.legacyClusterSigned
         return SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
             signature: valid.signatureBase58, transactionBase64: valid.signedTransactionBase64,
-            lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false)
+            lastValidBlockHeight: 99, createdAt: createdAt, reportedAsSent: false)
     }
 
     private func clusterFixture(network: UniversalWalletRegistry.SolanaNetwork = UniversalWalletRegistry.solanaMainnet,
@@ -2466,13 +2708,15 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
         XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, false)
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, true)
     }
 
     func testAdmissionOtherWalletRemainsAvailableDuringHeldOutput() async throws {
         let f = try admissionFixture()
         let first = try admissionSigned(amount: 1)
-        let second = try admissionSigned(amount: 2)
+        let second = try admissionSigned(amount: 2, account: 1)
         f.transport.signatures = [first.signedTransactionBase64: first.signatureBase58,
                                   second.signedTransactionBase64: second.signatureBase58]
         let entered = expectation(description: "first wallet output held")
@@ -2484,7 +2728,14 @@ extension SolanaSendServiceTests {
             scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom) }
         await fulfillment(of: [entered], timeout: 5)
         let otherScope = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
-        let result = try await f.broadcaster.broadcast(second, lastValidBlockHeight: 99, scope: otherScope,
+        let otherAccount = SolanaTransactionBroadcaster(rpcClient: f.client, expectedPayer: try Self.deriveAddress(1),
+            store: f.store, policy: .init(timeout: 0, pollInterval: 0))
+        do {
+            _ = try await f.broadcaster.broadcast(admissionSigned(amount: 3), lastValidBlockHeight: 99, scope: otherScope,
+                options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+            XCTFail("The account being sent from is held in every wallet")
+        } catch SolanaPendingBroadcastStoreError.submissionInProgress {}
+        let result = try await otherAccount.broadcast(second, lastValidBlockHeight: 99, scope: otherScope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: second.signatureBase58, confirmed: false))
         XCTAssertEqual(f.store.pending(for: otherScope)?.signature, second.signatureBase58)
@@ -2495,11 +2746,13 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(f.transport.sent.count, 2)
     }
 
-    private func admissionSigned(amount: Int64) throws -> SignedSolanaTransaction {
-        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
+    private func admissionSigned(amount: Int64, account index: Int = 0) throws -> SignedSolanaTransaction {
+        let sender = try Self.deriveAddress(index)
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: sender,
             recipientAddress: Self.recipient, lamports: amount, recentBlockhash: Self.blockhash)
         return try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
-            transactionBase64: unsigned.transactionBase64, expectedSigner: Self.sender)
+            transactionBase64: unsigned.transactionBase64, expectedSigner: sender,
+            derivationPath: Self.derivationPath(index))
     }
 
     private func admissionReportedRecord(scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcast {
@@ -2617,16 +2870,17 @@ extension SolanaSendServiceTests {
 
     func testAdmissionRegistryTokenRejectsOverlappingAndStaleOwners() throws {
         let registry = SolanaSubmissionRegistry()
-        let a = SolanaPendingBroadcastScope(walletId: "one", chainId: "solana")
-        let b = SolanaPendingBroadcastScope(walletId: "two", chainId: "solana")
+        let a = SolanaSendingAccount(chainId: UniversalWalletRegistry.solanaMainnet.id, address: "one")
+        let b = SolanaSendingAccount(chainId: UniversalWalletRegistry.solanaMainnet.id, address: "two")
+        XCTAssertEqual(a, SolanaSendingAccount(chainId: UniversalWalletRegistry.solanaMainnet.chainId, address: "one"))
         let first = try XCTUnwrap(registry.begin(a))
         XCTAssertNil(registry.begin(a))
         let other = try XCTUnwrap(registry.begin(b))
-        XCTAssertFalse(registry.owns(first, scope: b))
+        XCTAssertFalse(registry.owns(first, account: b))
         registry.end(first)
         let replacement = try XCTUnwrap(registry.begin(a))
         registry.end(first)
-        XCTAssertTrue(registry.owns(replacement, scope: a))
+        XCTAssertTrue(registry.owns(replacement, account: a))
         XCTAssertNil(registry.begin(a))
         registry.end(replacement); registry.end(other)
         XCTAssertNotNil(registry.begin(a))
@@ -2757,24 +3011,28 @@ extension SolanaSendServiceTests {
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         let reopened = durabilityStore(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)), directory: f.directory)
         XCTAssertEqual(reopened.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
         XCTAssertEqual(reopened.pending(for: f.scope)?.reportedAsSent, true)
     }
 
-    func testDurabilityFailedAcknowledgementUpdateDoesNotReturnNormalSent() async throws {
+    /// The screen says that it was sent, and that is true. What can't be stored is that it said so: the
+    /// next transfer tells it once more.
+    func testDurabilityFailedAcknowledgementUpdateLeavesThePaymentUntold() async throws {
         let f = try durabilityFixture()
         let signed = try admissionSigned(amount: 1)
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
         f.transport.beforeSend = { _ in f.defaults.allowWrites = false }
         let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
+        XCTAssertFalse(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, false)
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
     }
 
-    func testDurabilityFailedConfirmedRemovalDoesNotReturnNormalCompletion() async throws {
+    func testDurabilityFailedConfirmedRemovalKeepsThePaymentUntold() async throws {
         let f = try durabilityFixture()
         let signed = try admissionSigned(amount: 1)
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
@@ -2782,21 +3040,43 @@ extension SolanaSendServiceTests {
         f.defaults.allowRemoval = false
         let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: true))
+        XCTAssertFalse(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
         XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
     }
 
     func testDurabilityFailedExpiryRemovalDoesNotReturnNormalCompletion() async throws {
-        let f = try durabilityFixture()
+        // One host's word does not remove the record, so its removal is not tried.
+        let alone = try durabilityFixture()
         let signed = try admissionSigned(amount: 1)
-        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
-        f.defaults.allowRemoval = false
-        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, blockhashContextSlot: 100, scope: f.scope,
-            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
-        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
-        XCTAssertTrue(f.transport.base.methods.contains("getBlock"), "Actual independently contextual expiry path executed")
+        alone.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        alone.defaults.allowRemoval = false
+        let unconfirmed = try await alone.broadcaster.broadcast(
+            signed, lastValidBlockHeight: 99, blockhashContextSlot: 100, scope: alone.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom
+        )
+        XCTAssertEqual(unconfirmed, .expiryUnconfirmed(signature: signed.signatureBase58))
+        XCTAssertEqual(alone.store.pending(for: alone.scope)?.transactionBase64, signed.signedTransactionBase64)
+
+        // Two hosts prove it, and the record cannot be removed.
+        for allowRemoval in [false, true] {
+            let f = try durabilityFixture(endpoints: [ClusterTransport.custom, ClusterTransport.fallback])
+            f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+            f.defaults.allowRemoval = allowRemoval
+            let result = try await f.broadcaster.broadcast(
+                signed, lastValidBlockHeight: 99, blockhashContextSlot: 100, scope: f.scope,
+                options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom
+            )
+            XCTAssertTrue(f.transport.base.methods.contains("getBlock"), "Actual independently contextual expiry path executed")
+            if allowRemoval {
+                XCTAssertEqual(result, .notSent(.expired(signature: signed.signatureBase58)))
+                XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+            } else {
+                XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+                XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+            }
+        }
     }
 
     func testDurabilityHealthyAcknowledgementRetainsExactPayment() async throws {
@@ -2807,6 +3087,8 @@ extension SolanaSendServiceTests {
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, false)
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, true)
     }
 
@@ -2818,7 +3100,10 @@ extension SolanaSendServiceTests {
         let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: true))
+        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertTrue(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+        XCTAssertFalse(f.broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope), "Once")
         XCTAssertEqual(f.transport.sent.count, 1)
     }
 
@@ -2841,7 +3126,9 @@ extension SolanaSendServiceTests {
             journal: try! SolanaPendingBroadcastJournal(parentDirectoryURL: directory))
     }
 
-    private func durabilityFixture(cacheOnly: Bool = false) throws -> DurabilityFixture {
+    private func durabilityFixture(
+        cacheOnly: Bool = false, endpoints: [String] = [ClusterTransport.custom]
+    ) throws -> DurabilityFixture {
         let suite = "solana-durability-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(DurabilityDefaults(suiteName: suite))
         defaults.cacheOnly = cacheOnly
@@ -2850,7 +3137,9 @@ extension SolanaSendServiceTests {
             attributes: [.posixPermissions: 0o700])
         let store = durabilityStore(defaults: defaults, directory: directory)
         let transport = AdmissionTransport()
-        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: ClusterTransport.custom)
+        let client = try SolanaFailoverRpcClient(
+            endpoints: endpoints, transport: transport, health: UniversalWalletEndpointHealth()
+        )
         let scope = SolanaPendingBroadcastScope(walletId: suite, chainId: "solana")
         return DurabilityFixture(suite: suite, directory: directory, defaults: defaults, store: store,
             transport: transport, scope: scope, broadcaster: SolanaTransactionBroadcaster(rpcClient: client,
@@ -3025,7 +3314,8 @@ extension SolanaSendServiceTests {
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
         let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(outcome, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(outcome, .sent(signature: signed.signatureBase58, confirmed: false))
+        XCTAssertFalse(broadcaster.acknowledge(signature: signed.signatureBase58, scope: f.scope))
         XCTAssertEqual(store.readState(for: f.scope), .unreadable)
         let recovered = durabilityStore(defaults: f.defaults, directory: f.directory)
         XCTAssertEqual(recovered.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
@@ -3058,12 +3348,18 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(f.transport.sent, [])
         XCTAssertEqual(try Data(contentsOf: file), corrupt)
         let other = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
-        let signed = try admissionSigned(amount: 3)
+        let held = try await f.broadcaster.broadcast(admissionSigned(amount: 3), lastValidBlockHeight: 99, scope: other,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(held, .recoveryRecordUnreadable, "The first line still names the account")
+        XCTAssertEqual(f.transport.sent, [])
+        let client = try SolanaRpcClient(transport: f.transport, defaultRPCURL: ClusterTransport.custom)
+        let signed = try admissionSigned(amount: 3, account: 1)
         f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
-        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: other,
+        let result = try await SolanaTransactionBroadcaster(rpcClient: client, expectedPayer: Self.deriveAddress(1),
+            store: f.store, policy: .init(timeout: 0, pollInterval: 0)
+        ).broadcast(signed, lastValidBlockHeight: 99, scope: other,
             options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
-        let client = try SolanaRpcClient(transport: f.transport, defaultRPCURL: ClusterTransport.custom)
         let balance = try await client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
         XCTAssertEqual(balance, 2_000_000_000)
     }

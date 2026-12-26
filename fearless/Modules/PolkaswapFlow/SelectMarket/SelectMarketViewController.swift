@@ -49,8 +49,8 @@ final class SelectMarketViewController: SelectableListViewController<ExpandableS
         rootView.backgroundColor = R.color.colorAlmostBlack()
         rootView.tableView.snp.makeConstraints { make in
             // An iPad card is bounded by its window; the list scrolls in the room it has.
-            let height = make.height.equalTo(UIScreen.main.bounds.height / 2.5)
-            if UIDevice.current.userInterfaceIdiom == .pad {
+            let height = make.height.equalTo(AdaptiveLayout.appWindowHeight / 2.5)
+            if AdaptiveLayout.sheetHeightsGiveWay {
                 height.priority(.high)
             }
         }

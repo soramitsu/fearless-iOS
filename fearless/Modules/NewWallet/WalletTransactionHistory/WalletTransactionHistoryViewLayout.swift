@@ -18,11 +18,14 @@ final class WalletTransactionHistoryViewLayout: UIView {
     }()
 
     private let containerView = UIView()
+    /// Sun-lit redesign: the history sheet is a Raised-2 surface lit from the top-left.
     private let backgroundView: TriangularedView = {
         let view = TriangularedView()
-        view.fillColor = R.color.colorWhite4()!
-        view.highlightedFillColor = R.color.colorWhite4()!
+        view.fillColor = FWSunlit.Palette.background
+        view.highlightedFillColor = FWSunlit.Palette.background
         view.shadowOpacity = 0
+        view.fwElevation = .raised2
+        view.fwCornerRadius = FWSunlit.Radius.tabBar
         return view
     }()
 
@@ -52,6 +55,7 @@ final class WalletTransactionHistoryViewLayout: UIView {
     }()
 
     let retryButton = UIButton(type: .system)
+    let moreButton = UIButton(type: .system)
     let explorerButton = UIButton(type: .system)
 
     let closeButton: UIButton = {
@@ -100,6 +104,7 @@ final class WalletTransactionHistoryViewLayout: UIView {
         case unsupported
         /// The network's full history is on its public explorer (Solana).
         case explorerOnly
+        case bitcoinExplorer
     }
 
     /// The recovery notice explains why history is missing.
@@ -109,8 +114,11 @@ final class WalletTransactionHistoryViewLayout: UIView {
         }
     }
 
-    static func explorerOnlyMessage(locale: Locale) -> String {
-        R.string.localizable.walletTransactionHistorySolanaExplorerMessage(
+    static func explorerOnlyMessage(locale: Locale, bitcoin: Bool = false) -> String {
+        if bitcoin {
+            return R.string.localizable.walletTransactionHistoryEmptyMessage(preferredLanguages: locale.rLanguages)
+        }
+        return R.string.localizable.walletTransactionHistorySolanaExplorerMessage(
             preferredLanguages: locale.rLanguages
         )
     }
@@ -148,7 +156,7 @@ final class WalletTransactionHistoryViewLayout: UIView {
         bodyContentView.addSubview(contentView)
         bodyContentView.addSubview(tableView)
         recoveryView.addArrangedSubview(recoveryLabel)
-        let recoveryActions = UIStackView(arrangedSubviews: [retryButton, explorerButton])
+        let recoveryActions = UIStackView(arrangedSubviews: [retryButton, moreButton, explorerButton])
         recoveryActions.axis = .horizontal
         recoveryActions.distribution = .fillEqually
         recoveryActions.spacing = 8
@@ -156,8 +164,10 @@ final class WalletTransactionHistoryViewLayout: UIView {
         recoveryView.isHidden = true
         recoveryView.accessibilityIdentifier = "history.recovery"
         retryButton.accessibilityIdentifier = "history.retry"
+        moreButton.accessibilityIdentifier = "history.more"
+        moreButton.isHidden = true
         explorerButton.accessibilityIdentifier = "history.view-explorer"
-        for button in [retryButton, explorerButton] {
+        for button in [retryButton, moreButton, explorerButton] {
             button.tintColor = R.color.colorWhite()
             button.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
             button.titleLabel?.adjustsFontForContentSizeCategory = true
@@ -275,10 +285,11 @@ final class WalletTransactionHistoryViewLayout: UIView {
             recoveryLabel.text = R.string.localizable.walletTransactionHistoryUnsupportedMessage(
                 preferredLanguages: languages
             )
-        case .explorerOnly:
-            recoveryLabel.text = Self.explorerOnlyMessage(locale: locale)
+        case .explorerOnly, .bitcoinExplorer:
+            recoveryLabel.text = Self.explorerOnlyMessage(locale: locale, bitcoin: recoveryNotice == .bitcoinExplorer)
         }
         retryButton.setTitle(R.string.localizable.commonRetry(preferredLanguages: locale.rLanguages), for: .normal)
+        moreButton.setTitle(R.string.localizable.commonMore(preferredLanguages: languages), for: .normal)
         explorerButton.setTitle(
             R.string.localizable.walletTransactionHistoryViewExplorer(preferredLanguages: locale.rLanguages),
             for: .normal

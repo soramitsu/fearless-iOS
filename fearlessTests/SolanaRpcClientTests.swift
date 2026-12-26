@@ -49,6 +49,59 @@ final class SolanaRpcClientTests: XCTestCase {
         XCTAssertEqual(((transport.requestBodies[5]["params"] as? [Any])?[1] as? [String: Any])?["maxRetries"] as? Int, 3)
     }
 
+    func testTokenPaymentSnapshotRequiresThreeExactBoundedAccounts() async throws {
+        func row(_ size: Int) -> [String: Any] {
+            [
+                "data": [Data(repeating: 0, count: size).base64EncodedString(), "base64"],
+                "executable": false, "space": size, "owner": SolanaTokenProgram.token2022.programAddress
+            ]
+        }
+        func read(_ rows: [Any]) async throws -> SolanaTokenPaymentAccounts {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "id": 1, "jsonrpc": "2.0", "result": ["context": ["slot": 5], "value": rows]
+            ])
+            let transport = FakeSolanaRpcTransport(fixedResponse: data)
+            let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC,
+                                             expectedGenesisHash: UniversalWalletRegistry.solanaDevnet.genesisHash)
+            let result = try await client.tokenPaymentAccounts(
+                mint: Self.accountAddress, sources: [Self.splTokenAccount],
+                destination: Self.token2022Account, rpcURL: nil
+            )
+            let body = try XCTUnwrap(transport.requestBodies.first)
+            XCTAssertEqual(body["method"] as? String, "getMultipleAccounts")
+            let params = try XCTUnwrap(body["params"] as? [Any])
+            XCTAssertEqual(params.first as? [String], [Self.accountAddress, Self.splTokenAccount, Self.token2022Account])
+            let options = try XCTUnwrap(params.last as? [String: Any])
+            XCTAssertEqual(options["dataSlice"] as? [String: Int], ["offset": 0, "length": 170])
+            XCTAssertEqual(options["commitment"] as? String, "confirmed")
+            return result
+        }
+
+        let existing = try await read([row(82), row(165), row(170)])
+        XCTAssertEqual(existing.destination?.bytes.count, 170)
+        let missing = try await read([row(82), row(170), NSNull()])
+        XCTAssertNil(missing.destination)
+        var truncated = row(170)
+        truncated["space"] = 192
+        var executable = row(82)
+        executable["executable"] = true
+        var wrongEncoding = row(165)
+        wrongEncoding["data"] = ["AA==", "base58"]
+        let invalid: [[Any]] = [
+            [], [row(82), row(165)], [NSNull(), row(165), NSNull()], [row(82), NSNull(), NSNull()],
+            [row(82), row(165), truncated], [executable, row(165), NSNull()], [row(82), wrongEncoding, NSNull()],
+            [row(82), row(171), NSNull()], [row(82), row(165), row(170), NSNull()]
+        ]
+        for rows in invalid {
+            do {
+                _ = try await read(rows)
+                XCTFail("An incomplete or malformed token snapshot was accepted")
+            } catch {
+                XCTAssertTrue(error is SolanaTransferRefusal || error is SolanaRpcClientError)
+            }
+        }
+    }
+
     func testRejectsUnsafeURLsMalformedPayloadsAndInvalidOptionsBeforeFetch() async throws {
         XCTAssertThrowsError(try SolanaRpcRoutes.normalizeRPCURL("http://api.mainnet-beta.solana.com")) { error in
             XCTAssertEqual(error as? SolanaRpcClientError, .invalidRPCURL)
@@ -899,6 +952,54 @@ final class SolanaRpcClientTests: XCTestCase {
         do {
             _ = try await client([:]).resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
             XCTFail("No node answered; nothing may be concluded")
+        } catch {}
+    }
+
+    /// Nodes prune blocks after hours to days. One that did can't prove the expiry, and has nothing to
+    /// say against the hosts that do: only a node that still accepts the blockhash, has seen the
+    /// transaction or is behind the quote keeps the outcome open.
+    func testResolveSignature_whenANodePrunedTheBlock_thenItNeitherProvesNorVetoesTheExpiry() async throws {
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.owner,
+            recipientAddress: Self.accountAddress, lamports: 1, recentBlockhash: Self.blockhash)
+        let transaction = try SolanaTransactionSigner.parseSerializedTransaction(base64: unsigned.transactionBase64)
+        enum Node { case proves, pruned, skipped, live, behind, processed, lagging, offline }
+        func resolve(_ nodes: [Node], slot: Int64? = 100) async throws -> String {
+            let endpoints = Array([Self.mainnetBeta, Self.publicNode, Self.provider].prefix(nodes.count))
+            let client = try SolanaFailoverRpcClient(endpoints: endpoints, transport: RoutedSolanaTransport { url, method, _ in
+                let node = nodes[endpoints.firstIndex(of: url) ?? 0]
+                switch (method, node) {
+                case (_, .offline): return .failure(URLError(.timedOut))
+                case ("getBlock", .pruned), ("getBlock", .behind), ("getBlock", .lagging):
+                    return .success("null", error: #"{"code":-32001,"message":"Block 100 cleaned up"}"#)
+                case ("getBlock", .skipped): return .success("null")
+                case ("getBlock", _): return .success("{\"blockhash\":\"\(Self.blockhash)\"}")
+                case ("isBlockhashValid", _):
+                    return .success("{\"context\":{\"slot\":\(node == .behind ? 100 : 1001)},\"value\":\(node == .live)}")
+                case (_, .processed):
+                    return .success(#"{"context":{"slot":1001},"value":[{"slot":3,"err":null,"confirmationStatus":"processed"}]}"#)
+                default: return .success("{\"context\":{\"slot\":\(node == .lagging ? 1000 : 1001)},\"value\":[null]}")
+                }
+            }, health: UniversalWalletEndpointHealth())
+            let answer = try await client.resolveSignature(
+                Self.signature, transaction: transaction, blockhashContextSlot: slot, rpcURL: nil
+            )
+            if case let .expired(hosts) = answer { return "expired by \(hosts.count)" }
+            return "\(answer)"
+        }
+
+        for (nodes, slot, expected) in [
+            ([.pruned, .proves, .proves], 100, "expired by 2"), ([.proves, .pruned], 100, "expired by 1"),
+            ([.skipped, .proves], 100, "expired by 1"), ([.pruned, .pruned], 100, "unprovable"),
+            ([.skipped, .offline], 100, "unprovable"), ([.proves, .proves], nil, "unprovable"),
+            ([.pruned, .live], 100, "pending"), ([.proves, .proves, .live], 100, "pending"), ([.live], nil, "pending"),
+            ([.pruned, .processed], 100, "pending"), ([.pruned, .behind], 100, "pending"), ([.lagging], 100, "pending")
+        ] as [([Node], Int64?, String)] {
+            let answer = try await resolve(nodes, slot: slot)
+            XCTAssertEqual(answer, expected, "\(nodes), slot \(slot.map(String.init) ?? "none")")
+        }
+        do {
+            let answer = try await resolve([.offline, .offline])
+            XCTFail("No node answered: \(answer)")
         } catch {}
     }
 

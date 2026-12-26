@@ -34,7 +34,27 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     let logger: LoggerProtocol?
 
     var selectedAccount: ChainAccountResponse?
-    var selectedChainAsset: ChainAsset?
+    var selectedChainAsset: ChainAsset? {
+        didSet {
+            if oldValue?.chainAssetId != selectedChainAsset?.chainAssetId {
+                chainContextId = UUID()
+            }
+        }
+    }
+
+    var stashContextId = UUID()
+    var chainContextId = UUID()
+    var hasSetup = false
+    var stashSubscription: StakingMainStorageSubscription?
+    var balanceSubscription: StakingMainBalanceSubscription?
+    var stashAccountId: AccountId?
+    var controllerAccountId: AccountId?
+    var rewardRequestId = UUID()
+    var eraRequestId = UUID()
+    var networkRequestId = UUID()
+    var countdownRequestId = UUID()
+    var rewardAssetRequestId = UUID()
+    var stashControllerObserver: NSObject?
     var rewardChainAsset: ChainAsset? {
         didSet {
             presenter?.didReceive(rewardChainAsset: rewardChainAsset)
@@ -44,7 +64,7 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     var isActive: Bool = false
 
     private var chainSubscriptionId: UUID?
-    private var accountSubscriptionId: UUID?
+    var accountSubscriptionId: UUID?
 
     var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
     var stashControllerProvider: StreamableProvider<StashItem>?
@@ -157,7 +177,7 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func setupChainRemoteSubscription() {
-        guard let chainId = selectedChainAsset?.chain.chainId else {
+        guard chainSubscriptionId == nil, let chainId = selectedChainAsset?.chain.chainId else {
             return
         }
 
@@ -170,6 +190,8 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func clearAccountRemoteSubscription() {
+        accountSubscriptionId = nil
+        balanceSubscription = nil
         stakingAccountUpdatingService.clearSubscription()
     }
 
@@ -207,6 +229,7 @@ final class StakingMainInteractor: RuntimeConstantFetching {
             return
         }
 
+        let contextId = chainContextId
         let path: ConstantCodingPath = .maxNominatorRewardedPerValidator
 
         let codingFactoryOperation = runtimeService.fetchCoderFactoryOperation()
@@ -223,7 +246,10 @@ final class StakingMainInteractor: RuntimeConstantFetching {
 
         constOperation.completionBlock = { [weak self] in
             let maxNominators = try? constOperation.extractNoCancellableResultData()
-            self?.presenter?.didReceiveMaxNominatorsPerValidator(maxNominators)
+            DispatchQueue.main.async {
+                guard let self, self.chainContextId == contextId else { return }
+                self.presenter?.didReceiveMaxNominatorsPerValidator(maxNominators)
+            }
         }
 
         operationManager.enqueue(operations: [constOperation, codingFactoryOperation], in: .transient)
@@ -239,15 +265,19 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func provideRewardCalculator(from calculatorService: RewardCalculatorServiceProtocol) {
+        let requestId = UUID()
+        rewardRequestId = requestId
+        let contextId = chainContextId
         let operation = calculatorService.fetchCalculatorOperation()
 
         operation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
+                guard let self, self.rewardRequestId == requestId, self.chainContextId == contextId else { return }
                 do {
                     let engine = try operation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(calculator: engine)
+                    self.presenter?.didReceive(calculator: engine)
                 } catch {
-                    self?.presenter?.didReceive(calculatorError: error)
+                    self.presenter?.didReceive(calculatorError: error)
                 }
             }
         }
@@ -256,16 +286,20 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func provideEraStakersInfo(from eraValidatorService: EraValidatorServiceProtocol) {
+        let requestId = UUID()
+        eraRequestId = requestId
+        let contextId = chainContextId
         let operation = eraValidatorService.fetchInfoOperation()
 
         operation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
+                guard let self, self.eraRequestId == requestId, self.chainContextId == contextId else { return }
                 do {
                     let info = try operation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(eraStakersInfo: info)
-                    self?.fetchEraCompletionTime()
+                    self.presenter?.didReceive(eraStakersInfo: info)
+                    self.fetchEraCompletionTime()
                 } catch {
-                    self?.presenter?.didReceive(calculatorError: error)
+                    self.presenter?.didReceive(eraStakersInfoError: error)
                 }
             }
         }
@@ -274,6 +308,9 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func fetchEraCompletionTime() {
+        let requestId = UUID()
+        countdownRequestId = requestId
+        let contextId = chainContextId
         guard let chainId = selectedChainAsset?.chain.chainId else {
             return
         }
@@ -295,11 +332,12 @@ final class StakingMainInteractor: RuntimeConstantFetching {
 
         operationWrapper.targetOperation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
+                guard let self, self.countdownRequestId == requestId, self.chainContextId == contextId else { return }
                 do {
                     let result = try operationWrapper.targetOperation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(eraCountdownResult: .success(result))
+                    self.presenter?.didReceive(eraCountdownResult: .success(result))
                 } catch {
-                    self?.presenter?.didReceive(eraCountdownResult: .failure(error))
+                    self.presenter?.didReceive(eraCountdownResult: .failure(error))
                 }
             }
         }
@@ -307,6 +345,9 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func provideRewardChainAsset() {
+        let requestId = UUID()
+        rewardAssetRequestId = requestId
+        let contextId = chainContextId
         guard let chainAsset = selectedChainAsset else {
             rewardChainAsset = nil
             return
@@ -322,14 +363,17 @@ final class StakingMainInteractor: RuntimeConstantFetching {
             filters: [.assetName(assetName), .chainId(chainAsset.chain.chainId)],
             sortDescriptors: []
         ) { [weak self] result in
-            switch result {
-            case let .success(chainAssets):
-                let rewardChainAsset = chainAssets.first ?? chainAsset
-                self?.rewardChainAsset = rewardChainAsset
-            case let .failure(error):
-                self?.logger?.error(error.localizedDescription)
-            case .none:
-                break
+            DispatchQueue.main.async {
+                guard let self, self.rewardAssetRequestId == requestId, self.chainContextId == contextId else { return }
+                switch result {
+                case let .success(chainAssets):
+                    let rewardChainAsset = chainAssets.first ?? chainAsset
+                    self.rewardChainAsset = rewardChainAsset
+                case let .failure(error):
+                    self.logger?.error(error.localizedDescription)
+                case .none:
+                    break
+                }
             }
         }
     }

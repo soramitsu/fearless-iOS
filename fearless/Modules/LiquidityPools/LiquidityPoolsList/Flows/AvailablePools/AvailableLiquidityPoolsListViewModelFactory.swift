@@ -93,14 +93,14 @@ final class AvailableLiquidityPoolsListViewModelFactoryDefault: AvailableLiquidi
             let targetAssetIconViewModel = RemoteImageViewModel(url: targetAsset.icon)
 
             let iconsViewModel = TokenPairsIconViewModel(firstTokenIconViewModel: baseAssetIconViewModel, secondTokenIconViewModel: targetAssetIconViewModel)
-            let tokenPairName = "\(baseAsset.symbol.uppercased())-\(targetAsset.symbol.uppercased())"
+            let tokenPairName = "\(baseAsset.symbol.uppercased()) / \(targetAsset.symbol.uppercased())"
 
             let reservesAddress = pair.reservesId
-                .flatMap { try? Data(hexStringSSF: $0) }
-                .flatMap { try? AddressFactory.address(for: $0, chain: chain) }
+                .flatMap { try? LiquidityPoolReservesId.address(from: $0, chain: chain) }
             let rewardTokenNameLabelText = R.string.localizable.lpRewardTokenText(rewardAsset.symbol.uppercased(), preferredLanguages: locale.rLanguages)
-            let apyValue = apyInfos?.first(where: { $0.poolId == reservesAddress })?.apy
-            let apyLabelText = apyValue.flatMap { NumberFormatter.percentAPY.stringFromDecimal($0) }
+            let apyLabelText = apyInfos.map { infos in
+                (infos.first { $0.poolId == reservesAddress } ?? .unavailable).displayText
+            }
 
             let baseAssetPrice = baseAsset.getPrice(for: wallet.selectedCurrency)
             let targetAssetPrice = targetAsset.getPrice(for: wallet.selectedCurrency)
@@ -112,8 +112,9 @@ final class AvailableLiquidityPoolsListViewModelFactoryDefault: AvailableLiquidi
                 baseAssetPrice: baseAssetPrice,
                 targetAssetPrice: targetAssetPrice
             )
-            let reservesString = reservesValue.flatMap { fiatFormatter.stringFromDecimal($0) }
-            let reservesLabelText: String? = reservesString.flatMap { "\($0) TVL" }
+            let reservesLabelText = reserves.map { _ in
+                "\(reservesValue.flatMap { fiatFormatter.stringFromDecimal($0) } ?? DeFiAmountFormatting.unknown) TVL"
+            }
 
             return LiquidityPoolListCellModel(
                 tokenPairIconsVieWModel: iconsViewModel,
@@ -132,7 +133,7 @@ final class AvailableLiquidityPoolsListViewModelFactoryDefault: AvailableLiquidi
                 return true
             }
 
-            return $0.tokenPairNameLabelText?.lowercased().contains(searchText.lowercased()) == true
+            return $0.matches(searchText)
         }
 
         return LiquidityPoolListViewModel(

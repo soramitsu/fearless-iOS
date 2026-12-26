@@ -30,7 +30,7 @@ final class NftCollectionViewModelFactory: NftCollectionViewModelFactoryProtocol
         return NftCollectionViewModel(
             collectionName: collection.displayName,
             collectionImage: imageViewModel,
-            collectionDescription: collection.nfts?.first?.collection?.desc,
+            collectionDescription: collection.desc,
             ownedCellModels: ownedCellModels,
             availableCellModels: availableCellModels
         )

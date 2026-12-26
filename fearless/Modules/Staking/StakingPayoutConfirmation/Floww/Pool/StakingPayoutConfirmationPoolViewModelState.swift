@@ -3,7 +3,7 @@ import SSFModels
 import BigInt
 
 final class StakingPayoutConfirmationPoolViewModelState: StakingPayoutConfirmationViewModelState {
-    var stateListener: StakingPayoutConfirmationModelStateListener?
+    weak var stateListener: StakingPayoutConfirmationModelStateListener?
     var fee: Decimal?
     private var balance: Decimal?
     private(set) var rewardAmount: Decimal = 0.0
@@ -89,7 +89,8 @@ extension StakingPayoutConfirmationPoolViewModelState: StakingPayoutConfirmation
             stateListener?.provideFee()
 
         case let .failure(error):
-
+            fee = nil
+            stateListener?.provideFee()
             logger?.error("Did receive fee error: \(error)")
         }
     }

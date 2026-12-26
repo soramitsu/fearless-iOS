@@ -24,10 +24,7 @@ final class NetworkIssuesNotificationRouter: NetworkIssuesNotificationRouterInpu
             case .import:
                 let usesWalletRootPhrase = UniversalWalletRegistry.bitcoinNetwork(
                     for: uniqueChainModel.chain.chainId
-                ) != nil || UniversalWalletChainAccountSupport.chainId(
-                    uniqueChainModel.chain.chainId,
-                    matches: UniversalWalletRegistry.taira.chainId
-                )
+                ) != nil || UniversalWalletRegistry.irohaNetwork(for: uniqueChainModel.chain.chainId) != nil
                 let title = usesWalletRootPhrase
                     ? "Enter wallet recovery phrase"
                     : R.string.localizable.alreadyHaveAccount(

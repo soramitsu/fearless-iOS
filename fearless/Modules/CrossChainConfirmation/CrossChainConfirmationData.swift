@@ -1183,6 +1183,7 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: originChain.chainId,
             operationManager: OperationManagerFacade.sharedManager,
             genesisHash: ReviewedCrossChainGenesisReader.signingGenesisHash(for: originChain.chainId)
         )
@@ -1345,6 +1346,7 @@ final class ReviewedCrossChainOriginFeeEstimator: ReviewedCrossChainOriginFeeEst
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: operationManager
         )
         let dispatchInfo = try await ReviewedCrossChainExtrinsicExecutor(service: service).estimateFee(builder)

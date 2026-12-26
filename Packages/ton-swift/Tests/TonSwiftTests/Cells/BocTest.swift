@@ -2,6 +2,27 @@ import XCTest
 @testable import TonSwift
 
 final class SerializationTest: XCTestCase {
+
+    func testLargeCellGraphRoundTripsThroughAFile() throws {
+        var root = try Builder().store(uint: 0, bits: 16).endCell()
+        for value in 1...300 {
+            root = try Builder().store(uint: value, bits: 16).store(ref: root).endCell()
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for indexed in [false, true] {
+            for checksum in [false, true] {
+                let data = try serializeBoc(root: root, idx: indexed, crc32: checksum)
+                let file = directory.appendingPathComponent("graph.boc")
+                try data.write(to: file)
+                let decoded = try XCTUnwrap(deserializeBoc(src: Data(contentsOf: file)).first)
+                XCTAssertEqual(decoded.hash(), root.hash())
+                XCTAssertEqual(decoded.depth(), 300)
+                XCTAssertEqual(try serializeBoc(root: decoded, idx: indexed, crc32: checksum), data)
+            }
+        }
+    }
     
     private let wallets = [
         "B5EE9C72410101010044000084FF0020DDA4F260810200D71820D70B1FED44D0D31FD3FFD15112BAF2A122F901541044F910F2A2F80001D31F3120D74A96D307D402FB00DED1A4C8CB1FCBFFC9ED5441FDF089",
@@ -22,7 +43,6 @@ final class SerializationTest: XCTestCase {
             XCTAssertEqual(c, c2)
         }
         
-        // TODO: create tests for large and files
         
         // should serialize single cell with a empty bits
         var cell = try Builder().endCell()

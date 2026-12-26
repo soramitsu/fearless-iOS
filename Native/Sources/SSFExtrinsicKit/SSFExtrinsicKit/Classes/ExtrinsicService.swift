@@ -2,6 +2,7 @@ import Foundation
 import IrohaCrypto
 import RobinHood
 import SSFCrypto
+import SSFEraKit
 import SSFModels
 import SSFRuntimeCodingService
 import SSFSigner
@@ -56,29 +57,66 @@ public protocol ExtrinsicServiceProtocol {
         runningIn queue: DispatchQueue,
         completion completionClosure: @escaping ExtrinsicSubmitAndWatchClosure
     )
+
+    /// The account that signs the service's extrinsics; nil when the service cannot tell.
+    var senderAccountId: AccountId? { get }
+
+    /// The chain's finalized head: its hash and number.
+    func fetchFinalizedHead(
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<ExtrinsicFinalizedHead, Error>) -> Void
+    )
+
+    /// The sender's nonce in the state of block `blockHash` (`AccountNonceApi_account_nonce`): the number of its
+    /// extrinsics included up to that block. Unlike `system_accountNextIndex`, it does not count the pool.
+    func fetchSenderNonce(
+        atBlockHash blockHash: String,
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<UInt32, Error>) -> Void
+    )
+
+    /// Submits one extrinsic once `beforeSubmission` has accepted its draft. When it throws, nothing is submitted.
+    func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        runningIn queue: DispatchQueue,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure,
+        completion completionClosure: @escaping ExtrinsicSubmitClosure
+    )
 }
 
 public final class ExtrinsicService {
     private let operationFactory: ExtrinsicOperationFactoryProtocol
     private let operationManager: OperationManagerProtocol
+    private let accountId: AccountId
 
+    /// - Parameter expectedGenesisHash: Genesis hash of the chain the extrinsics are meant for,
+    ///   i.e. the catalog chain id of the chain `engine` is connected to. Every extrinsic is
+    ///   signed against this hash; fee estimates and submissions fail when the node reports
+    ///   another one.
+    /// - Parameter eraOperationFactory: The era of every extrinsic. A tracked submission refuses an immortal one.
     public init(
         accountId: AccountId,
         chainFormat: SFChainFormat,
         cryptoType: CryptoType,
         runtimeRegistry: RuntimeCodingServiceProtocol,
         engine: JSONRPCEngine,
-        operationManager: OperationManagerProtocol
+        expectedGenesisHash: String,
+        operationManager: OperationManagerProtocol,
+        eraOperationFactory: ExtrinsicEraOperationFactoryProtocol = MortalEraOperationFactory()
     ) {
         operationFactory = ExtrinsicOperationFactory(
             accountId: accountId,
             chainFormat: chainFormat,
             cryptoType: cryptoType,
             runtimeRegistry: runtimeRegistry,
-            engine: engine
+            engine: engine,
+            expectedGenesisHash: expectedGenesisHash,
+            eraOperationFactory: eraOperationFactory
         )
 
         self.operationManager = operationManager
+        self.accountId = accountId
     }
 }
 
@@ -216,5 +254,66 @@ extension ExtrinsicService: ExtrinsicServiceProtocol {
         }
 
         operationManager.enqueue(operations: wrapper.allOperations, in: .blockAfter)
+    }
+
+    public var senderAccountId: AccountId? {
+        accountId
+    }
+
+    public func fetchFinalizedHead(
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<ExtrinsicFinalizedHead, Error>) -> Void
+    ) {
+        enqueue(
+            operationFactory.finalizedHeadOperation(),
+            in: .transient,
+            runningIn: queue,
+            completion: completionClosure
+        )
+    }
+
+    public func fetchSenderNonce(
+        atBlockHash blockHash: String,
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<UInt32, Error>) -> Void
+    ) {
+        enqueue(
+            operationFactory.senderNonceOperation(atBlockHash: blockHash),
+            in: .transient,
+            runningIn: queue,
+            completion: completionClosure
+        )
+    }
+
+    public func submit(
+        _ closure: @escaping ExtrinsicBuilderClosure,
+        signer: TransactionSignerProtocol,
+        runningIn queue: DispatchQueue,
+        beforeSubmission: @escaping ExtrinsicBeforeSubmissionClosure,
+        completion completionClosure: @escaping ExtrinsicSubmitClosure
+    ) {
+        enqueue(
+            operationFactory.submit(closure, signer: signer, beforeSubmission: beforeSubmission),
+            in: .blockAfter,
+            runningIn: queue,
+            completion: completionClosure
+        )
+    }
+
+    private func enqueue<T>(
+        _ wrapper: CompoundOperationWrapper<T>,
+        in mode: OperationMode,
+        runningIn queue: DispatchQueue,
+        completion completionClosure: @escaping (Result<T, Error>) -> Void
+    ) {
+        wrapper.targetOperation.completionBlock = {
+            queue.async {
+                completionClosure(
+                    wrapper.targetOperation.result ?? .failure(BaseOperationError.parentOperationCancelled)
+                )
+            }
+        }
+
+        operationManager.enqueue(operations: wrapper.allOperations, in: mode)
     }
 }

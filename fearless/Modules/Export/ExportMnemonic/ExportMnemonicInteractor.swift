@@ -77,7 +77,7 @@ extension ExportMnemonicInteractor: ExportMnemonicInteractorInputProtocol {
 
     func fetchExportDataForWallet(wallet: MetaAccountModel, accounts: [ChainAccountInfo]) {
         requestId = nil
-        guard !accounts.isEmpty else {
+        guard !accounts.isEmpty, accounts.allSatisfy({ $0.matchesWallet(wallet) }) else {
             presenter.didReceive(error: ExportMnemonicInteractorError.missingAccount)
             return
         }

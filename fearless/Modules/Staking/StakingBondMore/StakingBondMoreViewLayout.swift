@@ -109,7 +109,7 @@ final class StakingBondMoreViewLayout: UIView {
         contentView.snp.makeConstraints { make in
             make.top.equalTo(navigationBar.snp.bottom)
             make.leading.trailing.equalTo(safeAreaLayoutGuide)
-            make.bottom.equalTo(networkFeeFooterView.snp.top).inset(UIConstants.bigOffset)
+            make.bottom.equalTo(networkFeeFooterView.snp.top).offset(-UIConstants.bigOffset)
         }
     }
 }

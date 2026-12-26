@@ -40,6 +40,10 @@ final class NominatorPayoutInfoFactory: PayoutInfoFactoryProtocol {
             return nil
         }
 
+        guard points.total > 0, totalStake > 0 else {
+            return nil
+        }
+
         let rewardFraction = Decimal(validatorPoints) / Decimal(points.total)
         let validatorTotalReward = totalReward * rewardFraction
         let nominatorReward = validatorTotalReward * (1 - comission) *

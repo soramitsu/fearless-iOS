@@ -7,6 +7,8 @@ import SnapKit
 final class ModalSheetBlurPresentationAppearanceAnimator: NSObject {
     static let UITransitionViewFearlessTag = 130_130
     static let UIVisualEffectViewFearlessTag = 013_013
+    /// Marks the iPhone bottom-sheet constraints, which a foldable's large window replaces with a card.
+    static let bottomSheetConstraintLabel = "fearless.sheet.bottom"
 
     private let animator: BlockViewAnimatorProtocol
     private let layout: (UIView) -> Void
@@ -16,6 +18,30 @@ final class ModalSheetBlurPresentationAppearanceAnimator: NSObject {
         self.layout = layout
 
         super.init()
+    }
+}
+
+extension ModalSheetBlurPresentationAppearanceAnimator {
+    /// The iPhone bottom sheet: full width, on the container's bottom edge, below the safe area's top.
+    static func pinBottomSheet(_ view: UIView, in containerView: UIView, fillsHeight: Bool) {
+        view.snp.makeConstraints { make in
+            if fillsHeight {
+                make.top.equalTo(containerView.safeAreaLayoutGuide.snp.top).labeled(bottomSheetConstraintLabel)
+            } else {
+                make.top.greaterThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.top)
+                    .labeled(bottomSheetConstraintLabel)
+            }
+            make.bottom.equalTo(containerView.snp.bottom).labeled(bottomSheetConstraintLabel)
+            make.width.equalTo(containerView.snp.width).labeled(bottomSheetConstraintLabel)
+        }
+    }
+
+    /// Removes the iPhone bottom-sheet constraints from `view`, for a layout that places it itself.
+    static func unpinBottomSheet(_ view: UIView, in containerView: UIView) {
+        let pins = containerView.constraints.filter {
+            $0.identifier == bottomSheetConstraintLabel && ($0.firstItem === view || $0.secondItem === view)
+        }
+        NSLayoutConstraint.deactivate(pins)
     }
 }
 
@@ -34,7 +60,7 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
 
         let containerView = transitionContext.containerView
         let animationBlock: () -> Void
-        if containerView.traitCollection.userInterfaceIdiom == .pad {
+        if AdaptiveLayout.usesAdaptiveLayout(containerView.traitCollection) {
             containerView.insertSubview(toViewController.view, aboveSubview: fromViewController.view)
             layout(containerView)
             containerView.layoutIfNeeded()
@@ -51,15 +77,11 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
             toViewController.view.frame = beginFrame
 
             containerView.insertSubview(toViewController.view, aboveSubview: fromViewController.view)
-            toViewController.view.snp.makeConstraints { make in
-                if (toViewController as? SheetAletViewController)?.scrollableContent == true {
-                    make.top.equalTo(containerView.safeAreaLayoutGuide.snp.top)
-                } else {
-                    make.top.greaterThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.top)
-                }
-                make.bottom.equalTo(containerView.snp.bottom)
-                make.width.equalTo(containerView.snp.width)
-            }
+            Self.pinBottomSheet(
+                toViewController.view,
+                in: containerView,
+                fillsHeight: (toViewController as? SheetAletViewController)?.scrollableContent == true
+            )
             toViewController.view.layoutIfNeeded()
 
             animationBlock = {

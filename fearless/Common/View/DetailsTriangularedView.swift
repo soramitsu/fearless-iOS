@@ -39,6 +39,7 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     var actionView: UIImageView { lazyActionViewOrCreateIfNeeded() }
     var actionColor: UIColor?
 
+    private let copyingActionIdentifier = UIAction.Identifier("fearless.details.copy")
     private var lazyIconView: UIImageView?
     private var lazyActionView: UIImageView?
     private var wrappingHeight: NSLayoutConstraint?
@@ -179,9 +180,12 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
         if wrappingHeight?.constant != height { wrappingHeight?.constant = height }
     }
 
-    func setupCopiable(for label: DetailsTriangularedView.Copiable) {
+    func setupCopiable(for label: DetailsTriangularedView.Copiable?) {
+        removeAction(identifiedBy: copyingActionIdentifier, for: .touchUpInside)
+        guard let label = label else { return }
+
         actionView.image = R.image.iconCopy()
-        addAction { [weak self] in
+        addAction(UIAction(identifier: copyingActionIdentifier) { [weak self] _ in
             switch label {
             case .title:
                 UIPasteboard.general.string = self?.titleLabel.text
@@ -189,7 +193,7 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
                 UIPasteboard.general.string = self?.subtitleLabel?.text
             }
             self?.onCopied?()
-        }
+        }, for: .touchUpInside)
     }
 
     // MARK: - Private methods
@@ -272,7 +276,7 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     }
 
     private func layoutSmallIconTitleSubtitleButton() {
-        guard let subtitleLabel = subtitleLabel else {
+        guard !isHidden, !bounds.isEmpty, let subtitleLabel else {
             return
         }
 
@@ -299,8 +303,9 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
                 height: LayoutConstants.actionButtonSize.height
             )
 
-            titleWidth = actionButton.frame.minX - labelX - UIConstants.defaultOffset
-            subtitleWidth = actionButton.frame.minX - labelX - UIConstants.defaultOffset
+            let availableWidth = max(0, actionButton.frame.minX - labelX - UIConstants.defaultOffset)
+            titleWidth = availableWidth
+            subtitleWidth = availableWidth
         }
 
         let titleY = bounds.midY - LayoutConstants.labelVerticalOffset / 2 - titleHeight

@@ -15,6 +15,7 @@ final class ValidatorInfoRelaychainStrategy {
     private let operationManager: OperationManagerProtocol
     private let accountAddress: AccountAddress?
     private let validatorInfo: ValidatorInfoProtocol?
+    private var requestGeneration = UUID()
     private weak var output: ValidatorInfoRelaychainStrategyOutput?
 
     init(
@@ -36,6 +37,8 @@ final class ValidatorInfoRelaychainStrategy {
     }
 
     private func fetchValidatorInfo() {
+        let generation = UUID()
+        requestGeneration = generation
         if let validatorInfo = validatorInfo {
             output?.didReceiveValidatorInfo(validatorInfo)
             return
@@ -52,18 +55,14 @@ final class ValidatorInfoRelaychainStrategy {
             let operation = validatorOperationFactory.wannabeValidatorsOperation(for: [accountId])
 
             operation.targetOperation.completionBlock = { [weak self] in
-                guard let self = self else {
-                    return
-                }
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.requestGeneration == generation else { return }
                     do {
-                        if let validatorInfo =
-                            try operation.targetOperation.extractNoCancellableResultData().first {
-                            self.output?.didReceiveValidatorInfo(validatorInfo)
-                        } else {
-                            let validatorInfo = SelectedValidatorInfo(address: accountAddress)
-                            self.output?.didReceiveValidatorInfo(validatorInfo)
-                        }
+                        let validators = try operation.targetOperation.extractNoCancellableResultData()
+                        let validator = validators.first {
+                            (try? AddressFactory.accountId(from: $0.address, chain: self.chainAsset.chain)) == accountId
+                        } ?? SelectedValidatorInfo(address: accountAddress, elected: false)
+                        self.output?.didReceiveValidatorInfo(validator)
                     } catch {
                         self.output?.didReceiveError(error)
                     }

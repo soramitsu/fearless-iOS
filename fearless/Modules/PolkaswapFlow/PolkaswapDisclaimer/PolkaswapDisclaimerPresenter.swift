@@ -55,8 +55,9 @@ extension PolkaswapDisclaimerPresenter: PolkaswapDisclaimerViewOutput {
 
     func didContinueButtonTapped() {
         interactor.setDisclaimerIsRead()
-        moduleOutput?.disclaimerDidRead()
-        router.dismiss(view: view)
+        router.dismiss(view: view) { [weak moduleOutput] in
+            moduleOutput?.disclaimerDidRead()
+        }
     }
 
     func didBackButtonTapped() {

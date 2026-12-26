@@ -5,6 +5,9 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
         static let fadeDuration: TimeInterval = 0.1
     }
 
+    /// Marks the iPhone bottom-sheet constraints, which a foldable's large window replaces with a card.
+    static let bottomSheetConstraintLabel = "fearless.warningAlert.bottom"
+
     private let layout: AdaptiveSheetLayout
 
     init(layout: AdaptiveSheetLayout = AdaptiveSheetLayout()) {
@@ -17,7 +20,7 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
     }
 
     func animateTransition(using transitionContext: UIViewControllerContextTransitioning) {
-        guard transitionContext.containerView.traitCollection.userInterfaceIdiom == .pad else {
+        guard AdaptiveLayout.usesAdaptiveLayout(transitionContext.containerView.traitCollection) else {
             animateBottomSheet(using: transitionContext)
             return
         }
@@ -56,6 +59,7 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
         let screenBounds = UIScreen.main.bounds
 
         let dimBackgroundView = UIView(frame: screenBounds)
+        dimBackgroundView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         dimBackgroundView.backgroundColor = .black.withAlphaComponent(0.2)
         dimBackgroundView.alpha = 0.0
 
@@ -66,7 +70,7 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
 
         containerView.insertSubview(toViewController.view, aboveSubview: fromViewController.view)
 
-        containerView.addConstraint(NSLayoutConstraint(
+        containerView.addConstraint(Self.bottomSheetConstraint(NSLayoutConstraint(
             item: toViewController.view as Any,
             attribute: .centerX,
             relatedBy: .equal,
@@ -74,9 +78,9 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
             attribute: .centerX,
             multiplier: 1,
             constant: 0
-        ))
+        )))
 
-        containerView.addConstraint(NSLayoutConstraint(
+        containerView.addConstraint(Self.bottomSheetConstraint(NSLayoutConstraint(
             item: toViewController.view as Any,
             attribute: .bottom,
             relatedBy: .equal,
@@ -84,9 +88,9 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
             attribute: .bottom,
             multiplier: 1,
             constant: 0
-        ))
+        )))
 
-        containerView.addConstraint(NSLayoutConstraint(
+        containerView.addConstraint(Self.bottomSheetConstraint(NSLayoutConstraint(
             item: toViewController.view as Any,
             attribute: .width,
             relatedBy: .equal,
@@ -94,7 +98,7 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
             attribute: .width,
             multiplier: 1,
             constant: 0
-        ))
+        )))
 
         UIView.animate(withDuration: Constants.fadeDuration, delay: transitionDuration(using: transitionContext) - Constants.fadeDuration, options: .curveLinear) {
             dimBackgroundView.alpha = 1
@@ -106,5 +110,17 @@ class WarningAlertPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
         } completion: { _ in
             transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
         }
+    }
+
+    private static func bottomSheetConstraint(_ constraint: NSLayoutConstraint) -> NSLayoutConstraint {
+        constraint.identifier = bottomSheetConstraintLabel
+        return constraint
+    }
+
+    /// Removes the iPhone bottom-sheet constraints from `view`, for a layout that places it itself.
+    static func unpinBottomSheet(_ view: UIView, in containerView: UIView) {
+        NSLayoutConstraint.deactivate(containerView.constraints.filter {
+            $0.identifier == bottomSheetConstraintLabel && ($0.firstItem === view || $0.secondItem === view)
+        })
     }
 }

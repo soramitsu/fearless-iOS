@@ -92,16 +92,20 @@ The failover client:
   may have relayed it, the rest get the same bytes with preflight skipped;
 - asks every node for signature statuses: a signature counts as seen as soon as one node has
   it and as unseen only when at least one node answered;
-- treats a transaction as expired on a node only when that node has finalized past its last
-  valid block height and still has no trace of it, and reports every distinct host that proved
-  it (lowercased, without a trailing dot, port or path, so two spellings or two paths of one
-  host count once). A node that still accepts the blockhash vetoes the others; a landed status
-  anywhere wins.
+- treats a transaction as expired on a node only when that node shows the finalized block that
+  issued its blockhash, calls the blockhash invalid at a later finalized bank and still has no
+  trace of it, and reports every distinct host that proved it (lowercased, without a trailing
+  dot, port or path, so two spellings or two paths of one host count once). A node that can't
+  show that block (nodes prune blocks after hours to days, and older records name no slot to
+  look at) but says the rest neither proves the expiry nor overrules a node that does. A node
+  that still accepts the blockhash, has seen the transaction, or whose finalized bank is from
+  before the quote vetoes the others; a landed status anywhere wins.
 
 Tests: `SolanaRpcClientTests` (`testFailover*`, `testBroadcast*`,
 `testSignatureStatusesTakeTheMostConfirmedAnswerOfAnyNode`,
 `testResolveSignatureNeedsANodeThatProvesExpiryAndAnySightingWins`,
 `testResolveSignature_countsEachHostThatProvesExpiryOnce`,
+`testResolveSignature_whenANodePrunedTheBlock_thenItNeitherProvesNorVetoesTheExpiry`,
 `testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer`,
 `testOptionalProvider_whenAbsentOrUnusable_thenThePublicNodesServeAlone`,
 `testUserSelectedNodeIsAskedFirst`,
@@ -151,23 +155,26 @@ and on the local validator
 
 ## History
 
-The SORA Solana indexer (`si.soramitsu.io`) is used for history only when it proves, through
-its service-info, that it serves the wallet's cluster; it serves Solana testnet, and its
-service-info and account routes answer 404. Rows from it are therefore never shown on mainnet
-today, and rows from an indexer for another cluster are never shown at all. Whenever the app
-has no rows for the wallet (404, another cluster, an outage, or no transfers yet), the history
-screen says "See your full Solana history on Solscan" and offers "View on explorer", which opens
-`https://solscan.io/account/<address>` (`?cluster=devnet` on devnet), the address page the
-browser extension links to. It never ends in an empty list or a "not supported" notice. The
-receipt after a send shows the signature, which the unknown-outcome sheets also let the user
-copy.
+The wallet requests finalized signatures and parsed transactions through the same
+genesis-checked RPC clients as balance reads. A SOL page queries the wallet. A token page
+checks the mint program and queries the wallet and its associated token account. When
+the provider supports owner lookups, it also checks up to six other current token accounts
+for that mint, sorted by address. This finds deposits whose transaction omits the wallet.
+Closed or additional accounts can still be absent. Each page returns up to four transfers.
+It scans up to eight signatures when recent transactions are unrelated and retains each
+feed's position. More can advance an empty page without losing earlier rows. The reads
+disclose these addresses to the selected RPC providers.
 
-Tests: `WalletTransactionHistoryTests`
-(`testSolanaHistoryWithoutRows_offersSolscanInsteadOfAnEmptyListOrNotSupported`,
-`testSolanaHistoryWithVerifiedRows_showsThemWithoutTheExplorerNotice`,
-`testSolanaHistory_whenTheIndexerHasNothing_thenTheInteractorAndPresenterOfferSolscan`,
-`testSolanaAndBitcoinHistoryOfferTheExplorerOfTheWalletsAddress`),
-`SolanaHistoryOperationFactoryTests.testIndexerThatIsMissingOrOnAnotherCluster_neverSuppliesMainnetRows`.
+The app shows single system transfers and SPL transfers with verified owner, mint,
+program and precision. Both the checked and legacy transfer forms require matching balance
+changes for successful transfers. A Token-2022 recipient sees the net amount credited after
+withholding. The app checks the requested signature and slot, excludes rent and omits
+ambiguous program operations such as swaps. Missing transaction bodies can be skipped
+without discarding other verified rows. Solscan remains available for empty or unavailable
+history. Explicit indexer clients still have to verify their service network.
+
+Tests include `SolanaHistoryOperationFactoryTests` and both token cases in
+`SolanaLocalChainE2ETests`.
 
 Send and Confirm read the SOL balance as well when sending a token, because the fee (and any
 token account the transfer opens) is paid in SOL.
@@ -239,11 +246,12 @@ unit price, before the transfer):
 | SOL | 2,000 |
 | SPL token to an existing token account | 40,000 |
 | SPL token that opens the recipient's token account | 100,000 |
+| Each additional source account in the same payment | +12,000 |
 
 The unit price is the 75th percentile of `getRecentPrioritizationFees` for the accounts the
-transfer writes, at least 1,000 and at most 2,000,000 micro-lamports per unit, so the largest
-transfer's priority fee is at most 0.0002 SOL. The quote is kept for two minutes per recipient
-and asset, so the transfer pays the fee the user reviewed. A transaction that ran out of
+transfer writes. The price ranges from 1,000 to 2,000,000 micro-lamports per unit.
+For a budget over 100,000 units the upper bound falls to keep the priority fee at or below
+0.0002 SOL. The quote is kept for two minutes per recipient, asset and set of sources. A transaction that ran out of
 units would fail in simulation, before anything is sent.
 
 Tests: `SolanaTransferTransactionBuilderTests` (`testNativeTransferWithComputeBudgetPutsLimitThenPriceBeforeTheTransfer`,
@@ -254,21 +262,38 @@ and on the local validator `testSolSend_paysTheQuotedFeeWithItsPriorityFeeAndThe
 
 ## Tokens
 
-SOL and standard SPL Token transfers are supported (`TransferChecked`, with an idempotent
-associated-token-account create when the recipient has none). A token held under Token-2022
-is refused with "This token can't be sent yet … It stays in your wallet, and you can still
-receive it", because its extensions (transfer fees, hooks) need review screens this version
-does not have. The source is the wallet's associated token account for the mint, or else the
-account holding the most of it; a transfer larger than one account holds is refused ("Not
-enough tokens").
+The wallet sends SOL, classic SPL tokens and plain Token-2022 tokens. Both the quote and
+the send check the mint, all sources and associated destination in one confirmed RPC snapshot.
+The mint must be initialized, exactly 82 bytes long and match the selected program and
+precision. Accounts must be initialized and match the mint and owner. Token-2022 also
+allows the 170-byte account with just ImmutableOwner. Mints with fees, hooks or other
+extensions remain unavailable.
+
+The wallet prefers the associated token account if it covers the payment. Otherwise it
+uses the largest eligible balances first, up to 16 accounts for one mint. Frozen balances
+remain visible. A single transaction includes one checked transfer per source and at most
+one idempotent instruction to open the recipient’s account. The recipient receives one
+payment and the sender pays one network fee. Rent is quoted for 165 bytes on classic SPL
+or 170 bytes on plain Token-2022 when an account needs to be opened.
+
+A payment using several accounts needs a current quote. Changing a source, amount,
+recipient, network fee or rent requires another review. The wallet checks the
+[legacy transaction size limit](https://solana.com/docs/core/transactions) before signing.
+If the payment needs more accounts than one transaction supports, try a smaller amount.
+
+The local Solana fixture includes three token accounts per mint. The two token tests
+send to both new and existing accounts, check SOL and token balances and read finalized
+sender and recipient history.
 
 ## A broadcast whose outcome is unknown (double-pay guard)
 
 Every transfer is simulated (with signature verification) before it is sent. Before the
-signed transaction leaves the device it is recorded in `SolanaPendingBroadcastStore`
-(`UserDefaults`, key `solana.pending_broadcast:<walletId>:<chainId>`): signature, signed
-transaction and its last valid block height. It is public data once broadcast and holds no key
-material. If the record cannot be written, nothing is broadcast.
+signed transaction leaves the device it is recorded in `SolanaPendingBroadcastStore`: the
+signature, the signed transaction, its last valid block height, when it was signed, the
+network's genesis hash and the slot its blockhash was quoted at. The record is kept twice, in
+a journal file per wallet and network (`solana-pending-v1`) and in `UserDefaults` (key
+`solana.pending_broadcast:<walletId>:<chainId>`); either one holds. It is public data once
+broadcast and holds no key material. If the record cannot be written, nothing is broadcast.
 
 Each node's answer to the broadcast is classified (`SolanaBroadcastAttemptOutcome`):
 
@@ -291,34 +316,85 @@ seconds:
 - confirmed with an error → "The transfer failed": the amount did not move, the fee was paid;
 - the blockhash expired with no trace, proved by two distinct hosts, for a record signed less
   than six hours ago → "This transfer wasn't sent", the record is removed;
-- expired, but proved by one host only, or for an older record → "This transfer could not be
-  verified": the record is released, nothing is retried, and the user is asked to check the
-  balance and look the transaction up on Solscan before sending again. A node whose backend
-  lacks the slot's history answers nothing for a transaction that landed, and nodes keep only
-  hours to days of history (about 9 h on mainnet-beta, 22 h on Vibe Station, 50 h on
-  publicnode), so one host, or an old record, cannot prove that nothing left the wallet;
+- the same, but proved by one host only → the transfer is reported as still pending, with
+  **Copy transaction ID** and no invitation to pay again. The record stays, and its bytes are
+  not sent again, because they can't land. A node whose backend lacks the slot's history
+  answers nothing for a transaction that landed, so one host cannot prove that nothing left
+  the wallet; a second host can, as long as it keeps the history;
+- expired, for a record that is six hours old or older, or whose signing time is unusable →
+  "This transfer could not be verified": nothing is sent, and the user is asked to check the
+  balance and look the transaction up on Solscan before sending again. The record is released
+  once the user has seen that (below).
+  Nodes keep only hours to days of history (about 9 h on mainnet-beta, 22 h on Vibe Station,
+  50 h or more on publicnode), so no number of hosts can prove an old record's expiry. One node
+  that has no trace and calls the blockhash invalid is enough here, whether or not it can show
+  the block, provided that no other node objects;
 - still unknown → "Transfer status is unknown" with **Retry sending** (the same signed bytes,
   the same signature, so it can land at most once) and **Copy transaction ID**. A node that
   accepted it but has not confirmed it yet is reported as sent, and the record stays until it
   lands or expires.
 
-While a record exists, `submit` signs nothing new. It first asks the nodes what happened:
-landed → the user is told the earlier transfer was sent (if they were told its outcome was
-unknown) and nothing new is sent; expired as above → the record is cleared and the new
-transfer goes ahead (or, if the user had been told it was sent, they are told it did not go
-through); expired but unverified → the record is released, the new transfer stops with "Your
-earlier transfer could not be verified" (check the balance and Solscan), and confirming again
-sends it; otherwise "An earlier transfer is still in progress". A Solana transaction can only land until
-its blockhash expires (about 150 blocks, roughly a minute), so a record resolves within
-minutes; nothing is forgotten on a timer. A lookup that fails is never taken as "not sent". A
-record that cannot be decoded is moved aside (`solana.pending_broadcast.unreadable:…`) and
-does not lock the wallet's Solana. One transfer per wallet and network is in flight at a time.
+What became of a payment that may have gone through counts as told only when the user has seen
+it: the receipt is on screen, with the app in front and unlocked, or the sheet about it was closed
+(`acknowledgeSubmittedTransfer`). Only then is the record of a payment that landed or can't be
+verified released, or that of an accepted one marked as told. A result that comes when the
+user has pressed Home or gone back changes nothing in the record, and neither does ending the
+wait early: the next transfer tells it and stops once. An acknowledgement that is lost costs one
+more such stop, never a second payment. A payment that never left, was refused or failed on the
+chain needs no acknowledgement: nothing is paid twice when it is forgotten. While a transfer is
+being sent, the screen can't be swiped away.
+
+While a record exists, `submit` signs nothing new for that account, in whichever wallet the
+payment was recorded: a phrase imported twice gives two wallets with one account. It first
+asks the nodes what happened:
+
+- landed → the user is told the earlier transfer was sent (unless they had seen that already)
+  and nothing new is sent;
+- expired, proved by two hosts within six hours → the record is cleared and the new transfer
+  goes ahead (or, if the user had been told it was sent, they are told it did not go through);
+- proved by one host within six hours → the new transfer stops and the earlier one is still
+  pending;
+- expired and six hours old or older → the new transfer stops with "Your earlier transfer could
+  not be verified" (check the balance and Solscan), and once that was seen, confirming again
+  sends it;
+- otherwise "An earlier transfer is still in progress".
+
+A Solana transaction can only land until its blockhash expires (about 150 blocks, roughly a
+minute), so with two reachable nodes a record resolves within minutes, and with one after six
+hours. Age alone releases nothing: a node has to say that it has no trace and that the
+blockhash is invalid. While a node still accepts the blockhash (the phone's clock may have been
+wrong when the payment was signed), has seen the transaction, or no node answers, the record
+holds at any age, and so does a transaction with a durable nonce, which never expires. A lookup
+that fails is never taken as "not sent".
+
+The one exception is a record that names no genesis hash, or another network's. No node here
+can be asked about it, and its bytes are never sent. For six hours it holds the account
+("Saved transfer needs review"); after that its blockhash has run out on every network and the
+record is released with the same warning as an old expired one. Only test builds from before
+15 October 2026 could write one.
+
+A record that cannot be decoded stays where it is and blocks new Solana transfers: from its own
+wallet, and from every wallet with the account that its bytes name. One transfer per account
+and network is in flight at a time.
 
 Tests: `SolanaRecipientSafetyTests` (`testAmbiguousBroadcastResolvedBySignatureStatus`,
 `testExpiredBlockhashWithoutSignatureReportsNotSent`,
-`testExpiry_whenOneHostProvesIt_thenTheTransferIsUnverifiedAndTheRecordIsReleased`,
-`testPriorRecord_whenOneHostProvesItsExpiry_thenTheNextSendStopsOnceAndThenGoesAhead`,
+`testExpiry_whenOneHostProvesItButTheTransferLanded_thenItIsNotPaidAgain`,
+`testExpiry_whenANodeTookTheTransferAndOneHostProvesIt_thenItIsNotReportedAsSent`,
+`testRetry_whenOneHostProvesTheExpiry_thenNothingIsSentAgainAndTheRecordStays`,
+`testPriorRecord_whenOneHostProvesItsExpiry_thenOnlyAnOldRecordIsReleased`,
+`testPriorRecord_whenASecondHostProvesItsExpiry_thenTheNextTransferGoesAhead`,
 `testPriorRecord_whenTwoHostsProveItsExpiry_thenOnlyARecentRecordIsNotSent`,
+`testPriorRecord_whenEveryNodePrunedItsBlock_thenAnOldOneIsReleasedAndTheNextConfirmPaysOnce`,
+`testPriorRecord_whenOneNodeProvesItsExpiryAndOthersPrunedItsBlock_thenAnOldOneIsReleased`,
+`testPriorRecord_whenANodePrunedItsBlockWhileTwoProveItsExpiry_thenItIsSettled`,
+`testPriorRecord_withoutTheSlotOfItsBlock_thenAnOldOneIsReleased`,
+`testPriorRecord_ofAnUnknownOrAnotherCluster_thenAnOldOneIsReleasedWithoutAskingANode`,
+`testPriorRecord_whenItMayStillLand_thenItHoldsAtAnyAge`,
+`testRetry_whenTheRecordIsPastAnyProof_thenNothingIsSentAndTheRecordIsReleased`,
+`testRetry_whenNoNodeShowsTheBlockOfARecentRecord_thenTheSameBytesAreSent`,
+`testAccountInTwoWallets_whenOneTransferIsUnresolved_thenTheOtherWalletSendsNothing`,
+`testAccountInTwoWallets_whenBothSendAtOnce_thenOneIsSent`,
 `testUnknownOutcome_thenNextTransferIsRefusedBeforeSigning`,
 `testRetryResendsTheSameBytesAndLandsOnce`, `testRetryRefusal_thenTheChainDecides`,
 `testFirstAttemptRefusedOrUnreachable_thenNotSentAndRecordCleared`,
@@ -327,6 +403,10 @@ Tests: `SolanaRecipientSafetyTests` (`testAmbiguousBroadcastResolvedBySignatureS
 `testRecordThatCannotBeWritten_thenNothingIsBroadcast`,
 `testAcceptedButUnconfirmed_thenReportedSentAndCheckedBeforeTheNextTransfer`,
 `testUnknownOutcomeThatLandedLater_thenUserIsTold`,
+`testSentTransfer_whenTheScreenIsLeftWhileItWaits_thenTheNextConfirmSaysSoAndSendsNothing`,
+`testLandedTransfer_whenItsReceiptNeverAppears_thenTheNextConfirmSaysSoAndSendsNothing`,
+`testSeenTransfer_whenItLands_thenTheNextOneIsNotStopped`,
+`testPriorTransfer_whenItsSheetWasNotSeen_thenItIsToldAgainAndNothingIsSent`,
 `testLandedButFailedOnChain_thenReportedAsFailedNotSent`,
 `testLookupFailure_thenPriorTransferStaysUnresolved`, the pending-record tests), the Solana
 sheet tests in `SendDependencyErrorSurfacingTests`, and on the local validator

@@ -206,6 +206,13 @@ enum IOSReceiveKeychainProjection {
     ) throws {
         for chain in wallet.slots where chain.role == Codec.Role.chainAccount {
             let accountID = try Data(chain.value(FieldID.accountIDOrAddress))
+            // A chain account must arrive with a key the receiver can sign with. Without
+            // its own scoped key or export source it would install with no key at all.
+            var hasSigningSource = [
+                KeystoreTagV2.substrateSecretKeyTagForMetaId(metaID, accountId: accountID),
+                KeystoreTagV2.ethereumSecretKeyTagForMetaId(metaID, accountId: accountID),
+                KeystoreTagV2.tonSecretKeyTagForMetaId(metaID, accountId: accountID)
+            ].contains { itemIndexes[$0] != nil }
             let sources: [(UInt8, [String])] = [
                 (FieldID.entropy, [KeystoreTagV2.entropyTagForMetaId(metaID, accountId: accountID)]),
                 (FieldID.seed, [
@@ -224,28 +231,47 @@ enum IOSReceiveKeychainProjection {
                 guard candidateIndexes.contains(where: { items[$0].value.elementsEqual(field.value) }) else {
                     throw ProjectionError.invalidSource
                 }
+                hasSigningSource = true
+            }
+            // Networks the app derives itself sign with the wallet phrase instead.
+            if !hasSigningSource,
+               !(UniversalWalletChainAccountSupport.isUniversalWalletChain(chain.key) &&
+                   hasRootPhrase(metaID: metaID, itemIndexes: itemIndexes)) {
+                throw ProjectionError.missingRequiredKey
             }
         }
+    }
+
+    private static func hasRootPhrase(metaID: String, itemIndexes: [String: Int]) -> Bool {
+        if itemIndexes[KeystoreTagV2.entropyTagForMetaId(metaID)] != nil {
+            return true
+        }
+        return itemIndexes[KeystoreTagV2.universalWalletSecretSourceTagForMetaId(metaID)] != nil &&
+            itemIndexes[KeystoreTagV2.substrateSeedTagForMetaId(metaID)] != nil
     }
 
     private static func validateSigningKeyAgreement(
         sourceRole: UInt8, binding: UInt8, source: Codec.Slot,
         wallet: Codec.Wallet, value: Data
     ) throws {
-        let primary: Codec.Slot?
+        let primaries: [Codec.Slot]
         switch (binding, sourceRole) {
         case (1, 1), (2, 1):
-            primary = wallet.slots.first {
+            // The current and the legacy Substrate root share one Keychain item. Each root
+            // that exists must hold this key, or the other root's key would be dropped.
+            primaries = wallet.slots.filter {
                 $0.role == Codec.Role.substrateRoot || $0.role == Codec.Role.legacySubstrate
             }
         case (1, 2), (3, 2):
-            primary = wallet.slots.first { $0.role == Codec.Role.evmRoot }
+            primaries = wallet.slots.filter { $0.role == Codec.Role.evmRoot }
         case (1, 3), (4, 3):
-            primary = wallet.slots.first { $0.role == Codec.Role.tonRoot }
-        case (5, 1), (5, 2):
+            primaries = wallet.slots.filter { $0.role == Codec.Role.tonRoot }
+        case (5, 1), (5, 2), (5, 3):
+            // A chain-scoped TON key is checked like the Substrate and EVM ones, so it
+            // cannot carry a key that differs from the chain account it is bound to.
             let chainID = try Codec.strictText(source.value(FieldID.bindingChainID), allowEmpty: false)
             let accountID = try source.value(FieldID.bindingAccountID)
-            primary = try wallet.slots.first { candidate in
+            primaries = try wallet.slots.filter { candidate in
                 guard candidate.role == Codec.Role.chainAccount, candidate.key == chainID else {
                     return false
                 }
@@ -263,14 +289,16 @@ enum IOSReceiveKeychainProjection {
         default:
             return
         }
-        if binding == 1, primary == nil {
+        if binding == 1, primaries.isEmpty {
             // A wallet-wide historical item without an active primary root is
             // retained, but it must not conflict with a root that does exist.
             return
         }
-        guard let primary,
-              try Data(primary.value(FieldID.privateKey)) == value else {
-            throw ProjectionError.invalidSource
+        guard !primaries.isEmpty else { throw ProjectionError.invalidSource }
+        for primary in primaries {
+            guard try Data(primary.value(FieldID.privateKey)) == value else {
+                throw ProjectionError.invalidSource
+            }
         }
     }
 }

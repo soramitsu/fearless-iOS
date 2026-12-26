@@ -58,7 +58,8 @@ class RecommendedValidatorListPoolViewModelState: RecommendedValidatorListViewMo
     }
 
     func validatorInfoFlow(validatorIndex: Int) -> ValidatorInfoFlow? {
-        .pool(validatorInfo: validators[validatorIndex], address: nil)
+        guard let validator = validators[safe: validatorIndex] else { return nil }
+        return .pool(validatorInfo: validator, address: nil)
     }
 
     func selectValidatorsConfirmFlow() -> SelectValidatorsConfirmFlow? {

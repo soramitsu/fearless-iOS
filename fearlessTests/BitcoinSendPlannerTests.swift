@@ -29,6 +29,27 @@ final class BitcoinSendPlannerTests: XCTestCase {
         XCTAssertEqual(client.utxoAddressCalls, [Self.mainnetAddress])
     }
 
+    func testRevokingRecoveryStopsBeforeNextAddressLookup() async throws {
+        let client = FakeBitcoinIndexerClient(
+            utxosByAddress: [Self.mainnetAddress: [Self.utxo(valueSats: 100_000)]]
+        )
+        let planner = BitcoinSendPlanner(client: client)
+        let sources = [
+            BitcoinUtxoSource(address: Self.mainnetAddress),
+            BitcoinUtxoSource(address: "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf", derivationPath: "m/49'/0'/0'/0/0")
+        ]
+        do {
+            _ = try await planner.maxSend(
+                sources: sources, recipientAddress: Self.recipientAddress, feeRateSatPerVbyte: 1,
+                validateAccount: {
+                    if !client.utxoAddressCalls.isEmpty { throw CancellationError() }
+                }
+            )
+            XCTFail("Continued requesting UTXOs after recovery was disabled")
+        } catch is CancellationError {}
+        XCTAssertEqual(client.utxoAddressCalls, [Self.mainnetAddress])
+    }
+
     func testUsesManualFeeRateWithoutFetchingFeeEstimates() async throws {
         let client = FakeBitcoinIndexerClient(
             utxosByAddress: [Self.mainnetAddress: [Self.utxo(valueSats: 50_110)]]

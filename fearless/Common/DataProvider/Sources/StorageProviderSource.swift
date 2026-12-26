@@ -23,7 +23,7 @@ final class StorageProviderSource<T: Decodable & Equatable>: DataProviderSourceP
     let itemIdentifier: String
     let codingPath: StorageCodingPath
     let runtimeService: RuntimeCodingServiceProtocol
-    let provider: StreamableProvider<ChainStorageItem>
+    let provider: ChainStorageProviderProtocol
     let trigger: DataProviderTriggerProtocol
     let shouldUseFallback: Bool
 
@@ -36,7 +36,7 @@ final class StorageProviderSource<T: Decodable & Equatable>: DataProviderSourceP
         itemIdentifier: String,
         codingPath: StorageCodingPath,
         runtimeService: RuntimeCodingServiceProtocol,
-        provider: StreamableProvider<ChainStorageItem>,
+        provider: ChainStorageProviderProtocol,
         trigger: DataProviderTriggerProtocol,
         shouldUseFallback: Bool
     ) {
@@ -92,8 +92,7 @@ final class StorageProviderSource<T: Decodable & Equatable>: DataProviderSourceP
             self,
             deliverOn: DispatchQueue.global(qos: .default),
             executing: updateClosure,
-            failing: failure,
-            options: StreamableProviderObserverOptions.substrateSource()
+            failing: failure
         )
     }
 

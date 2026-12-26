@@ -11,6 +11,7 @@ final class PolkaswapSwapConfirmationPresenter {
     private var params: PolkaswapPreviewParams
     private let viewModelFactory: PolkaswapSwapConfirmationViewModelFactoryProtocol
     private let completeClosure: (() -> Void)?
+    private let submissionAuthorizer: SubmissionAuthorizing
 
     // MARK: - Constructors
 
@@ -20,13 +21,15 @@ final class PolkaswapSwapConfirmationPresenter {
         interactor: PolkaswapSwapConfirmationInteractorInput,
         router: PolkaswapSwapConfirmationRouterInput,
         completeClosure: (() -> Void)?,
-        localizationManager: LocalizationManagerProtocol
+        localizationManager: LocalizationManagerProtocol,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
         self.params = params
         self.viewModelFactory = viewModelFactory
         self.interactor = interactor
         self.router = router
         self.completeClosure = completeClosure
+        self.submissionAuthorizer = submissionAuthorizer
         self.localizationManager = localizationManager
     }
 
@@ -62,8 +65,11 @@ extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationViewOutpu
             return
         }
 
-        view?.didStartLoading()
-        interactor.submit()
+        submissionAuthorizer.performAuthorized(from: view) { [weak self] in
+            self?.view?.didStartLoading()
+            FWTransferEvents.report(.authorised, to: self?.view)
+            self?.interactor.submit()
+        }
     }
 }
 
@@ -72,6 +78,7 @@ extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationViewOutpu
 extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationInteractorOutput {
     func didReceive(extrinsicResult: SubmitExtrinsicResult) {
         view?.didStopLoading()
+        FWTransferEvents.report(FWTransferEvents.extrinsic(extrinsicResult), to: view)
 
         switch extrinsicResult {
         case let .success(hash):
@@ -86,6 +93,15 @@ extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationInteracto
                 return
             }
 
+            // The quote was used: whatever became of the swap, the next one starts from a new quote.
+            let leave = { [weak self] in
+                guard let self else { return }
+                completeClosure?()
+                router.dismiss(view: self.view)
+            }
+            if router.presentPendingSend(error, from: view, locale: selectedLocale, leave: leave) {
+                return
+            }
             if !router.present(error: error, from: view, locale: selectedLocale) {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }

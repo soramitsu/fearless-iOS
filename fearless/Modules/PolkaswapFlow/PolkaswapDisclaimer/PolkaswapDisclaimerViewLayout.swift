@@ -11,6 +11,10 @@ final class PolkaswapDisclaimerViewLayout: UIView {
         let label = UILabel()
         label.font = .h4Title
         label.textColor = R.color.colorWhite()
+        label.textAlignment = .center
+        label.numberOfLines = 2
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.7
         return label
     }()
 
@@ -222,7 +226,7 @@ final class PolkaswapDisclaimerViewLayout: UIView {
 
     // swiftlint:disable line_length
     private func applyLocalization() {
-        navigationTitleLabel.text = R.string.localizable.polkaswapSettingsTitle(preferredLanguages: locale.rLanguages)
+        navigationTitleLabel.text = R.string.localizable.polkaswapDisclaimerSettings(preferredLanguages: locale.rLanguages)
         secondParagraphLabel.text = R.string.localizable.polkaswapDisclaimerParagraph2(preferredLanguages: locale.rLanguages)
         thirdParagraphLabel.text = R.string.localizable.polkaswapDisclaimerParagraph3(preferredLanguages: locale.rLanguages)
         firstNumberLabel.textLabel.text = R.string.localizable.polkaswapDisclaimerNumber1(preferredLanguages: locale.rLanguages)

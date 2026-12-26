@@ -6,9 +6,14 @@ extension IOSPortableWalletSemanticMaterial {
     }
 
     static func strictText(_ bytes: [UInt8], allowEmpty: Bool) throws -> String {
-        guard bytes.count <= maxText, allowEmpty || !bytes.isEmpty,
-              let text = String(bytes: bytes, encoding: .utf8),
-              Array(text.utf8) == bytes else {
+        // Foundation's UTF-8 decoding drops a leading byte-order mark, so valid text that
+        // starts with U+FEFF failed the byte comparison below. The standard library keeps
+        // every scalar and replaces invalid bytes, which the same comparison then refuses.
+        guard bytes.count <= maxText, allowEmpty || !bytes.isEmpty else {
+            throw CodecError.invalidMaterial
+        }
+        let text = String(decoding: bytes, as: UTF8.self)
+        guard Array(text.utf8) == bytes else {
             throw CodecError.invalidMaterial
         }
         return text

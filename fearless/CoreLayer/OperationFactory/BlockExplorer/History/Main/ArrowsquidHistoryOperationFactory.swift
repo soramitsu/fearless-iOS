@@ -59,12 +59,10 @@ final class ArrowsquidHistoryOperationFactory {
             }
         }
 
-        let operation = NetworkOperation(
+        return NetworkOperation(
             requestFactory: requestFactory,
             resultFactory: resultFactory
         )
-
-        return operation
     }
 
     private func prepareExtrinsicInclusionFilter() -> String {
@@ -190,7 +188,10 @@ final class ArrowsquidHistoryOperationFactory {
     ) -> BaseOperation<TransactionHistoryMergeResult> {
         ClosureOperation {
             let remoteTransactions = try remoteOperation?.extractNoCancellableResultData().historyElements ?? []
-            let filteredTransactions = remoteTransactions.sorted { element1, element2 in
+            let filteredTransactions = remoteTransactions.filter { transaction in
+                guard asset.type == .normal else { return true }
+                return transaction.transfer?.assetId == nil && transaction.reward?.assetId == nil
+            }.sorted { element1, element2 in
                 element2.timestampInSeconds < element1.timestampInSeconds
             }
 
@@ -202,7 +203,7 @@ final class ArrowsquidHistoryOperationFactory {
                     asset: asset
                 )
                 return manager.merge(
-                    subscanItems: remoteTransactions,
+                    subscanItems: filteredTransactions,
                     localItems: localTransactions
                 )
             } else {
@@ -239,18 +240,19 @@ final class ArrowsquidHistoryOperationFactory {
 
     private func createSubqueryHistoryMapOperation(
         dependingOn mergeOperation: BaseOperation<TransactionHistoryMergeResult>,
-        remoteOperation _: BaseOperation<ArrowsquidHistoryResponse>,
+        remoteOperation: BaseOperation<ArrowsquidHistoryResponse>,
         pagination: Pagination
     ) -> BaseOperation<AssetTransactionPageData?> {
         ClosureOperation {
-            let context = pagination.context
-            let endCursor = context.map { (Int($0["endCursor"] ?? "0") ?? 0) + pagination.count } ?? pagination.count
-
+            let remoteCount = try remoteOperation.extractNoCancellableResultData().historyElements.count
+            let offset = Int(pagination.context?["endCursor"] ?? "0") ?? 0
+            let (endCursor, overflow) = offset.addingReportingOverflow(pagination.count)
+            let hasMore = pagination.count > 0 && remoteCount >= pagination.count && !overflow
             let mergeResult = try mergeOperation.extractNoCancellableResultData()
 
             return AssetTransactionPageData(
                 transactions: mergeResult.historyItems,
-                context: ["endCursor": "\(endCursor)"]
+                context: hasMore ? ["endCursor": "\(endCursor)"] : nil
             )
         }
     }

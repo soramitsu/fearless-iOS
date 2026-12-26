@@ -1,0 +1,8 @@
+.build/
+.build-*/
+.swiftpm/
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+Config/WalletConnect.local.xcconfig

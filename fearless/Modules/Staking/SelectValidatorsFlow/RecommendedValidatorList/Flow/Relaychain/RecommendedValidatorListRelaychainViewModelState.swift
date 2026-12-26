@@ -60,7 +60,8 @@ class RecommendedValidatorListRelaychainViewModelState: RecommendedValidatorList
     }
 
     func validatorInfoFlow(validatorIndex: Int) -> ValidatorInfoFlow? {
-        .relaychain(validatorInfo: validators[validatorIndex], address: nil)
+        guard let validator = validators[safe: validatorIndex] else { return nil }
+        return .relaychain(validatorInfo: validator, address: nil)
     }
 
     func selectValidatorsConfirmFlow() -> SelectValidatorsConfirmFlow? {

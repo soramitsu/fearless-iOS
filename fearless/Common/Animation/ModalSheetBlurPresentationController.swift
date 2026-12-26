@@ -6,6 +6,8 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     private let shouldDissmissWhenTapOnBlurArea: Bool
     private let usesPreferredContentSize: Bool
     private let intrinsicLayout = AdaptiveSheetLayout()
+    /// Set once a phone sheet is placed by `intrinsicLayout` rather than its animator's constraints.
+    private var placesPhoneSheet = false
 
     var interactiveDismissal: UIPercentDrivenInteractiveTransition?
     private var initialTranslation: CGPoint = .zero
@@ -48,6 +50,8 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
         let blur = UIBlurEffect(style: .dark)
         let blurView = UIVisualEffectView(effect: blur)
         blurView.alpha = 0.975
+        // Sun-lit redesign: the backdrop takes the deep navy of the palette.
+        blurView.contentView.backgroundColor = FWSunlit.Palette.backgroundDeep.withAlphaComponent(0.35)
         blurView.tag = ModalSheetBlurPresentationAppearanceAnimator.UIVisualEffectViewFearlessTag
         blurView.frame = containerView?.bounds ?? .zero
         // iPad sheets stay up through rotation and window resizing.
@@ -77,6 +81,9 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     override func presentationTransitionWillBegin() {
         attachCancellationGestureOnBlur()
         attachPanGesture()
+        if let sheet = presentedView {
+            FWSheetRim.attach(to: sheet)
+        }
         if let containerView = containerView {
             layoutPreferredContent(in: containerView)
         }
@@ -96,6 +103,7 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
         guard !presentedViewController.isBeingPresented, !presentedViewController.isBeingDismissed,
               let containerView = containerView else { return }
         layoutPreferredContent(in: containerView)
+        presentedView.map(FWSheetRim.layout(in:))
     }
 
     override func presentationTransitionDidEnd(_ completed: Bool) {
@@ -124,10 +132,19 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     func layoutPreferredContent(in container: UIView) {
         guard let view = presentedViewController.view else { return }
         if !usesPreferredContentSize {
-            // iPhone sheets keep the constraints their appearance animator installs.
-            if container.traitCollection.userInterfaceIdiom == .pad, view.superview === container {
+            // iPhone sheets keep the constraints their appearance animator installs, until a foldable's window
+            // becomes large: from then on the sheet is a card there and a bottom sheet when it folds again.
+            guard view.superview === container else { return }
+            let traits = container.traitCollection
+            if traits.userInterfaceIdiom != .pad, !placesPhoneSheet, AdaptiveLayout.isRegularWidth(traits) {
+                placesPhoneSheet = true
+                ModalSheetBlurPresentationAppearanceAnimator.unpinBottomSheet(view, in: container)
+            }
+            if traits.userInterfaceIdiom == .pad || placesPhoneSheet {
                 let scrolls = (presentedViewController as? SheetAletViewController)?.scrollableContent == true
-                intrinsicLayout.apply(to: view, in: container, fillsHeight: scrolls)
+                intrinsicLayout.apply(
+                    to: view, in: container, fillsHeight: scrolls, fold: AdaptiveLayout.fold(in: container)
+                )
             }
             return
         }
@@ -145,6 +162,10 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
             let width = AdaptiveLayout.sheetCardWidth(containerWidth: safeFrame.width)
             let availableHeight = max(0, safeFrame.height - 2 * AdaptiveLayout.sheetMargin)
             let height = min(preferredHeight > 0 ? preferredHeight : availableHeight, availableHeight)
+            let fold = AdaptiveLayout.fold(in: container)
+            if let frame = AdaptiveLayout.cardFrame(height: height, in: safeFrame, avoiding: fold) {
+                return frame
+            }
             return CGRect(
                 x: safeFrame.midX - width / 2,
                 y: safeFrame.midY - height / 2,

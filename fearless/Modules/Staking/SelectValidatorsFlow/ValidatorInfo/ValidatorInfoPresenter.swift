@@ -54,7 +54,8 @@ final class ValidatorInfoPresenter {
                     .commonErrorGeneralTitle(preferredLanguages: selectedLocale.rLanguages),
                 closeAction: R.string.localizable
                     .commonClose(preferredLanguages: selectedLocale.rLanguages),
-                from: view
+                from: view,
+                actions: []
             )
         }
     }
@@ -74,6 +75,7 @@ final class ValidatorInfoPresenter {
             self.viewModel = viewModel
             view?.didRecieve(state: .validatorInfo(viewModel))
         } else {
+            viewModel = nil
             view?.didRecieve(state: .empty)
         }
     }
@@ -98,7 +100,8 @@ extension ValidatorInfoPresenter: ValidatorInfoPresenterProtocol {
                 from: view,
                 address: address,
                 chain: chainAsset.chain,
-                locale: selectedLocale
+                locale: selectedLocale,
+                exportClosure: nil
             )
         }
     }
@@ -119,7 +122,9 @@ extension ValidatorInfoPresenter: ValidatorInfoPresenterProtocol {
 
     func presentMinStake() {
         if case let .elected(exposure) = viewModel?.staking.status, let amount = exposure.minStakeToGetRewards?.amount {
-            let text = R.string.localizable.validatorInfoMinStakeAlertText(amount, preferredLanguages: selectedLocale.rLanguages)
+            let text = R.string.localizable.validatorInfoMinStakeAlertText(
+                amount, preferredLanguages: selectedLocale.rLanguages
+            )
             wireframe.presentInfo(message: text, title: "", from: view)
         }
     }
@@ -167,5 +172,7 @@ extension ValidatorInfoPresenter: ValidatorInfoModelStateListener {
 
     func didReceiveError(error: Error) {
         logger?.error("ValidatorInfoPresenter:didReceiveError: \(error)")
+        viewModel = nil
+        view?.didRecieve(state: .error(error.localizedDescription))
     }
 }

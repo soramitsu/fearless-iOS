@@ -73,6 +73,7 @@ final class StakingBondMoreConfirmationRelaychainStrategy: AccountFetching {
             cryptoType: accountItem.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 
@@ -87,7 +88,7 @@ final class StakingBondMoreConfirmationRelaychainStrategy: AccountFetching {
 extension StakingBondMoreConfirmationRelaychainStrategy: StakingBondMoreConfirmationStrategy {
     func setup() {
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         feeProxy.delegate = self

@@ -341,6 +341,7 @@ final class PolkaswapSubmissionAuthorizer: PolkaswapSubmissionAuthorizing {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         return Context(
@@ -560,7 +561,12 @@ extension PolkaswapSwapConfirmationInteractor: PolkaswapSwapConfirmationInteract
                 // The synchronous identity check is deliberately adjacent to
                 // invoking the fresh executor retained by authorization.
                 try authorized.finalGuard()
-                let hash = try await authorized.executor.submit(authorized.builder)
+                // An earlier extrinsic of the account is looked up before this one is built, so
+                // the check runs once more when the call is added, just before signing.
+                let hash = try await authorized.executor.submit { builder in
+                    try authorized.finalGuard()
+                    return try authorized.builder(builder)
+                }
                 await MainActor.run { [weak self] in
                     self?.output?.didReceive(extrinsicResult: .success(hash))
                 }

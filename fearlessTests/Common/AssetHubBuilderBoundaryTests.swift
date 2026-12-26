@@ -5,6 +5,8 @@ import SSFRuntimeCodingService
 import BigInt
 import IrohaCrypto
 import RobinHood
+import enum SSFExtrinsicKit.ExtrinsicSubmissionTrackingError
+import struct SSFExtrinsicKit.ExtrinsicSubmissionDraft
 @testable import fearless
 
 final class AssetHubBuilderBoundaryTests: XCTestCase {
@@ -68,7 +70,8 @@ final class AssetHubBuilderBoundaryTests: XCTestCase {
 final class AssetHubExtrinsicGenesisTests: XCTestCase {
     func testAssetHubSignsAgainstRouteGenesisWithoutAskingTheNode() throws {
         let runtime = try AssetHubRuntimeFixture(name: "polkadot")
-        let engine = GenesisEngine(blockZero: runtime.chainId)
+        let checkpoint = Data(repeating: 7, count: 32).toHex()
+        let engine = GenesisEngine(blockZero: runtime.chainId, blockHash: checkpoint)
         let factory = makeFactory(runtime: runtime, engine: engine)
 
         let genesis = try AssetHubTestSupport.execute(CompoundOperationWrapper(targetOperation: factory.createGenesisBlockHashOperation()))
@@ -77,25 +80,42 @@ final class AssetHubExtrinsicGenesisTests: XCTestCase {
 
         let signer = RecordingSigner()
         let call = SubstrateCallFactoryDefault(runtimeService: runtime).chill()
-        let hash = try AssetHubTestSupport.execute(factory.submit({ try $0.adding(call: call) }, signer: signer))
-        XCTAssertEqual(hash, "0x01")
+        var recorded: [ExtrinsicSubmissionDraft] = []
+        let submitted = try AssetHubTestSupport.execute(
+            submission(factory, call: call, signer: signer) { recorded.append($0) }
+        )
+        XCTAssertEqual(submitted.reply, "0x01")
+        XCTAssertEqual(recorded.count, 1)
+        XCTAssertEqual(
+            recorded.first?.extrinsicHash,
+            try Data(hexStringSSF: submitted.extrinsic).blake2b32().toHex(includePrefix: true)
+        )
+        XCTAssertEqual(recorded.first?.nonce, 7)
+        XCTAssertEqual(recorded.first?.mortalityEndBlock, 164)
         let expected = try AssetHubExtrinsicBuilder(factory: runtime.factory, genesisHash: runtime.chainId)
             .with(nonce: 7)
-            .with(era: .immortal, blockHash: runtime.chainId)
+            .with(era: .mortal(period: 64, phase: 36), blockHash: checkpoint)
             .adding(call: call)
             .buildSignature(encodingBy: runtime.factory.createEncoder(), metadata: runtime.factory.metadata)
         XCTAssertEqual(signer.payloads, [expected])
     }
 
-    func testImmortalSigningRefusesANodeWhoseBlockZeroIsAnotherNetwork() throws {
+    /// An immortal extrinsic never expires, so one whose outcome is unknown could never be settled: it is not signed.
+    func testAnImmortalExtrinsicIsRefusedBeforeSigning() throws {
         let runtime = try AssetHubRuntimeFixture(name: "kusama")
-        let engine = GenesisEngine(blockZero: Data(repeating: 9, count: 32).toHex())
+        let engine = GenesisEngine(blockZero: runtime.chainId)
         let signer = RecordingSigner()
         let call = SubstrateCallFactoryDefault(runtimeService: runtime).chill()
-        XCTAssertThrowsError(try AssetHubTestSupport.execute(
-            makeFactory(runtime: runtime, engine: engine).submit({ try $0.adding(call: call) }, signer: signer)
-        ))
+        let factory = makeFactory(runtime: runtime, engine: engine, era: ImmortalEraOperationFactory())
+
+        XCTAssertThrowsError(try AssetHubTestSupport.execute(submission(factory, call: call, signer: signer))) { error in
+            guard case ExtrinsicSubmissionTrackingError.mortalEraUnavailable = error else {
+                return XCTFail("Unexpected \(error)")
+            }
+        }
+
         XCTAssertTrue(signer.payloads.isEmpty)
+        XCTAssertFalse(engine.methods.contains(RPCMethod.submitExtrinsic))
     }
 
     /// A mortal signature asked for by a node of another network is still bound to the hub's genesis, so it is not valid
@@ -104,20 +124,11 @@ final class AssetHubExtrinsicGenesisTests: XCTestCase {
         let runtime = try AssetHubRuntimeFixture(name: "polkadot")
         let checkpoint = Data(repeating: 7, count: 32).toHex()
         let engine = GenesisEngine(blockZero: Data(repeating: 9, count: 32).toHex(), blockHash: checkpoint)
-        let factory = ExtrinsicOperationFactory(
-            accountId: AssetHubTestSupport.nominator,
-            chainFormat: .substrate(0),
-            cryptoType: .sr25519,
-            runtimeRegistry: runtime,
-            engine: engine,
-            eraOperationFactory: FixedEraFactory(parameters: ExtrinsicEraParameters(
-                blockNumber: 100, extrinsicEra: .mortal(period: 64, phase: 36)
-            ))
-        )
+        let factory = makeFactory(runtime: runtime, engine: engine)
         let signer = RecordingSigner()
         let call = SubstrateCallFactoryDefault(runtimeService: runtime).chill()
 
-        _ = try AssetHubTestSupport.execute(factory.submit({ try $0.adding(call: call) }, signer: signer))
+        _ = try AssetHubTestSupport.execute(submission(factory, call: call, signer: signer))
 
         let expected = try AssetHubExtrinsicBuilder(factory: runtime.factory, genesisHash: runtime.chainId)
             .with(nonce: 7)
@@ -138,7 +149,7 @@ final class AssetHubExtrinsicGenesisTests: XCTestCase {
         let factory = makeFactory(runtime: runtime, engine: engine, pinned: other)
         let signer = RecordingSigner()
         let call = SubstrateCallFactoryDefault(runtimeService: runtime).chill()
-        XCTAssertThrowsError(try AssetHubTestSupport.execute(factory.submit({ try $0.adding(call: call) }, signer: signer))) { error in
+        XCTAssertThrowsError(try AssetHubTestSupport.execute(submission(factory, call: call, signer: signer))) { error in
             guard case ChainRegistryError.chainUnavailable = error else { return XCTFail("Unexpected \(error)") }
         }
         XCTAssertTrue(signer.payloads.isEmpty)
@@ -162,7 +173,10 @@ final class AssetHubExtrinsicGenesisTests: XCTestCase {
     private func makeFactory(
         runtime: AssetHubRuntimeFixture,
         engine: GenesisEngine,
-        pinned: String? = nil
+        pinned: String? = nil,
+        era: ExtrinsicEraOperationFactoryProtocol = FixedEraFactory(parameters: ExtrinsicEraParameters(
+            blockNumber: 100, extrinsicEra: .mortal(period: 64, phase: 36)
+        ))
     ) -> ExtrinsicOperationFactory {
         ExtrinsicOperationFactory(
             accountId: AssetHubTestSupport.nominator,
@@ -171,7 +185,21 @@ final class AssetHubExtrinsicGenesisTests: XCTestCase {
             runtimeRegistry: runtime,
             engine: engine,
             pinnedGenesisHash: pinned,
-            eraOperationFactory: ImmortalEraOperationFactory()
+            eraOperationFactory: era
+        )
+    }
+
+    private func submission(
+        _ factory: ExtrinsicOperationFactory,
+        call: any RuntimeCallable,
+        signer: SigningWrapperProtocol,
+        beforeSubmission: @escaping (ExtrinsicSubmissionDraft) throws -> Void = { _ in }
+    ) -> CompoundOperationWrapper<SubmittedExtrinsic> {
+        factory.submissionOperation(
+            { try $0.adding(call: call) },
+            signer: signer,
+            method: .submit,
+            beforeSubmission: beforeSubmission
         )
     }
 

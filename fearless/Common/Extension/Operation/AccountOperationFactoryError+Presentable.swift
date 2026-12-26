@@ -11,6 +11,11 @@ extension AccountOperationFactoryError: ErrorContentConvertible {
                 .accountImportKeystoreDecryptionErrorTitle(preferredLanguages: locale?.rLanguages)
             message = R.string.localizable
                 .accountImportKeystoreDecryptionErrorMessage(preferredLanguages: locale?.rLanguages)
+        case .invalidKeystore:
+            title = R.string.localizable
+                .importJsonInvalidFormatTitle(preferredLanguages: locale?.rLanguages)
+            message = R.string.localizable
+                .importJsonInvalidFormatMessage(preferredLanguages: locale?.rLanguages)
         default:
             title = R.string.localizable
                 .commonErrorGeneralTitle(preferredLanguages: locale?.rLanguages)

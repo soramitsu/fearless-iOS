@@ -4,7 +4,6 @@ import IrohaCrypto
 import SSFModels
 
 extension NSPredicate {
-    // TODO: Remove
     static func filterAccountBy(networkType: SNAddressType) -> NSPredicate {
         let rawValue = Int16(networkType.rawValue)
         return NSPredicate(format: "%K == %d", "order", rawValue)

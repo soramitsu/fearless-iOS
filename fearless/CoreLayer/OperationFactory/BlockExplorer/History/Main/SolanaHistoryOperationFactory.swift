@@ -7,10 +7,15 @@ import SSFUtils
 final class SolanaHistoryOperationFactory {
     static let paginationCursorKey = "before"
 
-    private let sync: SolanaTransactionHistorySync
+    private let sync: SolanaTransactionHistorySync?
+    private let transport: UniversalWalletHTTPTransport
 
-    init(client: SolanaIndexerClientProtocol = SolanaIndexerClient()) {
-        sync = SolanaTransactionHistorySync(client: client)
+    init(
+        client: SolanaIndexerClientProtocol? = nil,
+        transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport()
+    ) {
+        sync = client.map { SolanaTransactionHistorySync(client: $0) }
+        self.transport = transport
     }
 
     static func supports(chain: ChainModel) -> Bool {
@@ -74,13 +79,15 @@ final class SolanaHistoryOperationFactory {
                     pagination: pagination
                 )
             } catch {
+                // Keep cached history and the current cursor on an RPC failure.
+                if sync == nil { throw error }
                 return AssetTransactionPageData(transactions: [])
             }
         }
     }
 
     private func fetchSolanaHistoryPage(
-        sync: SolanaTransactionHistorySync,
+        sync: SolanaTransactionHistorySync?,
         asset: AssetModel,
         chain: ChainModel,
         network: UniversalWalletRegistry.SolanaNetwork,
@@ -88,18 +95,31 @@ final class SolanaHistoryOperationFactory {
         address: String,
         pagination: Pagination
     ) async throws -> AssetTransactionPageData {
-        let limit = min(pagination.count, SolanaIndexerRoutes.maxLimit)
-        let page = try await sync.history(
-            wallet: address,
-            assetId: historyAsset.assetId,
-            isNative: historyAsset.isNative,
-            network: network,
-            baseURL: historyBaseURL(for: chain),
-            before: pagination.context?[Self.paginationCursorKey],
-            limit: limit
-        )
+        let entries: [UniversalWalletIndexedTransaction]
+        let nextContext: PaginationContext?
+        if let sync {
+            let page = try await sync.history(
+                wallet: address, assetId: historyAsset.assetId, isNative: historyAsset.isNative,
+                network: network, baseURL: historyBaseURL(for: chain),
+                before: pagination.context?[Self.paginationCursorKey],
+                limit: min(pagination.count, SolanaIndexerRoutes.maxLimit)
+            )
+            entries = page.transactions
+            nextContext = page.pageInfo.nextCursor.map { [Self.paginationCursorKey: $0] }
+        } else {
+            let client = try SolanaFailoverRpcClient(
+                endpoints: SolanaRpcEndpoints.endpoints(for: chain, network: network),
+                transport: transport, expectedGenesisHash: network.genesisHash
+            )
+            let page = try await SolanaRpcHistory(
+                client: client, network: network, wallet: address,
+                mint: historyAsset.isNative ? nil : historyAsset.assetId, precision: asset.precision
+            ).page(pagination)
+            entries = page.entries
+            nextContext = page.context
+        }
 
-        let transactions = page.transactions
+        let transactions = entries
             .filter { $0.operationType == .transfer }
             .compactMap {
                 transactionData(
@@ -110,7 +130,6 @@ final class SolanaHistoryOperationFactory {
                 )
             }
 
-        let nextContext = page.pageInfo.nextCursor.map { [Self.paginationCursorKey: $0] }
         return AssetTransactionPageData(transactions: transactions, context: nextContext)
     }
 

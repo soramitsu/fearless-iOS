@@ -21,7 +21,7 @@ final class AddCustomNodeViewLayout: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        backgroundColor = .black
+        backgroundColor = R.color.colorBlack()
         setupLayout()
 
         addNodeButton.applyEnabledStyle()

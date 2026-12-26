@@ -125,6 +125,10 @@ final class StakingPoolInfoViewController: UIViewController, ViewHolder, Hiddabl
 extension StakingPoolInfoViewController: StakingPoolInfoViewInput {
     func didReceive(viewModel: StakingPoolInfoViewModel) {
         rootView.bind(viewModel: viewModel)
+        rootView.roleNominatorView.removeTarget(self, action: #selector(handleNominationTapped), for: .touchUpInside)
+        rootView.roleBouncerView.removeTarget(self, action: #selector(handleBouncerTapped), for: .touchUpInside)
+        rootView.roleRootView.removeTarget(self, action: #selector(handleRootTapped), for: .touchUpInside)
+        rootView.saveRolesButton.removeTarget(self, action: #selector(saveRolesTapped), for: .touchUpInside)
         if viewModel.userIsRoot {
             setupRolesActions()
         }

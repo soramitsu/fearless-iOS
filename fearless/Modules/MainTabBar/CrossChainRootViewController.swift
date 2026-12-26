@@ -1179,38 +1179,21 @@ enum CrossChainProviderRegistry {
     }
 }
 
+/// Transfers between networks that this version can run. The Send tab opens it only when there are any.
 final class CrossChainRootViewController: UIViewController {
-    private enum Section: Int, CaseIterable {
-        case routes
-        case providers
-
-        var title: String {
-            switch self {
-            case .routes:
-                return "Routes"
-            case .providers:
-                return "Providers"
-            }
-        }
-    }
+    private static let cellIdentifier = "CrossChainOriginCell"
 
     private let wallet: MetaAccountModel
     private let providers: [CrossChainRouteProvider]
-    private let unavailableRouteInventory: [ReviewedUnavailableCrossChainRouteDefinition]
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private var origins: [CrossChainOriginRoute] = []
-    private var capabilities: [CrossChainProviderCapability] = []
 
     init(
         wallet: MetaAccountModel,
-        providers: [CrossChainRouteProvider] = CrossChainProviderRegistry.defaultProviders,
-        unavailableRouteInventory: [ReviewedUnavailableCrossChainRouteDefinition]? = nil
+        providers: [CrossChainRouteProvider] = CrossChainProviderRegistry.defaultProviders
     ) {
         self.wallet = wallet
         self.providers = providers
-        self.unavailableRouteInventory = unavailableRouteInventory ?? providers.flatMap {
-            $0.reviewedUnavailableRoutes
-        }
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -1222,7 +1205,7 @@ final class CrossChainRootViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        title = NSLocalizedString("tab.cross_chain", value: "Cross-chain", comment: "")
+        navigationItem.title = NSLocalizedString("tab.cross_chain", value: "Cross-chain", comment: "")
         view.backgroundColor = R.color.colorBlack19()
         configureTableView()
         reloadRoutes()
@@ -1239,7 +1222,7 @@ final class CrossChainRootViewController: UIViewController {
         tableView.separatorColor = R.color.colorBlurSeparator()
         tableView.delegate = self
         tableView.dataSource = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "CrossChainOriginCell")
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: Self.cellIdentifier)
 
         view.addSubview(tableView)
         tableView.snp.makeConstraints { make in
@@ -1249,12 +1232,7 @@ final class CrossChainRootViewController: UIViewController {
 
     private func reloadRoutes() {
         let chains = ChainRegistryFacade.sharedRegistry.availableChains
-        let evaluations = providers.map { provider -> ([CrossChainOriginRoute], CrossChainProviderCapability) in
-            let routes = provider.origins(wallet: wallet, chains: chains)
-            return (routes, provider.capability(for: routes))
-        }
-        origins = evaluations.flatMap(\.0)
-        capabilities = evaluations.map(\.1)
+        origins = providers.flatMap { $0.origins(wallet: wallet, chains: chains) }
         tableView.reloadData()
     }
 
@@ -1293,27 +1271,12 @@ final class CrossChainRootViewController: UIViewController {
 }
 
 extension CrossChainRootViewController: UITableViewDataSource {
-    func numberOfSections(in _: UITableView) -> Int {
-        Section.allCases.count
-    }
-
-    func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch Section(rawValue: section) {
-        case .routes:
-            return max(origins.count + unavailableRouteInventory.count, 1)
-        case .providers:
-            return capabilities.count + 1
-        case .none:
-            return 0
-        }
-    }
-
-    func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        Section(rawValue: section)?.title
+    func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
+        max(origins.count, 1)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "CrossChainOriginCell", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: Self.cellIdentifier, for: indexPath)
         var configuration = cell.defaultContentConfiguration()
         configuration.textProperties.color = R.color.colorWhite() ?? .white
         configuration.textProperties.numberOfLines = 2
@@ -1321,55 +1284,24 @@ extension CrossChainRootViewController: UITableViewDataSource {
         configuration.secondaryTextProperties.numberOfLines = 0
         cell.backgroundColor = R.color.colorWhite8()
 
-        switch Section(rawValue: indexPath.section) {
-        case .routes:
-            // Rows show only what a user acts on. Identifiers, protocol names and review warnings stay in the route
-            // definitions, where the submission guards and tests read them.
-            if let route = origins[safe: indexPath.row] {
-                configuration.text = "\(route.chainAsset.chain.name) → \(route.destinationNames.joined(separator: ", ")) · \(route.chainAsset.asset.symbolUppercased)"
-                configuration.secondaryText = route.unavailableReason ?? [
-                    "Minimum: \(route.minimumDisplay)",
-                    "Fee: \(route.feeDisplay)",
-                    route.estimatedTimeDisplay
-                ].joined(separator: " · ")
-                configuration.image = R.image.crossChainIcon()
-                cell.accessoryType = .disclosureIndicator
-                cell.selectionStyle = .default
-                break
-            }
-
-            let unavailableIndex = indexPath.row - origins.count
-            guard let route = unavailableRouteInventory[safe: unavailableIndex] else {
-                configuration.text = "No cross-chain routes"
-                configuration.secondaryText = ReviewedXcmExecutionAuthority.unavailableReason
-                configuration.image = UIImage(systemName: "arrow.triangle.branch")
-                cell.accessoryType = .none
-                cell.selectionStyle = .none
-                cell.contentConfiguration = configuration
-                return cell
-            }
-
-            configuration.text = "\(route.originNetworkName) → \(route.destinationNetworkName) · \(route.symbol)"
-            configuration.secondaryText = route.unavailableReason
-            configuration.image = UIImage(systemName: "lock.shield")
+        // Rows show only what a user acts on. Identifiers, protocol names and review warnings stay in the route
+        // definitions, where the submission guards and tests read them.
+        if let route = origins[safe: indexPath.row] {
+            configuration.text = "\(route.chainAsset.chain.name) → \(route.destinationNames.joined(separator: ", ")) · \(route.chainAsset.asset.symbolUppercased)"
+            configuration.secondaryText = route.unavailableReason ?? [
+                "Minimum: \(route.minimumDisplay)",
+                "Fee: \(route.feeDisplay)",
+                route.estimatedTimeDisplay
+            ].joined(separator: " · ")
+            configuration.image = R.image.crossChainIcon()
+            cell.accessoryType = .disclosureIndicator
+            cell.selectionStyle = .default
+        } else {
+            configuration.text = "No cross-chain routes"
+            configuration.secondaryText = ReviewedXcmExecutionAuthority.unavailableReason
+            configuration.image = UIImage(systemName: "arrow.triangle.branch")
             cell.accessoryType = .none
             cell.selectionStyle = .none
-        case .providers:
-            if let capability = capabilities[safe: indexPath.row] {
-                configuration.text = capability.displayName
-                configuration.secondaryText = capability.isAvailable
-                    ? "Available"
-                    : capability.reason
-                configuration.image = UIImage(systemName: capability.isAvailable ? "checkmark.shield" : "xmark.shield")
-            } else {
-                configuration.text = "Other networks"
-                configuration.secondaryText = "Cross-chain transfers for TON, Bitcoin, Solana and SORA Nexus are not available yet."
-                configuration.image = UIImage(systemName: "info.circle")
-            }
-            cell.accessoryType = .none
-            cell.selectionStyle = .none
-        case .none:
-            break
         }
 
         cell.contentConfiguration = configuration
@@ -1380,8 +1312,7 @@ extension CrossChainRootViewController: UITableViewDataSource {
 extension CrossChainRootViewController: UITableViewDelegate {
     func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard Section(rawValue: indexPath.section) == .routes,
-              let route = origins[safe: indexPath.row] else {
+        guard let route = origins[safe: indexPath.row] else {
             return
         }
 

@@ -77,6 +77,7 @@ extension AnalyticsRewardsPresenter: AnalyticsRewardsPresenterProtocol {
     }
 
     func handleReward(_ rewardModel: AnalyticsRewardDetailsModel) {
+        guard let view = view else { return }
         wireframe.showRewardDetails(
             rewardModel,
             from: view,
@@ -86,7 +87,8 @@ extension AnalyticsRewardsPresenter: AnalyticsRewardsPresenterProtocol {
     }
 
     func handlePendingRewardsAction() {
-        guard viewModelState.hasPendingRewards,
+        guard let view = view,
+              viewModelState.hasPendingRewards,
               let historyAddress = viewModelState.historyAddress
         else {
             return
@@ -130,6 +132,10 @@ extension AnalyticsRewardsPresenter: Localizable {
 
 extension AnalyticsRewardsPresenter: AnalyticsRewardsModelStateListener {
     func provideError(_ error: Error) {
+        let message = R.string.localizable.commonErrorNoDataRetrieved(
+            preferredLanguages: selectedLocale.rLanguages
+        )
+        view?.reload(viewState: .error(message))
         logger?.error("AnalyticsRewardsPresenter: Did receive error: \(error)")
     }
 

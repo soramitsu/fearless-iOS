@@ -62,6 +62,7 @@ final actor EthereumRemoteBalanceFetching {
         of chain: ChainModel,
         _ read: @escaping (Web3.Eth, @escaping (Swift.Result<T, Error>) -> Void) -> Void
     ) async throws -> T {
+        try Task.checkCancellation()
         guard var connection = chainRegistry.getEthereumConnection(for: chain.chainId) else {
             throw ChainRegistryError.connectionUnavailable
         }
@@ -74,6 +75,7 @@ final actor EthereumRemoteBalanceFetching {
                     read(node, completion)
                 }
             } catch {
+                try Task.checkCancellation()
                 guard EthereumNodeFailure.isNodeFailure(error) else {
                     throw error
                 }
@@ -93,13 +95,20 @@ final actor EthereumRemoteBalanceFetching {
         within timeout: TimeInterval,
         _ read: @escaping (@escaping (Swift.Result<T, Error>) -> Void) -> Void
     ) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
-            let resumer = SingleResumption(continuation)
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                resumer.resume(with: .failure(EthereumNodeError.timeout))
+        let resumer = SingleResumption<T>()
+        let value = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard resumer.install(continuation) else { return }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak resumer] in
+                    resumer?.resume(with: .failure(EthereumNodeError.timeout))
+                }
+                read { resumer.resume(with: $0) }
             }
-            read { resumer.resume(with: $0) }
+        } onCancel: {
+            resumer.resume(with: .failure(CancellationError()))
         }
+        try Task.checkCancellation()
+        return value
     }
 
     private func fetchAndCache(_ chainAsset: ChainAsset, wallet: MetaAccountModel) async throws -> AccountInfo? {
@@ -125,6 +134,7 @@ final actor EthereumRemoteBalanceFetching {
     }
 
     private func cache(accountInfo: AccountInfo?, chainAsset: ChainAsset, accountId: AccountId) throws {
+        try Task.checkCancellation()
         guard let accountInfo else { return }
         let storagePath = chainAsset.storagePath
 
@@ -142,6 +152,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
         for chainAsset: ChainAsset,
         accountId: AccountId
     ) async throws -> (ChainAsset, AccountInfo?) {
+        try Task.checkCancellation()
         guard let address = try? AddressFactory.address(for: accountId, chain: chainAsset.chain) else {
             return (chainAsset, nil)
         }
@@ -167,6 +178,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
         for chainAssets: [ChainAsset],
         wallet: MetaAccountModel
     ) async throws -> [ChainAsset: AccountInfo?] {
+        try Task.checkCancellation()
         let balances = await withTaskGroup(
             of: (ChainAsset, Swift.Result<AccountInfo?, Error>).self,
             returning: [ChainAsset: AccountInfo?].self
@@ -204,6 +216,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
             return result
         }
 
+        try Task.checkCancellation()
         return balances
     }
 
@@ -260,16 +273,28 @@ private final class SingleResumption<T>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<T, Error>?
 
-    init(_ continuation: CheckedContinuation<T, Error>) {
-        self.continuation = continuation
+    private var result: Swift.Result<T, Error>?
+
+    func install(_ continuation: CheckedContinuation<T, Error>) -> Bool {
+        let completed = lock.withLock { () -> Swift.Result<T, Error>? in
+            if let result { return result }
+            self.continuation = continuation
+            return nil
+        }
+        if let completed {
+            continuation.resume(with: completed)
+            return false
+        }
+        return true
     }
 
     func resume(with result: Swift.Result<T, Error>) {
-        lock.lock()
-        let pending = continuation
-        continuation = nil
-        lock.unlock()
-
+        let pending = lock.withLock { () -> CheckedContinuation<T, Error>? in
+            guard self.result == nil else { return nil }
+            self.result = result
+            defer { continuation = nil }
+            return continuation
+        }
         pending?.resume(with: result)
     }
 }

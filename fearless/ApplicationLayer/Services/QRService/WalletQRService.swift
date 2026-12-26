@@ -4,12 +4,20 @@ import SSFUtils
 
 /// Keeps the installed QR formats while handling optional Request amounts and
 /// separator characters in the wallet name in the app's Sora payload.
+///
+/// WalletConnect pairing codes use the `wc:` scheme (EIP-1328). The shared decoder's
+/// default matchers report `ws:` URLs as WalletConnect instead, so its WalletConnect
+/// results are refused here and `wc:` codes are matched by `WalletConnectQRMatcher`.
 final class WalletQRService: QRService {
     private let standard: QRService
     private let soraMatcher = WalletSoraQRMatcher()
+    private let walletConnectMatcher = WalletConnectQRMatcher()
     private lazy var soraService = QRServiceDefault(matchers: [soraMatcher])
+    private lazy var walletConnectService = QRServiceDefault(matchers: [walletConnectMatcher])
+    private let addressMatcher = WalletAddressQRMatcher()
+    private lazy var addressService = QRServiceDefault(matchers: [addressMatcher])
 
-    init(standard: QRService = QRServiceDefault()) {
+    init(standard: QRService = QRServiceDefault(renderer: WalletQRCodeRenderer.brand)) {
         self.standard = standard
     }
 
@@ -28,12 +36,15 @@ final class WalletQRService: QRService {
 
     func extractQrCode(from image: UIImage) throws -> QRMatcherType {
         if let result = try? soraService.extractQrCode(from: image) { return result }
-        return try standard.extractQrCode(from: image)
+        if let result = try? walletConnectService.extractQrCode(from: image) { return result }
+        if let result = try? addressService.extractQrCode(from: image) { return result }
+        return try Self.refusingSocketAddresses(standard.extractQrCode(from: image))
     }
 
     func extractQrCode(from code: String) throws -> QRMatcherType {
         if let result = soraMatcher.match(code: code) { return result }
-        if let url = URL(string: code), url.scheme == "ws" { return .walletConnect(code) }
+        if let result = walletConnectMatcher.match(code: code) { return result }
+        if let result = addressMatcher.match(code: code) { return result }
         // The dependency exposes its other decoders through image extraction
         // only. Re-encode locally to retain the same address/Bokolo formats in
         // camera and gallery paths, without reimplementing private decoders.
@@ -48,7 +59,56 @@ final class WalletQRService: QRService {
         guard let bitmap = CIContext().createCGImage(scaled, from: scaled.extent) else {
             throw QRDecoderError.brokenFormat
         }
-        return try standard.extractQrCode(from: UIImage(cgImage: bitmap))
+        return try Self.refusingSocketAddresses(standard.extractQrCode(from: UIImage(cgImage: bitmap)))
+    }
+
+    /// The only WalletConnect result the shared decoder produces is a `ws:` URL, which is
+    /// a node address and never a pairing code.
+    private static func refusingSocketAddresses(_ result: QRMatcherType) throws -> QRMatcherType {
+        guard case .walletConnect = result else {
+            return result
+        }
+        throw QRDecoderError.brokenFormat
+    }
+}
+
+extension WalletQRCodeRenderer: QRRenderer {
+    /// Pixels per point: sharp on every iPhone, and in a shared picture.
+    private static let scale: CGFloat = 3
+
+    /// The badge's own light on the code: pink next to it, through its plum, to ink at the corners.
+    static let brand = WalletQRCodeRenderer(
+        glow: [
+            GlowStop(location: 0.32, color: FWSunlit.Palette.gradientStart.cgColor),
+            GlowStop(location: 0.66, color: FWSunlit.Palette.badgePlum.cgColor),
+            GlowStop(location: 1, color: FWSunlit.Palette.background.cgColor)
+        ],
+        field: FWSunlit.Palette.qrField.cgColor
+    )
+
+    func image(for payload: Data, size: CGSize) throws -> UIImage {
+        let side = Int((min(size.width, size.height) * Self.scale).rounded())
+        let code = try image(for: WalletQRCodeMatrix(payload: payload), side: side, badge: Self.badge(side: side))
+        return UIImage(cgImage: code, scale: Self.scale, orientation: .up)
+    }
+
+    private static func badge(side: Int) -> CGImage? {
+        guard let badge = R.image.fwCrestBadge() else { return nil }
+        let diameter = (CGFloat(side) * Layout.badgeDiameter).rounded(.up)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+        return UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in badge.draw(in: bounds) }.cgImage
+    }
+}
+
+/// Matches WalletConnect pairing codes. The SDK accepts only the lowercase `wc:` prefix.
+final class WalletConnectQRMatcher: QRMatcher {
+    func match(code: String) -> QRMatcherType? {
+        guard code.hasPrefix("wc:"), URL(string: code) != nil else {
+            return nil
+        }
+        return .walletConnect(code)
     }
 }
 

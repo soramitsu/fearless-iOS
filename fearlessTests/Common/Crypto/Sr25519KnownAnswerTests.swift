@@ -167,8 +167,14 @@ final class Sr25519KnownAnswerTests: XCTestCase {
             let (signer, keychain, tag) = try makeSigner(for: keys, isChainAccount: false)
             XCTAssertThrowsError(try signer.sign(Data("transfer".utf8)), entry.id) { error in
                 let nsError = error as NSError
-                XCTAssertEqual(nsError.domain, "SNSigner", entry.id)
-                XCTAssertEqual(nsError.code, entry.signerError, entry.id)
+                if entry.id == "non-canonical-secret" {
+                    // SNPrivateKey refuses a non-canonical secret before the signer is built.
+                    XCTAssertEqual(nsError.domain, "SNPrivateKey", entry.id)
+                    XCTAssertEqual(nsError.code, Int(IRCryptoKeyError.invalidRawData.rawValue), entry.id)
+                } else {
+                    XCTAssertEqual(nsError.domain, "SNSigner", entry.id)
+                    XCTAssertEqual(nsError.code, entry.signerError, entry.id)
+                }
             }
             XCTAssertEqual(try keychain.fetchKey(for: tag), keys.secret, "\(entry.id): refused key was changed")
         }
@@ -246,6 +252,22 @@ final class Sr25519KnownAnswerTests: XCTestCase {
                 XCTAssertEqual(secret.suffix(32), try Data(knownAnswerHex: nonce), label)
             }
         }
+    }
+
+    /// `createPublicKeySoft` used to copy 96 bytes out of a 32-byte stack buffer, so it read
+    /// stack memory and always failed. Public-only soft derivation must equal the public key of
+    /// the soft-derived key pair.
+    func testPublicOnlySoftDerivationMatchesKeypairDerivation() throws {
+        let factory = SNKeyFactory()
+        let parent = try factory.createKeypair(fromSeed: Data(repeating: 0x2A, count: 32))
+        for byte: UInt8 in [0, 7, 0xFF] {
+            let chaincode = Data(repeating: byte, count: 32)
+            let child = try factory.createKeypairSoft(parent, chaincode: chaincode)
+            let childPublic = try factory.createPublicKeySoft(parent.publicKey(), chaincode: chaincode)
+            XCTAssertEqual(childPublic.rawData().count, 32)
+            XCTAssertEqual(childPublic.rawData(), child.publicKey().rawData())
+        }
+        XCTAssertThrowsError(try factory.createPublicKeySoft(parent.publicKey(), chaincode: Data(count: 31)))
     }
 
     // MARK: - polkadot-js JSON

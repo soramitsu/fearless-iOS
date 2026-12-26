@@ -16,14 +16,7 @@ enum FileExistence {
     case file
 }
 
-/**
- *  Repository implements wrapper around shared file manager to enable operations
- *  usage for files management.
- *
- *  Note: It is important to use native shared file manager because it gives
- *  thread safety from the box.
- */
-
+/// Wraps the thread-safe shared file manager in dependency-aware operations.
 final class FileRepository: FileRepositoryProtocol {
     func createDirectoryIfNeededOperation(at path: String) -> BaseOperation<Void> {
         ClosureOperation {
@@ -58,7 +51,7 @@ final class FileRepository: FileRepositoryProtocol {
     func writeOperation(dataClosure: @escaping () throws -> Data, at path: String) -> BaseOperation<Void> {
         ClosureOperation {
             let data = try dataClosure()
-            FileManager.default.createFile(atPath: path, contents: data)
+            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
         }
     }
 

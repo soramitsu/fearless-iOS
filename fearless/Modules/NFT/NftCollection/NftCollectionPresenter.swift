@@ -148,7 +148,11 @@ extension NftCollectionPresenter: NftCollectionInteractorOutput {
 // MARK: - Localizable
 
 extension NftCollectionPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard let collection = collection else { return }
+        let viewModel = viewModelFactory.buildViewModel(from: collection, locale: selectedLocale)
+        view?.didReceive(viewModel: viewModel)
+    }
 }
 
 extension NftCollectionPresenter: NftCollectionModuleInput {}

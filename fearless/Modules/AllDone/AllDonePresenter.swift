@@ -17,6 +17,7 @@ final class AllDonePresenter {
     private var title: String?
     private var description: String?
     private let isWalletConnectResult: Bool
+    private let markSeen: (String) -> Void
 
     private var explorer: ChainModel.ExternalApiExplorer?
 
@@ -32,7 +33,8 @@ final class AllDonePresenter {
         title: String? = nil,
         description: String? = nil,
         isWalletConnectResult: Bool,
-        localizationManager: LocalizationManagerProtocol
+        localizationManager: LocalizationManagerProtocol,
+        markSeen: @escaping (String) -> Void = { PendingSendReceipts.seen(hash: $0) }
     ) {
         self.chainAsset = chainAsset
         self.hashString = hashString
@@ -43,6 +45,7 @@ final class AllDonePresenter {
         self.title = title
         self.description = description
         self.isWalletConnectResult = isWalletConnectResult
+        self.markSeen = markSeen
         self.localizationManager = localizationManager
     }
 
@@ -79,6 +82,11 @@ extension AllDonePresenter: AllDoneViewOutput {
         interactor.setup(with: self)
         provideViewModel()
         prepareExplorer()
+    }
+
+    /// The record that would have told what was sent before the next send goes.
+    func receiptWasSeen() {
+        hashString.map(markSeen)
     }
 
     func explorerButtonDidTapped() {

@@ -12,6 +12,9 @@ protocol SolanaRpcClientProtocol {
     func feeForMessage(_ messageBase64: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaFeeForMessageResponse
     func minimumBalanceForRentExemption(dataLength: Int, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64
     func accountExists(address: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Bool
+    func tokenPaymentAccounts(
+        mint: String, sources: [String], destination: String, rpcURL: String?
+    ) async throws -> SolanaTokenPaymentAccounts
     func simulateTransaction(_ transactionBase64: String, options: SolanaSimulationOptions, rpcURL: String?) async throws -> SolanaSimulationResponse
     func sendRawTransaction(_ transactionBase64: String, options: SolanaBroadcastOptions, rpcURL: String?) async throws -> String
     /// The account's owner program, lamports and whether it is a program; nil when the
@@ -138,6 +141,29 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         ) { value in
             try Self.requireUnsignedInt64(value, error: .invalidRentResponse)
         }
+    }
+
+    func tokenPaymentAccounts(
+        mint: String, sources: [String], destination: String, rpcURL: String?
+    ) async throws -> SolanaTokenPaymentAccounts {
+        guard (1 ... SolanaTokenPlan.limit).contains(sources.count) else {
+            throw SolanaRpcClientError.invalidAccountAddress
+        }
+        let addresses = try ([mint] + sources + [destination]).map { try SolanaRpcRoutes.normalizePublicKey($0) }
+        guard Set(addresses).count == addresses.count else { throw SolanaRpcClientError.invalidAccountAddress }
+        return try await request(
+            method: "getMultipleAccounts",
+            params: [
+                addresses,
+                [
+                    "commitment": SolanaRpcCommitment.confirmed.rawValue,
+                    "encoding": "base64",
+                    "dataSlice": ["offset": 0, "length": SolanaTokenProgram.token2022.associatedAccountSize]
+                ]
+            ],
+            rpcURL: rpcURL,
+            normalize: { try Self.normalizeTokenPaymentAccounts($0, count: addresses.count) }
+        )
     }
 
     func accountExists(
@@ -400,7 +426,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         }
     }
 
-    private func request<T>(
+    fileprivate func request<T>(
         method: String,
         params: [Any],
         rpcURL: String?,
@@ -565,6 +591,35 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try SolanaRpcContext(
             apiVersion: object["apiVersion"] as? String,
             slot: requireUnsignedInt64(object["slot"], error: error)
+        )
+    }
+
+    /// The mint and all token accounts must come from one bank. Require the unsliced size
+    /// to match the decoded bytes so an extension cannot hide after the bounded data slice.
+    private static func normalizeTokenPaymentAccounts(_ value: Any, count: Int) throws -> SolanaTokenPaymentAccounts {
+        guard let result = value as? [String: Any], let rows = result["value"] as? [Any], rows.count == count else {
+            throw SolanaRpcClientError.invalidAccountInfoResponse
+        }
+        _ = try normalizeContext(result["context"], error: .invalidAccountInfoResponse)
+
+        func decode(_ row: Any) throws -> SolanaTokenPaymentAccounts.Account {
+            guard let account = row as? [String: Any],
+                  let owner = account["owner"] as? String,
+                  let executable = account["executable"] as? NSNumber,
+                  CFGetTypeID(executable) == CFBooleanGetTypeID(), !executable.boolValue,
+                  let data = account["data"] as? [String], data.count == 2, data[1] == "base64",
+                  data[0].utf8.count <= 228, let bytes = Data(base64Encoded: data[0]),
+                  bytes.base64EncodedString() == data[0],
+                  try requireUnsignedInt64(account["space"], error: .invalidAccountInfoResponse) == bytes.count,
+                  bytes.count <= SolanaTokenProgram.token2022.associatedAccountSize else {
+                throw SolanaTransferRefusal.unsupportedTokenProgram
+            }
+            return .init(program: owner, bytes: bytes)
+        }
+
+        return try SolanaTokenPaymentAccounts(
+            mint: decode(rows[0]), sources: rows.dropFirst().dropLast().map(decode),
+            destination: isJSONNull(rows[count - 1]) ? nil : decode(rows[count - 1])
         )
     }
 
@@ -946,6 +1001,17 @@ struct SolanaJsonRpcErrorPayload: Equatable {
     let dataJSON: String?
 }
 
+struct SolanaTokenPaymentAccounts {
+    struct Account {
+        let program: String
+        let bytes: Data
+    }
+
+    let mint: Account
+    let sources: [Account]
+    let destination: Account?
+}
+
 struct SolanaAccountInfo: Equatable {
     let owner: String
     let lamports: Int64
@@ -1025,7 +1091,13 @@ enum SolanaSignatureResolution: Equatable {
     /// to say nothing left the wallet: a node whose backend lacks that slot's history answers
     /// nothing for a transaction that landed.
     case expired(provingHosts: Set<String>)
-    /// No confirmed trace yet, but it could still land.
+    /// No node has a trace of it and its blockhash is invalid at a finalized bank, but no node could
+    /// show the block that issued the blockhash: nodes prune blocks after hours to days, or the
+    /// record names no slot to look at. It proves nothing, and it does not contradict a host that
+    /// proved the expiry.
+    case unprovable
+    /// No confirmed trace yet, but it could still land: a node still accepts its blockhash, has seen
+    /// it, or is too far behind to tell, or it uses a durable nonce.
     case pending
 }
 
@@ -1154,7 +1226,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     private let transport: UniversalWalletHTTPTransport
     private let pacer: SolanaRpcRequestPacer
 
-    private let client: SolanaRpcClientProtocol
+    private let client: SolanaRpcClient
     private let health: UniversalWalletEndpointHealth
 
     init(
@@ -1218,6 +1290,16 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     ) async throws -> Int64 {
         try await read(rpcURL) {
             try await self.client.minimumBalanceForRentExemption(dataLength: dataLength, commitment: commitment, rpcURL: $0)
+        }
+    }
+
+    func tokenPaymentAccounts(
+        mint: String, sources: [String], destination: String, rpcURL: String?
+    ) async throws -> SolanaTokenPaymentAccounts {
+        try await read(rpcURL) {
+            try await self.client.tokenPaymentAccounts(
+                mint: mint, sources: sources, destination: destination, rpcURL: $0
+            )
         }
     }
 
@@ -1341,9 +1423,10 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         try await read(rpcURL) { try await self.client.recentPrioritizationFees(accounts: accounts, rpcURL: $0) }
     }
 
-    /// Keep each proof on one endpoint. A live or unproven answer vetoes expiry;
-    /// a positive transaction status wins. Missing responses never supply proof. Expiry
-    /// reports every distinct host that proved it, so two endpoints on one host count once.
+    /// Keep each proof on one endpoint. A live answer vetoes expiry; a positive transaction
+    /// status wins. Missing responses never supply proof, and neither does a node that can't show
+    /// the block, which does not overrule one that can. Expiry reports every distinct host that
+    /// proved it, so two endpoints on one host count once.
     func resolveSignature(
         _ signature: String,
         transaction: ParsedSolanaTransaction,
@@ -1351,7 +1434,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         rpcURL: String?
     ) async throws -> SolanaSignatureResolution {
         var provingHosts: Set<String> = []
-        var stillPossible = false
+        var stillPossible = false, unprovable = false
         var lastError: Error?
 
         for endpoint in candidates(rpcURL) {
@@ -1367,6 +1450,8 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                     return answer
                 case let .expired(hosts):
                     provingHosts.formUnion(hosts)
+                case .unprovable:
+                    unprovable = true
                 case .pending:
                     stillPossible = true
                 }
@@ -1380,10 +1465,13 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         if stillPossible {
             return .pending
         }
-        guard !provingHosts.isEmpty else {
+        if !provingHosts.isEmpty {
+            return .expired(provingHosts: provingHosts)
+        }
+        guard unprovable else {
             throw lastError ?? SolanaRpcClientError.invalidSignatureStatusResponse
         }
-        return .expired(provingHosts: provingHosts)
+        return .unprovable
     }
 
     private func candidates(_ rpcURL: String?) -> [String] {
@@ -1650,5 +1738,51 @@ enum SolanaRpcEndpoints {
         }
 
         return try? SolanaRpcRoutes.normalizeRPCURL(trimmed)
+    }
+}
+
+extension SolanaFailoverRpcClient {
+    func historySignatures(address: String, before: String?, limit: Int) async throws -> [SolanaRpcHistory.Signature] {
+        let key = try SolanaRpcRoutes.normalizePublicKey(address)
+        var options: [String: Any] = ["commitment": "finalized", "limit": limit]
+        if let before {
+            guard SolanaTransferTransactionBuilder.isTransactionSignature(before) else {
+                throw SolanaRpcClientError.invalidSignature
+            }
+            options["before"] = before
+        }
+        return try await read(nil) { endpoint in
+            try await self.client.request(method: "getSignaturesForAddress", params: [key, options], rpcURL: endpoint) { value in
+                guard let rows = value as? [[String: Any]], rows.count <= limit else {
+                    throw SolanaTransactionHistoryError.invalidPage
+                }
+                var seen = Set<String>()
+                var lastSlot = UInt64.max
+                return try rows.map { row in
+                    guard let signature = row["signature"] as? String, signature != before,
+                          SolanaTransferTransactionBuilder.isTransactionSignature(signature), seen.insert(signature).inserted,
+                          let slot = SolanaRpcHistory.unsigned(row["slot"]), slot <= lastSlot else {
+                        throw SolanaTransactionHistoryError.invalidPage
+                    }
+                    lastSlot = slot
+                    return SolanaRpcHistory.Signature(value: signature, slot: slot)
+                }
+            }
+        }
+    }
+
+    func historyTransaction(signature: SolanaRpcHistory.Signature) async throws -> [String: Any] {
+        let options: [String: Any] = ["encoding": "jsonParsed", "commitment": "finalized", "maxSupportedTransactionVersion": 0]
+        return try await read(nil) { endpoint in
+            try await self.client.request(method: "getTransaction", params: [signature.value, options], rpcURL: endpoint) { value in
+                if value is NSNull { throw SolanaTransactionHistoryError.unavailableTransaction }
+                guard let body = value as? [String: Any], SolanaRpcHistory.unsigned(body["slot"]) == signature.slot,
+                      let tx = body["transaction"] as? [String: Any],
+                      (tx["signatures"] as? [String])?.first == signature.value else {
+                    throw SolanaTransactionHistoryError.invalidPage
+                }
+                return body
+            }
+        }
     }
 }

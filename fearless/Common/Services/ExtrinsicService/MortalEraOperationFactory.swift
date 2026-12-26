@@ -138,7 +138,8 @@ final class MortalEraOperationFactory {
             let expectedBlockTime = try? expectedBlockTimeOperation.extractNoCancellableResultData()
             let minimumPeriod = try? minimumPeriodOperation.extractNoCancellableResultData()
 
-            return (expectedBlockTime ?? minimumPeriod) ?? Moment(Self.fallbackPeriod)
+            // The Asset Hubs name no block time and publish a minimum period of zero, which says nothing about it.
+            return [expectedBlockTime, minimumPeriod].compactMap { $0 }.first { $0 > 0 } ?? Self.fallbackPeriod
         }
 
         mapOperation.addDependency(expectedBlockTimeOperation)

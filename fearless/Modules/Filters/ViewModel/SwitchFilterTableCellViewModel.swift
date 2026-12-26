@@ -7,7 +7,7 @@ protocol SwitchFilterTableCellViewModelDelegate: AnyObject {
 class SwitchFilterTableCellViewModel: FilterCellViewModel {
     private weak var delegate: SwitchFilterTableCellViewModelDelegate?
 
-    let enabled: Bool
+    private(set) var enabled: Bool
 
     init(id: String, title: String, enabled: Bool, delegate: SwitchFilterTableCellViewModelDelegate?) {
         self.enabled = enabled
@@ -19,6 +19,7 @@ class SwitchFilterTableCellViewModel: FilterCellViewModel {
 
 extension SwitchFilterTableCellViewModel: SwitchFilterTableCellDelegate {
     func switcherValueChanged(isOn: Bool) {
+        enabled = isOn
         delegate?.filterStateChanged(filterId: id, selected: isOn)
     }
 }

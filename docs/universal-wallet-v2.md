@@ -203,22 +203,22 @@ use RPC or Torii endpoints.
 - Solana indexer base URL: `https://si.soramitsu.io`.
 - `si.soramitsu.io` is read-only. Transaction simulation and broadcast use the
   configured Solana RPC endpoint directly.
-- Taira testnet is enabled with I105 chain discriminant `369`, Torii root
-  `https://taira.sora.org`, and chain id `iroha3-taira`. iOS persists it as an
-  app-owned enabled testnet chain until the shared registry publishes an Iroha
-  row. Existing root-mnemonic wallets are provisioned with the canonical
-  Ed25519 I105 account; safe recovery is mnemonic-only. The read-only wire and
-  catalog source of truth is the sibling Iroha `optimizations` branch at commit
-  `d8544f1d4d3a73c4a17873250a483208c9aafc16`. It defines canonical XOR as
-  `6TEAJqbb8oEPmLncoNiMRbLEK6tw`, alias `xor#universal`, with unconstrained
-  `NumericSpec`; the wallet adapter uses precision `28`. Definition
-  `61CtjvNd9T3THAR65GsMVHr82Bjc`, alias `xor#sora.universal`, is a distinct
+- Taira testnet uses I105 chain discriminant `369` and the Torii root
+  `https://taira.sora.org`. The public network UUID is
+  `fc56984b-2be7-431d-840e-21514d1883f0`. iOS retains `iroha3-taira` as the
+  local registry, account and balance storage key. Existing root-mnemonic
+  wallets can provision their Ed25519 I105 account through mnemonic recovery.
+  On 2 December 2026 UTC the public Torii catalogue returned fixed scale
+  `9` for canonical XOR, definition `6TEAJqbb8oEPmLncoNiMRbLEK6tw`,
+  alias `xor#universal`. The wallet validates that scale before using its
+  balance. Definition `61CtjvNd9T3THAR65GsMVHr82Bjc`, alias
+  `xor#sora.universal`, is a distinct
   scale-`9` asset and must not replace or alias the canonical row.
 - Taira iOS support is read-only for release purposes: network/asset display,
   Torii balance refresh, history routing, and a valid I105 receive address are
   available, but Send is hidden and rejected before account, cache, signer, or
   transport construction. Release archives attest
-  `iroha3-taira-sora-org-torii-xor-universal-unconstrained-p28-optimizations-d8544f1d-read-only-v2`.
+  `iroha3-taira-sora-org-torii-xor-universal-fixed-p9-read-only-v3`.
   Local derivation does not register or fund an I105 account on-chain.
 - Nexus mainnet uses I105 chain discriminant `753` and chain id
   `sora:nexus:global`, but remains registry-gated until the

@@ -3,6 +3,22 @@ import XCTest
 
 final class BitStringTest: XCTestCase {
 
+    func testSubbufferUsesExclusiveByteEndAndPreservesAlignment() throws {
+        let bits = Bitstring(data: Data([0x12, 0x34, 0x56]))
+        XCTAssertThrowsError(try Bitstring.empty.at(0))
+        XCTAssertThrowsError(try bits.at(24))
+        XCTAssertThrowsError(try bits.at(-1))
+        XCTAssertEqual(try bits.at(23), 0)
+        XCTAssertEqual(try bits.subbuffer(offset: 0, length: 24), Data([0x12, 0x34, 0x56]))
+        XCTAssertEqual(try bits.subbuffer(offset: 8, length: 8), Data([0x34]))
+        XCTAssertEqual(try bits.subbuffer(offset: 8, length: 0), Data())
+        XCTAssertNil(try bits.subbuffer(offset: 1, length: 8))
+        XCTAssertNil(try bits.subbuffer(offset: 0, length: 7))
+        let shifted = try bits.substring(offset: 1, length: 23)
+        XCTAssertEqual(try shifted.subbuffer(offset: 7, length: 8), Data([0x34]))
+        XCTAssertThrowsError(try bits.subbuffer(offset: 16, length: 16))
+    }
+
     func testBitString() throws {
         // should read bits
         let bs = Bitstring(data: Data([0b10101010]), unchecked:(offset: 0, length: 8))

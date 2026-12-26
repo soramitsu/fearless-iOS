@@ -29,6 +29,12 @@ new_fixture() {
     "$fixture/fearless/Modules/Send" \
     "$fixture/fearless/Common/Model" \
     "$fixture/fearlessTests/ApplicationLayer/Services/FeatureToggle"
+  local codec="Native/Sources/SSFUtils/SSFUtils/Classes/Common"
+  mkdir -p "$fixture/$codec"
+  cp "$ROOT_DIR/$codec/NativeXorTransfer.swift" "$fixture/$codec/"
+  cp "$ROOT_DIR/fearless/Common/Model/IrohaToriiClient.swift" "$fixture/fearless/Common/Model/"
+  cp "$ROOT_DIR/fearless/Common/Model/IrohaAccountID.swift" "$fixture/fearless/Common/Model/"
+  cp "$ROOT_DIR/fearlessTests/IrohaToriiClientTests.swift" "$fixture/fearlessTests/"
   cp "$ROOT_DIR/config/iroha-production-send-readiness.json" "$fixture/config/"
   cp "$ROOT_DIR/docs/iroha-production-send-readiness.md" "$fixture/docs/"
   cp "$ROOT_DIR/docs/universal-wallet-v2.md" "$fixture/docs/"
@@ -38,6 +44,11 @@ new_fixture() {
   cp "$ROOT_DIR/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift" \
     "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/"
   cp "$ROOT_DIR/fearless/Modules/Send/SendDependencyContainer.swift" "$fixture/fearless/Modules/Send/"
+  local codec="Native/Sources/SSFUtils/SSFUtils/Classes/Common"
+  mkdir -p "$fixture/$codec"
+  cp "$ROOT_DIR/$codec/NativeXorTransfer.swift" "$fixture/$codec/"
+  cp "$ROOT_DIR/fearless/Common/Model/IrohaToriiClient.swift" "$fixture/fearless/Common/Model/"
+  cp "$ROOT_DIR/fearless/Common/Model/IrohaAccountID.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearless/Common/Model/UniversalWalletRegistry.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearlessTests/ApplicationLayer/Services/FeatureToggle/TonChainSelectionTests.swift" \
     "$fixture/fearlessTests/ApplicationLayer/Services/FeatureToggle/"
@@ -160,14 +171,14 @@ expect_manifest_failure "stale-hash" "transactionParity.taggedSwiftRawFixtureHas
 expect_manifest_failure "tag-parity" "transactionParity.officialTagParityStatus" '"canonical"' "official tag parity blocker drifted"
 expect_manifest_failure "local-correction" "transactionParity.localCompactCorrectionStatus" '"published-reviewed"' "local correction must not be release evidence"
 expect_manifest_failure "live-parity" "transactionParity.liveReceiptParity" '"passed"' "live receipt parity must remain blocked"
-expect_manifest_failure "protocol-chain" "networkReadiness.protocolChainIdMapping" '"same-as-route"' "protocol chain ID mapping must remain blocked"
+expect_manifest_failure "protocol-chain" "networkReadiness.protocolChainIdMapping" '"same-as-route"' "live signing-chain compatibility must remain blocked"
 expect_manifest_failure "torii-root" "networkReadiness.readOnlyToriiRoot" '"https://example.invalid"' "read-only Taira Torii root drifted"
-expect_manifest_failure "read-sdk-branch" "networkReadiness.readOnlySDKBranch" '"main"' "read-only SDK source branch drifted"
-expect_manifest_failure "read-sdk-commit" "networkReadiness.readOnlySDKCommit" '"0000000000000000000000000000000000000000"' "read-only SDK source commit drifted"
+expect_manifest_failure "read-sdk-branch" "networkReadiness.historicalReadOnlySDKBranch" '"main"' "read-only SDK source branch drifted"
+expect_manifest_failure "read-sdk-commit" "networkReadiness.historicalReadOnlySDKCommit" '"0000000000000000000000000000000000000000"' "read-only SDK source commit drifted"
 expect_manifest_failure "live-asset" "networkReadiness.liveTairaNativeXorDefinitionId" '"00000000000000000000000000000000000000000000"' "live Taira XOR definition drifted"
-expect_manifest_failure "asset-schema" "networkReadiness.liveTairaNativeXorNumericSpec" '"fixed"' "live Taira XOR NumericSpec drifted"
-expect_manifest_failure "asset-scale" "networkReadiness.liveTairaNativeXorScale" '18' "canonical Taira XOR must not invent a fixed scale"
-expect_manifest_failure "adapter-precision" "networkReadiness.liveTairaNativeXorWalletAdapterPrecision" '9' "Taira wallet adapter precision drifted"
+expect_manifest_failure "asset-schema" "networkReadiness.liveTairaNativeXorNumericSpec" '"unconstrained"' "live Taira XOR NumericSpec drifted"
+expect_manifest_failure "asset-scale" "networkReadiness.liveTairaNativeXorScale" '18' "canonical Taira XOR scale must remain 9"
+expect_manifest_failure "adapter-precision" "networkReadiness.liveTairaNativeXorWalletAdapterPrecision" '28' "Taira wallet adapter precision drifted"
 expect_manifest_failure "asset-alias" "networkReadiness.liveTairaNativeXorAlias" '"xor#wrong"' "live Taira canonical alias drifted"
 expect_manifest_failure "alternate-asset" "networkReadiness.liveTairaAlternateXorDefinitionId" '"00000000000000000000000000000000000000000000"' "live Taira distinct XOR definition drifted"
 expect_manifest_failure "fee-policy" "networkReadiness.authoritativeFeePolicy" '"zero"' "authoritative fee policy must remain blocked"
@@ -175,7 +186,7 @@ expect_manifest_failure "node-version" "networkReadiness.liveTairaNodeVersion" '
 expect_manifest_failure "node-compatibility" "networkReadiness.sdkToDeployedNodeCompatibility" '"proven"' "SDK/deployed-node compatibility must remain blocked"
 expect_manifest_failure "secret-representation" "securityBoundary.secretRequestRepresentation" '"secure-bytes"' "secret representation risk drifted"
 expect_manifest_failure "secret-zeroization" "securityBoundary.secretCopiesReliablyZeroizable" 'true' "secret zeroization gap must remain explicit"
-expect_manifest_failure "submission-policy" "securityBoundary.submissionHashPolicy" '"exact-match"' "submission hash-policy gap drifted"
+expect_manifest_failure "submission-policy" "securityBoundary.submissionHashPolicy" '"exact-match"' "submission hash policy drifted"
 expect_manifest_failure "receipt-equality" "securityBoundary.receiptHashEqualityRequired" 'false' "receipt hash equality must be required"
 expect_manifest_failure "live-funded" "liveEvidence.fundedTairaBroadcast" '"passed"' "live evidence fundedTairaBroadcast must remain unavailable"
 expect_manifest_failure "blocker" "blocker.code" '"ready"' "unexpected blocker code"
@@ -231,34 +242,61 @@ rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferServi
 expect_failure "signer no longer fails explicitly" "$fixture" "unavailable signer exception"
 
 fixture="$(new_fixture secret-obscured)"
-sed -i.bak 's/let mnemonicOrSeed: String/let secret: String/' \
+sed -i.bak 's/let sourceAssetId: String/let mnemonicOrSeed: String/' \
   "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
 rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
-expect_failure "secret risk obscured" "$fixture" "immutable Swift secret risk marker"
+expect_failure "secret field in public request" "$fixture" "signing request must contain only the reviewed public payment fields"
 
 fixture="$(new_fixture protocol-chain-assumed)"
-sed -i.bak 's/chainId: network.chainId/chainId: "taira"/' \
+sed -i.bak 's/chainId: network.protocolChainId/chainId: "taira"/' \
   "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
 rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
-expect_failure "protocol chain assumed" "$fixture" "route-label signing-chain ambiguity marker"
+expect_failure "protocol chain assumed" "$fixture" "configured protocol signing-chain marker"
 
-fixture="$(new_fixture fee-assumed-zero-safe)"
-sed -i.bak 's/return .zero/return BigUInt(1)/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
-expect_failure "fee behavior changed" "$fixture" "unresolved zero-fee marker"
-
-fixture="$(new_fixture receipt-fallback-removed)"
-sed -i.bak 's/?? receipt.payload.signedTransactionHash/?? receipt.payload.txHash/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
-expect_failure "receipt fallback changed" "$fixture" "receipt signed-transaction hash fallback"
-
-fixture="$(new_fixture finality-silently-added)"
-perl -0pi -e \
-  's/(        return signedTransfer[.]transactionHashHex)/        _ = transactionStatus(hash: "unchecked")\n\n$1/' \
-  "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
-expect_failure "unreviewed finality change" "$fixture" "submission finality behavior changed without readiness review"
+expect_manifest_failure "zero-fee" "networkReadiness.currentFeeEstimate" '"hardcoded-zero"' "unverified fees must fail closed"
+transfer_path="fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
+client_path="fearless/Common/Model/IrohaToriiClient.swift"
+codec_path="Native/Sources/SSFUtils/SSFUtils/Classes/Common/NativeXorTransfer.swift"
+reject_change() {
+  local fixture
+  fixture="$(new_fixture "$1")"
+  sed -i.bak "$3" "$fixture/$2"
+  rm -f "$fixture/$2.bak"
+  expect_failure "$1" "$fixture" "$4"
+}
+reject_change no-fee "$transfer_path" 's/throw TransferServiceError.cannotEstimateFee(reason: "Verified SORA fee unavailable")/return .zero/' "typed unavailable fee"
+reject_change receipt-fallback "$transfer_path" 's/return try await toriiClient.submitAndConfirm(payment, identity: identity)/return payment.transactionHashHex/' "all submission paths"
+reject_change no-retry-check "$transfer_path" 's/reconcilePendingPayment(identity)/ignorePending(identity)/' "all submission paths"
+reject_change no-network-check "$transfer_path" 's/verifyPaymentNetwork(ledger)/skipNetwork(ledger)/' "all submission paths"
+reject_change any-approved-fee "$transfer_path" 's/guard reviewed.approvedFee == fee.limit else/guard !reviewed.approvedFee.isEmpty else/' "fee and spendable balance"
+reject_change no-spendable "$transfer_path" 's/try await verifySpendableXor(context/try await unchecked(context/' "fee and spendable balance"
+reject_change no-prefix "$client_path" 's/identity.networkPrefix == ledger.prefix/true/' "settlement guard"
+reject_change no-genesis "$client_path" 's/identity.networkID == ledger.genesis/true/' "settlement guard"
+reject_change ignore-receipt "$client_path" 's/guard NativeXorTransfer.matchesReceipt(/guard ignoreReceipt(/' "settlement guard"
+reject_change skip-receipt-save "$client_path" 's/\.saveReceipt(/.ignoreReceipt(/' "settlement guard"
+reject_change no-receipt-on-retry "$client_path" 's/entrypoint: entry.entrypoint/entrypoint: hash/' "settlement guard"
+reject_change bypass-verified-application "$client_path" 's/applied: true/applied: false/' "settlement guard"
+reject_change forget-applied "$client_path" 's/entry.appliedWithoutReceipt = true/entry.appliedWithoutReceipt = false/' "settlement guard"
+reject_change overwrite-reservation "$client_path" 's/\.withoutOverwriting/.atomic/' "settlement guard"
+reject_change return-pending-hash "$client_path" 's/return try await waitForSettlement(previous, origin: identity.ledger.origin, key: key)/return previous/' "settlement guard"
+reject_change unconfirmed "$client_path" 's/return try await waitForSettlement(hash, origin: ledger.origin, key: key)/return hash/' "settlement guard"
+reject_change allow-local "$client_path" 's/response.scope == "global"/response.scope == "local"/' "settlement guard"
+reject_change wrong-hash "$client_path" 's/reported: response.hash/reported: hash/' "settlement guard"
+reject_change allow-cache "$client_path" 's/response.resolvedFrom == "state"/response.resolvedFrom == "cache"/' "settlement guard"
+reject_change no-height "$client_path" 's/blockHeight ?? 0) > 0/blockHeight ?? 0) >= 0/' "settlement guard"
+reject_change signed-only "$codec_path" 's/matches(hash: hash, reported: entrypoint)/true/' "external receipt hash equality"
+reject_change ignore-signed "$codec_path" 's/matches(hash: hash, reported: signed)/true/' "external receipt hash equality"
+reject_change ignore-legacy "$codec_path" 's/matches(hash: hash, reported: legacy)/true/' "external receipt hash equality"
+reject_change forget-earlier-payment "$client_path" 's/existing(identity.earlierKey)/existing(identity.key)/' "settlement guard"
+reject_change ignore-node-model "$client_path" 's/try NativeXorTransfer.verify(ledger: ledger, capabilities: await nodeCapabilities(ledger))/_ = try await nodeCapabilities(ledger)/' "settlement guard"
+reject_change any-data-model "$codec_path" 's/data_model_version == ledger.dataModel.rawValue/data_model_version > 0/' "data model guard"
+reject_change payment-without-model "$codec_path" 's/try verifyReads(ledger: ledger, capabilities: capabilities)//' "data model guard"
+reject_change any-schema "$codec_path" 's/signed_transaction_schema_hash_hex == "7ab5ff9c572efb316deac478f19209c5"/signed_transaction_schema_hash_hex != ""/' "data model guard"
+reject_change pay-other-format "$codec_path" 's/guard Self.isPayable(recipient, on: ledger), /guard /' "data model guard"
+reject_change no-witness "$codec_path" 's/if ledger.dataModel == .committed { transaction.append/if false { transaction.append/' "data model guard"
+reject_change other-genesis fearless/Common/Model/IrohaAccountID.swift 's/4978D0BD/2536F596/' "pinned Taira genesis"
+reject_change ignore-format "$codec_path" 's/13579bdf/0123456789abcdef/' "external receipt hash equality"
+reject_change remove-negative-test fearlessTests/IrohaToriiClientTests.swift 's/testInvalidLocalTransactionHashDoesNotReachTorii/testRemoved/' "settlement test"
 
 fixture="$(new_fixture nexus-enabled)"
 node - "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift" <<'NODE'
@@ -272,9 +310,23 @@ NODE
 expect_failure "Nexus enabled" "$fixture" "Nexus registry default"
 
 fixture="$(new_fixture taira-route-drift)"
-sed -i.bak 's/chainId: "iroha3-taira"/chainId: "taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+sed -i.bak 's/id: "taira-testnet"/id: "taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
 rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
 expect_failure "Taira route drift" "$fixture" "Taira route label drifted"
+
+expect_manifest_failure "canonical-protocol-chain" "networkReadiness.protocolChainId" '"iroha3-taira"' "canonical protocol chain ID drifted"
+expect_manifest_failure "route-as-chain" "networkReadiness.routeLabelCurrentlyPassedAsSigningChainId" 'true' "route label must not be used as signing chain ID"
+expect_manifest_failure "asset-evidence" "networkReadiness.canonicalAssetEvidenceSha256" '"0000000000000000000000000000000000000000000000000000000000000000"' "canonical asset evidence digest drifted"
+
+fixture="$(new_fixture taira-protocol-chain-drift)"
+sed -i.bak 's/protocolChainId: "fc56984b-2be7-431d-840e-21514d1883f0"/protocolChainId: "iroha3-taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
+expect_failure "Taira protocol chain drift" "$fixture" "Taira protocol chain ID drifted"
+
+fixture="$(new_fixture taira-asset-scale-drift)"
+sed -i.bak 's/tairaNativeXorPrecision: UInt16 = 9/tairaNativeXorPrecision: UInt16 = 28/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
+expect_failure "Taira asset scale drift" "$fixture" "Taira canonical asset scale drifted"
 
 fixture="$(new_fixture app-minimum-lowered)"
 perl -0pi -e \

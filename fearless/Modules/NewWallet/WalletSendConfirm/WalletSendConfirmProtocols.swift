@@ -36,7 +36,8 @@ protocol WalletSendConfirmInteractorInputProtocol: AnyObject {
 }
 
 /// Production success routing invokes the callback only after the all-done controller has
-/// actually been presented. TON keeps its confirmed tombstone until this receipt boundary.
+/// actually been presented and can be read: with the app in front and unlocked. TON, Solana and
+/// Bitcoin keep a sent transfer's record until this receipt boundary.
 protocol WalletSendConfirmCompletionPresenting: AnyObject {
     func completeAfterPresentation(
         on view: ControllerBackedProtocol?,
@@ -85,6 +86,11 @@ protocol WalletSendConfirmScopeManaging: AnyObject {
     var hasOwnedRecoveryPresentation: Bool { get }
     func resumeSendReview()
     func suspendSendReview()
+}
+
+/// Keeps the user on the screen while a transfer is being sent.
+protocol WalletSendConfirmScreenHolding: AnyObject {
+    func holdScreen(_ isHeld: Bool)
 }
 
 protocol WalletSendConfirmAttemptManaging: AnyObject {

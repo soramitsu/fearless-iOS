@@ -28,6 +28,16 @@ final class TonTransferTransactionBuilderTests: XCTestCase {
         XCTAssertEqual(result.messageHashHex, "25bdaa831cfc4f67550585691850fcf10b52875682f431a97935346942af07b2")
     }
 
+    func testTestnetUsesFlaggedSenderAndRetainsRecipientBouncePolicy() throws {
+        let sender = try TonSwift.Address.parse(Self.sender).toString(testOnly: true, bounceable: false)
+        let recipient = try TonSwift.Address.parse(Self.recipient).toString(testOnly: true, bounceable: true)
+        let signed = try build(request: makeRequest(network: .testnet, senderAddress: sender, recipientAddress: recipient))
+        XCTAssertEqual(signed.walletAddress, sender)
+        XCTAssertTrue(try TonTransferTransactionBuilder.requiredBounceFlag(forRecipientAddress: recipient, network: .testnet))
+        XCTAssertThrowsError(try TonTransferTransactionBuilder.requiredBounceFlag(forRecipientAddress: recipient))
+        XCTAssertThrowsError(try build(request: makeRequest(network: .testnet)))
+    }
+
     func testSequenceZeroIncludesStateInitAndProducesStableDeploymentMessage() throws {
         let result = try build(
             request: makeRequest(sequenceNumber: 0, comment: nil)
@@ -109,7 +119,7 @@ final class TonTransferTransactionBuilderTests: XCTestCase {
         XCTAssertFalse(result.boc.isEmpty)
     }
 
-    func testRejectsUnsupportedJettonAndTestnetScopeBeforeKeyOrAddressParsing() {
+    func testRejectsUnsupportedJettonsBeforeKeyOrAddressParsing() {
         assertError(
             .unsupportedAsset,
             request: makeRequest(
@@ -122,6 +132,7 @@ final class TonTransferTransactionBuilderTests: XCTestCase {
         assertError(
             .unsupportedNetwork,
             request: makeRequest(
+                asset: .jetton(masterAddress: "unsupported"),
                 network: .testnet,
                 senderAddress: "malformed-sender",
                 recipientAddress: "malformed-recipient"
@@ -647,6 +658,7 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertNotNil(try journal.load(senderRaw: quote.identity.sender))
 
         let blockedRemote = FakeRemote()
+        blockedRemote.walletState = quote.walletState
         blockedRemote.reconciliation = .notFound
         let blockedError = await sendError(
             quotedService: TonSendService(
@@ -659,7 +671,7 @@ final class TonSendServiceTests: XCTestCase {
         )
         XCTAssertEqual(unknownOutcomeHash(blockedError), firstHash)
         XCTAssertEqual(blockedRemote.reconciledBocs.count, 3)
-        XCTAssertTrue(blockedRemote.callOrder.isEmpty)
+        XCTAssertEqual(blockedRemote.callOrder, ["walletState"])
         XCTAssertTrue(blockedRemote.broadcastBocs.isEmpty)
         XCTAssertNotNil(try journal.load(senderRaw: quote.identity.sender))
 
@@ -766,6 +778,7 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertNotEqual(quoteA.quoteIDHex, quoteB.quoteIDHex)
 
         let recoveryRemote = FakeRemote()
+        recoveryRemote.walletState = quoteA.walletState
         recoveryRemote.reconciliation = .notFound
         let recoveryService = TonSendService(
             remote: recoveryRemote,
@@ -827,11 +840,13 @@ final class TonSendServiceTests: XCTestCase {
 
         let recoveryRemote = FakeRemote()
         recoveryRemote.reviewedSignedOperationOrigin = nil
+        recoveryRemote.walletState = fixture.pending.walletState
         recoveryRemote.reconciliation = .notFound
+        // Past its time, and still within the minute that the phone's clock may be ahead.
         let recoveryService = TonSendService(
             remote: recoveryRemote,
             pendingCoordinator: fixture.coordinator,
-            clock: { Self.now + 1_000 }
+            clock: { fixture.pending.message.validUntil + 30 }
         )
         let differentRequest = makeRequest(amountNanotons: "100000001")
         let untrusted = await sendError(
@@ -867,7 +882,7 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertEqual(identity, fixture.quote.identity)
         XCTAssertEqual(hash, fixture.hash)
         XCTAssertTrue(try XCTUnwrap(fixture.journal.load(senderRaw: fixture.quote.identity.sender)).confirmed)
-        XCTAssertTrue(recoveryRemote.callOrder.isEmpty)
+        XCTAssertEqual(recoveryRemote.callOrder, ["walletState"])
         XCTAssertTrue(recoveryRemote.emulatedBocs.isEmpty)
         XCTAssertTrue(recoveryRemote.broadcastBocs.isEmpty)
     }
@@ -944,7 +959,7 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertTrue(remote.broadcastBocs.isEmpty)
     }
 
-    func testUnsupportedJettonAndTestnetFailBeforeAnyRemoteCall() async {
+    func testUnsupportedJettonAndMismatchedTestnetEndpointFailBeforeAnyRemoteCall() async {
         let jettonRemote = FakeRemote()
         let jettonError = await sendError(
             service: makeService(remote: jettonRemote),
@@ -958,7 +973,7 @@ final class TonSendServiceTests: XCTestCase {
             service: makeService(remote: testnetRemote),
             request: makeRequest(network: .testnet)
         )
-        XCTAssertEqual(testnetError as? TonTransferTransactionBuilderError, .unsupportedNetwork)
+        XCTAssertEqual(testnetError as? TonSendServiceError, .untrustedFeeQuoteEndpoint)
         XCTAssertTrue(testnetRemote.callOrder.isEmpty)
     }
 
@@ -1446,7 +1461,7 @@ final class TonSendServiceTests: XCTestCase {
         ]
 
         func acceptsExecution(_ values: [Bool]) -> Bool {
-            TonEmulationPolicy.acceptsExecution(
+            TonEmulationPolicy.acceptsExecution(.init(
                 transactionSucceeded: values[0],
                 transactionAborted: values[1],
                 transactionDestroyed: values[2],
@@ -1466,7 +1481,7 @@ final class TonSendServiceTests: XCTestCase {
                 outMessageCountIsOne: values[16],
                 inboundMessageMatches: values[17],
                 outboundMessageMatches: values[18]
-            )
+            ))
         }
 
         XCTAssertTrue(acceptsExecution(safeExecution))
@@ -1773,7 +1788,7 @@ final class TonSendServiceTests: XCTestCase {
             } catch {
                 XCTAssertEqual(
                     error as? TonTransferRemoteError,
-                    .unsupportedAccountState,
+                    .transferNotAccepted,
                     name
                 )
             }

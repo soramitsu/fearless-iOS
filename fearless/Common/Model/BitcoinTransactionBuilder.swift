@@ -35,6 +35,7 @@ enum BitcoinTransactionBuilder {
             feeSats: feeSats,
             feeRateSatPerVbyte: feeRateSatPerVbyte,
             inputCount: normalizedInputs.count,
+            scriptBytes: normalizedInputs.reduce(0) { $0 + $1.scriptSigBytes },
             outputCount: normalizedOutputs.count + (changeAddress == nil ? 0 : 1)
         )
         let change = inputTotal - outputTotal - fee
@@ -82,23 +83,7 @@ enum BitcoinTransactionBuilder {
                 throw BitcoinTransactionError.invalidDerivationPath
             }
 
-            let witnessScript = try p2wpkhOutputScript(fromAddress: key.address)
-
-            if let address = input.address, address.lowercased() != key.address.lowercased() {
-                throw BitcoinTransactionError.utxoAddressMismatch
-            }
-            if let scriptPubKey = input.scriptPubKey, scriptPubKey.lowercased() != witnessScript.hexString {
-                throw BitcoinTransactionError.utxoScriptMismatch
-            }
-
-            return BitcoinSigningInput(
-                privateKey: key.privateKey,
-                publicKey: key.publicKey,
-                scriptCode: try p2wpkhScriptCode(fromWitnessScript: witnessScript),
-                txid: input.txid,
-                valueSats: input.valueSats,
-                vout: input.vout
-            )
+            return try signingInput(input, key: key, network: network)
         }
         let serializedOutputs = try finalOutputs.map {
             BitcoinSerializedOutput(script: try outputScript(for: $0.address, network: network), valueSats: $0.valueSats)
@@ -148,6 +133,39 @@ enum BitcoinTransactionBuilder {
         }
 
         return trimmedAddress.lowercased()
+    }
+
+    private static func signingInput(
+        _ input: BitcoinSpendableUtxo,
+        key: BitcoinKeyDerivation.DerivedKey,
+        network: BitcoinKeyDerivation.Network
+    ) throws -> BitcoinSigningInput {
+        guard let child = try? BitcoinKeyDerivation.Purpose.spendingPath(key.derivationPath, network: network) else {
+            throw BitcoinTransactionError.invalidDerivationPath
+        }
+        let native = try BitcoinKeyDerivation.address(fromPublicKey: key.publicKey, network: network)
+        let witnessScript = try p2wpkhOutputScript(fromAddress: native)
+        let wrapped = child.purpose == .wrapped
+        let expected = key.address
+        if wrapped {
+            guard input.address == expected else { throw BitcoinTransactionError.utxoAddressMismatch }
+        } else if let address = input.address, address.lowercased() != expected {
+            throw BitcoinTransactionError.utxoAddressMismatch
+        }
+        let lockingScript = try outputScript(for: expected, network: network)
+        if let scriptPubKey = input.scriptPubKey, scriptPubKey.lowercased() != lockingScript.hexString {
+            throw BitcoinTransactionError.utxoScriptMismatch
+        }
+
+        return BitcoinSigningInput(
+            privateKey: key.privateKey,
+            publicKey: key.publicKey,
+            scriptSig: wrapped ? Data([0x16]) + witnessScript : Data(),
+            scriptCode: try p2wpkhScriptCode(fromWitnessScript: witnessScript),
+            txid: input.txid,
+            valueSats: input.valueSats,
+            vout: input.vout
+        )
     }
 
     private static func normalizeInputs(_ inputs: [BitcoinSpendableUtxo]) throws -> [BitcoinSpendableUtxo] {
@@ -230,6 +248,7 @@ enum BitcoinTransactionBuilder {
         feeSats: Int64?,
         feeRateSatPerVbyte: Double?,
         inputCount: Int,
+        scriptBytes: Int,
         outputCount: Int
     ) throws -> Int64 {
         if let feeSats {
@@ -251,7 +270,8 @@ enum BitcoinTransactionBuilder {
             throw BitcoinTransactionError.invalidFeeRate
         }
 
-        return Int64(ceil(Double(try estimateP2wpkhTransactionVSize(inputCount: inputCount, outputCount: outputCount)) * feeRateSatPerVbyte))
+        let baseSize = try estimateP2wpkhTransactionVSize(inputCount: inputCount, outputCount: outputCount)
+        return Int64(ceil(Double(baseSize + scriptBytes) * feeRateSatPerVbyte))
     }
 
     private static func signP2wpkhInput(
@@ -362,7 +382,7 @@ enum BitcoinTransactionBuilder {
 
     private static func serializeInput(_ input: BitcoinSigningInput) throws -> Data {
         var serialized = try serializeOutpoint(input)
-        serialized.append(varSlice(Data()))
+        serialized.append(varSlice(input.scriptSig))
         serialized.append(uint32LE(defaultSequence))
 
         return serialized
@@ -596,6 +616,7 @@ enum BitcoinTransactionError: Error, Equatable {
 private struct BitcoinSigningInput {
     let privateKey: Data
     let publicKey: Data
+    let scriptSig: Data
     let scriptCode: Data
     let txid: String
     let valueSats: Int64

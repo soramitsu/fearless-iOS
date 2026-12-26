@@ -1,9 +1,9 @@
 import Foundation
 
 /// A signed Solana transaction the wallet handed to the cluster. While it exists the wallet
-/// signs nothing new for this wallet and network: a retry after a lost reply would otherwise
-/// sign a second transaction with a fresh blockhash, and both could land. A Solana transaction
-/// using a recent blockhash needs independent expiry evidence from that signed hash and
+/// signs nothing new for this account and network, in any wallet: a retry after a lost reply
+/// would otherwise sign a second transaction with a fresh blockhash, and both could land. A
+/// Solana transaction using a recent blockhash needs independent expiry evidence from that signed hash and
 /// fresh finalized observations; the stored height alone cannot establish that outcome.
 /// An unreadable or unbound record cannot establish it either. It holds the signed transaction (public
 /// once broadcast) and never key material.
@@ -14,7 +14,7 @@ struct SolanaPendingBroadcast: Codable, Equatable {
     let transactionBase64: String
     let lastValidBlockHeight: Int64
     let createdAt: Date
-    /// The user was told the transfer was sent (a node accepted it) before it was confirmed.
+    /// The user has seen that the transfer was sent (a node accepted it) before it was confirmed.
     var reportedAsSent: Bool
     /// Missing on historical records. Never infer it from the currently selected endpoint.
     let genesisHash: String?
@@ -44,11 +44,24 @@ struct SolanaPendingBroadcast: Codable, Equatable {
         self.blockhashContextSlot = blockhashContextSlot
     }
 
+    /// The wallet and network it is filed under. Its account is the fee payer of the signed bytes.
+    var scope: SolanaPendingBroadcastScope {
+        SolanaPendingBroadcastScope(walletId: walletId, chainId: chainId)
+    }
+
+    /// The account that signs first and pays, read from the signed bytes.
+    var payer: String? {
+        Self.payer(ofTransaction: transactionBase64)
+    }
+
+    static func payer(ofTransaction base64: String) -> String? {
+        try? SolanaTransactionSigner.parseSerializedTransaction(base64: base64).accountKeys.first
+    }
+
     /// The height is not covered by the signature. This only rejects impossible values;
     /// a positive stored height is not independently proven expiry information.
     func validatedTransaction(for scope: SolanaPendingBroadcastScope) throws -> ParsedSolanaTransaction {
-        guard SolanaPendingBroadcastScope(walletId: walletId, chainId: chainId) == scope,
-              lastValidBlockHeight >= 0 else {
+        guard self.scope == scope, lastValidBlockHeight >= 0 else {
             throw SolanaPendingBroadcastStoreError.invalidRecord
         }
         return try SolanaTransactionSigner.verifySerializedTransaction(
@@ -57,7 +70,8 @@ struct SolanaPendingBroadcast: Codable, Equatable {
     }
 }
 
-/// One wallet on one Solana network; chain aliases resolve to the same scope.
+/// One wallet on one Solana network; chain aliases resolve to the same scope. It says where a
+/// record is filed. What a record holds is its account, in every wallet that has it.
 struct SolanaPendingBroadcastScope: Hashable {
     let walletId: String
     let chainId: String
@@ -88,6 +102,10 @@ protocol SolanaPendingBroadcastStoring: AnyObject {
     func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast?
     func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws
     func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot?
+    /// Every payment that holds `payer` on the scope's network: the one filed under the scope, then
+    /// the ones other wallets filed for the same account, oldest first. Each stays where it is.
+    func heldSnapshots(for scope: SolanaPendingBroadcastScope, payer: String) throws -> [SolanaPendingBroadcastSnapshot]
+    /// Refuses while any payment holds the record's account.
     func admit(
         _ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope
     ) throws -> SolanaPendingBroadcastSnapshot
@@ -104,6 +122,12 @@ extension SolanaPendingBroadcastStoring {
     func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
         guard readState(for: scope) == .absent else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
         return nil
+    }
+
+    func heldSnapshots(
+        for scope: SolanaPendingBroadcastScope, payer _: String
+    ) throws -> [SolanaPendingBroadcastSnapshot] {
+        try snapshot(for: scope).map { [$0] } ?? []
     }
 
     func admit(
@@ -211,6 +235,61 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         }
     }
 
+    func heldSnapshots(
+        for scope: SolanaPendingBroadcastScope, payer: String
+    ) throws -> [SolanaPendingBroadcastSnapshot] {
+        try acquireJournal().withSession { session in
+            let own = try snapshotLocked(for: scope, state: session.state(for: scope))
+            return try (own.map { [$0] } ?? []) + heldByOtherWallets(than: scope, payer: payer, session: session)
+        }
+    }
+
+    /// Which account a record belongs to is read from its signed bytes, before its history is
+    /// opened, so a wallet with another account is neither read as a hold nor touched. A record
+    /// of this account that can't be read holds it like one filed under this wallet does. One whose
+    /// bytes name no account holds only the wallet it is filed under.
+    private func heldByOtherWallets(
+        than scope: SolanaPendingBroadcastScope,
+        payer: String,
+        session: SolanaPendingBroadcastJournal.Session
+    ) throws -> [SolanaPendingBroadcastSnapshot] {
+        try Set(session.scopes(on: scope.chainId) + preferenceScopes(on: scope.chainId))
+            .subtracting([scope])
+            .filter { try retainedValues(for: $0, session: session).contains { Self.payer(of: $0) == payer } }
+            .sorted { $0.walletId < $1.walletId }
+            .compactMap { try snapshotLocked(for: $0, state: session.state(for: $0)) }
+            .filter { $0.record.payer == payer }
+            .sorted { $0.record.createdAt < $1.record.createdAt }
+    }
+
+    private func retainedValues(
+        for scope: SolanaPendingBroadcastScope,
+        session: SolanaPendingBroadcastJournal.Session
+    ) throws -> [Data] {
+        let preferences = [Self.key(for: scope), Self.archiveKey(for: scope)].compactMap(userDefaults.data(forKey:))
+        return try preferences + session.retainedValues(for: scope)
+    }
+
+    /// Wallets whose record an earlier version left in the preferences alone.
+    private func preferenceScopes(on chainId: String) -> [SolanaPendingBroadcastScope] {
+        let suffix = ":" + chainId
+        return userDefaults.dictionaryRepresentation().keys.compactMap { key in
+            guard key.hasSuffix(suffix),
+                  let prefix = [Self.keyPrefix + ":", Self.unreadableKeyPrefix + ":"].first(where: key.hasPrefix),
+                  key.count > prefix.count + suffix.count else { return nil }
+            return SolanaPendingBroadcastScope(
+                walletId: String(key.dropFirst(prefix.count).dropLast(suffix.count)), chainId: chainId
+            )
+        }
+    }
+
+    /// The account that pays, whatever else of the record is damaged.
+    private static func payer(of value: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: value) as? [String: Any],
+              let transaction = object["transactionBase64"] as? String else { return nil }
+        return SolanaPendingBroadcast.payer(ofTransaction: transaction)
+    }
+
     private func snapshotLocked(
         for scope: SolanaPendingBroadcastScope,
         state: SolanaPendingBroadcastJournal.State
@@ -263,7 +342,8 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         throw SolanaPendingBroadcastStoreError.unreadableRecord
     }
 
-    /// Insert only. An existing valid payment is just as authoritative as unreadable data.
+    /// Insert only. An existing valid payment is just as authoritative as unreadable data, and
+    /// one that another wallet filed for this account as much as this wallet's own.
     func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws {
         _ = try admit(record, for: scope)
     }
@@ -272,9 +352,13 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         _ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope
     ) throws -> SolanaPendingBroadcastSnapshot {
         let data = try Self.encoder.encode(record)
-        _ = try record.validatedTransaction(for: scope)
-        return try acquireJournal().withState(for: scope) { state in
-            guard try snapshotLocked(for: scope, state: state) == nil else {
+        guard let payer = try record.validatedTransaction(for: scope).accountKeys.first else {
+            throw SolanaPendingBroadcastStoreError.invalidRecord
+        }
+        return try acquireJournal().withSession { session in
+            let state = try session.state(for: scope)
+            guard try snapshotLocked(for: scope, state: state) == nil,
+                  try heldByOtherWallets(than: scope, payer: payer, session: session).isEmpty else {
                 throw SolanaPendingBroadcastStoreError.existingRecord
             }
             let key = Self.key(for: scope)
@@ -322,10 +406,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         scope: SolanaPendingBroadcastScope,
         state: SolanaPendingBroadcastJournal.State
     ) throws -> Bool {
-        let expectedScope = SolanaPendingBroadcastScope(
-            walletId: expected.record.walletId, chainId: expected.record.chainId
-        )
-        guard expectedScope == scope,
+        guard expected.record.scope == scope,
               let current = try snapshotLocked(for: scope, state: state) else { return false }
         return current.bytes == expected.bytes && current.revision == expected.revision
     }
@@ -357,40 +438,80 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     }()
 }
 
-/// One transferable attempt per wallet/network. The monitor is never held over RPC awaits.
+/// The account that signs and pays, on one network, whichever wallet it is used from.
+struct SolanaSendingAccount: Hashable {
+    let chainId: String
+    let address: String
+
+    init(chainId: String, address: String) {
+        self.chainId = SolanaPendingBroadcastScope(walletId: "", chainId: chainId).chainId
+        self.address = address
+    }
+}
+
+/// What this run of the app learned about payments and has told a screen, but not yet seen the user
+/// told. It is kept in memory only: after a restart the next transfer looks the payment up again.
+final class SolanaUnseenResults {
+    enum Result {
+        /// It landed, or no node can show any more whether it did. Nothing further will be learned.
+        case settled
+        /// A node accepted it and it is on its way.
+        case accepted
+    }
+
+    static let shared = SolanaUnseenResults()
+
+    private let lock = NSLock()
+    private var results: [String: Result] = [:]
+
+    func note(_ result: Result, for signature: String) {
+        lock.withLock { results[signature] = result }
+    }
+
+    func result(for signature: String) -> Result? {
+        lock.withLock { results[signature] }
+    }
+
+    func forget(_ signature: String) {
+        lock.withLock { results[signature] = nil }
+    }
+}
+
+/// One transferable attempt per account/network, so two wallets with the same account can't
+/// send at the same moment. The monitor is never held over RPC awaits.
 /// The exact token prevents an obsolete completion from releasing a newer attempt.
 final class SolanaSubmissionRegistry {
     static let shared = SolanaSubmissionRegistry()
 
     final class Attempt {
-        fileprivate let scope: SolanaPendingBroadcastScope
-        fileprivate init(scope: SolanaPendingBroadcastScope) {
-            self.scope = scope
+        fileprivate let account: SolanaSendingAccount
+        fileprivate init(account: SolanaSendingAccount) {
+            self.account = account
         }
     }
 
     private let lock = NSLock()
-    private var active: [SolanaPendingBroadcastScope: Attempt] = [:]
+    private var active: [SolanaSendingAccount: Attempt] = [:]
 
-    func begin(_ scope: SolanaPendingBroadcastScope) -> Attempt? {
+    func begin(_ account: SolanaSendingAccount) -> Attempt? {
         lock.lock()
         defer { lock.unlock() }
-        guard active[scope] == nil else { return nil }
-        let attempt = Attempt(scope: scope)
-        active[scope] = attempt
+        guard active[account] == nil else { return nil }
+        let attempt = Attempt(account: account)
+        active[account] = attempt
         return attempt
     }
 
-    func owns(_ attempt: Attempt, scope: SolanaPendingBroadcastScope) -> Bool {
+    func owns(_ attempt: Attempt, account: SolanaSendingAccount) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return attempt.scope == scope && active[scope] === attempt
+        return attempt.account == account && active[account] === attempt
     }
 
     func end(_ attempt: Attempt) {
         lock.lock()
         defer { lock.unlock() }
-        guard active[attempt.scope] === attempt else { return }
-        active.removeValue(forKey: attempt.scope)
+        guard active[attempt.account] === attempt else { return }
+        active.removeValue(forKey: attempt.account)
     }
 }

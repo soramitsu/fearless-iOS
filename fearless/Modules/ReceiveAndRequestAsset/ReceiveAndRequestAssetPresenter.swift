@@ -21,6 +21,16 @@ final class ReceiveAndRequestAssetPresenter {
         static let qrSize = CGSize(width: 240, height: 240)
     }
 
+    /// NumberFormatter alone can drop the last digits of an 18-decimal token.
+    private final class RequestAmountFormatter: NumberFormatter, @unchecked Sendable {
+        override func string(from number: NSNumber) -> String? {
+            let style = Decimal.FormatStyle(locale: locale)
+                .precision(.fractionLength(0 ... maximumFractionDigits))
+                .rounded(rule: .down)
+            return number.decimalValue.formatted(style)
+        }
+    }
+
     // MARK: Private properties
 
     private weak var view: ReceiveAndRequestAssetViewInput?
@@ -82,7 +92,7 @@ final class ReceiveAndRequestAssetPresenter {
 
     private func provideAssetVewModel() {
         let balance = getBalance()
-        let inputAmount = inputResult?.absoluteValue(from: balance) ?? 0.0
+        let inputAmount = requestAmount(from: balance) ?? 0.0
         let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, chainAsset: chainAsset)
 
         let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
@@ -95,13 +105,33 @@ final class ReceiveAndRequestAssetPresenter {
         view?.didReceive(assetBalanceViewModel: viewModel)
     }
 
-    func provideInputViewModel() {
-        let balance = getBalance()
-        let inputAmount = inputResult?.absoluteValue(from: balance)
+    private var isBokolo: Bool {
+        chainAsset.asset.currencyId == BokoloConstants.bokoloCashAssetCurrencyId
+    }
 
-        let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, chainAsset: chainAsset)
-        let inputViewModel = balanceViewModelFactory.createBalanceInputViewModel(inputAmount)
-            .value(for: selectedLocale)
+    private var requestPrecision: Int {
+        isBokolo ? 2 : Int(chainAsset.asset.precision)
+    }
+
+    /// A percentage may produce part of a base unit. Quote, display and encode the same amount.
+    private func requestAmount(from balance: Decimal) -> Decimal? {
+        guard var amount = inputResult?.absoluteValue(from: balance) else { return nil }
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &amount, requestPrecision, isBokolo ? .plain : .down)
+        return rounded
+    }
+
+    func provideInputViewModel() {
+        let formatter = RequestAmountFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = selectedLocale
+        formatter.maximumFractionDigits = requestPrecision
+        let inputViewModel = AmountInputViewModel(
+            symbol: chainAsset.asset.symbolUppercased,
+            amount: requestAmount(from: getBalance()),
+            formatter: formatter,
+            precision: Int16(clamping: requestPrecision)
+        )
         view?.didReceive(amountInputViewModel: inputViewModel)
     }
 
@@ -175,15 +205,7 @@ final class ReceiveAndRequestAssetPresenter {
         guard let account = wallet.fetch(for: chainAsset.chain.accountRequest()) else {
             throw ChainAccountFetchingError.accountNotExists
         }
-        let balance = getBalance()
-        var inputAmount = inputResult?.absoluteValue(from: balance).stringWithPointSeparator
-        if
-            chainAsset.asset.currencyId == BokoloConstants.bokoloCashAssetCurrencyId,
-            var input = inputResult?.absoluteValue(from: balance) {
-            var drounded = Decimal()
-            NSDecimalRound(&drounded, &input, 2, .plain)
-            inputAmount = drounded.stringWithPointSeparator
-        }
+        let inputAmount = requestAmount(from: getBalance())?.stringWithPointSeparator
         return .addressInfo(SoraQRInfo(
             prefix: SubstrateQRConstants.prefix,
             address: address,
@@ -281,6 +303,7 @@ extension ReceiveAndRequestAssetPresenter: ReceiveAndRequestAssetViewOutput {
     func selectAmountPercentage(_ percentage: Float) {
         inputResult = .rate(Decimal(Double(percentage)))
         provideAssetVewModel()
+        provideInputViewModel()
         generateQR()
     }
 
@@ -301,13 +324,13 @@ extension ReceiveAndRequestAssetPresenter: ReceiveAndRequestAssetInteractorOutpu
                 return
             }
             let key = chainAsset.uniqueKey(accountId: accountId)
-            let previousAmount = inputResult?.absoluteValue(from: getBalance())
+            let previousAmount = requestAmount(from: getBalance())
             accountInfos[key] = accountInfo
             if self.chainAsset == chainAsset {
                 provideAssetVewModel()
                 provideInputViewModel()
                 if case .rate? = inputResult,
-                   previousAmount != inputResult?.absoluteValue(from: getBalance()) {
+                   previousAmount != requestAmount(from: getBalance()) {
                     generateQR()
                 }
             }

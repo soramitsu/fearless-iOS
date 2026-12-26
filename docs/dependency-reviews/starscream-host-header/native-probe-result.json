@@ -1,0 +1,20 @@
+{
+  "scope" : "Public read-only genesis requests using repaired Starscream transport",
+  "sourceCommit" : "28f5a6250dfde86e55d894fe184c846820003e2b",
+  "tests" : [
+    {
+      "durationMs" : 1413,
+      "endpoint" : "wss:\/\/asset-hub-westend-rpc.n.dwellir.com",
+      "genesis" : "0x67f9723393ef76214df0118c34bbbd3dbebc8ed46a10973a8c969d48fe7598c9",
+      "status" : "passed",
+      "upgraded" : true
+    },
+    {
+      "durationMs" : 1349,
+      "endpoint" : "wss:\/\/asset-hub-westend-rpc.n.dwellir.com:443",
+      "genesis" : "0x67f9723393ef76214df0118c34bbbd3dbebc8ed46a10973a8c969d48fe7598c9",
+      "status" : "passed",
+      "upgraded" : true
+    }
+  ]
+}

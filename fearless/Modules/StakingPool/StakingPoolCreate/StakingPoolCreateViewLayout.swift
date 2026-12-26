@@ -104,9 +104,7 @@ final class StakingPoolCreateViewLayout: UIView {
     }
 
     func bind(viewModel: StakingPoolCreateViewModel) {
-        if let poolId = viewModel.poolId {
-            poolIdView.text = "\(poolId)"
-        }
+        poolIdView.text = viewModel.poolId.map { "\($0)" }
         depositorView.text = viewModel.depositor
         rootAccountView.subtitle = viewModel.root
         nominatorView.subtitle = viewModel.naminator

@@ -1,0 +1,12 @@
+{
+  "argv": [
+    "swift",
+    "run",
+    "--scratch-path",
+    "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/starscream-native-host-probe-one/build",
+    "Probe",
+    "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/starscream-native-host-probe-one/probe-result.json"
+  ],
+  "cwd": "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/starscream-native-host-probe-one",
+  "sourceCommit": "28f5a6250dfde86e55d894fe184c846820003e2b"
+}

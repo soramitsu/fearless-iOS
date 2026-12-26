@@ -7,8 +7,7 @@ Every statement here is covered by a test named below.
 
 ## Recipients
 
-The wallet's own coins are native SegWit (BIP84, `bc1q…`). It pays every standard address
-type in use (`BitcoinAddressSupport`):
+The wallet generates native SegWit addresses (BIP84). The table shows supported recipients.
 
 | Type | Mainnet | Testnet | Output size | Smallest amount |
 |---|---|---|---|---|
@@ -28,6 +27,23 @@ Change always returns to the wallet's own `bc1q…` address.
 
 Tests: `BitcoinAddressSupportTests` (BIP173/BIP350 vectors, scripts, dust limits, signed
 outputs), `BitcoinLocalChainE2ETests.testEveryPayableAddressType_receivesTheExactAmountAtTheQuotedFee`.
+
+## Recovering wrapped SegWit coins
+
+In Wallet Details, open the Bitcoin network's actions and select **Find older Bitcoin (BIP49)**.
+Confirm to scan account zero on the selected network. The public indexer can link the
+additional addresses to the wallet. Each receive and change branch has its own gap limit.
+The app keeps the public recovery descriptor on this device for the selected wallet,
+network and displayed account. **Stop including older Bitcoin addresses** removes it.
+New deposits and change continue to use native SegWit.
+
+A payment can combine native coins and P2SH-wrapped P2WPKH coins. Each wrapped input
+adds 23 virtual bytes for the pushed witness program. An account change invalidates a
+pending fee review. The app checks the recovery public key against the signing root
+before spending. Other P2SH scripts and other BIP49 accounts are outside this scan.
+
+Coverage includes `BitcoinAccountDescriptorTests`, `BitcoinTransactionBuilderTests` and
+`BitcoinLocalChainE2ETests.testWrappedRecoverySpendsBothBranchesAndNativeCoinAndMinesWithReviewedFee`.
 
 ## Fee
 
@@ -83,26 +99,47 @@ Each broadcast attempt is classified:
   electrs answers it with `{"confirmed":false}` for a transaction it has never seen). Found:
   success. Not found: "Transfer status is unknown", and the record stays.
 
-While a record exists, `submit` builds and signs nothing. It first asks the indexers what
-happened, using only lookups:
+While a record exists, `submit` builds and signs nothing for that account, in whichever wallet
+the transfer was recorded. It first asks the indexers what happened, using only lookups:
 
-- the transaction (or one it replaced) is known → the record is cleared and the user is told
-  the earlier transfer was sent; nothing new is sent;
+- the transaction (or one it replaced) is known → the user is told the earlier transfer was
+  sent, and nothing new is sent;
 - one of its coins was spent by another confirmed transaction → it can never confirm; the
-  record is cleared and the new transfer proceeds;
+  record is cleared and the new transfer proceeds, unless a transfer it replaced can still
+  confirm (below);
 - otherwise the user sees "An earlier transfer is unresolved" with **Retry the earlier
   transfer** (the same signed bytes again; the same txid, so it can only be the one payment),
   **Replace it with this transfer** (the new transaction must spend every coin of the
   earlier one, so the network can confirm at most one of them; its fee is quoted again
   before Confirm), and **Copy transaction ID**.
 
+The record of a transfer that reached the network, just now or earlier, is cleared when the user
+has seen that: the receipt is on screen, with the app in front and unlocked, or the sheet about
+it was closed (`acknowledgeSubmittedTransfer`). If the app was closed before that, or locked itself,
+which closes the receipt, the next transfer tells it and stops once. While a transfer is being sent,
+the screen can't be swiped away.
+
+A replacement spends every coin of the transfers it replaces, so it settles them when it
+lands. The reverse does not hold: a coin that kills the replacement may be one the replaced
+transfer never spent. The replacement's record therefore keeps the replaced transfers whole.
+When the replacement can't confirm, each of them is recorded again where it was filed and looked
+up by itself; when one of them is the one that landed, those that share no coin with it are. They
+are written before the replacement's record goes, so a crash in between can only leave more
+held. The next payment then has to exclude them like any other unresolved transfer. A record of
+an earlier version (before 4.2.5) names the replaced transfers without their coins: it stays for
+them with the coins that are left, until one of them shows up, every coin is spent elsewhere, or
+the user replaces it, which spends all the coins left.
+
 There is no time limit after which a record is forgotten: a transaction can stay in mempools
 for two weeks, and forgetting it would reopen the double payment. A record that cannot be
 decoded is moved aside (`bitcoin.pending_broadcast.unreadable:…`), never deleted, and does not
-block the wallet. One transfer per wallet and network is in flight at a time.
+block the wallet. One transfer per account and network is in flight at a time.
 
 Tests: `BitcoinBroadcastAmbiguityTests` (including the audit's case
-`testReplyLostAfterTheNodeAcceptedIt_thenASecondConfirmNeverSpendsOtherCoins`),
+`testReplyLostAfterTheNodeAcceptedIt_thenASecondConfirmNeverSpendsOtherCoins` and
+`testReplacement_whenItDiesByACoinTheReplacedTransferDidNotSpend_thenTheNextPaymentExcludesThatTransfer`,
+and `testSentTransfer_whenItsReceiptNeverAppears_thenTheNextConfirmSaysSoAndSendsNothing`),
+`BitcoinReplacedTransferRecordTests`,
 `SendDependencyErrorSurfacingTests.testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry`
 and the other Bitcoin sheet tests, and on regtest
 `testAmbiguousBroadcast_whenTheNodeTookItAndTheReplyWasLost_thenNoSecondPaymentIsEverBuilt`,

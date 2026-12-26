@@ -109,6 +109,7 @@ final class StakingRedeemConfirmationViewFactory: StakingRedeemConfirmationViewF
             cryptoType: accountResponse.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 

@@ -44,7 +44,7 @@ extension SelectValidatorsConfirmPoolExistingViewModelFactory: SelectValidatorsC
         viewModelState: SelectValidatorsConfirmViewModelState
     ) -> LocalizableResource<[TitleIconViewModel]>? {
         guard
-            let viewModelState = viewModelState as? SelectValidatorsConfirmRelaychainExistingViewModelState,
+            let viewModelState = viewModelState as? SelectValidatorsConfirmPoolExistingViewModelState,
             let duration = viewModelState.stakingDuration
         else {
             return nil

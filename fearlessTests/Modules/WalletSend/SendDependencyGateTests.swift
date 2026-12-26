@@ -109,7 +109,11 @@ final class SendDependencyGateTests: XCTestCase {
             chain: chain,
             client: client,
             mnemonicProvider: mnemonicProvider,
-            sendGate: UniversalSendGate(policy: .production, remoteConfig: { remoteConfig.config })
+            sendGate: UniversalSendGate(policy: .production, remoteConfig: { remoteConfig.config }),
+            pendingStore: BitcoinPendingBroadcastStore(
+                userDefaults: try XCTUnwrap(UserDefaults(suiteName: "SendDependencyGateTests.\(UUID().uuidString)")),
+                logger: nil
+            )
         )
         let transfer = Self.bitcoinTransfer(chain: chain)
 
@@ -133,12 +137,16 @@ final class SendDependencyGateTests: XCTestCase {
         let wallet = try Self.walletWithBitcoinAccount()
         let chain = Self.chain(chainId: UniversalWalletRegistry.bitcoinMainnet.chainId, asset: Self.btcAsset)
         let client = BitcoinIndexerClientSpy()
+        let suite = "SendDependencyGateTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let service = BitcoinTransferService(
             wallet: wallet,
             chain: chain,
             client: client,
             mnemonicProvider: CountingMnemonicProvider(mnemonic: Self.mnemonic),
-            sendGate: UniversalSendGate(policy: .production, remoteConfig: { .defaultConfig })
+            sendGate: UniversalSendGate(policy: .production, remoteConfig: { .defaultConfig }),
+            pendingStore: BitcoinPendingBroadcastStore(userDefaults: defaults, logger: nil)
         )
         let transfer = Self.bitcoinTransfer(chain: chain)
 
@@ -404,6 +412,13 @@ private final class SolanaRpcClientSpy: SolanaRpcClientProtocol {
         throw SolanaRpcClientSpyError.unexpectedCall
     }
 
+    func tokenPaymentAccounts(
+        mint: String, sources: [String], destination: String, rpcURL: String?
+    ) async throws -> SolanaTokenPaymentAccounts {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
+
     func accountExists(address _: String, commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> Bool {
         callCount += 1
         throw SolanaRpcClientSpyError.unexpectedCall
@@ -493,6 +508,7 @@ final class SendLocalChainE2ETests: XCTestCase {
 
         let quotedFee = try await service.estimateFee(for: transfer)
         let txid = try await service.submit(transfer: transfer)
+        _ = await service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
 
         let mempool = try await esplora.mempool()
         XCTAssertTrue(mempool.contains(txid))
@@ -554,6 +570,7 @@ final class SendLocalChainE2ETests: XCTestCase {
         let quotedFee = try await service.estimateFee(for: transfer)
         let signature = try await service.submit(transfer: transfer)
         try await validator.waitUntilConfirmed(signature)
+        _ = await service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
 
         let senderAfter = try await validator.balance(of: sender.address)
         let recipientAfter = try await validator.balance(of: recipient.address)
@@ -782,6 +799,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let quotedFee = try await context.service.estimateFee(for: transfer)
         let signature = try await context.service.submit(transfer: transfer)
         try await validator.waitUntilConfirmed(signature)
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
 
         // 5,000 lamports per signature plus ceil(2,000 units x 1,000 micro-lamports) = 2.
         XCTAssertEqual(quotedFee, BigUInt(5002))
@@ -833,9 +851,18 @@ final class SolanaLocalChainE2ETests: XCTestCase {
     }
 
     func testSplSend_opensTheRecipientsTokenAccountOnceAndRefusesTokenAccountRecipients() async throws {
+        try await checkTokenSend(.splToken)
+    }
+
+    func testPlainToken2022Send_opensImmutableOwnerAccountOnceAndReusesIt() async throws {
+        try await checkTokenSend(.token2022)
+    }
+
+    private func checkTokenSend(_ program: SolanaTokenProgram) async throws {
         let validator = try LocalSolanaValidator(rpcURL: localEndpoint("FEARLESS_E2E_SOLANA_RPC_URL"))
-        let mint = try localValue("FEARLESS_E2E_SOLANA_SPL_MINT")
-        let source = try localValue("FEARLESS_E2E_SOLANA_SPL_SOURCE")
+        let prefix = program == .splToken ? "FEARLESS_E2E_SOLANA_SPL" : "FEARLESS_E2E_SOLANA_TOKEN_2022"
+        let mint = try localValue(prefix + "_MINT")
+        let source = try localValue(prefix + "_SOURCE")
         let token = AssetModel(id: mint, name: "Local token", symbol: "LTK", precision: 6, currencyId: mint, isUtility: false, isNative: false)
         let context = try await makeContext(
             mnemonic: Self.splHolderMnemonic,
@@ -849,23 +876,29 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let recipientTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
             walletAddress: recipient,
             mintAddress: mint,
-            tokenProgram: .splToken
+            tokenProgram: program
         )
         let sourceBefore = try await validator.tokenBalance(of: source)
         let solBefore = try await validator.balance(of: context.address)
-        let rent = try await validator.rentExemptMinimum(dataLength: 165)
+        let rent = try await validator.rentExemptMinimum(dataLength: program == .splToken ? 165 : 170)
 
         // The app sees the holding through its own JSON-RPC balance reader.
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
             network: try validator.capturedNetwork()
         )
-        XCTAssertEqual(shown.tokenBalances.map(\.tokenAccountId), [source])
+        let sources = shown.tokenBalances.filter { $0.assetId == mint }.compactMap(\.tokenAccountId).sorted()
+        XCTAssertEqual(Set(sources).count, 3)
+        XCTAssertTrue(sources.contains(source))
+        let largest = try XCTUnwrap(sources.first)
 
         let first = Self.transfer(amount: 1_250_000, asset: token, recipient: recipient, chain: context.chain)
-        let firstFee = try await context.service.estimateFee(for: first)
+        let quote = try await context.service.estimateFeeQuote(for: first)
+        XCTAssertEqual(quote.accountCreationDeposit, BigUInt(UInt64(rent)))
+        let firstFee = quote.fee
         let firstSignature = try await context.service.submit(transfer: first)
         try await validator.waitUntilConfirmed(firstSignature)
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: firstSignature, transfer: first)
 
         // Network fee, ceil(100,000 units x 1,000 micro-lamports) = 100, and the new account's rent.
         XCTAssertEqual(firstFee, BigUInt(UInt64(5000 + 100 + rent)))
@@ -878,13 +911,18 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let secondFee = try await context.service.estimateFee(for: second)
         let secondSignature = try await context.service.submit(transfer: second)
         try await validator.waitUntilConfirmed(secondSignature)
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: secondSignature, transfer: second)
 
         XCTAssertEqual(secondFee, BigUInt(5000 + 40), "The account exists now: no rent, a smaller budget")
         let recipientAfterSecond = try await validator.tokenBalance(of: recipientTokenAccount)
-        let sourceAfter = try await validator.tokenBalance(of: source)
+        let sourceAfter = try await validator.tokenBalance(of: largest)
         let solAfterSecond = try await validator.balance(of: context.address)
         XCTAssertEqual(recipientAfterSecond, 1_500_000)
-        XCTAssertEqual(sourceAfter, sourceBefore - 1_500_000)
+        // Equal balances are ordered by address. Each of the first two payments
+        // can be covered by a single account, so they draw from different accounts.
+        XCTAssertEqual(sourceAfter, sourceBefore - 1_250_000)
+        let nextAfter = try await validator.tokenBalance(of: sources[1])
+        XCTAssertEqual(nextAfter, sourceBefore - 250_000)
         XCTAssertEqual(solAfterSecond, solAfterFirst - 5040)
 
         // A token account is not a wallet: tokens or SOL sent there are refused before signing.
@@ -908,6 +946,78 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let recipientUnchanged = try await validator.tokenBalance(of: recipientTokenAccount)
         XCTAssertEqual(signaturesAfter, signaturesBefore)
         XCTAssertEqual(recipientUnchanged, 1_500_000)
+
+        // The second credit names only the ATA. The first also names the wallet,
+        // so it must appear once when both feeds are queried.
+        let deadline = Date().addingTimeInterval(90)
+        while try await validator.signatureStatus(secondSignature) != "finalized" {
+            guard Date() < deadline else { throw LocalChainError.timeout(secondSignature) }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        let history = try SolanaRpcHistory(
+            client: context.client, network: validator.capturedNetwork(), wallet: recipient,
+            mint: mint, precision: token.precision
+        )
+        let credits = try await history.page(Pagination(count: 4))
+        XCTAssertEqual(credits.entries.map(\.transactionId), [secondSignature, firstSignature])
+        XCTAssertEqual(credits.entries.compactMap(\.amount), ["250000", "1250000"])
+        XCTAssertTrue(credits.entries.allSatisfy { $0.direction == .incoming && $0.status == .confirmed && $0.feeAmount == nil })
+        XCTAssertNil(credits.context)
+
+        try await checkSplitTokenSend(
+            program, token: token, context: context, validator: validator, sources: sources, sourceBefore: sourceBefore
+        )
+    }
+
+    private func checkSplitTokenSend(
+        _ program: SolanaTokenProgram, token: AssetModel, context: Context,
+        validator: LocalSolanaValidator, sources: [String], sourceBefore: Int64
+    ) async throws {
+        let mint = token.id
+        let rent = try await validator.rentExemptMinimum(dataLength: program.associatedAccountSize)
+        // Neither of these payments fits in any one account. Verify both
+        // destination states, including exact rent, network fees and finalized rows.
+        let splitRecipient = try Self.freshAddress()
+        let target = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: splitRecipient, mintAddress: mint, tokenProgram: program
+        )
+        var signatures: [String] = []
+        for index in 0 ... 1 {
+            let split = Self.transfer(
+                amount: 1_250_000_000, asset: token, recipient: splitRecipient, chain: context.chain
+            )
+            let costs = try await context.service.estimateFeeQuote(for: split)
+            let expected = index == 0 ? 5112 + rent : 5052
+            XCTAssertEqual(costs.fee, BigUInt(UInt64(expected)))
+            let before = try await validator.balance(of: context.address)
+            let signature = try await context.service.submit(transfer: split)
+            try await validator.waitUntilConfirmed(signature)
+            _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: split)
+            signatures.insert(signature, at: 0)
+            let after = try await validator.balance(of: context.address)
+            XCTAssertEqual(before - after, expected)
+            let received = try await validator.tokenBalance(of: target)
+            XCTAssertEqual(received, Int64(index + 1) * 1_250_000_000)
+        }
+        var remaining: Int64 = 0
+        for key in sources { remaining += try await validator.tokenBalance(of: key) }
+        XCTAssertEqual(remaining, 3 * sourceBefore - 2_501_500_000)
+        let splitDeadline = Date().addingTimeInterval(90)
+        while try await validator.signatureStatus(signatures[0]) != "finalized" {
+            guard Date() < splitDeadline else { throw LocalChainError.timeout(signatures[0]) }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        for viewer in [context.address, splitRecipient] {
+            let feed = try SolanaRpcHistory(
+                client: context.client, network: validator.capturedNetwork(), wallet: viewer,
+                mint: mint, precision: token.precision
+            )
+            let page = try await feed.page(Pagination(count: 4))
+            let splitRows = page.entries.filter { signatures.contains($0.transactionId) }
+            XCTAssertEqual(splitRows.map(\.transactionId), signatures)
+            XCTAssertEqual(splitRows.compactMap(\.amount), ["1250000000", "1250000000"])
+            XCTAssertTrue(splitRows.allSatisfy { $0.direction == (viewer == splitRecipient ? .incoming : .outgoing) })
+        }
     }
 
     /// A node forwards the transaction but its reply is lost, and the second node cannot say
@@ -931,6 +1041,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         XCTAssertEqual(received, 20_000_000)
         XCTAssertEqual(remaining, 1_000_000_000 - 20_000_000 - 5002)
         XCTAssertEqual(signatures, 2, "The airdrop and one transfer")
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
         XCTAssertNil(context.store.pending(for: context.scope))
     }
 
@@ -968,6 +1079,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let signatures = try await validator.signatureCount(for: context.address)
         XCTAssertEqual(received, 30_000_000)
         XCTAssertEqual(signatures, 2, "The airdrop and one transfer")
+        _ = await context.service.acknowledgeSubmittedTransfer(hash: signature, transfer: transfer)
         XCTAssertNil(context.store.pending(for: context.scope))
     }
 
@@ -976,7 +1088,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
     func testUnreachableBroadcast_whenTheBlockhashExpires_thenTheNextTransferIsTheOnlyPayment() async throws {
         let validator = try LocalSolanaValidator(rpcURL: localEndpoint("FEARLESS_E2E_SOLANA_RPC_URL"))
         let proxy = try LocalSolanaProxy(baseURL: localEndpoint("FEARLESS_E2E_SOLANA_PROXY_URL"))
-        let context = try await makeContext(nodes: proxy.nodes, funding: 1_000_000_000, validator: validator)
+        let context = try await makeContext(nodes: proxy.nodesOnTwoHosts, funding: 1_000_000_000, validator: validator)
         let recipient = try Self.freshAddress()
         let transfer = Self.transfer(lamports: 40_000_000, recipient: recipient, chain: context.chain)
         _ = try await context.service.estimateFee(for: transfer)
@@ -984,23 +1096,17 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let first = try await assertUnknownOutcome { try await context.service.submit(transfer: transfer) }
 
         var second: String?
-        var unverified: [String] = []
         // On a busy machine the validator can take several minutes to finalize past the first
         // transfer's last valid block height. The loop ends as soon as the next transfer goes.
         let deadline = Date().addingTimeInterval(600)
         while second == nil, Date() < deadline {
             do {
                 second = try await context.service.submit(transfer: transfer)
-            } catch TransferServiceError.solanaPriorTransferUnresolved {
+            } catch TransferServiceError.solanaPriorTransferUnresolved, TransferServiceError.solanaPriorExpiryUnconfirmed {
                 try await Task.sleep(nanoseconds: 5_000_000_000)
-            } catch let TransferServiceError.solanaPriorTransferUnverified(signature) {
-                // Both proxy nodes are one host, 127.0.0.1: one witness cannot say nothing left
-                // the wallet. The record is released and the user confirms again.
-                unverified.append(signature)
             }
         }
         let paid = try XCTUnwrap(second, "The first transfer never expired")
-        XCTAssertEqual(unverified, [first], "Unverified once, then confirming again sends")
         XCTAssertNotEqual(paid, first)
         try await validator.waitUntilConfirmed(paid)
 
@@ -1150,9 +1256,14 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         try await Self.waitUntil("Send reads the balance", diagnostics: diagnostics) {
             screens.balances.reads > 0
         }
-        try await Task.sleep(nanoseconds: 300_000_000)
         let addressField = send.rootView.searchView.textField
+        let readsBeforePaste = screens.balances.reads
         _ = send.textField(addressField, shouldChangeCharactersIn: NSRange(location: 0, length: 0), replacementString: recipient)
+        // Pasting starts a new balance subscription and fee request. Let it bind
+        // before typing so the first nonempty quote belongs to the amount edit.
+        try await Self.waitUntil("Send refreshes the pasted recipient", diagnostics: diagnostics) {
+            addressField.text == recipient && screens.balances.reads > readsBeforePaste
+        }
         let amountField = send.rootView.amountView.textField
         for character in "0.04" {
             let end = (amountField.text ?? "").count
@@ -1302,7 +1413,10 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let chain = Self.chain(nodes: nodes, extraAssets: extraAssets)
         let definition = try validator.capturedNetwork()
         let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: definition, providerURL: nil)
-        XCTAssertTrue(endpoints.allSatisfy { URL(string: $0)?.host == "127.0.0.1" }, "Private fixture cannot use public endpoints")
+        XCTAssertTrue(
+            endpoints.allSatisfy { ["127.0.0.1", "localhost"].contains(URL(string: $0)?.host) },
+            "Private fixture cannot use public endpoints"
+        )
         let client = try SolanaFailoverRpcClient(endpoints: endpoints, health: UniversalWalletEndpointHealth(),
                                                 expectedGenesisHash: definition.genesisHash)
         let suite = "SolanaLocalChainE2ETests.\(UUID().uuidString)"
@@ -1434,7 +1548,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
 
 /// Drives the real `BitcoinTransferService` (planner, builder, signer, pending-broadcast record,
 /// failover indexer client) against `bitcoind -regtest` behind the Esplora shim, which plays
-/// both of the app's production services (mempool.space and blockstream.info) and can fail
+/// both of the app's production services (blockstream.info and mempool.space) and can fail
 /// the way public indexers do. Every test uses a fresh random wallet; nothing leaves 127.0.0.1.
 final class BitcoinLocalChainE2ETests: XCTestCase {
     private var suiteName = ""
@@ -1456,6 +1570,42 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testWrappedRecoverySpendsBothBranchesAndNativeCoinAndMinesWithReviewedFee() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        let descriptors = BitcoinAccountDescriptorStore(userDefaults: defaults)
+        let wrapped = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: context.mnemonic, network: .testnet, purpose: .wrapped
+        )
+        let receive = try wrapped.address(change: 0, index: 1)
+        let change = try wrapped.address(change: 1, index: 2)
+        let receiveCoin = try await esplora.fund(address: receive, sats: 120_000)
+        let changeCoin = try await esplora.fund(address: change, sats: 140_000)
+        let nativeCoin = try await esplora.fund(address: context.address, sats: 110_000)
+        let recipient = try await esplora.newAddress(type: "bech32")
+        let transfer = Self.transfer(sats: 330_000, recipient: recipient)
+        let provider = LocalChainMnemonicProvider(mnemonic: context.mnemonic)
+        try descriptors.setWrappedRecovery(true, wallet: context.wallet, chain: Self.bitcoinChain, provider: provider)
+        _ = try await context.service.estimateFee(for: transfer)
+        try descriptors.setWrappedRecovery(false, wallet: context.wallet, chain: Self.bitcoinChain, provider: provider)
+        do {
+            _ = try await context.service.submit(transfer: transfer)
+            XCTFail("An expired recovery quote was accepted")
+        } catch TransferServiceError.transferFailed { }
+        let empty = try await esplora.mempool()
+        XCTAssertTrue(empty.isEmpty)
+        try descriptors.setWrappedRecovery(true, wallet: context.wallet, chain: Self.bitcoinChain, provider: provider)
+        let fee = try await context.service.estimateFee(for: transfer)
+        let txid = try await context.service.submit(transfer: transfer)
+        _ = try await esplora.mine(blocks: 1)
+        let tx = try await esplora.transaction(txid)
+        XCTAssertTrue(tx.status.confirmed)
+        XCTAssertEqual(Set(tx.vin.compactMap(\.txid)), Set([receiveCoin, changeCoin, nativeCoin]))
+        XCTAssertEqual(tx.fee, Int64(fee))
+        XCTAssertEqual(tx.vout.filter { $0.scriptpubkeyAddress == recipient }.map(\.value), [330_000])
+        XCTAssertEqual(tx.vout.filter { $0.scriptpubkeyAddress == context.address }.map(\.value), [40_000 - Int64(fee)])
+    }
+
     /// The audit's double payment: the node takes the transaction, the reply is lost and the
     /// indexers cannot be asked. The wallet must neither call it failed nor build a second
     /// payment from the other coin, and must report the first payment once it can see it.
@@ -1466,8 +1616,8 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         let otherCoin = try await esplora.fund(address: context.address, sats: 500_000)
         let recipient = try await esplora.newAddress(type: "bech32")
         let transfer = Self.transfer(sats: 250_000, recipient: recipient)
-        try await esplora.fault(service: "mempool", route: "broadcast", mode: "accept_then_drop")
-        try await esplora.fault(service: "blockstream", route: "broadcast", mode: "accept_then_502")
+        try await esplora.fault(service: "blockstream", route: "broadcast", mode: "accept_then_drop")
+        try await esplora.fault(service: "mempool", route: "broadcast", mode: "accept_then_502")
         try await esplora.fault(service: "*", route: "lookup", mode: "drop", count: 1000)
 
         _ = try await context.service.estimateFee(for: transfer)
@@ -1491,6 +1641,8 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         await assertTransferError(.bitcoinPriorTransferConfirmed(txid: txid)) {
             _ = try await context.service.submit(transfer: transfer)
         }
+        let isAcknowledged = await context.service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
+        XCTAssertTrue(isAcknowledged)
         XCTAssertNil(context.store.pending(for: context.scope))
 
         _ = try await esplora.mine(blocks: 1)
@@ -1530,6 +1682,8 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         XCTAssertEqual(retriedTxid, txid)
         let mempoolAfterRetry = try await esplora.mempool()
         XCTAssertEqual(mempoolAfterRetry, [txid])
+        let isAcknowledged = await context.service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
+        XCTAssertTrue(isAcknowledged)
         XCTAssertNil(context.store.pending(for: context.scope))
         _ = try await esplora.mine(blocks: 1)
         let transaction = try await esplora.transaction(txid)
@@ -1573,10 +1727,12 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         XCTAssertTrue(confirmed.status.confirmed)
         let firstKnown = await esplora.isKnown(firstTxid)
         XCTAssertFalse(firstKnown, "The earlier transfer can never confirm")
+        let isAcknowledged = await context.service.acknowledgeSubmittedTransfer(hash: replacementTxid, transfer: replacement)
+        XCTAssertTrue(isAcknowledged)
         XCTAssertNil(context.store.pending(for: context.scope))
     }
 
-    /// mempool.space rate limits the app. Reads and the broadcast move to blockstream.info, and
+    /// blockstream.info rate limits the app. Reads and the broadcast move to mempool.space, and
     /// the rate-limited service is not asked again for reads while its Retry-After lasts.
     func testRateLimitedPrimary_thenTheTransferCompletesThroughTheFallback() async throws {
         let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
@@ -1585,15 +1741,15 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
         let recipient = try await esplora.newAddress(type: "bech32")
         let transfer = Self.transfer(sats: 200_000, recipient: recipient)
         try await esplora.reset()
-        try await esplora.fault(service: "mempool", route: "any", mode: "429", count: 1000, retryAfter: 60)
+        try await esplora.fault(service: "blockstream", route: "any", mode: "429", count: 1000, retryAfter: 60)
 
         let fee = try await context.service.estimateFee(for: transfer)
         let txid = try await context.service.submit(transfer: transfer)
 
         let requests = try await esplora.requests()
-        let primaryReads = (requests["mempool"] ?? []).filter { $0.hasPrefix("GET") }
+        let primaryReads = (requests["blockstream"] ?? []).filter { $0.hasPrefix("GET") }
         XCTAssertEqual(primaryReads.count, 1, "After the first 429 the primary is left alone: \(primaryReads)")
-        XCTAssertTrue((requests["blockstream"] ?? []).contains("POST /tx"))
+        XCTAssertTrue((requests["mempool"] ?? []).contains("POST /tx"))
         let mempool = try await esplora.mempool()
         XCTAssertEqual(mempool, [txid])
         _ = try await esplora.mine(blocks: 1)
@@ -1615,6 +1771,7 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
 
             let fee = try await context.service.estimateFee(for: transfer)
             let txid = try await context.service.submit(transfer: transfer)
+            _ = await context.service.acknowledgeSubmittedTransfer(hash: txid, transfer: transfer)
             _ = try await esplora.mine(blocks: 1)
 
             let transaction = try await esplora.transaction(txid)
@@ -1701,6 +1858,7 @@ final class BitcoinLocalChainE2ETests: XCTestCase {
             chain: Self.bitcoinChain,
             client: client,
             mnemonicProvider: LocalChainMnemonicProvider(mnemonic: mnemonic),
+            descriptorStore: BitcoinAccountDescriptorStore(userDefaults: defaults),
             sendGate: .production,
             pendingStore: store,
             statusPolling: BitcoinSendService.StatusPolling(attempts: 2, interval: 0.3)
@@ -1803,7 +1961,11 @@ private enum LocalChainError: Error {
     case timeout(String)
 }
 
-private struct LocalChainMnemonicProvider: BitcoinMnemonicProviding {
+private struct LocalChainMnemonicProvider: BitcoinMnemonicProviding, UniversalWalletSlotSecretProviding {
+    func secret(for _: MetaAccountModel, slot _: UniversalWalletSlot) throws -> UniversalWalletSecret? {
+        UniversalWalletSecret(mnemonic: mnemonic, passphrase: "")
+    }
+
     let mnemonic: String
 
     func mnemonic(for _: MetaAccountModel, chain _: ChainModel) throws -> String? {
@@ -1817,8 +1979,8 @@ private struct LocalChainMnemonicProvider: BitcoinMnemonicProviding {
 /// reach a public indexer.
 private struct LocalEsploraTransport: UniversalWalletHTTPTransport {
     static let services: [(upstream: String, service: String)] = [
-        (BitcoinIndexerNetwork.testnet.baseURLs[0].absoluteString, "mempool"),
-        (BitcoinIndexerNetwork.testnet.baseURLs[1].absoluteString, "blockstream")
+        (BitcoinIndexerNetwork.testnet.baseURLs[0].absoluteString, "blockstream"),
+        (BitcoinIndexerNetwork.testnet.baseURLs[1].absoluteString, "mempool")
     ]
 
     let localBaseURL: URL
@@ -2072,6 +2234,15 @@ private struct LocalSolanaProxy {
         [baseURL.appendingPathComponent("svc/a-primary"), baseURL.appendingPathComponent("svc/b-secondary")]
     }
 
+    /// The same nodes under two names of this machine: an expiry needs the word of two hosts.
+    var nodesOnTwoHosts: [URL] {
+        nodes.enumerated().map { index, node in
+            guard index > 0, var components = URLComponents(url: node, resolvingAgainstBaseURL: false) else { return node }
+            components.host = components.host == "localhost" ? "127.0.0.1" : "localhost"
+            return components.url ?? node
+        }
+    }
+
     func fault(service: String, method: String, mode: String, count: Int = 1) async throws {
         _ = try await post("proxy/faults", ["service": service, "method": method, "mode": mode, "count": count])
     }
@@ -2175,11 +2346,7 @@ private final class LocalSendScreens {
             interactor: interactor,
             router: router,
             localizationManager: LocalizationManager.shared,
-            viewModelFactory: SendViewModelFactory(
-                iconGenerator: UniversalIconGenerator(),
-                accountScoreFetcher: NoAccountStatistics(),
-                settings: SettingsManager.shared
-            ),
+            viewModelFactory: SendViewModelFactory(iconGenerator: UniversalIconGenerator()),
             dataValidatingFactory: dataValidatingFactory,
             logger: Logger.shared,
             wallet: wallet,
@@ -2261,7 +2428,8 @@ private final class LocalSendRouter: SendRouterInput {
             call: call,
             scamInfo: scamInfo,
             feeViewModel: feeViewModel,
-            localizationManager: LocalizationManager.shared
+            localizationManager: LocalizationManager.shared,
+            submissionAuthorizer: GrantingSubmissionAuthorizer()
         )
         let controller = WalletSendConfirmViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
         dataValidatingFactory.view = controller
@@ -2377,16 +2545,6 @@ private struct NoAccountInfoFetching: AccountInfoFetchingProtocol {
 
 private struct NoScamInfo: ScamInfoFetching {
     func fetch(address _: String, chain _: ChainModel) async throws -> ScamInfo? {
-        nil
-    }
-}
-
-private struct NoAccountStatistics: AccountStatisticsFetching {
-    func subscribeForStatistics(address _: String) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
-        AsyncThrowingStream { $0.finish() }
-    }
-
-    func fetchStatistics(address _: String) async throws -> AccountStatisticsResponse? {
         nil
     }
 }

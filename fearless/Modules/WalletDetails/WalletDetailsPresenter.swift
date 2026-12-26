@@ -8,6 +8,7 @@ final class WalletDetailsPresenter {
     private let interactor: WalletDetailsInteractorInputProtocol
     private let wireframe: WalletDetailsWireframeProtocol
     private let viewModelFactory: WalletDetailsViewModelFactoryProtocol
+    private var flowIdentifier = UUID()
     private var flow: WalletDetailsFlow
     private let availableExportOptionsProvider = AvailableExportOptionsProvider()
 
@@ -77,6 +78,7 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
     }
 
     func showActions(for chain: ChainModel, account: ChainAccountResponse?) {
+        let flowIdentifier = self.flowIdentifier
         let unused = (flow.wallet.unusedChainIds ?? []).contains(chain.chainId)
         let options: [MissingAccountOption?] = [.create, .import, unused ? nil : .skip]
 
@@ -93,7 +95,8 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
                     chain: chain
                 )
             ) { [weak self] chain in
-                self?.interactor.markUnused(chain: chain)
+                guard let self, self.flowIdentifier == flowIdentifier, self.view != nil else { return }
+                self.interactor.markUnused(chain: chain)
             }
             return
         }
@@ -117,7 +120,8 @@ extension WalletDetailsPresenter: WalletDetailsViewOutputProtocol {
 
 extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
     func didReceiveExportOptions(options: [ExportOption], for chainAccount: ChainAccountInfo) {
-        guard let address = chainAccount.account.toAddress() else {
+        let flowIdentifier = self.flowIdentifier
+        guard chainAccount.matchesWallet(flow.wallet), let address = chainAccount.account.toAddress() else {
             return
         }
         let storedAccounts = storedAccountsByAddress(for: chainAccount.chain)
@@ -125,8 +129,9 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
         let items: [ChainAction] = createActions(for: chainAccount.chain, address: address)
             + accountSelectionActions(for: chainAccount, storedAddresses: storedAccounts.keys.sorted())
             + (noPasswordAccount == nil ? [] : [.switchToPasswordAccount])
+            + recoveryActions(for: chainAccount.chain)
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
-            guard let self = self,
+            guard let self, self.flowIdentifier == flowIdentifier, items.indices.contains(selectedIndex),
                   let view = self.view
             else { return }
             let action = items[selectedIndex]
@@ -164,12 +169,13 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
                     from: view,
                     items: options,
                     callback: { [weak self] selectedIndex in
-                        let option = options[selectedIndex]
+                        guard let self, self.flowIdentifier == flowIdentifier, self.view != nil,
+                              let option = options[safe: selectedIndex] else { return }
                         switch option {
                         case .create:
-                            self?.wireframe.showCreate(uniqueChainModel: model, from: view)
+                            self.wireframe.showCreate(uniqueChainModel: model, from: view)
                         case .import:
-                            self?.wireframe.showImport(uniqueChainModel: model, from: view)
+                            self.wireframe.showImport(uniqueChainModel: model, from: view)
                         }
                     }
                 )
@@ -177,6 +183,8 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
                 self.wireframe.present(from: view, url: url)
             case .useStoredAccount, .useWalletAccount:
                 self.confirmAccountSelection(for: action, storedAccounts: storedAccounts, chain: chainAccount.chain)
+            case let .wrappedBitcoin(enabled):
+                self.confirmWrappedRecovery(enabled: !enabled, chain: chainAccount.chain)
             case .switchToPasswordAccount:
                 if let noPasswordAccount {
                     self.interactor.switchToPasswordAccount(noPasswordAccount)
@@ -197,6 +205,7 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
     }
 
     func didReceive(updatedFlow: WalletDetailsFlow) {
+        flowIdentifier = UUID()
         flow = updatedFlow
         provideViewModel(chains: chains)
     }
@@ -275,6 +284,44 @@ private extension WalletDetailsPresenter {
         return withoutChainAccounts.fetch(for: chain.accountRequest())?.toAddress()
     }
 
+    func recoveryActions(for chain: ChainModel) -> [ChainAction] {
+        guard let slot = UniversalWalletSlot(chainId: chain.chainId), slot.bitcoinNetwork != nil,
+              slot.storedAccount(in: flow.wallet) != nil else { return [] }
+        let descriptor = BitcoinAccountDescriptorStore.shared.descriptor(for: flow.wallet, chain: chain)
+        return [.wrappedBitcoin(enabled: descriptor?.recovery != nil)]
+    }
+
+    func confirmWrappedRecovery(enabled: Bool, chain: ChainModel) {
+        let flowIdentifier = self.flowIdentifier
+        let title = ChainAction.wrappedBitcoin(enabled: !enabled).localizableTitle(for: selectedLocale)
+        let message = enabled
+            ? NSLocalizedString(
+                "bitcoin.bip49.consent",
+                value: "Include wrapped SegWit receive and change addresses from account 0 on this device. " +
+                    "The indexer can link these addresses to your wallet. New payments still use native SegWit.",
+                comment: ""
+            )
+            : NSLocalizedString(
+                "bitcoin.bip49.stop",
+                value: "Older addresses will be excluded from balances and sending. You can include them again here.",
+                comment: ""
+            )
+        let confirm = SheetAlertPresentableAction(
+            title: title,
+            style: .pinkBackgroundWhiteText,
+            handler: { [weak self] in
+                guard let self, self.flowIdentifier == flowIdentifier, self.view != nil else { return }
+                self.interactor.setWrappedBitcoin(enabled, chain: chain)
+            }
+        )
+        let model = SheetAlertPresentableViewModel(
+            title: title, message: message, actions: [confirm],
+            closeAction: R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages),
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: model, from: view)
+    }
+
     func accountSelectionActions(for chainAccount: ChainAccountInfo, storedAddresses: [String]) -> [ChainAction] {
         var actions: [ChainAction] = storedAddresses.map { .useStoredAccount(address: $0) }
 
@@ -317,11 +364,13 @@ private extension WalletDetailsPresenter {
     /// Switching changes the address shown and used on the chain, so it is never done on one tap.
     func confirmAccountSelection(_ selection: ChainAccountSelection, address: String, chain: ChainModel) {
         let languages = selectedLocale.rLanguages
+        let flowIdentifier = self.flowIdentifier
         let confirmAction = SheetAlertPresentableAction(
             title: R.string.localizable.walletChainAccountsSwitchConfirm(preferredLanguages: languages),
             style: .pinkBackgroundWhiteText
         ) { [weak self] in
-            self?.interactor.selectChainAccount(selection, chain: chain)
+            guard let self, self.flowIdentifier == flowIdentifier, self.view != nil else { return }
+            self.interactor.selectChainAccount(selection, chain: chain)
         }
         let viewModel = SheetAlertPresentableViewModel(
             title: R.string.localizable.walletChainAccountsSwitchTitle(chain.name, preferredLanguages: languages),

@@ -49,6 +49,13 @@ extension NodeSelectionInteractor: NodeSelectionInteractorInputProtocol {
     }
 
     func selectNode(_ node: ChainNodeModel?) {
+        // An unchanged selection will not produce a repository update. Resetting
+        // its connection would leave the wallet without a socket.
+        guard node != chain.selectedNode else {
+            chainRegistry.retryConnection(for: chain.chainId)
+            presenter?.didReceive(chain: chain)
+            return
+        }
         chainRegistry.resetConnection(for: chain.chainId)
 
         Task {
@@ -62,7 +69,13 @@ extension NodeSelectionInteractor: NodeSelectionInteractorInputProtocol {
         if automatic {
             selectNode(nil)
         } else {
-            selectNode(chain.nodes.first)
+            let candidates = NodeEndpointPolicy.orderedNodes(for: chain)
+            guard let first = candidates.first(where: NodeEndpointPolicy.isSelectable)
+                ?? chain.customNodes?.first(where: NodeEndpointPolicy.isSelectable) else {
+                presenter?.didReceive(chain: chain)
+                return
+            }
+            selectNode(first)
         }
     }
 }

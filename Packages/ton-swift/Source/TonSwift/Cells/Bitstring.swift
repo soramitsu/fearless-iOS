@@ -71,7 +71,7 @@ public struct Bitstring: Hashable {
      - returns true if the bit is set, false otherwise
      */
     public func at(_ index: Int) throws -> Bit {
-        guard index <= _length && index >= 0 else {
+        guard index < _length && index >= 0 else {
             throw TonError.indexOutOfBounds(index)
         }
         
@@ -130,7 +130,7 @@ public struct Bitstring: Hashable {
     /// Note that a bitstring may be backed by a shared buffer with non-aligned offset;
     /// in such case the alignment is checked for the sum of internal offset and provided offset.
     ///
-    /// TODO: might be useful to re-align bitstring in such case and only require that `length` is byte-aligned.
+    /// Unaligned callers can use `substring` to retain their bit-level range.
     public func subbuffer(offset: Int, length: Int) throws -> Data? {
         try checkOffset(offset: offset, length: length)
         
@@ -146,7 +146,7 @@ public struct Bitstring: Hashable {
         let start = ((_offset + offset) >> 3)
         let end = start + (length >> 3)
         
-        return _data.subdata(in: start...end)
+        return _data.subdata(in: start..<end)
     }
     
     /// Drops first `n` bits from the bitstring.

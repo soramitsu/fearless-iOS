@@ -58,6 +58,9 @@ final class StakingPayoutViewModelFactory: StakingPayoutViewModelFactoryProtocol
         erasPerDay: UInt32
     ) -> LocalizableResource<NSAttributedString> {
         LocalizableResource { locale in
+            guard payoutsInfo.payouts.indices.contains(index) else {
+                return NSAttributedString(string: "")
+            }
             let payout = payoutsInfo.payouts[index]
             return self.timeLeftAttributedString(
                 payoutEra: payout.era,
@@ -99,6 +102,8 @@ final class StakingPayoutViewModelFactory: StakingPayoutViewModelFactoryProtocol
         if let displayName = payout.identity?.displayName {
             return displayName
         }
+
+        guard !payout.validator.isEmpty else { return "" }
 
         if let address = try? addressFactory
             .addressFromAccountId(data: payout.validator, addressPrefix: chain.addressPrefix) {

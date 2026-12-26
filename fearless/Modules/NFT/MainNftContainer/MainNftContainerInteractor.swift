@@ -16,6 +16,7 @@ final class MainNftContainerInteractor {
     private var wallet: MetaAccountModel
     private let eventCenter: EventCenterProtocol
     private var isReady: Bool = false
+    private var requestIdentity = UUID()
     private let stateHolder: MainNftContainerStateHolder
     private let userDefaultsStorage: SettingsManagerProtocol
 
@@ -73,39 +74,53 @@ extension MainNftContainerInteractor: MainNftContainerInteractorInput {
             return
         }
 
-        Task {
-            do {
-                let filterValues: [NftCollectionFilter] = stateHolder.filters.compactMap {
-                    $0.items as? [NftCollectionFilter]
-                }.reduce([], +).filter { filter in
-                    filter.selected
-                }
+        let identity = UUID()
+        requestIdentity = identity
+        let selectedWallet = wallet
+        let selectedChains = stateHolder.selectedChains
+        let filterValues: [NftCollectionFilter] = stateHolder.filters.compactMap {
+            $0.items as? [NftCollectionFilter]
+        }.reduce([], +).filter { $0.selected }
 
+        Task { @MainActor [weak self, nftFetchingService] in
+            do {
                 let nfts = try await nftFetchingService.fetchNfts(
-                    for: wallet,
+                    for: selectedWallet,
                     excludeFilters: filterValues,
-                    chains: stateHolder.selectedChains
+                    chains: selectedChains
                 )
+                guard self?.requestIdentity == identity else { return }
 
                 let ownedCollections = try await nftFetchingService.fetchCollections(
-                    for: wallet,
+                    for: selectedWallet,
                     excludeFilters: filterValues,
-                    chains: stateHolder.selectedChains
+                    chains: selectedChains
                 )
+                guard self?.requestIdentity == identity else { return }
 
                 let collections = ownedCollections.map { collection in
                     var ownedCollection = collection
-                    ownedCollection.nfts = nfts.filter { $0.smartContract == collection.address }
+                    ownedCollection.nfts = nfts.filter { nft in
+                        guard nft.chain.chainId == collection.chain.chainId,
+                              let contract = nft.smartContract, !contract.isEmpty,
+                              let address = collection.address, !address.isEmpty else { return false }
+                        if collection.chain.isEthereumBased {
+                            guard let tokenAddress = try? EthereumAddress(hex: contract, eip55: false),
+                                  let collectionAddress = try? EthereumAddress(hex: address, eip55: false) else {
+                                return false
+                            }
+                            return tokenAddress.rawAddress == collectionAddress.rawAddress
+                        }
+                        return contract == address
+                    }
                     return ownedCollection
                 }.filter { $0.nfts?.isEmpty == false }
 
-                await MainActor.run(body: {
-                    output?.didReceive(collections: collections)
-                })
-
+                self?.output?.didReceive(collections: collections)
             } catch {
-                logger.error(error.localizedDescription)
-                output?.didReceive(collections: [])
+                guard let self = self, self.requestIdentity == identity else { return }
+                self.logger.error(error.localizedDescription)
+                self.output?.didReceive(collections: [])
             }
         }
     }

@@ -1,6 +1,5 @@
 import UIKit
 import RobinHood
-
 import SSFModels
 
 final class ContactsInteractor {
@@ -10,6 +9,7 @@ final class ContactsInteractor {
 
     // MARK: - Private properties
 
+    private var currentLoad: UUID?
     private weak var output: ContactsInteractorOutput?
     private let repository: AnyDataProviderRepository<Contact>
     private let operationQueue: OperationQueue
@@ -48,99 +48,77 @@ extension ContactsInteractor: ContactsInteractorInput {
             []
         }
         saveOperation.completionBlock = { [weak self] in
-            self?.fetchContacts()
+            let result = Result { try saveOperation.extractNoCancellableResultData() }
+            DispatchQueue.main.async {
+                switch result {
+                case .success:
+                    self?.fetchContacts()
+                case let .failure(error):
+                    self?.output?.didReceiveError(error)
+                }
+            }
         }
         operationQueue.addOperation(saveOperation)
     }
 }
 
 private extension ContactsInteractor {
-    func fetchContacts() {
-        let savedContactsOperation = repository.fetchAllOperation(with: RepositoryFetchOptions())
-
-        switch source {
-        case let .token(chainAsset):
-            guard let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() else {
-                return
-            }
-
-            let pagination = Pagination(count: Constants.recentTransfersCount)
-            let filters = [WalletTransactionHistoryFilter(type: .transfer, selected: true),
-                           WalletTransactionHistoryFilter(type: .other, selected: false),
-                           WalletTransactionHistoryFilter(type: .reward, selected: false)]
-
-            let operationWrapper = historyOperationFactory.fetchTransactionHistoryOperation(
-                asset: chainAsset.asset,
-                chain: chainAsset.chain,
-                address: address,
-                filters: filters,
-                pagination: pagination
-            )
-
-            let mergeOperation: BaseOperation<(
-                savedContacts: [Contact],
-                recentContacts: [ContactType]
-            )> = ClosureOperation {
-                let savedContacts = try? savedContactsOperation.extractNoCancellableResultData().filter {
-                    $0.chainId == chainAsset.chain.chainId
-                }
-                let transactionsData = try? operationWrapper.targetOperation.extractNoCancellableResultData()
-                let recentAddresses: [String] = Array(Set(transactionsData?.transactions.compactMap { data in
-                    data.peerName
-                } ?? []))
-                let recentContacts: [ContactType] = recentAddresses.map { address in
-                    if let contact = savedContacts?.first(where: { $0.address == address }) {
-                        return .saved(contact)
-                    } else {
-                        return .unsaved(address)
-                    }
-                }
-                return (
-                    savedContacts: savedContacts ?? [],
-                    recentContacts: recentContacts
-                )
-            }
-
-            mergeOperation.completionBlock = { [weak self] in
-                guard let result = mergeOperation.result else {
-                    return
-                }
-
-                switch result {
-                case let .success((savedContacts, recentContacts)):
-                    DispatchQueue.main.async {
-                        self?.output?.didReceive(
-                            savedContacts: savedContacts,
-                            recentContacts: recentContacts
-                        )
-                    }
-                case let .failure(error):
-                    DispatchQueue.main.async {
-                        self?.output?.didReceiveError(error)
-                    }
-                }
-            }
-
-            mergeOperation.addDependency(savedContactsOperation)
-            mergeOperation.addDependency(operationWrapper.targetOperation)
-
-            operationQueue.addOperations(
-                operationWrapper.allOperations + [savedContactsOperation, mergeOperation],
-                waitUntilFinished: false
-            )
-        case let .nft(chain):
-            savedContactsOperation.completionBlock = { [weak self] in
-                let savedContacts = try? savedContactsOperation.extractNoCancellableResultData().filter {
-                    $0.chainId == chain.chainId
-                }
-                DispatchQueue.main.async {
-                    self?.output?.didReceive(
-                        savedContacts: savedContacts ?? [],
-                        recentContacts: []
-                    )
-                }
-            }
-            operationQueue.addOperation(savedContactsOperation)
+    func recentHistory() -> CompoundOperationWrapper<AssetTransactionPageData?>? {
+        guard case let .token(chainAsset) = source,
+              let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() else {
+            return nil
         }
+        return historyOperationFactory.fetchTransactionHistoryOperation(
+            asset: chainAsset.asset,
+            chain: chainAsset.chain,
+            address: address,
+            filters: [
+                WalletTransactionHistoryFilter(type: .transfer, selected: true),
+                WalletTransactionHistoryFilter(type: .other, selected: false),
+                WalletTransactionHistoryFilter(type: .reward, selected: false)
+            ],
+            pagination: Pagination(count: Constants.recentTransfersCount)
+        )
+    }
+
+    func fetchContacts() {
+        let load = UUID()
+        currentLoad = load
+        let chainId = source.chain.chainId
+        let saved = repository.fetchAllOperation(with: RepositoryFetchOptions())
+        let history = recentHistory()
+        let merge = ClosureOperation<([Contact], [ContactType])> {
+            let contacts = try saved.extractNoCancellableResultData().filter { $0.chainId == chainId }
+            // Recent peers are optional. The saved address book also works offline.
+            let page = try? history?.targetOperation.extractNoCancellableResultData()
+            var seen = Set<String>()
+            let recent = page?.transactions.compactMap { transaction -> ContactType? in
+                guard let address = transaction.peerName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !address.isEmpty, seen.insert(address).inserted else { return nil }
+                if let contact = contacts.first(where: { $0.address == address }) {
+                    return .saved(contact)
+                }
+                return .unsaved(address)
+            }
+            return (contacts, recent ?? [])
+        }
+        merge.completionBlock = { [weak self] in
+            let result = Result { try merge.extractNoCancellableResultData() }
+            DispatchQueue.main.async {
+                guard let self, self.currentLoad == load else { return }
+                switch result {
+                case let .success((contacts, recent)):
+                    self.output?.didReceive(savedContacts: contacts, recentContacts: recent)
+                case let .failure(error):
+                    self.output?.didReceiveError(error)
+                }
+            }
+        }
+        merge.addDependency(saved)
+        if let history {
+            merge.addDependency(history.targetOperation)
+            operationQueue.addOperations(history.allOperations, waitUntilFinished: false)
+        }
+        operationQueue.addOperations([saved, merge], waitUntilFinished: false)
     }
 }

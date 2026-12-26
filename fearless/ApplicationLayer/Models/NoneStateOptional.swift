@@ -8,8 +8,8 @@ enum NoneStateOptional<T> {
         switch self {
         case .none:
             return nil
-        case let .value(t):
-            return t
+        case let .value(wrappedValue):
+            return wrappedValue
         }
     }
 }

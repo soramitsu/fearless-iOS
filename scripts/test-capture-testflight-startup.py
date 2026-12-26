@@ -520,11 +520,12 @@ class CaptureControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             helper = root / "fake-stream.py"
+            launch = root / "launch"
             helper.write_text(
                 "#!/usr/bin/env python3\n"
-                "import json,time\n"
+                "import json,pathlib,time\n"
                 "print(json.dumps({'capture_control':'pid_watcher_armed','filename':'fearless'}), flush=True)\n"
-                "time.sleep(0.05)\n"
+                f"while not pathlib.Path({str(launch)!r}).exists(): time.sleep(0.01)\n"
                 "print(json.dumps({'capture_control':'target_process_observed','filename':'fearless','pid':949}), flush=True)\n"
                 "print(json.dumps({'capture_control':'pid_stream_started','filename':'fearless','pid':949}), flush=True)\n"
                 f"print(json.dumps({raw_record!r}), flush=True)\n"
@@ -541,6 +542,8 @@ class CaptureControllerTests(unittest.TestCase):
                     self.snapshot_count += 1
                     if self.snapshot_count < 4:
                         return CAPTURE.ProcessSnapshot(False, None)
+                    # Only now: a launch before the capture is armed is refused, however slow the machine is.
+                    launch.touch()
                     return CAPTURE.ProcessSnapshot(True, 949)
 
                 def start_pipeline(self, device_token: str) -> Any:
@@ -671,17 +674,34 @@ class CaptureControllerTests(unittest.TestCase):
         self.assertEqual(receipt["failedMarkerCount"], 0)
 
     def test_safe_upgrade_release_and_its_predecessor_are_allowlisted(self) -> None:
-        self.assertEqual(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER, "2026.11.5")
+        self.assertEqual(CAPTURE.SOLANA_RETRY_LIFETIME_FIX_BUILD_NUMBER, "2026.11.10")
+        self.assertEqual(CAPTURE.PIN_LIFECYCLE_FIX_BUILD_NUMBER, "2026.11.11")
+        self.assertEqual(CAPTURE.IROHA_DATA_MODEL_5_BUILD_NUMBER, "2026.12.19")
+        self.assertEqual(CAPTURE.marketing_version_for("2026.12.19"), "4.2.5")
+        self.assertEqual(CAPTURE.NAVY_SCREENS_BUILD_NUMBER, "2026.12.24")
+        self.assertEqual(CAPTURE.marketing_version_for("2026.12.24"), "4.2.5")
+        self.assertEqual(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER, "2026.12.26")
+        self.assertEqual(CAPTURE.SUBSTRATE_STARTUP_FIX_BUILD_NUMBER, "2026.11.18")
+        self.assertEqual(CAPTURE.UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER, "2026.11.17")
         self.assertEqual(
-            CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS[-3:], ("2026.11.3", "2026.11.4", "2026.11.5")
+            CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS[-4:], ("2026.11.25", "2026.12.19", "2026.12.24", "2026.12.26")
         )
         self.assertEqual(
             len(set(CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS)),
             len(CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS),
         )
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.SOLANA_RETRY_LIFETIME_FIX_BUILD_NUMBER), "4.2.1")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.PIN_LIFECYCLE_FIX_BUILD_NUMBER), "4.2.1")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.LAUNCH_CRASH_FIX_BUILD_NUMBER), "4.2.2")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.BRANDED_RELEASE_BUILD_NUMBER), "4.2.3")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.TON_CONNECT_HARDENING_BUILD_NUMBER), "4.2.5")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER), "4.2.5")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.SUBSTRATE_STARTUP_FIX_BUILD_NUMBER), "4.2.4")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER), "4.2.4")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.APP_REVIEW_SUBMISSION_BUILD_NUMBER), "4.2.0")
         release = CAPTURE.AppIdentity(
             CAPTURE.EXPECTED_BUNDLE_IDENTIFIER,
-            CAPTURE.EXPECTED_MARKETING_VERSION,
+            CAPTURE.marketing_version_for(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER),
             CAPTURE.SAFE_UPGRADE_BUILD_NUMBER,
         )
         backend = FakeBackend(
@@ -756,14 +776,15 @@ class CaptureControllerTests(unittest.TestCase):
                 failed_backend,
                 self.output_path(directory),
                 self.settings(
-                    observation=0.1,
+                    # Far longer than any run, so that only a held failure takes this long.
+                    observation=30,
                     grace=0,
-                    ready_observation=0.05,
+                    ready_observation=20,
                 ),
             ).run()
             failed_elapsed = time.monotonic() - started
 
-        self.assertLess(failed_elapsed, 0.05)
+        self.assertLess(failed_elapsed, 10)
         self.assertEqual(failed_receipt["failedMarkerCount"], 1)
         self.assertIsNone(failed_receipt["readyObservationElapsedMilliseconds"])
         self.assertFalse(failed_receipt["readyObservationSatisfied"])

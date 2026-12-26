@@ -854,6 +854,12 @@ extension ChainModelMapper: CoreDataMapperProtocol {
         }
         entity.disabled = model.disabled
         entity.chainId = model.chainId
+        // SSFModels does not carry the v13 TON bridge field through a catalog refresh.
+        // Seed a missing bridge on fresh installs and keep the saved route for upgraded wallets.
+        if [TonChainSelection.mainnetChainId, TonChainSelection.testnetChainId].contains(model.chainId),
+           entity.entity.attributesByName["tonBridgeUrl"] != nil, entity.value(forKey: "tonBridgeUrl") == nil {
+            entity.setValue(URL(string: "https://connect.ton.org/bridge"), forKey: "tonBridgeUrl")
+        }
         if entity.entity.propertiesByName["paraId"] != nil {
             entity.setValue(model.paraId, forKey: "paraId")
         }

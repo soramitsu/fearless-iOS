@@ -358,7 +358,8 @@ final class SolanaRpcBalanceSync {
             nativeBalance: native,
             tokenBalances: tokens,
             balances: [native] + tokens,
-            tokenBalancesUnavailable: tokenBalancesUnavailable
+            tokenBalancesUnavailable: tokenBalancesUnavailable,
+            frozenTokenAccounts: Set(tokenAccounts.filter { $0.state == "frozen" }.map(\.address))
         )
     }
 
@@ -396,6 +397,7 @@ struct SolanaBalanceSyncResult: Equatable {
     /// The token accounts could not be read: `tokenBalances` is empty because nothing is
     /// known, not because the wallet holds no tokens.
     var tokenBalancesUnavailable = false
+    var frozenTokenAccounts: Set<String> = []
 }
 
 enum SolanaBalanceSyncError: Error, Equatable {

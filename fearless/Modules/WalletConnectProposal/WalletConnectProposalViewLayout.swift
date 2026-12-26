@@ -63,6 +63,8 @@ final class WalletConnectProposalViewLayout: UIView {
 
     func setExpiryDate(string: String?) {
         guard let string = string else {
+            expiryDateView.valueLabel.text = nil
+            tableView.tableFooterView = nil
             return
         }
         expiryDateView.valueLabel.text = string

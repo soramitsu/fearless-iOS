@@ -15,6 +15,7 @@ final class PoolRolesConfirmPresenter {
     private let chainAsset: ChainAsset
     private let wallet: MetaAccountModel
     private let roles: StakingPoolRoles
+    private let submissionAuthorizer: SubmissionAuthorizing
 
     private var fee: Decimal?
     private var accounts: [MetaAccountModel]?
@@ -30,8 +31,10 @@ final class PoolRolesConfirmPresenter {
         roles: StakingPoolRoles,
         chainAsset: ChainAsset,
         wallet: MetaAccountModel,
-        logger: LoggerProtocol
+        logger: LoggerProtocol,
+        submissionAuthorizer: SubmissionAuthorizing = SubmissionAuthorizer()
     ) {
+        self.submissionAuthorizer = submissionAuthorizer
         self.interactor = interactor
         self.router = router
         self.balanceViewModelFactory = balanceViewModelFactory
@@ -73,8 +76,10 @@ extension PoolRolesConfirmPresenter: PoolRolesConfirmViewOutput {
     }
 
     func didTapConfirmButton() {
-        view?.didStartLoading()
-        interactor.submit()
+        submissionAuthorizer.performAuthorized(from: view) { [weak self] in
+            self?.view?.didStartLoading()
+            self?.interactor.submit()
+        }
     }
 
     func didTapBackButton() {
@@ -113,9 +118,10 @@ extension PoolRolesConfirmPresenter: PoolRolesConfirmInteractorOutput {
         view?.didStopLoading()
 
         switch extrinsicResult {
-        case .success:
+        case let .success(hash):
             let title = R.string.localizable
                 .commonTransactionSubmitted(preferredLanguages: selectedLocale.rLanguages)
+            PendingSendReceipts.seenBriefly(hash: hash, over: view)
             router.finish(view: view)
             router.complete(on: view, title: title)
         case let .failure(error):
@@ -123,6 +129,9 @@ extension PoolRolesConfirmPresenter: PoolRolesConfirmInteractorOutput {
                 return
             }
 
+            if router.presentPendingSend(error, from: view, locale: selectedLocale) {
+                return
+            }
             if !router.present(error: error, from: view, locale: selectedLocale) {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }

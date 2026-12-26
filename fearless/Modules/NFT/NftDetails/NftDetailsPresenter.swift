@@ -10,7 +10,8 @@ final class NftDetailsPresenter {
     private let interactor: NftDetailsInteractorInput
     private let address: String
     private let viewModelFactory: NftDetailViewModelFactoryProtocol
-    private let nft: NFT
+    private var nft: NFT
+    private var owners: [String]?
     private let wallet: MetaAccountModel
     private let type: NftType
     private var viewModel: NftDetailViewModel?
@@ -98,7 +99,10 @@ final class NftDetailsPresenter {
         }
     }
 
-    private func provideViewModel(for nft: NFT, owner: String?) {
+    private func provideViewModel() {
+        let owner = owners.flatMap {
+            viewModelFactory.buildOwnerString(owners: $0, address: address, locale: selectedLocale)
+        }
         let viewModel = viewModelFactory.buildViewModel(
             with: nft,
             nftType: type,
@@ -147,23 +151,23 @@ extension NftDetailsPresenter: NftDetailsViewOutput {
 
 extension NftDetailsPresenter: NftDetailsInteractorOutput {
     func didReceive(nft: NFT) {
-        provideViewModel(for: nft, owner: nil)
+        self.nft = nft
+        provideViewModel()
     }
 
     func didReceive(owners: [String]) {
-        let ownerString = viewModelFactory.buildOwnerString(
-            owners: owners,
-            address: address,
-            locale: selectedLocale
-        )
-        provideViewModel(for: nft, owner: ownerString)
+        self.owners = owners
+        provideViewModel()
     }
 }
 
 // MARK: - Localizable
 
 extension NftDetailsPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard viewModel != nil else { return }
+        provideViewModel()
+    }
 }
 
 extension NftDetailsPresenter: NftDetailsModuleInput {}

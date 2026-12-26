@@ -1,10 +1,13 @@
 import UIKit
+import Kingfisher
 import SoraUI
 
 class NftCollectionCell: UICollectionViewCell {
     private enum LayoutConstants {
         static let imageSize: CGFloat = 172.0
     }
+
+    private var imageViewModel: ImageViewModelProtocol?
 
     let imageView = UIImageView()
 
@@ -56,6 +59,24 @@ class NftCollectionCell: UICollectionViewCell {
         contentView.layer.borderColor = R.color.colorWhite8()?.cgColor
     }
 
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        retireImage()
+        chainNameLabel.text = nil
+        collectionNameLabel.text = nil
+        nftCountLabel.text = nil
+        stopLoadingIfNeeded()
+    }
+
+    private func retireImage() {
+        imageViewModel?.cancel(on: imageView)
+        imageViewModel = nil
+        imageView.kf.cancelDownloadTask()
+        // Clearing the source invalidates callbacks already queued for the main thread.
+        imageView.kf.setImage(with: nil as Source?)
+        imageView.image = nil
+    }
+
     private func setupSubviews() {
         contentView.addSubview(imageView)
         addSubview(nftCountLabel)
@@ -84,6 +105,8 @@ class NftCollectionCell: UICollectionViewCell {
     }
 
     func bind(cellModel: NftListCellModel?) {
+        retireImage()
+        imageViewModel = cellModel?.imageViewModel
         if let cellModel = cellModel {
             stopLoadingIfNeeded()
             if let imageViewModel = cellModel.imageViewModel {

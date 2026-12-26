@@ -3,6 +3,7 @@ import SoraFoundation
 
 protocol BackupWalletViewOutput: AnyObject {
     func didLoad(view: BackupWalletViewInput)
+    func didTapEncryptedBackup()
     func backButtonDidTapped()
     func didSelectRowAt(_ indexPath: IndexPath)
     func viewDidAppear()
@@ -123,8 +124,17 @@ final class BackupWalletViewController: UIViewController, ViewHolder {
         label.font = .p2Paragraph
         label.textColor = R.color.colorWhite50()
         label.text = footerViewText
-        container.addSubview(label)
-        label.snp.makeConstraints { make in
+        let button = UIButton(type: .system)
+        button.setTitle(NSLocalizedString("Create encrypted iOS backup", comment: ""), for: .normal)
+        button.titleLabel?.numberOfLines = 0
+        button.contentHorizontalAlignment = .leading
+        button.addAction(UIAction { [weak self] _ in self?.output.didTapEncryptedBackup() }, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [button, label])
+        stack.axis = .vertical
+        stack.spacing = UIConstants.bigOffset
+        container.addSubview(stack)
+        button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
+        stack.snp.makeConstraints { make in
             make.top.leading.trailing.bottom.equalToSuperview().inset(UIConstants.bigOffset)
         }
         return container

@@ -58,6 +58,7 @@ extension StakingRewardPayoutsPresenter: StakingRewardPayoutsPresenterProtocol {
 
     func handleSelectedHistory(at index: Int) {
         guard
+            let view = view,
             let payoutsInfo = payoutsInfo,
             index >= 0,
             index < payoutsInfo.payouts.count
@@ -76,7 +77,9 @@ extension StakingRewardPayoutsPresenter: StakingRewardPayoutsPresenterProtocol {
     }
 
     func handlePayoutAction() {
-        guard let payouts = payoutsInfo?.payouts else { return }
+        guard let view = view,
+              let payouts = payoutsInfo?.payouts,
+              !payouts.isEmpty else { return }
         wireframe.showPayoutConfirmation(
             for: payouts,
             chainAsset: chainAsset,
@@ -88,7 +91,8 @@ extension StakingRewardPayoutsPresenter: StakingRewardPayoutsPresenterProtocol {
     func getTimeLeftString(
         at index: Int
     ) -> LocalizableResource<NSAttributedString>? {
-        guard let payoutsInfo = payoutsInfo else {
+        guard let payoutsInfo = payoutsInfo,
+              payoutsInfo.payouts.indices.contains(index) else {
             return nil
         }
         return viewModelFactory.timeLeftString(

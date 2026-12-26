@@ -1,7 +1,7 @@
 import Foundation
 
 final class AnalyticsRewardsRelaychainViewModelState {
-    var stateListener: AnalyticsRewardsModelStateListener?
+    weak var stateListener: AnalyticsRewardsModelStateListener?
     private(set) var subqueryData: [SubqueryRewardItemData]?
     private(set) var stashItem: StashItem?
 }

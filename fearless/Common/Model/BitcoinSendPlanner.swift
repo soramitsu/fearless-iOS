@@ -26,7 +26,8 @@ final class BitcoinSendPlanner {
         maxInputs: Int = BitcoinUtxoSelector.defaultMaxInputs,
         requiredOutpoints: [BitcoinOutpoint] = [],
         network: BitcoinIndexerNetwork = .mainnet,
-        baseURL: String? = nil
+        baseURL: String? = nil,
+        validateAccount: () throws -> Void = {}
     ) async throws -> BitcoinSendPlan {
         let normalizedSources = try normalizeSources(sources, network: network)
         let recipient = try normalizeRecipient(recipientAddress, network: network)
@@ -48,8 +49,10 @@ final class BitcoinSendPlanner {
             sources: normalizedSources,
             includeUnconfirmed: includeUnconfirmed,
             network: network,
-            baseURL: baseURL
+            baseURL: baseURL,
+            validateAccount: validateAccount
         )
+        try validateAccount()
 
         guard !spendableUtxos.isEmpty else {
             throw BitcoinSendPlannerError.noSpendableUtxos
@@ -93,7 +96,8 @@ final class BitcoinSendPlanner {
         includeUnconfirmed: Bool = false,
         maxInputs: Int = BitcoinUtxoSelector.defaultMaxInputs,
         network: BitcoinIndexerNetwork = .mainnet,
-        baseURL: String? = nil
+        baseURL: String? = nil,
+        validateAccount: () throws -> Void = {}
     ) async throws -> BitcoinMaxSendQuote {
         let normalizedSources = try normalizeSources(sources, network: network)
         let recipient = try normalizeRecipient(recipientAddress, network: network)
@@ -107,8 +111,10 @@ final class BitcoinSendPlanner {
             sources: normalizedSources,
             includeUnconfirmed: includeUnconfirmed,
             network: network,
-            baseURL: baseURL
+            baseURL: baseURL,
+            validateAccount: validateAccount
         )
+        try validateAccount()
         guard !spendableUtxos.isEmpty else {
             throw BitcoinSendPlannerError.noSpendableUtxos
         }
@@ -152,10 +158,13 @@ final class BitcoinSendPlanner {
         sources: [BitcoinUtxoSource],
         includeUnconfirmed: Bool,
         network: BitcoinIndexerNetwork,
-        baseURL: String?
+        baseURL: String?,
+        validateAccount: () throws -> Void
     ) async throws -> [BitcoinSpendableUtxo] {
         try await sources.asyncFlatMap { source in
-            try utxoSelector.spendableUtxos(
+            try Task.checkCancellation()
+            try validateAccount()
+            return try utxoSelector.spendableUtxos(
                 source: source,
                 utxos: try await client.utxos(address: source.address, network: network, baseURL: baseURL),
                 network: network,
@@ -164,8 +173,8 @@ final class BitcoinSendPlanner {
         }
     }
 
-    /// The recipient may be any address type the wallet can pay; sources and change are the
-    /// wallet's own native SegWit addresses.
+    /// Recipients may use any supported script. Recovery sources may be wrapped SegWit.
+    /// Change always uses a native SegWit address.
     private func normalizeRecipient(
         _ address: String,
         network: BitcoinIndexerNetwork
@@ -194,11 +203,23 @@ final class BitcoinSendPlanner {
         var seen = Set<String>()
 
         return try sources.map { source in
-            let address = try normalizeAddress(source.address, network: network, error: .invalidSourceAddress)
+            let address: String
+            if source.derivationPath?.hasPrefix("m/49'") == true {
+                let keyNetwork: BitcoinKeyDerivation.Network = network == .mainnet ? .mainnet : .testnet
+                guard let path = source.derivationPath,
+                      (try? BitcoinKeyDerivation.Purpose.spendingPath(path, network: keyNetwork))?.purpose == .wrapped,
+                      let recipient = BitcoinAddressSupport.recipient(source.address, network: keyNetwork),
+                      recipient.kind == .p2sh else {
+                    throw BitcoinSendPlannerError.invalidSourceAddress
+                }
+                address = recipient.address
+            } else {
+                address = try normalizeAddress(source.address, network: network, error: .invalidSourceAddress)
+            }
             if let derivationPath = source.derivationPath {
                 try validateDerivationPath(derivationPath)
             }
-            guard seen.insert(address.lowercased()).inserted else {
+            guard seen.insert(address).inserted else {
                 throw BitcoinSendPlannerError.duplicateSourceAddress
             }
 

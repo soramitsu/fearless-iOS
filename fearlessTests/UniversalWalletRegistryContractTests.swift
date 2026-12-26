@@ -113,7 +113,8 @@ final class UniversalWalletRegistryContractTests: XCTestCase {
         XCTAssertEqual(taira.features, ["receive"])
         XCTAssertEqual(taira.nativeAsset?.id, "6TEAJqbb8oEPmLncoNiMRbLEK6tw")
         XCTAssertEqual(taira.nativeAsset?.symbol, "XOR")
-        XCTAssertEqual(taira.nativeAsset?.decimals, 28)
+        XCTAssertEqual(taira.chainId, "fc56984b-2be7-431d-840e-21514d1883f0")
+        XCTAssertEqual(taira.nativeAsset?.decimals, 9)
         XCTAssertTrue(
             taira.endpoints.contains {
                 $0.kind == .torii &&
@@ -123,13 +124,16 @@ final class UniversalWalletRegistryContractTests: XCTestCase {
         )
 
         let nexus = try XCTUnwrap(registry.chains.first { $0.id == "sora-nexus-mainnet" })
-        XCTAssertFalse(nexus.enabledByDefault)
-        XCTAssertEqual(nexus.features, ["transfer", "offline-cash", "sccp", "governance"])
+        XCTAssertTrue(nexus.enabledByDefault)
+        XCTAssertEqual(nexus.displayName, "SORA Minamoto Mainnet")
+        XCTAssertEqual(nexus.nativeAsset?.id, "6QkzMtaz7jvBUWnMcuqmR59X4JU2")
+        XCTAssertEqual(nexus.nativeAsset?.decimals, 9)
+        XCTAssertEqual(nexus.features, ["receive"])
         XCTAssertTrue(
             nexus.endpoints.contains {
                 $0.kind == .torii &&
                     $0.url == "https://minamoto.sora.org" &&
-                    !$0.readOnly
+                    $0.readOnly
             }
         )
     }

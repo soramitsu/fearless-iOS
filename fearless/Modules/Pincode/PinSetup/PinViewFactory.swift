@@ -7,12 +7,16 @@ class PinViewFactory: PinViewFactoryProtocol {
         createPinSetupView(keystore: Keychain())
     }
 
-    static func createPinSetupView(keystore: KeystoreProtocol) -> PinSetupViewProtocol? {
+    static func createPinSetupView(
+        keystore: KeystoreProtocol,
+        backupWallet: MetaAccountModel? = nil
+    ) -> PinSetupViewProtocol? {
+        let wireframe = PinSetupWireframe(backupWallet: backupWallet)
         // Recovery can reach onboarding while the existing PIN still protects
         // retained records and keys. Importing must never replace that PIN.
         // An inaccessible keychain also cannot authorize creating a new PIN.
         guard (try? keystore.checkKey(for: KeystoreTag.pincode.rawValue)) == false else {
-            return createSecuredPinView()
+            return createSecuredPinView(wireframe: wireframe)
         }
         let pinSetupView = PinSetupViewController(nib: R.nib.pinSetupViewController)
 
@@ -27,8 +31,6 @@ class PinViewFactory: PinViewFactoryProtocol {
             biometryAuth: BiometryAuth(),
             locale: LocalizationManager.shared.selectedLocale
         )
-        let wireframe = PinSetupWireframe()
-
         let presenter = PinSetupPresenter(
             interactor: interactor,
             wireframe: wireframe
@@ -67,8 +69,11 @@ class PinViewFactory: PinViewFactoryProtocol {
     }
 
     static func createSecuredPinView() -> PinSetupViewProtocol? {
+        createSecuredPinView(wireframe: PinSetupWireframe())
+    }
+
+    private static func createSecuredPinView(wireframe: PinSetupWireframe) -> PinSetupViewProtocol? {
         let pinVerifyView = PinSetupViewController(nib: R.nib.pinSetupViewController)
-        let wireframe = PinSetupWireframe()
 
         pinVerifyView.modalPresentationStyle = .fullScreen
 

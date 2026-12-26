@@ -14,6 +14,10 @@ final class ValidatorSearchInteractor {
 }
 
 extension ValidatorSearchInteractor: ValidatorSearchInteractorInputProtocol {
+    func cancelSearch() {
+        strategy.cancelSearch()
+    }
+
     func performValidatorSearch(accountId: AccountId) {
         strategy.performValidatorSearch(accountId: accountId)
     }

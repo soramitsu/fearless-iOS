@@ -90,14 +90,15 @@ final class StakingPoolInfoPresenter {
         guard
             let modPrefix = "modl".data(using: .utf8),
             let palletIdData = palletId,
+            palletIdData.count == 8,
             let stakingPool = stakingPool,
-            let poolIdUintValue = UInt(stakingPool.id)
+            let poolIdUintValue = UInt32(stakingPool.id)
         else {
             return nil
         }
 
         var index: UInt8 = type.rawValue
-        var poolIdValue = poolIdUintValue
+        var poolIdValue = poolIdUintValue.littleEndian
         let indexData = Data(
             bytes: &index,
             count: MemoryLayout.size(ofValue: index)
@@ -289,18 +290,19 @@ extension StakingPoolInfoPresenter: WalletsManagmentModuleOutput {
     }
 
     func selectedWallet(_ wallet: MetaAccountModel, for contextTag: Int) {
-        guard let contextTag = StakingPoolInfoContextTag(rawValue: contextTag)
+        guard let contextTag = StakingPoolInfoContextTag(rawValue: contextTag),
+              let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
         else {
             return
         }
 
         switch contextTag {
         case .nominator:
-            editedRoles?.nominator = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
+            editedRoles?.nominator = accountId
         case .bouncer:
-            editedRoles?.bouncer = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
+            editedRoles?.bouncer = accountId
         case .root:
-            editedRoles?.root = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
+            editedRoles?.root = accountId
         }
 
         provideViewModel()

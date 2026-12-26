@@ -6,38 +6,39 @@ import SSFModels
 final class StakingPoolMainPresenter {
     // MARK: Private properties
 
-    private weak var view: StakingPoolMainViewInput?
-    private let router: StakingPoolMainRouterInput
-    private let interactor: StakingPoolMainInteractorInput
-    private var balanceViewModelFactory: BalanceViewModelFactoryProtocol {
+    weak var view: StakingPoolMainViewInput?
+    let router: StakingPoolMainRouterInput
+    let interactor: StakingPoolMainInteractorInput
+    var balanceViewModelFactory: BalanceViewModelFactoryProtocol {
         didSet {
             viewModelFactory.replaceBalanceViewModelFactory(balanceViewModelFactory: balanceViewModelFactory)
         }
     }
 
-    private weak var moduleOutput: StakingMainModuleOutput?
-    private weak var stakingManagmentModuleInput: StakingPoolManagementModuleInput?
-    private let viewModelFactory: StakingPoolMainViewModelFactoryProtocol
-    private let logger: LoggerProtocol?
+    weak var moduleOutput: StakingMainModuleOutput?
+    weak var stakingManagmentModuleInput: StakingPoolManagementModuleInput?
+    let viewModelFactory: StakingPoolMainViewModelFactoryProtocol
+    let logger: LoggerProtocol?
 
-    private var wallet: MetaAccountModel
-    private var chainAsset: ChainAsset
-    private var accountInfo: AccountInfo?
-    private var balance: Decimal?
-    private var rewardCalculatorEngine: RewardCalculatorEngineProtocol?
-    private var era: EraIndex?
-    private var eraStakersInfo: EraStakersInfo?
-    private var eraCountdown: EraCountdown?
-    private var stakeInfo: StakingPoolMember?
-    private var poolInfo: StakingPool?
-    private var poolRewards: StakingPoolRewards?
-    private var palletId: Data?
-    private var poolAccountInfo: AccountInfo?
-    private var existentialDeposit: BigUInt?
-    private var nomination: Nomination?
-    private var pendingRewards: BigUInt?
+    var wallet: MetaAccountModel
+    var chainAsset: ChainAsset
+    var accountInfo: AccountInfo?
+    var balance: Decimal?
+    var rewardCalculatorEngine: RewardCalculatorEngineProtocol?
+    var era: EraIndex?
+    var eraStakersInfo: EraStakersInfo?
+    var eraCountdown: EraCountdown?
+    var stakeInfo: StakingPoolMember?
+    var poolInfo: StakingPool?
+    var poolRewards: StakingPoolRewards?
+    var palletId: Data?
+    var poolAccountInfo: AccountInfo?
+    var existentialDeposit: BigUInt?
+    var nomination: Nomination?
+    var pendingRewards: BigUInt?
 
-    private var inputResult: AmountInputResult?
+    var inputResult: AmountInputResult?
+    var contextId = UUID()
 
     // MARK: - Constructors
 
@@ -65,7 +66,7 @@ final class StakingPoolMainPresenter {
 
     // MARK: - Private methods
 
-    private func provideBalanceViewModel() {
+    func provideBalanceViewModel() {
         if let availableValue = accountInfo?.data.stakingAvailable {
             balance = Decimal.fromSubstrateAmount(
                 availableValue,
@@ -81,12 +82,14 @@ final class StakingPoolMainPresenter {
             usageCase: .listCrypto
         ).value(for: selectedLocale)
 
-        DispatchQueue.main.async {
+        let contextId = contextId
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.contextId == contextId else { return }
             self.view?.didReceiveBalanceViewModel(balanceViewModel)
         }
     }
 
-    private func provideRewardEstimationViewModel() {
+    func provideRewardEstimationViewModel() {
         let viewModel = viewModelFactory.createEstimationViewModel(
             for: chainAsset,
             accountInfo: accountInfo,
@@ -95,19 +98,23 @@ final class StakingPoolMainPresenter {
             calculatorEngine: rewardCalculatorEngine
         )
 
-        DispatchQueue.main.async {
+        let contextId = contextId
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.contextId == contextId else { return }
             self.view?.didReceiveEstimationViewModel(viewModel)
         }
     }
 
     @discardableResult
-    private func provideStakeInfoViewModel() -> LocalizableResource<NominationViewModelProtocol>? {
+    func provideStakeInfoViewModel() -> LocalizableResource<NominationViewModelProtocol>? {
+        let contextId = contextId
         guard let stakeInfo = stakeInfo,
               let pendingRewards = pendingRewards,
               let poolInfo = poolInfo
         else {
             DispatchQueue.main.async { [weak self] in
-                self?.view?.didReceiveNominatorStateViewModel(nil)
+                guard let self, self.contextId == contextId else { return }
+                self.view?.didReceiveNominatorStateViewModel(nil)
             }
 
             return nil
@@ -123,7 +130,8 @@ final class StakingPoolMainPresenter {
         )
 
         DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceiveNominatorStateViewModel(viewModel)
+            guard let self, self.contextId == contextId else { return }
+            self.view?.didReceiveNominatorStateViewModel(viewModel)
         }
 
         guard let status = viewModel?.value(for: selectedLocale).status else {
@@ -134,7 +142,7 @@ final class StakingPoolMainPresenter {
         return viewModel
     }
 
-    private func fetchPoolNomination() {
+    func fetchPoolNomination() {
         guard
             let poolStashAccountId = fetchPoolAccount(for: .stash) else {
             return
@@ -143,7 +151,7 @@ final class StakingPoolMainPresenter {
         interactor.fetchPoolNomination(poolStashAccountId: poolStashAccountId)
     }
 
-    private func fetchPoolBalance() {
+    func fetchPoolBalance() {
         guard
             let poolRewardAccountId = fetchPoolAccount(for: .rewards) else {
             return
@@ -152,9 +160,8 @@ final class StakingPoolMainPresenter {
         interactor.fetchPoolBalance(poolRewardAccountId: poolRewardAccountId)
     }
 
-    private func fetchPoolAccount(for type: PoolAccount) -> AccountId? {
+    func fetchPoolAccount(for type: PoolAccount) -> AccountId? {
         guard
-            let modPrefix = "modl".data(using: .utf8),
             let palletIdData = palletId,
             let poolId = poolInfo?.id,
             let poolIdUintValue = UInt(poolId)
@@ -176,12 +183,31 @@ final class StakingPoolMainPresenter {
         )
 
         let emptyH256 = [UInt8](repeating: 0, count: 32)
-        let poolAccountId = modPrefix + palletIdData + indexData + poolIdData + emptyH256
+        let poolAccountId = Data("modl".utf8) + palletIdData + indexData + poolIdData + emptyH256
 
         return poolAccountId[0 ... 31]
     }
 
-    private func performChangeValidatorsAction() {
+    func resetContext() {
+        contextId = UUID()
+        accountInfo = nil
+        balance = nil
+        rewardCalculatorEngine = nil
+        era = nil
+        eraStakersInfo = nil
+        eraCountdown = nil
+        stakeInfo = nil
+        poolInfo = nil
+        poolRewards = nil
+        palletId = nil
+        poolAccountInfo = nil
+        existentialDeposit = nil
+        nomination = nil
+        pendingRewards = nil
+        provideStakeInfoViewModel()
+    }
+
+    func performChangeValidatorsAction() {
         router.showPoolValidators(
             from: view,
             chainAsset: chainAsset,
@@ -195,11 +221,8 @@ final class StakingPoolMainPresenter {
 extension StakingPoolMainPresenter: StakingPoolMainViewOutput {
     func didLoad(view: StakingPoolMainViewInput) {
         self.view = view
+        view.didReceiveNominatorStateViewModel(nil)
         interactor.setup(with: self)
-
-        DispatchQueue.main.async {
-            view.didReceiveNominatorStateViewModel(nil)
-        }
     }
 
     func didTapSelectAsset() {
@@ -280,139 +303,6 @@ extension StakingPoolMainPresenter: StakingPoolMainViewOutput {
         case .none:
             break
         }
-    }
-}
-
-// MARK: - StakingPoolMainInteractorOutput
-
-extension StakingPoolMainPresenter: StakingPoolMainInteractorOutput {
-    func didReceive(poolAccountInfo: AccountInfo?) {
-        self.poolAccountInfo = poolAccountInfo
-        provideStakeInfoViewModel()
-    }
-
-    func didReceive(palletIdResult: Result<Data, Error>) {
-        switch palletIdResult {
-        case let .success(palletId):
-            self.palletId = palletId
-            fetchPoolBalance()
-            fetchPoolNomination()
-        case .failure:
-            break
-        }
-    }
-
-    func didReceive(stakingPool: StakingPool?) {
-        poolInfo = stakingPool
-        fetchPoolBalance()
-        fetchPoolNomination()
-        provideStakeInfoViewModel()
-    }
-
-    func didReceive(era: EraIndex?) {
-        self.era = era
-
-        provideStakeInfoViewModel()
-    }
-
-    func didReceive(eraStakersInfo: EraStakersInfo) {
-        self.eraStakersInfo = eraStakersInfo
-
-        provideStakeInfoViewModel()
-    }
-
-    func didReceive(eraCountdownResult: Result<EraCountdown, Error>) {
-        switch eraCountdownResult {
-        case let .success(eraCountdown):
-            self.eraCountdown = eraCountdown
-        case let .failure(error):
-            logger?.error("StakingPoolMainPresenter:eraCountdownResult:error: \(error.localizedDescription)")
-        }
-    }
-
-    func didReceive(accountInfo: AccountInfo?) {
-        self.accountInfo = accountInfo
-
-        provideBalanceViewModel()
-        provideRewardEstimationViewModel()
-        provideStakeInfoViewModel()
-    }
-
-    func didReceive(chainAsset: ChainAsset) {
-        balanceViewModelFactory = BalanceViewModelFactory(
-            targetAssetInfo: chainAsset.assetDisplayInfo,
-            selectedMetaAccount: wallet
-        )
-
-        self.chainAsset = chainAsset
-
-        provideBalanceViewModel()
-        provideRewardEstimationViewModel()
-
-        view?.didReceiveChainAsset(chainAsset)
-    }
-
-    func didReceive(rewardCalculatorEngine: RewardCalculatorEngineProtocol?) {
-        self.rewardCalculatorEngine = rewardCalculatorEngine
-
-        provideRewardEstimationViewModel()
-    }
-
-    func didReceive(wallet: MetaAccountModel) {
-        self.wallet = wallet
-
-        balanceViewModelFactory = BalanceViewModelFactory(
-            targetAssetInfo: chainAsset.assetDisplayInfo,
-            selectedMetaAccount: wallet
-        )
-
-        provideBalanceViewModel()
-        provideRewardEstimationViewModel()
-    }
-
-    func didReceive(networkInfo: StakingPoolNetworkInfo) {
-        let viewModels = viewModelFactory.buildNetworkInfoViewModels(networkInfo: networkInfo, chainAsset: chainAsset)
-        view?.didReceiveNetworkInfoViewModels(viewModels)
-    }
-
-    func didReceive(stakeInfo: StakingPoolMember?) {
-        self.stakeInfo = stakeInfo
-        provideStakeInfoViewModel()
-
-        fetchPoolNomination()
-    }
-
-    func didReceive(poolRewards: StakingPoolRewards?) {
-        self.poolRewards = poolRewards
-        provideStakeInfoViewModel()
-    }
-
-    func didReceive(existentialDepositResult: Result<BigUInt, Error>) {
-        switch existentialDepositResult {
-        case let .success(existentialDeposit):
-            self.existentialDeposit = existentialDeposit
-            provideStakeInfoViewModel()
-        case let .failure(error):
-            logger?.error("StakingPoolMainPresenter:existentialDepositResult:error: \(error.localizedDescription)")
-        }
-    }
-
-    func didReceive(nomination: Nomination?) {
-        self.nomination = nomination
-        provideStakeInfoViewModel()
-    }
-
-    func didReceiveError(_ error: StakingPoolMainError) {
-        logger?.error("\(error)")
-    }
-
-    func didReceive(pendingRewards: BigUInt?) {
-        self.pendingRewards = pendingRewards
-        provideStakeInfoViewModel()
-    }
-
-    func didReceive(pendingRewardsError: Error) {
-        logger?.error("\(pendingRewardsError)")
     }
 }
 

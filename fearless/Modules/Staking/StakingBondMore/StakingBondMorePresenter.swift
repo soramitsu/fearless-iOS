@@ -1,5 +1,4 @@
 import SoraFoundation
-
 import BigInt
 import SSFModels
 
@@ -15,6 +14,9 @@ final class StakingBondMorePresenter {
     private let chainAsset: ChainAsset
     private let wallet: MetaAccountModel
     private let networkFeeViewModelFactory: NetworkFeeViewModelFactoryProtocol
+
+    private var isClosed = false
+    private var validationAttempt = UUID()
 
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
@@ -60,6 +62,8 @@ extension StakingBondMorePresenter: StakingBondMoreInteractorOutputProtocol {}
 
 extension StakingBondMorePresenter: StakingBondMorePresenterProtocol {
     func didTapBackButton() {
+        isClosed = true
+        validationAttempt = UUID()
         wireframe.dismiss(view: view)
     }
 
@@ -76,18 +80,15 @@ extension StakingBondMorePresenter: StakingBondMorePresenterProtocol {
     }
 
     func handleContinueAction() {
-        guard let flow = viewModelState.bondMoreConfirmationFlow else {
-            return
-        }
-
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
-        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self] in
-            guard let strongSelf = self else { return }
-            strongSelf.wireframe.showConfirmation(
-                from: strongSelf.view,
-                flow: flow,
-                chainAsset: strongSelf.chainAsset,
-                wallet: strongSelf.wallet
+        guard !isClosed, let view = view, let flow = viewModelState.bondMoreConfirmationFlow else { return }
+        let attempt = UUID()
+        validationAttempt = attempt
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
+        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self, weak view] in
+            guard let self = self, let view = view,
+                  !self.isClosed, self.view === view, self.validationAttempt == attempt else { return }
+            self.wireframe.showConfirmation(
+                from: view, flow: flow, chainAsset: self.chainAsset, wallet: self.wallet
             )
         }
     }
@@ -131,13 +132,16 @@ extension StakingBondMorePresenter: StakingBondMoreModelStateListener {
     }
 
     func provideAsset() {
+        guard let view = view, !isClosed else { return }
         let viewModel = balanceViewModelFactory.createAssetBalanceViewModel(
             viewModelState.amount,
             balance: viewModelState.balance ?? .zero,
             priceData: priceData
         )
-        DispatchQueue.main.async {
-            self.view?.didReceiveAsset(viewModel: viewModel)
+        DispatchQueue.main.async { [weak self, weak view] in
+            guard let self = self, let view = view,
+                  !self.isClosed, self.view === view else { return }
+            view.didReceiveAsset(viewModel: viewModel)
         }
     }
 

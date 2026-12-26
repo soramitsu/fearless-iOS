@@ -91,14 +91,14 @@ extension ContactsViewController: ContactsViewInput {
     }
 
     func didReceive(sections: [ContactsTableSectionModel]) {
+        self.sections = sections
+        rootView.tableView.reloadData()
         guard sections.isNotEmpty else {
             rootView.showEmptyView()
             return
         }
         rootView.emptyView.isHidden = true
         rootView.tableView.isHidden = false
-        self.sections = sections
-        rootView.tableView.reloadData()
     }
 
     func didReceive(source: ContactSource) {
@@ -125,7 +125,8 @@ extension ContactsViewController: Localizable {
 
 extension ContactsViewController: UITableViewDataSource {
     func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        sections[section].cellViewModels.count
+        guard sections.indices.contains(section) else { return 0 }
+        return sections[section].cellViewModels.count
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt _: IndexPath) -> UITableViewCell {
@@ -141,14 +142,17 @@ extension ContactsViewController: UITableViewDataSource {
     }
 
     func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        sections[section].name
+        guard sections.indices.contains(section) else { return nil }
+        return sections[section].name
     }
 }
 
 extension ContactsViewController: UITableViewDelegate {
     func tableView(_: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
         guard
-            let cell = cell as? ContactTableCell
+            let cell = cell as? ContactTableCell,
+            sections.indices.contains(indexPath.section),
+            sections[indexPath.section].cellViewModels.indices.contains(indexPath.row)
         else {
             return
         }
@@ -161,6 +165,10 @@ extension ContactsViewController: UITableViewDelegate {
     }
 
     func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
+        guard sections.indices.contains(indexPath.section),
+              sections[indexPath.section].cellViewModels.indices.contains(indexPath.row) else {
+            return
+        }
         output.didSelect(
             address: sections[indexPath.section].cellViewModels[indexPath.row].contactType.address
         )

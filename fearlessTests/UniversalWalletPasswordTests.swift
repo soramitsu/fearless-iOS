@@ -75,7 +75,7 @@ final class UniversalWalletPasswordTests: XCTestCase {
                 )
                 XCTAssertEqual(iroha.account.derivationPath, vector.expected.iroha.derivationPath)
                 XCTAssertEqual(iroha.account.publicKeyHex, network.publicKeyHex)
-                XCTAssertEqual(iroha.account.canonicalHex, network.canonicalHex)
+                XCTAssertEqual(iroha.canonicalHex, network.canonicalHex)
                 XCTAssertEqual(iroha.i105, network.i105)
             }
 

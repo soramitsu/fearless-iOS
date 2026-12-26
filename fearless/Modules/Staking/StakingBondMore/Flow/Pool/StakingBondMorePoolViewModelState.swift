@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingBondMorePoolViewModelState {
-    var stateListener: StakingBondMoreModelStateListener?
+    weak var stateListener: StakingBondMoreModelStateListener?
     private let callFactory: SubstrateCallFactoryProtocol
     let chainAsset: ChainAsset
     let wallet: MetaAccountModel
@@ -38,7 +38,7 @@ extension StakingBondMorePoolViewModelState: StakingBondMoreViewModelState {
 
         return [
             dataValidatingFactory.has(fee: fee, locale: locale, onError: { [unowned self] in
-                self.stateListener?.feeParametersDidChanged(viewModelState: self)
+                stateListener?.feeParametersDidChanged(viewModelState: self)
             }),
             dataValidatingFactory.canPayFeeAndAmount(
                 balance: balance,
@@ -102,12 +102,9 @@ extension StakingBondMorePoolViewModelState: StakingBondMoreViewModelState {
             return nil
         }
 
-        return { [weak self] builder in
-            guard let strongSelf = self else {
-                return builder
-            }
-
-            let call = strongSelf.callFactory.poolBondMore(amount: amount)
+        let callFactory = callFactory
+        return { builder in
+            let call = callFactory.poolBondMore(amount: amount)
 
             return try builder.adding(call: call)
         }
@@ -152,6 +149,8 @@ extension StakingBondMorePoolViewModelState: StakingBondMorePoolStrategyOutput {
 
             stateListener?.provideFee()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFee()
             stateListener?.didReceiveError(error: error)
         }
     }
