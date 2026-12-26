@@ -347,7 +347,7 @@ PY
     fi
     previous="$argument"
   done
-  default_total=509
+  default_total=512
   if [[ "$result_path" == *"/copied-phone.xcresult" ]]; then
     default_total=2
   fi
@@ -400,7 +400,7 @@ if ! run_gate "valid-core"; then
   fail "valid core gate was rejected"
 fi
 assert_output_contains "PASSED requested Core Data Release gate" "$RUN_DIRECTORY/stdout"
-assert_output_contains "exactly 509 Release -O tests" "$RUN_DIRECTORY/stdout"
+assert_output_contains "exactly 512 Release -O tests" "$RUN_DIRECTORY/stdout"
 assert_argument_once "-workspace"
 assert_argument_once "$CANONICAL_WORKSPACE"
 assert_argument_once "-scheme"
@@ -690,6 +690,10 @@ CASE_ENV=("FAKE_TOTAL_TESTS=242" "FAKE_PASSED_TESTS=242")
 GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "core-test-omission" "zero-failure/zero-skip"
 
+CASE_ENV=("FAKE_TOTAL_TESTS=509" "FAKE_PASSED_TESTS=509")
+GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
+expect_failure "stale-core-cohort" "zero-failure/zero-skip"
+
 CASE_ENV=("FAKE_SUMMARY_MODE=malformed")
 GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "malformed-summary" "zero-failure/zero-skip"
@@ -736,8 +740,8 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "unreadable-test-inventory" "could not read the executed test identities"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=509"
-  "FAKE_PASSED_TESTS=242"
+  "FAKE_TOTAL_TESTS=512"
+  "FAKE_PASSED_TESTS=511"
   "FAKE_FAILED_TESTS=1"
   "FAKE_RESULT=Failed"
   'FAKE_TEST_FAILURES=[{"testName":"redacted fixture failure"}]'
@@ -746,8 +750,8 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "failed-summary" "zero-failure/zero-skip"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=509"
-  "FAKE_PASSED_TESTS=242"
+  "FAKE_TOTAL_TESTS=512"
+  "FAKE_PASSED_TESTS=511"
   "FAKE_EXPECTED_FAILURES=1"
 )
 GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
@@ -920,5 +924,5 @@ for invalid_method in \
 done
 printf '%s\n' "[coredata-selector-scope-test] PASS: 1 positive + 2 negative compiled Swift fixtures"
 printf '%s\n' \
-  "[coredata-release-gate-test] PASS: 6 positive contracts + 50 negative/adversarial cases"
+  "[coredata-release-gate-test] PASS: 6 positive contracts + 51 negative/adversarial cases"
 COMPLETED=1
