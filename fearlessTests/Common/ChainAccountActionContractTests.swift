@@ -49,6 +49,15 @@ final class ChainAccountActionContractTests: XCTestCase {
         )
     }
 
+    func testTonTestnetOpensTonSwapInsteadOfPolkaswap() throws {
+        let chain = UniversalWalletRegistry.tonTestnetChainModel
+        let asset = ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first))
+        let fixture = try ChainAccountContractFixture(asset: asset)
+        fixture.presenter.didTapPolkaswapButton()
+        XCTAssertEqual(fixture.router.tonSwapWallets, [fixture.wallet.metaId])
+        XCTAssertTrue(fixture.router.routes.isEmpty)
+    }
+
     func testTairaDoesNotOpenGenericTransferFlow() throws {
         let fixture = try ChainAccountContractFixture(
             asset: ChainAccountContractFixture

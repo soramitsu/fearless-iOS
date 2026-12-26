@@ -974,6 +974,65 @@ final class LegacyTonConnectCoordinatorTests: XCTestCase {
     }
 
     @MainActor
+    func testTonSwapConnectAndRestoreStayOnTestnetWithMainnetSelected() async throws {
+        let keys = TonConnectFixtureKeychain()
+        let wallet = try wallet(keys)
+        let storage = TonConnectFakeSessionStore(values: [])
+        var prompts: [String] = []
+        let coordinator = LegacyTonConnectCoordinator(store: storage, transport: TonConnectFakeTransport(),
+            replies: .init(keystore: keys), keystore: keys, selectedWallet: { wallet }, networkSelection: { "-239" },
+            approval: { _, details in prompts.append(details); return true }, walletLoader: { _ in wallet })
+        await coordinator.activate()
+        defer { coordinator.throttle() }
+        let url = try XCTUnwrap(TonChainSelection.swapTestnetURL)
+        XCTAssertEqual(url.absoluteString, "https://test.tonswap.org/swap")
+        let payload = #"{"manifestUrl":"https://test.tonswap.org/tonconnect-manifest.json","items":[{"name":"ton_addr","network":"-3"}]}"#
+        let decoder = JSONDecoder()
+        let request = try decoder.decode(LegacyTonConnectConnectRequest.self, from: Data(payload.utf8))
+        let wrong = try decoder.decode(LegacyTonConnectConnectRequest.self, from: Data(payload.replacingOccurrences(of: "-3", with: "-239").utf8))
+        do {
+            _ = try await coordinator.connectJS(request: wrong, origin: url)
+            XCTFail("Mainnet request must be refused before approval")
+        } catch LegacyTonConnectError.invalidRequest {}
+        XCTAssertTrue(prompts.isEmpty)
+        let connected = try await coordinator.connectJS(request: request, origin: url)
+        let restored = try await coordinator.restoreJS(origin: url)
+        for data in [connected, restored] {
+            let event = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let result = try XCTUnwrap(event["payload"] as? [String: Any])
+            let items = try XCTUnwrap(result["items"] as? [[String: Any]])
+            XCTAssertEqual(items.first?["network"] as? String, "-3")
+        }
+        XCTAssertEqual(prompts.count, 1)
+        XCTAssertTrue(prompts.first?.contains("TON Testnet") == true)
+    }
+
+    @MainActor
+    func testTonSwapRefusesAnOldMainnetSessionWithoutRebindingIt() async throws {
+        let keys = TonConnectFixtureKeychain()
+        let wallet = try wallet(keys)
+        let session = try tonConnectTestSession(id: "old", walletId: wallet.metaId, host: "test.tonswap.org", type: "js")
+        let storage = TonConnectFakeSessionStore(values: [session])
+        let replies = LegacyTonConnectReplyStore(keystore: keys)
+        try replies.save(context: .init(bridgeURL: session.appUrl, network: "-239", lastEventId: nil), sessionId: session.identifier)
+        let coordinator = LegacyTonConnectCoordinator(store: storage, transport: TonConnectFakeTransport(), replies: replies,
+            keystore: keys, selectedWallet: { wallet }, networkSelection: { "-3" },
+            approval: { _, _ in XCTFail("Unexpected approval"); return false }, walletLoader: { _ in wallet })
+        await coordinator.activate()
+        defer { coordinator.throttle() }
+        do {
+            _ = try await coordinator.restoreJS(origin: session.appUrl)
+            XCTFail("Restored a mainnet session")
+        } catch LegacyTonConnectError.invalidSession {}
+        do {
+            let request = LegacyTonConnectConnectRequest(manifestUrl: session.appUrl, items: [.init(name: "ton_addr", payload: nil)])
+            _ = try await coordinator.connectJS(request: request, origin: session.appUrl)
+            XCTFail("Reconnected a mainnet session")
+        } catch LegacyTonConnectError.invalidSession {}
+        XCTAssertEqual(storage.values, [session])
+    }
+
+    @MainActor
     func testReconnectingNativeJSWalletPreservesSessionKeysAndBoundNetwork() async throws {
         let keys = TonConnectFixtureKeychain()
         let wallet = try wallet(keys)
@@ -1476,6 +1535,29 @@ extension LegacyTonConnectProtocolTests {
 }
 
 final class LegacyTonConnectViewTests: XCTestCase {
+    @MainActor
+    func testTonSwapRequiresTheDisplayedTonAccountForTheInAppBrowser() throws {
+        final class Host: UIViewController, ControllerBackedProtocol {
+            var destination: UIViewController?
+            override func present(_ controller: UIViewController, animated _: Bool, completion: (() -> Void)? = nil) {
+                destination = controller
+                completion?()
+            }
+        }
+        struct Router: TonSwapPresentable {}
+        let host = Host()
+        var wallet = try tonConnectTestWallet(TonConnectFixtureKeychain())
+        Router().showTonSwap(from: host, wallet: wallet)
+        let navigation = try XCTUnwrap(host.destination as? FearlessNavigationController)
+        XCTAssertTrue(navigation.viewControllers.first is LegacyTonConnectBrowserViewController)
+
+        wallet.legacyTonAccount = nil
+        Router().showTonSwap(from: host, wallet: wallet)
+        let alert = try XCTUnwrap(host.destination as? UIAlertController)
+        XCTAssertEqual(alert.title, "TONSWAP Testnet")
+        XCTAssertTrue(alert.actions.contains { $0.style == .cancel })
+    }
+
     @MainActor
     func testNewConnectionsOfferBothNetworksAndPinnedApprovalsHaveNoSelector() throws {
         func selector(_ choice: TonConnectNetworkChoice?) throws -> UISegmentedControl? {

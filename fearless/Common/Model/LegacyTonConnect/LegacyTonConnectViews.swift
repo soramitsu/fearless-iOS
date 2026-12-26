@@ -1,6 +1,35 @@
 import UIKit
 import WebKit
 
+protocol TonSwapPresentable {
+    func showTonSwap(from view: ControllerBackedProtocol?, wallet: MetaAccountModel)
+}
+
+extension TonSwapPresentable {
+    func showTonSwap(from view: ControllerBackedProtocol?, wallet: MetaAccountModel) {
+        guard let host = view?.controller, let url = TonChainSelection.swapTestnetURL else { return }
+        // TON Connect on iOS can sign only with the dedicated TON account. Never connect
+        // a different account from the one whose testnet balance is on screen.
+        let chain = UniversalWalletRegistry.tonTestnetChainModel
+        guard let account = wallet.legacyTonAccount,
+              wallet.fetch(for: chain.accountRequest())?.publicKey == account.publicKey else {
+            let alert = UIAlertController(
+                title: "TONSWAP Testnet",
+                message: "To approve swaps in Fearless, switch to a dedicated TON wallet. You can also open TONSWAP in your browser and connect another testnet wallet.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Open test.tonswap.org", style: .default) { _ in
+                UIApplication.shared.open(url)
+            })
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            host.present(alert, animated: true)
+            return
+        }
+        let browser = LegacyTonConnectBrowserViewController(url: url, coordinator: .shared)
+        host.present(FearlessNavigationController(rootViewController: browser), animated: true)
+    }
+}
+
 /// Only a new connection can choose a network. Existing sessions keep their saved context.
 final class TonConnectNetworkChoice {
     var network: String

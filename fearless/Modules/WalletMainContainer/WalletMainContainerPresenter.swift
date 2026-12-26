@@ -159,7 +159,12 @@ extension WalletMainContainerPresenter: WalletMainContainerViewOutput {
         case .receive, .buy:
             router.showAssetPicker(from: view, wallet: wallet, action: action, output: self)
         case .swap:
-            router.showSwap(from: view)
+            if case .chain(TonChainSelection.testnetChainId) = selectedNetworkManagmentFilter {
+                guard let chain = selectedChains?.first, TonChainSelection.supportsTestnetSwap(chain) else { return }
+                router.showTonSwap(from: view, wallet: wallet)
+            } else {
+                router.showSwap(from: view)
+            }
         }
     }
 }

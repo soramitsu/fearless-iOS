@@ -223,13 +223,22 @@ final class TonAPIURLSessionTransport: ClientTransport, @unchecked Sendable {
         _ request: HTTPRequest,
         body: HTTPBody?,
         baseURL: URL,
-        operationID _: String
+        operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         var urlRequest = try await URLRequest(request, body: body, baseURL: baseURL)
         urlRequest.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
 
         let (data, response) = try await delegate.data(for: urlRequest, session: session)
         let httpResponse = try HTTPResponse.from(urlResponse: response)
+        // Testnet omits Event.fees. The pinned schema expects a JSON value,
+        // including null. Quotes always use the trace transaction's total_fees.
+        if operationID == Operations.emulateMessageToEvent.id, httpResponse.status.code == 200,
+           TonAPIClientFactory.reviewedSendNetwork(for: baseURL) == .testnet,
+           var event = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+           event["fees"] == nil {
+            event["fees"] = NSNull()
+            return (httpResponse, HTTPBody(try JSONSerialization.data(withJSONObject: event)))
+        }
         let responseBody: HTTPBody? = data.isEmpty ? nil : HTTPBody(data)
         return (httpResponse, responseBody)
     }

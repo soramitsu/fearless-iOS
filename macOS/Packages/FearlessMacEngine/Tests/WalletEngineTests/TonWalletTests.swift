@@ -182,6 +182,70 @@ final class TonWalletTests: XCTestCase {
         } catch WalletError.network {}
     }
 
+    // Independent @ton/core vectors: StateInit code 0x12, data 0x34 and body 0xcafe.
+    private let sender = "0:374f6744d360dd0502563faeaab5a6f2e051c4649a4e4c6f316731e06b471a8a"
+    private let withState = "03ff62427648fcd5ba90eaa1aab7ead3b2940a820c420c9dccbfc35140132881"
+    private let withoutState = "88aa0e80de03675adeb3ae6ade4b2436f15ec99c9f806760714e7e93b393ad3a"
+    private let normalized = "a8615b3a2dd0351ac707da64ff80cf0aef4a6454d22aa2d4d5f61b8038067f9e"
+
+    private func normalizedTrace(deploy: Bool, changes: [String: Any] = [:]) throws -> Data {
+        var input = Self.message(from: nil, to: sender, hash: normalized)
+        input["value"] = 0
+        input["fwd_fee"] = 0
+        input["raw_body"] = "b5ee9c72410101010004000004cafe2a88d424"
+        if deploy { input["init"] = ["boc": "b5ee9c7241010301000b000201340102000212000234dee9c597"] }
+        input.merge(changes) { _, new in new }
+        let wallet = Self.transaction(sender, input: input, fee: 500)
+        let delivery = Self.transaction(peer, input: Self.message(from: sender, to: peer), lt: 2)
+        return try JSONSerialization.data(withJSONObject: ["transaction": wallet, "children": [["transaction": delivery]]])
+    }
+
+    func testTestnetAcceptsNormalizedExternalMessagesWithAndWithoutDeployment() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [EngineStubURLProtocol.self]
+        let node = TonNode(network: .testnet, session: URLSession(configuration: config))
+        let recipient = try TonSwift.Address.parse(raw: peer).toString(testOnly: true, bounceable: false)
+        for (deploy, hash) in [(true, withState), (false, withoutState)] {
+            let data = try normalizedTrace(deploy: deploy)
+            EngineStubURLProtocol.install { request in
+                XCTAssertEqual(request.url?.absoluteString, "https://testnet.tonapi.io/v2/traces/" + hash)
+                return data
+            }
+            let item = ActivityItem(id: hash, walletID: WalletID(), assetID: .native(TonNetwork.testnet.chainID),
+                direction: .outgoing, counterparty: recipient, amount: try XCTUnwrap(TokenAmount(units: "123456789", decimals: 9)),
+                fee: nil, timestamp: Date(), status: .pending, hash: hash, explorerURL: nil)
+            let (status, fee) = try await node.trace(of: item, sender: sender)
+            guard case .delivered = status else { return XCTFail("Missing delivery") }
+            XCTAssertEqual(fee?.units, "600")
+            var wrong = item
+            wrong.hash = deploy ? withoutState : withState
+            EngineStubURLProtocol.install { _ in data }
+            do {
+                _ = try await node.trace(of: wrong, sender: sender)
+                XCTFail("A different submitted hash released the pending payment")
+            } catch WalletError.network {}
+        }
+    }
+
+    func testNormalizedTraceRequiresBothHashesExactWalletAndDeliveryOnTestnetOnly() throws {
+        func check(_ changes: [String: Any] = [:], hash: String, network: TonNetwork = .testnet, value: UInt64 = 123456789) throws {
+            let trace = try JSONDecoder().decode(TonNode.Trace.self, from: normalizedTrace(deploy: true, changes: changes))
+            let node = TonNode(network: network, session: .shared)
+            _ = try node.check(trace, sender: sender, recipient: peer, value: value, bounce: false, signedHash: hash)
+        }
+        XCTAssertNoThrow(try check(hash: normalized, network: .mainnet))
+        XCTAssertThrowsError(try check(hash: withState, network: .mainnet))
+        XCTAssertThrowsError(try check(hash: withoutState))
+        XCTAssertThrowsError(try check(hash: withState, value: 1))
+        let tooLarge = String(repeating: "00", count: TonTransferTransactionBuilder.maximumTonConnectBocBytes + 1)
+        let invalid: [[String: Any]] = [
+            ["hash": withoutState], ["destination": ["address": peer]], ["source": ["address": peer]], ["value": 1],
+            ["raw_body": NSNull()], ["raw_body": "b5ee"], ["raw_body": "b5ee9c72410101010004000004cafe2a88d4240"],
+            ["raw_body": tooLarge], ["init": ["boc": tooLarge]], ["init": ["boc": "b5ee9c72410101010004000004cafe2a88d424"]]
+        ]
+        for changes in invalid { XCTAssertThrowsError(try check(changes, hash: withState)) }
+    }
+
     private static func message(from: String?, to: String, hash: String = String(repeating: "b", count: 64)) -> [String: Any] {
         var row: [String: Any] = ["hash": hash, "msg_type": from == nil ? "ext_in_msg" : "int_msg",
             "destination": ["address": to], "value": 123456789, "bounce": false, "bounced": false, "fwd_fee": 100]

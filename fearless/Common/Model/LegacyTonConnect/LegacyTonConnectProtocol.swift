@@ -138,6 +138,7 @@ struct LegacyTonConnectConnectRequest: Decodable {
     struct Item: Decodable {
         let name: String
         let payload: String?
+        var network: String?
     }
 
     let manifestUrl: URL

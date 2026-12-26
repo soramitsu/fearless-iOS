@@ -211,6 +211,26 @@ final class TonConnectTransportTests: XCTestCase {
         transport.stop()
     }
 
+    func testOldTonSwapMainnetGrantCanDisconnectButCannotRequestPayment() async throws {
+        let store = InMemoryWalletConnectStore()
+        let grant = TonConnectSession(id: peerID, site: "test.tonswap.org", walletID: WalletID(),
+                                      address: testAddress, network: .mainnet)
+        let record = try TonConnectTransport.Record(grant: grant, channel: TonChannel(clientID: peerID))
+        try store.saveSecrets(JSONEncoder().encode([record]))
+        let bridge = TestBridge()
+        let transport = TonConnectTransport(bridge: bridge, store: store)
+        transport.onTransactionChanged = { if $0 != nil { XCTFail("Unexpected mainnet review") } }
+        try transport.start()
+        defer { transport.stop() }
+        try await bridge.invoke("sendTransaction", id: "1", cursor: "1", params: ["tx"])
+        let wire = try await bridge.reply("sendTransaction")
+        let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: wire) as? [String: Any])
+        XCTAssertNotNil(reply["error"])
+        XCTAssertNil(transport.transaction)
+        try await bridge.invoke("disconnect", id: "2", cursor: "2")
+        XCTAssertTrue(transport.sessions.isEmpty)
+    }
+
     func testRejectAndManifestErrorsAreReportedToThePeer() async throws {
         let bridge = TestBridge()
         let transport = TonConnectTransport(bridge: bridge, store: InMemoryWalletConnectStore())

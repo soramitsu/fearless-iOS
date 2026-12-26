@@ -45,6 +45,18 @@ final class CovHWalletMainContainerTests: XCTestCase {
         XCTAssertEqual(fixture.factory.filters.count, filterUpdates)
     }
 
+    func testHomeSwapUsesTonSwapOnlyWhenTonTestnetIsSelected() {
+        let fixture = CovHWalletMainFixture()
+        fixture.start()
+        let chain = UniversalWalletRegistry.tonTestnetChainModel
+        fixture.presenter.didReceiveSelected(tuple: (.chain(chain.chainId), [chain]))
+        fixture.presenter.didTapHomeAction(.swap)
+        fixture.presenter.didReceiveSelected(tuple: (.all, [chain]))
+        fixture.presenter.didTapHomeAction(.swap)
+        XCTAssertEqual(fixture.router.calls, ["TONSWAP", "swap"])
+        XCTAssertEqual(fixture.router.wallets.first?.metaId, fixture.wallet.metaId)
+    }
+
     func testNavigationUsesSelectedWalletAndForwardsHomeActions() {
         let fixture = CovHWalletMainFixture()
         fixture.start()

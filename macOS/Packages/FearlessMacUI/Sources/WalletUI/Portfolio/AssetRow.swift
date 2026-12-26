@@ -1,4 +1,5 @@
 import Foundation
+import TonConnect
 import WalletCore
 
 /// What the app knows about one asset's balance right now.
@@ -55,6 +56,12 @@ struct AssetRow: Identifiable, Equatable {
     var displayDigits: (minimum: Int, maximum: Int) {
         if asset.isStablecoin { return (min(2, asset.decimals), min(2, asset.decimals)) }
         return (0, min(chain.ecosystem == .bitcoin ? 8 : 4, asset.decimals))
+    }
+
+    func tonSwapURL(showTestnets: Bool, isWatchOnly: Bool) -> URL? {
+        guard showTestnets, !isWatchOnly, chain.ecosystem == .ton, chain.isTestnet,
+              chain.id == TonNetwork.testnet.chainID, id == .native(chain.id), asset.kind == .native else { return nil }
+        return TonSwapTestnet.swapURL
     }
 
     var soraCurrencyID: String? {

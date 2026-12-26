@@ -94,6 +94,15 @@ private struct AssetInspectorContent: View {
                     InlineMessage("View balances and activity here. Direct transfers are unavailable.", kind: .info)
                 } else {
                     actions
+                    if let url = row.tonSwapURL(showTestnets: app.settings.showTestnets, isWatchOnly: app.selectedWallet?.isWatchOnly ?? true) {
+                        Link(destination: url) {
+                            Label("Swap on TONSWAP Testnet", systemImage: "arrow.up.right.square")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .help("Open test.tonswap.org in your browser and connect with Fearless Wallet for Mac.")
+                    }
                 }
                 balanceSection
                 if row.chain.ecosystem == .bitcoin, row.id == row.chain.nativeAssetID, let wallet = app.selectedWallet {

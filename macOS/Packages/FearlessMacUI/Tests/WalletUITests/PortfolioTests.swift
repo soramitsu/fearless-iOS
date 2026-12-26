@@ -7,6 +7,28 @@ import WalletCore
 @MainActor
 @Suite("Portfolio")
 struct PortfolioTests {
+    @Test func tonSwapOnlyOpensForVisibleNativeTonTestnet() {
+        let id = TonNetwork.testnet.chainID
+        var chain = Chain(id: id, name: "TON Testnet", ecosystem: .ton, isTestnet: true, nativeAssetID: .native(id))
+        var asset = Asset(id: .native(id), symbol: "TON", name: "Toncoin", decimals: 9, kind: .native)
+        func destination(show: Bool = true, watch: Bool = false) -> String? {
+            AssetRow(asset: asset, chain: chain, balance: .loading)
+                .tonSwapURL(showTestnets: show, isWatchOnly: watch)?.absoluteString
+        }
+        #expect(destination() == "https://test.tonswap.org/swap")
+        #expect(destination(show: false) == nil)
+        #expect(destination(watch: true) == nil)
+        chain.isTestnet = false
+        #expect(destination() == nil)
+        chain.isTestnet = true
+        asset.id = .native(TonNetwork.mainnet.chainID)
+        #expect(destination() == nil)
+        chain.id = TonNetwork.mainnet.chainID
+        #expect(destination() == nil)
+        chain.isTestnet = false
+        #expect(destination() == nil)
+    }
+
     @Test func rowsForAnotherWalletWaitForItsBalances() async throws {
         let fixture = try await Fixture.make()
         let savings = try #require(try await fixture.services.wallets.wallets().first { $0.id == PreviewSampleData.savingsWalletID })

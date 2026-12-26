@@ -48,6 +48,15 @@ enum TonChainSelection {
         return .mainnet
     }
 
+    static let swapTestnetOrigin = "https://test.tonswap.org"
+    static let swapTestnetURL = URL(string: swapTestnetOrigin + "/swap")
+
+    static func supportsTestnetSwap(_ chain: ChainModel) -> Bool {
+        !chain.disabled && network(for: chain) == .testnet && chain.assets.contains { asset in
+            TonTransferService.supportsAsset(ChainAsset(chain: chain, asset: asset), allowLegacyJettons: false)
+        }
+    }
+
     static func selectedChainId(isTestnetEnabled: Bool) -> ChainModel.Id {
         isTestnetEnabled ? testnetChainId : mainnetChainId
     }

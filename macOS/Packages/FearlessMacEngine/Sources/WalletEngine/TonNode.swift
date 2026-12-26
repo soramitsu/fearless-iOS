@@ -40,11 +40,15 @@ extension TonNode {
 
     struct Party: Decodable { let address: String }
     struct Message: Decodable {
+        struct InitialState: Decodable { let boc: String }
         let hash, msg_type: String
         let source, destination: Party?
         let value: UInt64
         let bounce, bounced: Bool
         let fwd_fee: UInt64
+        let import_fee: UInt64?
+        let raw_body: String?
+        let `init`: InitialState?
     }
     struct Compute: Decodable { let skipped: Bool; let skip_reason: String? }
     struct Credit: Decodable { let credit: UInt64 }
@@ -75,13 +79,53 @@ extension TonNode {
         let children: [Trace]?
     }
 
+    private static func traceCell(_ hex: String) throws -> Cell {
+        let limit = TonTransferTransactionBuilder.maximumTonConnectBocBytes
+        guard hex.utf8.count <= limit * 2, hex.utf8.count.isMultiple(of: 2),
+              hex.allSatisfy({ $0.isASCII && $0.isHexDigit }), let data = Data(hex: hex) else {
+            throw TonTransferTransactionBuilderError.serializationFailed
+        }
+        return try TonTransferTransactionBuilder.parseBoundedBoc(data, maximumBytes: limit)
+    }
+
+    /// Testnet TonAPI may index the TEP-467 normalized external message. Verify both
+    /// representations against the same wallet and body before accepting that trace.
+    private func matches(_ input: Message, transaction: Transaction, signedHash: String) -> Bool {
+        if input.hash == signedHash { return true }
+        let sender = transaction.account.address
+        guard network == .testnet, input.msg_type == "ext_in_msg", input.destination?.address == sender,
+              input.source == nil, input.value == 0, !input.bounce, !input.bounced,
+              input.fwd_fee == 0, input.import_fee ?? 0 == 0, let rawBody = input.raw_body,
+              transaction.hash.count == 64, transaction.hash.allSatisfy(\.isHexDigit),
+              sender.utf8.count == 66, sender.hasPrefix("0:") else { return false }
+        do {
+            let address = try TonSwift.Address.parse(raw: sender)
+            guard address.hash.count == 32, address.toRaw() == sender else { return false }
+            let body = try Self.traceCell(rawBody)
+            let state = try input.`init`.map { initial -> StateInit in
+                let cell = try Self.traceCell(initial.boc)
+                guard cell.hash() == address.hash else { throw TonTransferTransactionBuilderError.serializationFailed }
+                let slice = try cell.beginParse()
+                let state = try StateInit.loadFrom(slice: slice)
+                try slice.endParse()
+                return state
+            }
+            let original = TonSwift.Message.external(to: address, stateInit: state, body: body)
+            guard try Builder().store(original).endCell().hash().tonHexString == signedHash else { return false }
+            // Normalization omits StateInit and always stores the body by reference.
+            let normalized = try Builder().store(original.info).store(bit: false)
+                .store(bit: true).store(ref: body).endCell()
+            return normalized.hash().tonHexString == input.hash
+        } catch { return false }
+    }
+
     /// An accepted external message alone does not prove that the wallet paid the recipient.
     func check(_ trace: Trace, sender: String, recipient: String, value: UInt64, bounce: Bool,
                signedHash: String?) throws -> TokenAmount {
         let tx = trace.transaction
         guard (trace.emulated == true) == (signedHash == nil), tx.account.address == sender,
               let input = tx.in_msg, input.msg_type == "ext_in_msg", input.destination?.address == sender,
-              signedHash == nil || input.hash == signedHash else {
+              signedHash.map({ matches(input, transaction: tx, signedHash: $0) }) ?? true else {
             throw WalletError.network("The TON trace does not match this payment.")
         }
         guard tx.success, !tx.aborted, !tx.destroyed else {
@@ -126,7 +170,7 @@ extension TonNode {
         guard let reply = try await find("traces/" + hash) else { return (.none, nil) }
         let trace = try JSONDecoder().decode(Trace.self, from: reply), tx = trace.transaction
         guard trace.emulated != true, sender == nil || tx.account.address == sender, let input = tx.in_msg,
-              input.msg_type == "ext_in_msg", input.hash == hash else {
+              input.msg_type == "ext_in_msg", matches(input, transaction: tx, signedHash: hash) else {
             throw WalletError.network("The TON trace does not match this payment.")
         }
         guard tx.success, !tx.aborted, !tx.destroyed else { return (.walletFailed, nil) }

@@ -157,6 +157,10 @@ final class CovHWalletMainRouter: WalletMainContainerRouterInput {
     }
     func showAssetDetails(from view: WalletMainContainerViewInput?, chainAsset: ChainAsset) { calls.append("asset"); assets.append(chainAsset) }
     func showPurchase(from view: WalletMainContainerViewInput?, action: PurchaseAction) { calls.append("purchase"); purchases.append(action) }
+    func showTonSwap(from _: ControllerBackedProtocol?, wallet: MetaAccountModel) {
+        calls.append("TONSWAP")
+        wallets.append(wallet)
+    }
     func showSwap(from view: WalletMainContainerViewInput?) { calls.append("swap") }
     func showSendHome(from view: WalletMainContainerViewInput?) { calls.append("send home") }
     func showCreateNewWallet(from view: ControllerBackedProtocol?) { calls.append("create") }

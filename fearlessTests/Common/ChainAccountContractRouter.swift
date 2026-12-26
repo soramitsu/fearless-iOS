@@ -24,6 +24,11 @@ final class ChainAccountContractRouter: ChainAccountWireframeProtocol {
     var selectionDelegate: SelectNetworkDelegate?
     var purchases: [PurchaseAction] = []
     var errors: [Error] = []
+    var tonSwapWallets: [String] = []
+    func showTonSwap(from _: ControllerBackedProtocol?, wallet: MetaAccountModel) {
+        tonSwapWallets.append(wallet.metaId)
+    }
+
     func close(view _: ControllerBackedProtocol?) { closes += 1 }
     func showDetails(from _: ControllerBackedProtocol?, chainAsset: ChainAsset, wallet: MetaAccountModel) {
         routes.append(Route(kind: "details", asset: chainAsset, wallet: wallet))

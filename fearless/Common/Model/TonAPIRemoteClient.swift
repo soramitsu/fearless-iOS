@@ -9,6 +9,7 @@ enum TonTransferRemoteError: Error, Equatable {
     case invalidFee
     case unsupportedAccountState
     case untrustedSignedOperationEndpoint
+    case confirmationRateLimited
     /// The chain has a transaction for the message, but it is not the reviewed transfer: it failed, for example.
     case transferNotAccepted
 }
@@ -188,8 +189,10 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
         factory: TonAPIClientFactory,
         configuration: URLSessionConfiguration? = nil
     ) {
-        let isReviewedOrigin = TonAPIClientFactory.isReviewedProductionSendServerURL(factory.serverURL) &&
-            factory.hasReviewedProductionSendCredential
+        // The public Testnet API accepts keyless requests. Mainnet still requires
+        // a credential, and each intent must match the exact reviewed network.
+        let isReviewedOrigin = factory.hasReviewedProductionSendCredential ||
+            TonAPIClientFactory.reviewedSendNetwork(for: factory.serverURL) == .testnet
         self.init(
             client: factory.tonAPIClient(configuration: configuration),
             signedOperationsAllowed: isReviewedOrigin,
@@ -391,6 +394,9 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
             }
             return .confirmed
         case let .default(statusCode, _):
+            if statusCode == 429, intent.network == .testnet, intent.tonConnect != nil {
+                throw TonTransferRemoteError.confirmationRateLimited
+            }
             guard statusCode == 404 else {
                 throw TonTransferRemoteError.unsupportedAccountState
             }
@@ -421,9 +427,13 @@ extension TonAPIRemoteClient {
         externalMessageBoc: Data
     ) -> Bool {
         if intent.tonConnect != nil {
+            var transaction = trace.transaction
+            if intent.network == .testnet, transaction.out_msgs.isEmpty {
+                transaction.out_msgs = childMessages(trace)
+            }
             return trace.emulated == true && trace.interfaces.contains("wallet_v4r2") &&
                 linkedChildrenAccepted(trace, intent: intent) &&
-                transactionAccepted(trace.transaction, intent: intent, externalMessageBoc: externalMessageBoc)
+                transactionAccepted(transaction, intent: intent, externalMessageBoc: externalMessageBoc)
         }
         let transaction = trace.transaction
         let computePhase = transaction.compute_phase
@@ -484,6 +494,16 @@ extension TonAPIRemoteClient {
             addressesMatch(transfer.jetton.address, jetton.masterAddress)
     }
 
+    // Testnet TonAPI moves delivered outputs into child transactions. Preserve
+    // message order and reject missing or duplicate delivery records.
+    private func childMessages(_ trace: Components.Schemas.Trace) -> [Components.Schemas.Message] {
+        guard let children = trace.children, children.count <= 16 else { return [] }
+        let messages = children.compactMap { $0.transaction.in_msg }
+        guard messages.count == children.count,
+              Set(messages.map(\.created_lt)).count == messages.count else { return [] }
+        return messages.sorted { $0.created_lt < $1.created_lt }
+    }
+
     /// Delivered native transfers and TEP-74 transfers have child transactions. Bind
     /// every returned child to one unique internal message of its parent, with bounded
     /// depth/size. A token notification to an uninitialized owner may skip computation;
@@ -494,6 +514,16 @@ extension TonAPIRemoteClient {
         func visit(_ parent: Components.Schemas.Trace, depth: Int) -> Bool {
             let children = parent.children ?? []
             guard depth <= 8, children.count <= 16 else { return false }
+            var outputs = parent.transaction.out_msgs
+            // A pool can emit an external event alongside its compacted deliveries.
+            // Only zero-value logs from that contract are independent of the child list.
+            if intent.network == .testnet, intent.tonConnect != nil,
+               outputs.allSatisfy({ message in
+                   message.msg_type == .ext_out_msg && message.value == 0 &&
+                       addressesMatch(message.source?.address, parent.transaction.account.address)
+               }) {
+                outputs = childMessages(parent)
+            }
             var consumed = Set<Int>()
             for child in children {
                 count += 1
@@ -503,8 +533,8 @@ extension TonAPIRemoteClient {
                       let inbound = transaction.in_msg, inbound.msg_type == .int_msg,
                       inbound.value >= 0, inbound.destination?.is_scam == false,
                       addressesMatch(inbound.destination?.address, transaction.account.address),
-                      let index = parent.transaction.out_msgs.indices.first(where: { index in
-                          let outbound = parent.transaction.out_msgs[index]
+                      let index = outputs.indices.first(where: { index in
+                          let outbound = outputs[index]
                           return !consumed.contains(index) && outbound.msg_type == .int_msg &&
                               outbound.created_lt == inbound.created_lt && outbound.value == inbound.value &&
                               outbound.bounce == inbound.bounce && outbound.bounced == inbound.bounced &&

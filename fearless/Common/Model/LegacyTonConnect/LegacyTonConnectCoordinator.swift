@@ -322,13 +322,18 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
                 iconUrl: isVouched ? manifest.iconUrl : nil, publicKey: pair.publicKey, privateKey: pair.secretKey, connectionType: connectionType
             )
         }
+        let isTonSwap = LegacyTonConnectProtocol.origin(session.appUrl) == TonChainSelection.swapTestnetOrigin
+        if isTonSwap, let requested = request.items.first(where: { $0.name == "ton_addr" })?.network,
+           requested != TonChainSelection.testnetChainId { throw LegacyTonConnectError.invalidRequest }
         var context: LegacyTonConnectSessionContext
         if existing != nil {
             context = try await service.context(for: session, selectedNetwork: selectedNetwork)
+            guard !isTonSwap || context.network == TonChainSelection.testnetChainId else { throw LegacyTonConnectError.invalidSession }
         } else {
+            let network = isTonSwap ? TonChainSelection.testnetChainId : selectedNetwork
             context = LegacyTonConnectSessionContext(
-                bridgeURL: connectionType == "http" ? try await store.bridgeURL(network: selectedNetwork) : session.appUrl,
-                network: selectedNetwork, lastEventId: nil
+                bridgeURL: connectionType == "http" ? try await store.bridgeURL(network: network) : session.appUrl,
+                network: network, lastEventId: nil
             )
         }
         let requestsProof = request.items.contains(where: { $0.name == "ton_proof" })
@@ -358,7 +363,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             )
             headline = "Application: \(appURL.absoluteString)\n\(warning)"
         }
-        let choice = existing == nil && approval == nil ? TonConnectNetworkChoice(network: context.network) : nil
+        let choice = !isTonSwap && existing == nil && approval == nil ? TonConnectNetworkChoice(network: context.network) : nil
         let pinnedNetwork = context.network == "-3" ? "TON Testnet" : "TON Mainnet"
         let details = "\(headline)\nWallet: \(wallet.name)\nAccount: \(account.address)" +
             (choice == nil ? "\nNetwork: \(pinnedNetwork)" : "") +
@@ -411,6 +416,8 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
               }) else { throw LegacyTonConnectError.invalidSession }
         _ = try session.validated()
         let context = try await service.context(for: session, selectedNetwork: selectedNetwork)
+        guard LegacyTonConnectProtocol.origin(session.appUrl) != TonChainSelection.swapTestnetOrigin ||
+            context.network == TonChainSelection.testnetChainId else { throw LegacyTonConnectError.invalidSession }
         let request = LegacyTonConnectConnectRequest(manifestUrl: session.appUrl, items: [.init(name: "ton_addr", payload: nil)])
         // Released sessions accepted empty/long names and non-HTTPS icons.
         // This public reply uses only the validated origin; cosmetic metadata
@@ -442,6 +449,8 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         // A vetoed request is answered at once (`LegacyTonConnectService`) and never signed.
         guard isEnabled() else { throw LegacyTonConnectError.disabled }
         guard isSigningEnabled() else { throw LegacyTonConnectError.signingPaused }
+        guard LegacyTonConnectProtocol.origin(session.appUrl) != TonChainSelection.swapTestnetOrigin ||
+            network == TonChainSelection.testnetChainId else { throw LegacyTonConnectError.invalidSession }
         guard ready, let encoded = request.params.first else { throw LegacyTonConnectError.unavailableWallet }
         let wallet = try await walletLoader(session.walletId)
         guard let account = wallet.legacyTonAccount else { throw LegacyTonConnectError.unavailableWallet }

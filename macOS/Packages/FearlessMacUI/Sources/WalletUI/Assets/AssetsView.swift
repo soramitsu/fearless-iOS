@@ -223,6 +223,9 @@ struct AssetContextMenu: View {
             .disabled((app.selectedWallet?.isWatchOnly ?? true) || row.id.isPortfolioOnly)
         Button("Receive on \(row.chain.name)…") { app.presentReceive(chainID: row.chain.id) }
             .disabled(row.id.isPortfolioOnly)
+        if let url = row.tonSwapURL(showTestnets: app.settings.showTestnets, isWatchOnly: app.selectedWallet?.isWatchOnly ?? true) {
+            Link("Swap on TONSWAP Testnet…", destination: url)
+        }
         Divider()
         Button("Show in \(row.chain.explorer?.name ?? "Explorer")") {
             Task { await app.showAccountInExplorer(on: row.chain) }

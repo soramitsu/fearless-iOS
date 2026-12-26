@@ -2609,16 +2609,103 @@ final class TonConnectGeneratedTransportTests: XCTestCase {
         XCTAssertFalse(drainsAll.accepted)
     }
 
+    func testPublicTestnetEmulationBindsCompactTraceToEveryRequestedMessage() async throws {
+        let native = try LegacyNativeTonFixture.account()
+        let messages = try [
+            TonConnectTransferMessage(recipientAddress: "0:" + String(repeating: "22", count: 32), amountNanotons: "123"),
+            TonConnectTransferMessage(recipientAddress: "0:" + String(repeating: "33", count: 32), amountNanotons: "456")
+        ]
+        let connect = try TonConnectTransferRequest(publicKey: native.publicKey, senderAddress: native.address,
+            network: .testnet, validUntil: now + 300, replayIdentifier: "testnet/rpc-1", messages: messages)
+        let request = TonTransferTransactionRequest(asset: .tonConnect, network: .testnet, senderAddress: connect.senderAddress,
+            recipientAddress: messages[0].recipientAddress, amountNanotons: connect.amountNanotons,
+            sequenceNumber: 7, validUntil: connect.validUntil, bounce: true, comment: nil, tonConnect: connect)
+        let unsigned = try TonTransferTransactionBuilder.buildForFeeEstimation(request: request, publicKey: native.publicKey, now: now)
+        let intent = try TonEmulationIntent(request: connect.estimateRequest)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [TonConnectBoundaryURLProtocol.self]
+        let factory = TonAPIClientFactory(tonAPIURL: TonAPIClientFactory.canonicalTestnetOrigin, token: "")
+        let remote = TonAPIRemoteClient(factory: factory, configuration: configuration)
+        var event = try fullEvent(connect)
+        event.removeValue(forKey: "fees")
+        var compact = try trace(unsigned.boc)
+        var root = try XCTUnwrap(compact["transaction"] as? [String: Any])
+        root["out_msgs"] = []
+        compact["transaction"] = root
+        let children = try XCTUnwrap(compact["children"] as? [[String: Any]])
+        TonConnectBoundaryURLProtocol.observed = []
+        func accepted(_ deliveries: [[String: Any]]) async throws -> Bool {
+            compact["children"] = deliveries
+            TonConnectBoundaryURLProtocol.responses = try [
+                "/v2/events/emulate": JSONSerialization.data(withJSONObject: event),
+                "/v2/traces/emulate": JSONSerialization.data(withJSONObject: compact)
+            ]
+            return try await remote.emulateUnsigned(message: unsigned, intent: intent).accepted
+        }
+        let valid = try await accepted(children)
+        XCTAssertTrue(valid)
+        let missing = try await accepted([children[0]])
+        XCTAssertFalse(missing)
+        let duplicate = try await accepted([children[0], children[0]])
+        XCTAssertFalse(duplicate)
+        for (field, value) in [("value", 999 as Any), ("destination", account(connect.senderAddress) as Any)] {
+            var altered = children
+            var tx = try XCTUnwrap(altered[1]["transaction"] as? [String: Any])
+            var incoming = try XCTUnwrap(tx["in_msg"] as? [String: Any])
+            incoming[field] = value
+            tx["in_msg"] = incoming
+            altered[1]["transaction"] = tx
+            let changed = try await accepted(altered)
+            XCTAssertFalse(changed)
+        }
+
+        // A pool's internal delivery is nested under it. Only its event remains in out_msgs.
+        let pool = messages[0].recipientAddress
+        var delivery = children[1]
+        var payment = try XCTUnwrap(delivery["transaction"] as? [String: Any])
+        var forwarded = try XCTUnwrap(payment["in_msg"] as? [String: Any])
+        forwarded["source"] = account(pool)
+        forwarded["value"] = 1
+        forwarded["created_lt"] = 4
+        payment["in_msg"] = forwarded
+        delivery["transaction"] = payment
+        for (source, value, expected) in [(pool, 0, true), (pool, 1, false), (connect.senderAddress, 0, false)] {
+            var log = forwarded
+            log["msg_type"] = "ext_out_msg"
+            log["created_lt"] = 5
+            log["bounce"] = false
+            log["source"] = account(source)
+            log["value"] = value
+            log.removeValue(forKey: "destination")
+            var nested = children
+            var poolTransaction = try XCTUnwrap(nested[0]["transaction"] as? [String: Any])
+            poolTransaction["out_msgs"] = [log]
+            nested[0]["transaction"] = poolTransaction
+            nested[0]["children"] = [delivery]
+            let result = try await accepted(nested)
+            XCTAssertEqual(result, expected, "Pool event from \(source) with value \(value)")
+        }
+        XCTAssertTrue(TonConnectBoundaryURLProtocol.observed.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == nil })
+    }
+
     func testOnlyExactNetworkOriginsReceiveSignedOperationCredentials() throws {
         let main = TonAPIClientFactory.canonicalAuthenticatedOrigin
         let test = TonAPIClientFactory.canonicalTestnetOrigin
         XCTAssertEqual(TonAPIClientFactory.reviewedSendNetwork(for: main), .mainnet)
         XCTAssertEqual(TonAPIClientFactory.reviewedSendNetwork(for: test), .testnet)
         XCTAssertTrue(TonAPIClientFactory(tonAPIURL: test, token: "public-synthetic-test").hasReviewedProductionSendCredential)
+        let publicTestnet = TonAPIClientFactory(tonAPIURL: test, token: "")
+        XCTAssertFalse(publicTestnet.usesAuthorization)
+        XCTAssertFalse(publicTestnet.hasReviewedProductionSendCredential)
+        XCTAssertEqual(TonAPIRemoteClient(factory: publicTestnet).reviewedSignedOperationOrigin, test.absoluteString)
+        let keylessMainnet = TonAPIClientFactory(tonAPIURL: main, token: "")
+        XCTAssertNil(TonAPIRemoteClient(factory: keylessMainnet).reviewedSignedOperationOrigin)
         for value in ["https://testnet.tonapi.io.evil.invalid", "https://testnet.tonapi.io:444", "http://testnet.tonapi.io", "https://testnet.tonapi.io/v2"] {
             let url = try XCTUnwrap(URL(string: value))
             XCTAssertNil(TonAPIClientFactory.reviewedSendNetwork(for: url))
             XCTAssertFalse(TonAPIClientFactory(tonAPIURL: url, token: "public-synthetic-test").usesAuthorization)
+            let keyless = TonAPIClientFactory(tonAPIURL: url, token: "")
+            XCTAssertNil(TonAPIRemoteClient(factory: keyless).reviewedSignedOperationOrigin)
         }
     }
 

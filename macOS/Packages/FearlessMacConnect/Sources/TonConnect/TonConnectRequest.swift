@@ -21,6 +21,11 @@ enum TonConnectError: LocalizedError {
     }
 }
 
+public enum TonSwapTestnet {
+    static let host = "test.tonswap.org"
+    public static let swapURL = URL(string: "https://" + host + "/swap")
+}
+
 public struct TonConnectRequest: Equatable, Sendable {
     public let clientID: String
     public let manifestURL: URL
@@ -104,9 +109,14 @@ public struct TonConnectRequest: Equatable, Sendable {
               Set(wire.items.map(\.name)).count == wire.items.count,
               wire.items.allSatisfy({ !$0.name.isEmpty && $0.name.utf8.count <= 128 }),
               let address = wire.items.first(where: { $0.name == "ton_addr" }) else { throw TonConnectError.invalidLink }
-        let network = try address.network.map { value in
+        var network = try address.network.map { value in
             guard let network = TonNetwork(rawValue: value) else { throw TonConnectError.unsupportedNetwork }
             return network
+        }
+        // Older TONSWAP QR codes omit the network. Never default the test site to mainnet.
+        if origin(of: wire.manifestUrl) == TonSwapTestnet.host {
+            guard network != .mainnet else { throw TonConnectError.unsupportedNetwork }
+            network = .testnet
         }
         let proof = wire.items.first { $0.name == "ton_proof" }
         if let proof {

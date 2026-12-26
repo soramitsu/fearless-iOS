@@ -281,7 +281,9 @@ public final class TonConnectTransport {
             return
         }
         guard record.lastRequest.map({ number > $0 }) ?? true else { return }
-        if rpc.method == "sendTransaction", rpc.params.count == 1 {
+        // Keep legacy grants disconnectable, but a mainnet grant cannot spend for the test site.
+        if rpc.method == "sendTransaction", rpc.params.count == 1,
+           record.grant.site != TonSwapTestnet.host || record.grant.network == .testnet {
             if transaction != nil || onTransactionChanged == nil || record.needsDelivery == true {
                 let busy = try Self.rpcError(rpc.id, code: 1, message: "Finish the current wallet request first.")
                 try await bridge.send(busy, channel: record.channel, topic: rpc.method, traceID: nil)

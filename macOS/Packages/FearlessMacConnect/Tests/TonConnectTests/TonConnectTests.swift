@@ -32,7 +32,17 @@ final class TonConnectTests: XCTestCase {
         XCTAssertEqual(try WebsiteQRCode.payloads(in: pixels), fileCodes)
         let request = try TonConnectRequest.parse(XCTUnwrap(fileCodes.first))
         XCTAssertEqual(request.manifestURL.absoluteString, "https://test.tonswap.org/tonconnect-manifest.json")
-        XCTAssertNil(request.requestedNetwork)
+        XCTAssertEqual(request.requestedNetwork, .testnet)
+    }
+
+    func testTonSwapPinsOnlyTheExactTestnetOrigin() throws {
+        let url = "https://TEST.tonswap.org:443/tonconnect-manifest.json"
+        XCTAssertEqual(try TonConnectRequest.parse(link(manifest: url)).requestedNetwork, .testnet)
+        XCTAssertEqual(try TonConnectRequest.parse(link(manifest: url, network: "-3")).requestedNetwork, .testnet)
+        XCTAssertThrowsError(try TonConnectRequest.parse(link(manifest: url, network: "-239")))
+        for other in ["https://test.tonswap.org:444/m", "https://test.tonswap.org.example/m", "https://tonswap.org/m"] {
+            XCTAssertNil(try TonConnectRequest.parse(link(manifest: other)).requestedNetwork)
+        }
     }
 
     func testBrowserAndUniversalLinksParseTheSameAddressRequest() throws {

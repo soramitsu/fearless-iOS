@@ -48,7 +48,7 @@ protocol ChainAccountInteractorOutputProtocol: AnyObject {
     func didReceiveAssetFrozenError(_ error: Error)
 }
 
-protocol ChainAccountWireframeProtocol: ErrorPresentable,
+protocol ChainAccountWireframeProtocol: TonSwapPresentable, ErrorPresentable,
     SheetAlertPresentable,
     ModalAlertPresenting,
     AuthorizationPresentable,

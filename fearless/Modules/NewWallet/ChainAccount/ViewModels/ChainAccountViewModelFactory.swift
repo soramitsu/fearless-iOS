@@ -43,7 +43,10 @@ class ChainAccountViewModelFactory: ChainAccountViewModelFactoryProtocol {
             matches: UniversalWalletRegistry.nexus.chainId
         )
         let buyButtonVisible = !PortfolioFundingPolicy.purchaseActions(for: chainAsset, wallet: wallet).isEmpty
-        let polkaswapButtonVisible = chainAsset.chain.options?.contains(.polkaswap) == true
+        let polkaswapButtonVisible = chainAsset.chain.isTonCompatibilityChain
+            ? TonChainSelection.supportsTestnetSwap(chainAsset.chain) &&
+                TonTransferService.supportsAsset(chainAsset, allowLegacyJettons: false)
+            : chainAsset.chain.options?.contains(.polkaswap) == true
 
         let xcmButtomVisible = CuratedAssetRelationshipResolver.hasCuratedXcmDestination(
             for: chainAsset

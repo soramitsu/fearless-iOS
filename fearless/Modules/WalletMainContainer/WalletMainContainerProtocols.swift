@@ -66,7 +66,7 @@ extension WalletMainContainerInteractorOutput {
     func didReceiveRecoveryCheckOffer(for _: MetaAccountModel) {}
 }
 
-protocol WalletMainContainerRouterInput: SheetAlertPresentable, ErrorPresentable, ApplicationStatusPresentable, AccountManagementPresentable {
+protocol WalletMainContainerRouterInput: TonSwapPresentable, SheetAlertPresentable, ErrorPresentable, ApplicationStatusPresentable, AccountManagementPresentable {
     func showProtectedRecoveryCheck(wallet: MetaAccountModel, locale: Locale, from view: ControllerBackedProtocol?)
     /// A startup notice; `onInterrupted` runs when something else, such as the lock screen,
     /// closes it before the user did.

@@ -745,16 +745,21 @@ extension TonSendService {
 
     private func reconciled(_ pending: TonPendingSignedIntent) async throws -> Bool {
         try await withRemoteTimeout(error: .reconciliationTimedOut) {
+            let testnetConnect = pending.intent.network == .testnet && pending.intent.tonConnect != nil
             for attempt in 0 ..< 3 {
-                let result = try await self.remote.reconcile(
-                    message: pending.message,
-                    intent: pending.intent
-                )
-                if result == .confirmed {
-                    return true
+                if attempt > 0 {
+                    try await Task.sleep(nanoseconds: testnetConnect ? 4_000_000_000 : 200_000_000)
                 }
-                if attempt < 2 {
-                    try await Task.sleep(nanoseconds: 200_000_000)
+                do {
+                    let result = try await self.remote.reconcile(
+                        message: pending.message,
+                        intent: pending.intent
+                    )
+                    if result == .confirmed { return true }
+                } catch TonTransferRemoteError.confirmationRateLimited where testnetConnect && attempt < 2 {
+                    // Retry the receipt lookup only. A final rate limit is an
+                    // unknown outcome, never evidence that the message is absent.
+                    continue
                 }
             }
             return false

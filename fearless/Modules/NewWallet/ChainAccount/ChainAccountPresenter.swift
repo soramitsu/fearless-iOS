@@ -300,6 +300,12 @@ extension ChainAccountPresenter: ChainAccountPresenterProtocol {
     }
 
     func didTapPolkaswapButton() {
+        if chainAsset.chain.isTonCompatibilityChain {
+            guard TonChainSelection.supportsTestnetSwap(chainAsset.chain),
+                  TonTransferService.supportsAsset(chainAsset, allowLegacyJettons: false) else { return }
+            wireframe.showTonSwap(from: view, wallet: wallet)
+            return
+        }
         wireframe.showPolkaswap(
             from: view,
             chainAsset: chainAsset,

@@ -49,6 +49,18 @@ final class ChainAccountFactoryContractTests: XCTestCase {
         XCTAssertEqual(model.address, try AddressFactory.address(for: account.accountId, chain: asset.chain))
     }
 
+    func testOnlyCanonicalTestnetToncoinOffersTonSwap() throws {
+        let chain = UniversalWalletRegistry.tonTestnetChainModel
+        let native = ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first))
+        func visible(_ asset: ChainAsset) -> Bool {
+            factory.buildChainAccountViewModel(chainAsset: asset, wallet: wallet, mode: .extended).polkaswapButtonVisible
+        }
+        XCTAssertTrue(visible(native))
+        XCTAssertFalse(visible(ChainAsset(chain: chain, asset: asset().asset)))
+        XCTAssertFalse(visible(asset(chain: "-239", options: [.polkaswap])))
+        XCTAssertFalse(visible(asset(chain: "-3", options: [.testnet])))
+    }
+
     func testPolkaswapAvailabilityFollowsChainOption() {
         let enabled = factory.buildChainAccountViewModel(
             chainAsset: asset(options: [.polkaswap]),
