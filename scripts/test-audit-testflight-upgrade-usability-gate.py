@@ -355,7 +355,7 @@ class UpgradeUsabilityGateTests(unittest.TestCase):
         reinstalled_same_build["installation"]["previousBuildVersion"] = GATE.EXPECTED_BUILD
         with self.assertRaisesRegex(
             GATE.EvidenceError,
-            r"supported predecessor build 2026\.8\.15, .*2026\.11\.25, 2026\.12\.19, or 2026\.12\.24$",
+            r"supported predecessor build 2026\.8\.15, .*2026\.11\.25, 2026\.12\.19, 2026\.12\.24, or 2026\.12\.26$",
         ):
             validate(reinstalled_same_build)
 
