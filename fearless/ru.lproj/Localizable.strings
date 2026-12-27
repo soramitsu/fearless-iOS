@@ -1765,3 +1765,23 @@ Euro cash";
 "earn.pool.share" = "%@ пула";
 "earn.pool.token_id" = "ID токена %@";
 "earn.pool.dust" = "Менее %@ каждого токена";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "Чем вы поделитесь";
+"connection.review.shared" = "Подключённые счета и доступ";
+"connection.review.boundary" = "Приложение увидит эти публичные адреса. Каждая подпись требует вашего подтверждения.";
+"connection.review.disconnect" = "Отключение прекратит новые запросы. Ранее выданные разрешения на токены сохранятся.";
+"connection.review.request.expiry" = "Запрос истекает";
+"connection.review.select" = "Выберите кошелёк, чтобы увидеть счета.";
+"connection.review.unavailable" = "Не удалось подтвердить выбор. Проверьте запрошенные разрешения ниже.";
+"connection.review.saved.site" = "Это сохранённый сайт. Повторной проверки не было.";
+"connection.review.no.account" = "Счета не указаны";
+"connection.review.unknown" = "Неизвестные разрешения. Проверьте точные названия ниже.";
+"connection.review.limited" = "Подпись в этой сессии заблокирована из-за неполной или неоднозначной истории разрешений. Отключитесь и подключитесь заново из приложения, чтобы проверить разрешения.";
+"connection.review.reconnect" = "Подключитесь заново";
+"connection.review.message" = "Запрашивать подпись сообщений";
+"connection.review.typed" = "Запрашивать подпись типизированных данных, включая разрешения на списание";
+"connection.review.transaction" = "Запрашивать подпись транзакций";
+"connection.review.send" = "Запрашивать подпись и отправку транзакций";
+"connection.review.accounts" = "Получать уведомления о смене счёта";
+"connection.review.network" = "Получать уведомления о смене сети";

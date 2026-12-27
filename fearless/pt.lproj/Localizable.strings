@@ -1685,3 +1685,23 @@ pertence à rede certa";
 "earn.pool.share" = "%@ do pool";
 "earn.pool.token_id" = "ID do token %@";
 "earn.pool.dust" = "Menos de %@ de cada token";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "O que você vai compartilhar";
+"connection.review.shared" = "Contas conectadas e acesso";
+"connection.review.boundary" = "O aplicativo pode ver estes endereços públicos. Cada assinatura ainda precisa da sua aprovação.";
+"connection.review.disconnect" = "Desconectar interrompe novos pedidos. As permissões de tokens já concedidas continuam válidas.";
+"connection.review.request.expiry" = "O pedido expira em";
+"connection.review.select" = "Selecione uma carteira para ver as contas.";
+"connection.review.unavailable" = "Não foi possível confirmar a seleção. Confira as permissões solicitadas abaixo.";
+"connection.review.saved.site" = "Este é o site salvo. A identidade dele não foi verificada novamente.";
+"connection.review.no.account" = "Nenhuma conta listada";
+"connection.review.unknown" = "Permissões desconhecidas. Confira os nomes exatos abaixo.";
+"connection.review.limited" = "A assinatura está bloqueada nesta sessão porque o histórico de permissões está incompleto ou não é claro. Desconecte e reconecte pelo aplicativo para revisar as permissões.";
+"connection.review.reconnect" = "Reconexão necessária";
+"connection.review.message" = "Solicitar assinatura de mensagens";
+"connection.review.typed" = "Solicitar assinatura de dados tipados, incluindo permissões de gasto";
+"connection.review.transaction" = "Solicitar transações assinadas";
+"connection.review.send" = "Solicitar assinatura e envio de transações";
+"connection.review.accounts" = "Receber avisos de mudança de conta";
+"connection.review.network" = "Receber avisos de mudança de rede";

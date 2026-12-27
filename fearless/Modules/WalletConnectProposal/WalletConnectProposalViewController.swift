@@ -103,7 +103,11 @@ extension WalletConnectProposalViewController: WalletConnectProposalViewInput {
     func didReceive(viewModel: WalletConnectProposalViewModel) {
         self.viewModel = viewModel
         if let indexPath = viewModel.indexPath {
-            rootView.tableView.reloadRows(at: [indexPath], with: .automatic)
+            var rows = [indexPath]
+            if case .wallet = viewModel.cells[safe: indexPath.row], indexPath.row > 0, viewModel.review != nil {
+                rows.append(IndexPath(row: 0, section: indexPath.section))
+            }
+            rootView.tableView.reloadRows(at: rows, with: .automatic)
         } else {
             rootView.tableView.reloadData()
         }
@@ -148,7 +152,7 @@ extension WalletConnectProposalViewController: UITableViewDataSource {
                 return UITableViewCell()
             }
             cell.dropTriangleImageView.isHidden = true
-            cell.bind(viewModel: viewModel)
+            cell.bind(viewModel: viewModel, review: indexPath.row == 0 ? self.viewModel?.review : nil)
         case let .requiredExpandable(viewModel):
             guard let cell = cell as? WalletConnectProposalExpandableTableCell else {
                 return UITableViewCell()
@@ -168,7 +172,7 @@ extension WalletConnectProposalViewController: UITableViewDataSource {
                 return UITableViewCell()
             }
             cell.dropTriangleImageView.isHidden = true
-            cell.bind(viewModel: viewModel)
+            cell.bind(viewModel: viewModel, review: indexPath.row == 0 ? self.viewModel?.review : nil)
         case let .optionalNetworks(viewModel):
             guard let cell = cell as? WalletConnectProposalDetailsTableCell else {
                 return UITableViewCell()

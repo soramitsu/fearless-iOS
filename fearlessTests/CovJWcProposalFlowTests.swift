@@ -178,6 +178,36 @@ final class CovJWcProposalPresenterTests: XCTestCase {
         return (presenter, view, proposal, wallet)
     }
 
+    func testReviewUpdatesWithWalletAndOptionalSelectionsWithoutSubmitting() throws {
+        let resolver = CovJWcResolverStub()
+        let interactor = CovJWcProposalInteractorStub()
+        let chain = WalletConnectTestFixtures.ethereumChain()
+        let optional = WalletConnectTestFixtures.ethereumChain(chainId: "137", name: "Polygon")
+        resolver.resolutions = ["eip155:1": chain, "eip155:137": optional]
+        let proposal = CovJWalletConnectFixture.proposal(
+            required: ["eip155": .init(chains: [try XCTUnwrap(Blockchain("eip155:1"))], methods: ["personal_sign"], events: [])],
+            optional: ["eip155": .init(chains: [try XCTUnwrap(Blockchain("eip155:137"))], methods: ["eth_sendTransaction"], events: [])]
+        )
+        let presenter = try makePresenter(status: .proposal(proposal), resolver: resolver, interactor: interactor, router: .init())
+        let view = CovJWcProposalViewSpy()
+        presenter.didLoad(view: view)
+        presenter.didReceive(chainsResult: .success([chain, optional]))
+        presenter.didReceive(walletsResult: .success([AccountGenerator.generateMetaAccount()]))
+        XCTAssertTrue(CovJWait.until(timeout: 5) { view.models.count == 1 })
+        let initial = try XCTUnwrap(view.models.last)
+        XCTAssertTrue(initial.review?.groups.joined().contains("eip155:137") == true)
+        presenter.selectedChain(ids: [])
+        let filtered = try XCTUnwrap(view.models.last?.review)
+        XCTAssertFalse(filtered.groups.joined().contains("eip155:137"))
+        let wallet = try XCTUnwrap(initial.cells.firstIndex { if case .wallet = $0 { return true }; return false })
+        presenter.didSelectRowAt(IndexPath(row: wallet, section: 0))
+        XCTAssertTrue(view.models.last?.review?.groups.isEmpty == true)
+        presenter.didSelectRowAt(IndexPath(row: wallet, section: 0))
+        XCTAssertEqual(view.models.last?.review?.groups, filtered.groups)
+        XCTAssertEqual(interactor.decisions.count, 0)
+        XCTAssertTrue(resolver.approvedWalletIds.all.isEmpty)
+    }
+
     func testUnsupportedMethodWarningCanRejectTheProposal() throws {
         let resolver = CovJWcResolverStub()
         let interactor = CovJWcProposalInteractorStub()

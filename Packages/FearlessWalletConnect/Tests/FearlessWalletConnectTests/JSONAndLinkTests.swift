@@ -163,7 +163,7 @@ final class NamespacesTests: XCTestCase {
         )
     }
 
-    func testRequiredAndOptionalEntriesMergeIntoOneNamespace() throws {
+    func testDifferentMethodsStayOnTheChainsThatRequestedThem() throws {
         let built = try AutoNamespaces.build(
             sessionProposal: proposal(
                 required: ["eip155": ProposalNamespace(chains: [ethereum], methods: ["personal_sign"], events: ["chainChanged"])],
@@ -182,11 +182,15 @@ final class NamespacesTests: XCTestCase {
             ]
         )
 
-        XCTAssertEqual(Set(built.keys), ["eip155", "polkadot"])
-        XCTAssertEqual(built["eip155"]?.chains, [ethereum, polygon])
-        XCTAssertEqual(built["eip155"]?.accounts.map(\.absoluteString), ["eip155:1:\(evmAddress)", "eip155:137:\(evmAddress)"])
-        XCTAssertEqual(built["eip155"]?.methods, ["personal_sign", "eth_sendTransaction"])
+        XCTAssertEqual(Set(built.keys), ["eip155:1", "eip155:137", "polkadot"])
+        XCTAssertEqual(built["eip155:1"]?.chains, [ethereum])
+        XCTAssertEqual(built["eip155:1"]?.methods, ["personal_sign"])
+        XCTAssertEqual(built["eip155:1"]?.events, ["chainChanged"])
+        XCTAssertEqual(built["eip155:137"]?.chains, [polygon])
+        XCTAssertEqual(built["eip155:137"]?.methods, ["eth_sendTransaction"])
+        XCTAssertEqual(built["eip155:137"]?.events, [])
         XCTAssertEqual(built["polkadot"]?.accounts.map(\.address), [dotAddress])
+        XCTAssertEqual(built["polkadot"]?.methods, ["polkadot_signMessage"])
     }
 
     func testGrantedAccountsFollowRequestedChainOrderForRequiredAndOptionalNamespaces() throws {
@@ -203,6 +207,101 @@ final class NamespacesTests: XCTestCase {
             XCTAssertEqual(grant["eip155"]?.chains, [bnb, ethereum])
             XCTAssertEqual(grant["eip155"]?.accounts, [bnbAccount, otherBnbAccount, ethereumAccount])
         }
+    }
+
+    func testEachSigningMethodStaysExactOnItsOwnNetwork() throws {
+        let accounts = [
+            try XCTUnwrap(Account(blockchain: ethereum, address: evmAddress)),
+            try XCTUnwrap(Account(blockchain: polkadot, address: dotAddress))
+        ]
+        let all = WalletConnectSigningMethod.allCases.map(\.rawValue)
+        for method in WalletConnectSigningMethod.allCases {
+            for chain in [ethereum, polkadot] {
+                let entry = ProposalNamespace(methods: [method.rawValue], events: [])
+                let request = proposal(required: [chain.absoluteString: entry])
+                if method.namespace == chain.namespace {
+                    let grant = try AutoNamespaces.build(
+                        sessionProposal: request, chains: [ethereum, polkadot], methods: all, events: [], accounts: accounts
+                    )
+                    XCTAssertEqual(grant[chain.namespace]?.methods, [method.rawValue])
+                    XCTAssertEqual(grant[chain.namespace]?.accounts.map(\.blockchain), [chain])
+                } else {
+                    XCTAssertThrowsError(try AutoNamespaces.build(
+                        sessionProposal: request, chains: [ethereum, polkadot], methods: all, events: [], accounts: accounts
+                    )) { XCTAssertEqual($0 as? AutoNamespacesError, .requiredMethodsNotSatisfied) }
+                }
+            }
+        }
+    }
+
+    func testNoOptionalGrantOnARequiredChainWithoutExplicitSelection() throws {
+        let request = proposal(
+            required: ["eip155": ProposalNamespace(chains: [ethereum], methods: [], events: ["chainChanged"])],
+            optional: ["eip155:1": ProposalNamespace(methods: ["personal_sign"], events: ["accountsChanged"])]
+        )
+        let account = try XCTUnwrap(Account(blockchain: ethereum, address: evmAddress))
+        for selected in [Set<Blockchain>(), [polygon], [ethereum]] {
+            let built = try AutoNamespaces.build(
+                sessionProposal: request, chains: [ethereum, polygon], methods: ["personal_sign"],
+                events: ["chainChanged", "accountsChanged"], accounts: [account], selectedOptionalChains: selected
+            )
+            let added = selected.contains(ethereum)
+            XCTAssertEqual(built["eip155"]?.methods, added ? ["personal_sign"] : [])
+            XCTAssertEqual(built["eip155"]?.events, added ? ["chainChanged", "accountsChanged"] : ["chainChanged"])
+        }
+    }
+
+    func testMismatchedNamespaceAndChainCannotGrant() throws {
+        let account = try XCTUnwrap(Account(blockchain: ethereum, address: evmAddress))
+        let entry = ProposalNamespace(chains: [ethereum], methods: ["personal_sign"], events: [])
+        for key in ["polkadot", "eip155:137"] {
+            XCTAssertThrowsError(try AutoNamespaces.build(
+                sessionProposal: proposal(required: [key: entry]), chains: [ethereum, polkadot],
+                methods: ["personal_sign"], events: [], accounts: [account]
+            )) { XCTAssertEqual($0 as? AutoNamespacesError, .requiredChainsNotSatisfied) }
+        }
+    }
+
+    func testLegacyHistoryMustProveAllGrantsWithoutFlatteningOrCombiningSigningPermissions() throws {
+        let eth = try XCTUnwrap(Account(blockchain: ethereum, address: evmAddress))
+        let matic = try XCTUnwrap(Account(blockchain: polygon, address: evmAddress))
+        let message = ProposalNamespace(methods: ["personal_sign"], events: [])
+        let send = ProposalNamespace(methods: ["eth_sendTransaction"], events: [])
+        let both = ProposalNamespace(methods: ["personal_sign", "eth_sendTransaction"], events: [])
+        let family = ProposalNamespace(chains: [ethereum, polygon], methods: ["personal_sign"], events: [])
+        let one = SessionNamespace(accounts: [eth], methods: ["personal_sign"], events: [])
+        let other = SessionNamespace(accounts: [matic], methods: ["personal_sign"], events: [])
+        let merged = SessionNamespace(accounts: [eth, matic], methods: ["personal_sign"], events: [])
+        let union = SessionNamespace(accounts: [eth], methods: ["personal_sign", "eth_sendTransaction"], events: [])
+        let separate = ["eip155:1": one, "eip155:137": other]
+        let requested = ["eip155:1": message, "eip155:137": message]
+
+        func eligible(
+            _ required: [String: ProposalNamespace], _ optional: [String: ProposalNamespace]?,
+            _ grants: [String: SessionNamespace], version: Int? = nil
+        ) -> Bool {
+            PeerMessageReader.hasVerifiedScope(required: required, optional: optional, grants: grants, version: version)
+        }
+
+        XCTAssertTrue(eligible(requested, [:], separate))
+        XCTAssertFalse(eligible(requested, nil, separate))
+        XCTAssertTrue(eligible([:], requested, separate))
+        XCTAssertFalse(eligible([:], [:], separate))
+        XCTAssertFalse(eligible(["eip155:1": message], [:], separate))
+        XCTAssertFalse(eligible(requested, [:], ["eip155": merged]))
+        XCTAssertFalse(eligible(["eip155": family], [:], separate))
+        XCTAssertFalse(eligible(["eip155": family], [:], ["eip155": merged]))
+        XCTAssertFalse(eligible(["eip155:1": message], ["eip155:1": send], ["eip155": union]))
+        XCTAssertTrue(eligible(["eip155:1": both], ["eip155:1": send], ["eip155": union]))
+        XCTAssertFalse(eligible(["eip155:1": both], [:], ["eip155": one]))
+        XCTAssertFalse(eligible(["eip155:1": message], [:], ["eip155": one, "eip155:1": one]))
+        XCTAssertFalse(eligible(requested, [:], separate, version: 999))
+
+        let scoped = PeerMessageReader.currentScopeVersion
+        XCTAssertTrue(eligible(["eip155": family], [:], ["eip155": merged], version: scoped))
+        XCTAssertTrue(eligible(["eip155:1": message], ["eip155:1": send], ["eip155": union], version: scoped))
+        XCTAssertFalse(eligible(["eip155:1": message], [:], ["eip155": union], version: scoped))
+        XCTAssertFalse(eligible([:], [:], separate, version: scoped))
     }
 
     func testRequiredEntriesMustBeMetInFull() {

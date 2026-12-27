@@ -60,8 +60,8 @@ final class WalletConnectProposalPresenter {
     private func provideViewModel() {
         switch status {
         case let .proposal(proposal):
-            provideProposalSessionViewModel(proposal: proposal)
             setOptionalChains()
+            provideProposalSessionViewModel(proposal: proposal)
         case let .active(session):
             provideActiveSessionViewModel(session: session)
         }
@@ -78,7 +78,7 @@ final class WalletConnectProposalPresenter {
                 wallets: wallets,
                 locale: selectedLocale
             )
-            let viewModel = rebuiltModel.preservingWalletSelection(from: viewModel)
+            let viewModel = reviewed(rebuiltModel.preservingWalletSelection(from: viewModel))
             DispatchQueue.main.async {
                 guard !self.actionState.isDismissed else { return }
                 self.view?.didReceive(viewModel: viewModel)
@@ -95,12 +95,13 @@ final class WalletConnectProposalPresenter {
             return
         }
         do {
-            let viewModel = try viewModelFactory.buildActiveSessionViewModel(
+            let refreshed = try viewModelFactory.buildActiveSessionViewModel(
                 session: session,
                 chains: chains,
                 wallets: wallets,
                 locale: selectedLocale
             )
+            let viewModel = reviewed(refreshed)
             DispatchQueue.main.async {
                 self.view?.didReceive(viewModel: viewModel)
             }
@@ -119,8 +120,23 @@ final class WalletConnectProposalPresenter {
             return
         }
 
-        view?.didReceive(viewModel: updatedViewModel)
-        viewModel = updatedViewModel
+        let refreshed = reviewed(updatedViewModel)
+        view?.didReceive(viewModel: refreshed)
+        viewModel = refreshed
+    }
+
+    private func reviewed(_ original: WalletConnectProposalViewModel) -> WalletConnectProposalViewModel {
+        var model = original
+        let ids = Set(model.selectedWalletIds ?? [])
+        model.review = WalletConnectPermissionReview.make(
+            status: status,
+            verification: viewModelFactory.verification,
+            wallets: wallets.filter { ids.contains($0.metaId) },
+            chains: chains,
+            optionalChainIds: optionalChainsIds,
+            locale: selectedLocale
+        )
+        return model
     }
 }
 
@@ -225,8 +241,8 @@ private extension WalletConnectProposalPresenter {
 
     func showRequiredNetworks() {
         guard let proposal = status.proposal else { return }
-        let blockchains = proposal.requiredNamespaces.map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
-        let requiedChains = walletConnectModelFactory.resolveChains(for: Set(blockchains), chains: chains)
+        let blockchains = proposal.requiredNamespaces.requestedBlockchains
+        let requiedChains = walletConnectModelFactory.resolveChains(for: blockchains, chains: chains)
 
         router.showMultiSelect(
             canSelect: false,
@@ -239,9 +255,8 @@ private extension WalletConnectProposalPresenter {
 
     func showOptionalNetworks() {
         guard let proposal = status.proposal else { return }
-        let blockchains = proposal.optionalNamespaces.or([:])
-            .map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
-        let сhains = walletConnectModelFactory.resolveChains(for: Set(blockchains), chains: chains)
+        let blockchains = proposal.optionalNamespaces.or([:]).requestedBlockchains
+        let сhains = walletConnectModelFactory.resolveChains(for: blockchains, chains: chains)
 
         router.showMultiSelect(
             canSelect: true,
@@ -288,9 +303,8 @@ private extension WalletConnectProposalPresenter {
 
     func setOptionalChains() {
         guard let proposal = status.proposal else { return }
-        let optionalBlockchains = proposal.optionalNamespaces.or([:])
-            .map { $0.value }.map { $0.chains }.compactMap { $0 }.reduce([], +)
-        let optionalChains = walletConnectModelFactory.resolveChains(for: Set(optionalBlockchains), chains: chains)
+        let optionalBlockchains = proposal.optionalNamespaces.or([:]).requestedBlockchains
+        let optionalChains = walletConnectModelFactory.resolveChains(for: optionalBlockchains, chains: chains)
         let availableIds = optionalChains.map { $0.chainId }
         if hasSelectedOptionalChains {
             optionalChainsIds = optionalChainsIds?.filter { availableIds.contains($0) }
@@ -389,5 +403,10 @@ extension WalletConnectProposalPresenter: MultiSelectNetworksModuleOutput {
     func selectedChain(ids: [SSFModels.ChainModel.Id]?) {
         hasSelectedOptionalChains = true
         optionalChainsIds = ids
+        if let current = viewModel {
+            let refreshed = reviewed(.init(indexPath: nil, cells: current.cells, expiryDate: current.expiryDate))
+            viewModel = refreshed
+            view?.didReceive(viewModel: refreshed)
+        }
     }
 }

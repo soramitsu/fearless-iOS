@@ -69,8 +69,11 @@ public extension WalletConnectClient {
             throw ClientError.proposalExpired
         }
         guard
-            PeerMessageReader.isValidGrant(namespaces),
-            PeerMessageReader.covers(required: proposal.requiredNamespaces, granted: namespaces)
+            let required = proposal.requiredNamespaces,
+            PeerMessageReader.hasVerifiedScope(
+                required: required, optional: proposal.optionalNamespaces, grants: namespaces,
+                version: proposal.permissionScopeVersion
+            )
         else {
             throw ClientError.invalidNamespaces
         }
@@ -101,7 +104,8 @@ public extension WalletConnectClient {
             sessionProperties: sessionProperties,
             selfParticipant: StoredParticipant(publicKey: selfPublicKey, metadata: configuration.metadata),
             peer: proposal.proposer,
-            importedFrom: nil
+            importedFrom: nil,
+            permissionScopeVersion: PeerMessageReader.currentScopeVersion
         )
 
         secrets.keys[topic] = Hex.encode(symKey)
@@ -185,7 +189,11 @@ public extension WalletConnectClient {
         }
         // Only a request the dApp still waits for is answered. A signature for one that expired or was already
         // answered would reach nobody who asked for it.
-        guard isPending(topic: topic, requestId: requestId) else {
+        if case .response = response, !isPending(topic: topic, requestId: requestId) {
+            throw ClientError.requestNotFound
+        }
+        // A rejection can still answer a blocked request.
+        guard pendingRequest(topic: topic, requestId: requestId) != nil else {
             state.requests.removeAll { $0.topic == topic && $0.id == requestId }
             persist()
             throw ClientError.requestNotFound

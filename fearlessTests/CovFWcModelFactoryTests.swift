@@ -14,12 +14,66 @@ final class CovFWcModelFactoryTests: XCTestCase {
             optional: ["eip155": ProposalNamespace(chains: [covFWcChain("eip155:56")], methods: ["eth_sendTransaction"], events: ["accountsChanged"])]
         )
         let namespaces = try factory.createSessionNamespaces(from: proposal, wallets: [wallet], chains: chains, optionalChainIds: ["56"])
-        let namespace = try XCTUnwrap(namespaces["eip155"])
-        XCTAssertEqual(Set(namespace.chains ?? []), [try covFWcChain("eip155:1"), try covFWcChain("eip155:56")])
-        XCTAssertEqual(Set(namespace.accounts.map(\.blockchain)), [try covFWcChain("eip155:1"), try covFWcChain("eip155:56")])
-        XCTAssertEqual(Set(namespace.accounts.map(\.address)).count, 1)
-        XCTAssertEqual(namespace.methods, ["personal_sign", "eth_sendTransaction"])
-        XCTAssertEqual(namespace.events, ["chainChanged", "accountsChanged"])
+        let ethereum = try XCTUnwrap(namespaces["eip155:1"])
+        let bnb = try XCTUnwrap(namespaces["eip155:56"])
+        XCTAssertNil(namespaces["eip155"])
+        XCTAssertEqual(ethereum.accounts.map(\.blockchain), [try covFWcChain("eip155:1")])
+        XCTAssertEqual(bnb.accounts.map(\.blockchain), [try covFWcChain("eip155:56")])
+        XCTAssertEqual(ethereum.accounts.first?.address, bnb.accounts.first?.address)
+        XCTAssertEqual(ethereum.methods, ["personal_sign"])
+        XCTAssertEqual(ethereum.events, ["chainChanged"])
+        XCTAssertEqual(bnb.methods, ["eth_sendTransaction"])
+        XCTAssertEqual(bnb.events, ["accountsChanged"])
+    }
+
+    func testOverlappingOptionalChainRequiresSelectionAndFiltersMethodsExactly() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let proposal = try covFWcProposal(
+            required: ["eip155:1": ProposalNamespace(methods: ["eth_signTypedData"], events: [])],
+            optional: ["eip155:1": ProposalNamespace(
+                methods: ["eth_signTypedData_v4", "eth_signTypedData_v3", "polkadot_signMessage", "eth_sign", "PERSONAL_SIGN"],
+                events: ["accountsChanged"]
+            )]
+        )
+        for selection in [nil, [], ["56"], ["1"]] as [[String]?] {
+            let grants = try factory.createSessionNamespaces(
+                from: proposal, wallets: [wallet], chains: chains, optionalChainIds: selection
+            )
+            let grant = try XCTUnwrap(grants["eip155"])
+            let selected = selection == ["1"]
+            XCTAssertEqual(grant.methods, selected ? ["eth_signTypedData", "eth_signTypedData_v4"] : ["eth_signTypedData"])
+            XCTAssertEqual(grant.events, selected ? ["accountsChanged"] : [])
+        }
+    }
+
+    func testAddressOnlyAndNetworkCommandsNeverAddSigningMethods() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        for methods in [Set<String>(), ["wallet_switchEthereumChain", "wallet_addEthereumChain"]] {
+            let proposal = try covFWcProposal(
+                required: ["eip155:1": ProposalNamespace(methods: methods, events: ["chainChanged"])],
+                optional: nil
+            )
+            let grants = try factory.createSessionNamespaces(
+                from: proposal, wallets: [wallet], chains: chains, optionalChainIds: nil
+            )
+            let grant = try XCTUnwrap(grants["eip155"])
+            XCTAssertEqual(grant.methods, methods)
+            XCTAssertEqual(grant.events, ["chainChanged"])
+            XCTAssertEqual(grant.accounts.count, 1)
+        }
+    }
+
+    func testUnsupportedRequiredMethodCannotBeApprovedByContinuingPastTheWarning() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        for method in ["eth_sign", "eth_signTypedData_v3", "polkadot_signTransaction", " personal_sign", "eth_sendTransactionNow"] {
+            let proposal = try covFWcProposal(
+                required: ["eip155:1": ProposalNamespace(methods: ["personal_sign", method], events: [])],
+                optional: nil
+            )
+            XCTAssertThrowsError(try factory.createSessionNamespaces(
+                from: proposal, wallets: [wallet], chains: chains, optionalChainIds: nil
+            )) { XCTAssertEqual($0 as? AutoNamespacesError, .requiredMethodsNotSatisfied) }
+        }
     }
 
     func testOptionalNamespacesAreIgnoredWithoutApprovedOptionalChains() throws {

@@ -212,7 +212,7 @@ enum WalletConnectTestFixtures {
             var namespace = namespaces[blockchain.namespace] ?? SessionNamespace(
                 chains: [],
                 accounts: [],
-                methods: Set(WalletConnectMethod.allCases.map(\.rawValue)),
+                methods: Set(WalletConnectMethod.allCases.filter { $0.namespace == blockchain.namespace }.map(\.rawValue)),
                 events: []
             )
             namespace.accounts.append(account)
@@ -230,8 +230,10 @@ enum WalletConnectTestFixtures {
                 icons: [],
                 redirect: try AppMetadata.Redirect(native: "example://", universal: nil)
             ),
-            requiredNamespaces: [:],
-            optionalNamespaces: nil,
+            requiredNamespaces: namespaces.mapValues {
+                ProposalNamespace(chains: $0.chains, methods: $0.methods, events: $0.events)
+            },
+            optionalNamespaces: [:],
             namespaces: namespaces,
             sessionProperties: nil,
             expiryDate: Date(timeIntervalSinceNow: 3600)

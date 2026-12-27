@@ -1771,3 +1771,23 @@ belongs to the right network";
 "earn.pool.share" = "%@ of pool";
 "earn.pool.token_id" = "Token ID %@";
 "earn.pool.dust" = "Less than %@ of each token";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "What you’ll share";
+"connection.review.shared" = "Connected accounts and access";
+"connection.review.boundary" = "The app can see these public addresses. Each signature still needs your approval.";
+"connection.review.disconnect" = "Disconnecting stops new requests. It does not revoke existing token permissions.";
+"connection.review.request.expiry" = "Request expires";
+"connection.review.select" = "Select a wallet to see its accounts.";
+"connection.review.unavailable" = "Cannot confirm this selection. Check the requested permissions below.";
+"connection.review.saved.site" = "This is the saved site. Its identity has not been checked again.";
+"connection.review.no.account" = "No account listed";
+"connection.review.unknown" = "Unrecognized permissions. Check the exact names below.";
+"connection.review.limited" = "Signing is blocked for this session because its permission history is incomplete or ambiguous. Disconnect, then reconnect from the app to review its permissions.";
+"connection.review.reconnect" = "Reconnect required";
+"connection.review.message" = "Request message signatures";
+"connection.review.typed" = "Request typed signatures, including spending permits";
+"connection.review.transaction" = "Request signed transactions";
+"connection.review.send" = "Request signing and sending transactions";
+"connection.review.accounts" = "Receive account change notices";
+"connection.review.network" = "Receive network change notices";

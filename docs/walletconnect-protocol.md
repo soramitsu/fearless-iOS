@@ -155,6 +155,25 @@ a downgrade cannot bring an ended session back. Expired sessions are not importe
 record (`WalletConnectLegacyStorageMigrator`) still lists sessions from before the app group that did not carry over.
 Proposals and requests in flight are not imported.
 
+### Signing after an upgrade
+
+An active session can stay connected for ping and disconnect while signing is blocked. Before signing,
+the wallet checks every granted method and network against the original proposal. If one grant cannot
+be verified, the Connections list and details show **Reconnect required** for the whole session.
+Disconnect it and reconnect from the dApp to review a new proposal.
+
+Both required and optional namespace maps must be present in storage. Either can be explicitly empty.
+Older iOS versions omitted empty optional maps, so even a legitimate required-only connection from those
+versions can require reconnection. An unversioned family entry spanning multiple chains or a combined
+signing grant that no single proposal entry supports also requires reconnection. Exact independent
+single-chain grants remain eligible when the original history is complete.
+
+New proposals and validated settlements record their scope version locally, outside peer metadata. Their
+permissions can cover multiple chains with identical methods and events, and can include selected optional
+permissions on the same chain. Every signing request still needs the exact approved method, account and
+chain. The wallet checks pending request scope before user authorization, again before signing, and before
+delivering a successful response.
+
 ## Validation
 
 - `swift test` in `Packages/FearlessWalletConnect` runs the package's tests on macOS: the cryptography against RFC 7748
@@ -199,12 +218,32 @@ cd Packages/FearlessWalletConnect && FEARLESS_WC_LIVE=1 WALLETCONNECT_PROJECT_ID
 `WALLETCONNECT_RELAY_URL` picks the relay for both sides (default `wss://relay.walletconnect.com`; the app uses
 `wss://relay.walletconnect.org`).
 
+### Reconnect a session with incomplete permissions
+
+The simulator test `WalletConnectLiveSigningTests/testReconnectAfterUnverifiedHistory` uses the production wallet
+service, grant builder, request preparer and signer with an in-memory test account. It restores two disposable
+connections after stopping the client. The first loses its optional proposal record. The second has an unversioned
+multi-network permission list. The dApp sends a message request while each client is stopped. The restored wallet
+must reject both requests before confirmation, answer pings and let the user disconnect. The dApp then requests a
+fresh Ethereum message-only connection, checks that the old methods and networks are absent and verifies the signature.
+
+Use an empty private temporary directory for `FEARLESS_WC_EXCHANGE` and remove it after the run. The pairing links in
+it are sensitive. Set `WALLETCONNECT_REFERENCE_SDK` to the external installation of `@walletconnect/sign-client`
+and `ox`. Set `WALLETCONNECT_PROJECT_ID` for both peers. Start
+`node scripts/walletconnect/reference-dapp-reconnect.mjs`, then run the simulator test with
+`TEST_RUNNER_FEARLESS_WC_RECONNECT_LIVE=1`, `TEST_RUNNER_FEARLESS_WC_EXCHANGE` and
+`TEST_RUNNER_WALLETCONNECT_PROJECT_ID`. Both peers default to `wss://relay.walletconnect.org`. This check uses
+synthetic history on live sessions. The separate upgrade harness below requires the earlier application.
+
+### Reown upgrade
+
 The upgrade check runs the real earlier SDK. `scripts/walletconnect/reference-dapp-upgrade.mjs` pairs a dApp with a
 Reown 1.8.0 build (4.2.1 build 2026.11.6, `f56e51828`) on a fresh simulator, keeps its session, and sends a request
 while no wallet runs. Then the current build is installed over the same app data and
 `WalletConnectReownUpgradeLiveTests` (skipped unless `FEARLESS_WC_UPGRADE_LIVE=1`; it reads `FEARLESS_WC_EXCHANGE` and
 `WALLETCONNECT_PROJECT_ID` through `TEST_RUNNER_` variables) checks that the session carried over with the relay
-identity, that the held request arrives and is declined, that pings work both ways, and that ending the session
+identity, that the held request is refused with code 5101 before confirmation because optional history is missing,
+that pings work both ways, and that ending the session
 removes Reown's record of it. The Reown side needs a scratch test in a checkout of that build that pairs, approves and
 flushes the defaults before the test runner ends the app; the project id reaches that build as
 `FL_WALLET_CONNECT_PROJECT_ID` in `fearless/env-vars.sh`.

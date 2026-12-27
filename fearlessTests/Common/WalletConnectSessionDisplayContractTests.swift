@@ -212,8 +212,9 @@ private final class WCSessionDisplayFixture {
             try XCTUnwrap(Account(blockchain: network, address: address(wallet)))
         }
         return Session(topic: "fixture-session", pairingTopic: "pair",
-                       peer: CovJWcFixture.metadata(name: "Fixture", url: url), requiredNamespaces: [:],
-                       optionalNamespaces: nil, namespaces: [network.namespace: SessionNamespace(
+                       peer: CovJWcFixture.metadata(name: "Fixture", url: url),
+                       requiredNamespaces: [network.namespace: ProposalNamespace(chains: [network], methods: [method], events: [])],
+                       optionalNamespaces: [:], namespaces: [network.namespace: SessionNamespace(
                            accounts: accounts, methods: [method], events: []
                        )], sessionProperties: nil, expiryDate: Date().addingTimeInterval(300))
     }

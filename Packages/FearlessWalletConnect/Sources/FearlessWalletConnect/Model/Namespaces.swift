@@ -1,5 +1,26 @@
 import Foundation
 
+/// Exact methods handled by the wallet. A request in one family cannot authorize another.
+public enum WalletConnectSigningMethod: String, CaseIterable, Sendable {
+    case polkadotSignTransaction = "polkadot_signTransaction"
+    case polkadotSignMessage = "polkadot_signMessage"
+    case ethereumSignTransaction = "eth_signTransaction"
+    case ethereumSendTransaction = "eth_sendTransaction"
+    case ethereumPersonalSign = "personal_sign"
+    case ethereumSignTypeData = "eth_signTypedData"
+    case ethereumSignTypeDataV4 = "eth_signTypedData_v4"
+
+    public var namespace: String {
+        switch self {
+        case .polkadotSignTransaction, .polkadotSignMessage:
+            return "polkadot"
+        case .ethereumSignTransaction, .ethereumSendTransaction, .ethereumPersonalSign,
+             .ethereumSignTypeData, .ethereumSignTypeDataV4:
+            return "eip155"
+        }
+    }
+}
+
 /// What a proposal asks for in one namespace, or in one chain when its key is a chain id (CAIP-25).
 public struct ProposalNamespace: Hashable, Sendable, Codable {
     public let chains: [Blockchain]?
@@ -24,11 +45,41 @@ public struct ProposalNamespace: Hashable, Sendable, Codable {
     }
 
     /// The chains this entry covers: its list, or the chain its key names.
-    func coveredChains(key: String) -> [Blockchain] {
-        if let chains {
-            return chains
+    public func coveredChains(key: String) -> [Blockchain] {
+        if let chain = Blockchain(key) {
+            guard chains == nil || chains == [chain] else { return [] }
+            return [chain]
         }
-        return Blockchain(key).map { [$0] } ?? []
+        guard let chains, chains.allSatisfy({ $0.namespace == key }) else { return [] }
+        return chains
+    }
+
+    // Preserve the existing warning-and-continue path for required EVM network commands.
+    // Neither command can enter the signing path.
+    public static let networkCommands: Set<String> = ["wallet_addEthereumChain", "wallet_switchEthereumChain"]
+
+    /// An absent proposal record is not evidence of a signing permission.
+    static func requestedMethods(
+        on chain: Blockchain,
+        required: [String: ProposalNamespace],
+        optional: [String: ProposalNamespace]?
+    ) -> Set<String> {
+        var methods = Set<String>()
+        for entries in [required, optional ?? [:]] {
+            for key in [chain.namespace, chain.absoluteString] {
+                guard let entry = entries[key], entry.coveredChains(key: key).contains(chain) else { continue }
+                methods.formUnion(entry.methods.filter {
+                    WalletConnectSigningMethod(rawValue: $0)?.namespace == chain.namespace
+                })
+            }
+        }
+        if chain.namespace == "eip155" {
+            for key in [chain.namespace, chain.absoluteString] {
+                guard let entry = required[key], entry.coveredChains(key: key).contains(chain) else { continue }
+                methods.formUnion(entry.methods.intersection(networkCommands))
+            }
+        }
+        return methods
     }
 }
 
@@ -82,104 +133,80 @@ public enum AutoNamespacesError: Error, Equatable, LocalizedError {
     }
 }
 
-/// Builds the namespaces a wallet grants for a proposal, from what the wallet supports (CAIP-25).
-///
-/// Every required entry must be met in full: all its chains supported, all its methods and events supported, and an
-/// account on at least one of its chains. Optional entries are granted where they overlap with what the wallet
-/// supports and grant at least one method. Entries of one namespace merge into one session namespace.
+/// Build permissions separately on each approved chain. A family-wide key is safe only when
+/// each included chain grants the same methods and events.
 public enum AutoNamespaces {
     public static func build(
         sessionProposal: Session.Proposal,
         chains: [Blockchain],
         methods: [String],
         events: [String],
-        accounts: [Account]
+        accounts: [Account],
+        selectedOptionalChains: Set<Blockchain>? = nil
     ) throws -> [String: SessionNamespace] {
         let supportedChains = Set(chains)
+        let optionalChains = selectedOptionalChains ?? supportedChains
         let supportedMethods = Set(methods)
         let supportedEvents = Set(events)
         let accountsByChain = Dictionary(grouping: accounts.orderedUnique(), by: \.blockchain)
-        // Some providers select their initial network from the first CAIP-10 account.
-        // Keep both grant arrays in proposal order, preserving the wallet order within each chain.
-        func grantedAccounts(on requested: [Blockchain]) -> [Account] {
-            requested.orderedUnique().flatMap { accountsByChain[$0] ?? [] }
+        var byChain: [Blockchain: SessionNamespace] = [:]
+        var order = [Blockchain]()
+
+        for required in [true, false] {
+            let entries = required ? sessionProposal.requiredNamespaces : sessionProposal.optionalNamespaces ?? [:]
+            for key in entries.keys.sorted() {
+                guard let entry = entries[key] else { continue }
+                let requested = entry.coveredChains(key: key)
+                guard let family = requested.first?.namespace else {
+                    if required { throw AutoNamespacesError.requiredChainsNotSatisfied }
+                    continue
+                }
+                let eligible = requested.filter { supportedChains.contains($0) && (required || optionalChains.contains($0)) }
+                if required && eligible.count != requested.count {
+                    throw AutoNamespacesError.requiredChainsNotSatisfied
+                }
+                let granted = entry.methods.intersection(supportedMethods).filter {
+                    WalletConnectSigningMethod(rawValue: $0)?.namespace == family
+                        || (required && family == "eip155" && ProposalNamespace.networkCommands.contains($0))
+                }
+                if required && granted != entry.methods {
+                    throw AutoNamespacesError.requiredMethodsNotSatisfied
+                }
+                if required && !entry.events.isSubset(of: supportedEvents) {
+                    throw AutoNamespacesError.requiredEventsNotSatisfied
+                }
+                // Keep address-only requests empty. Do not add an account for unsupported optional methods.
+                if !entry.methods.isEmpty && granted.isEmpty { continue }
+                for chain in eligible {
+                    guard let chainAccounts = accountsByChain[chain] else {
+                        if required { throw AutoNamespacesError.requiredAccountsNotSatisfied }
+                        continue
+                    }
+                    if byChain[chain] == nil {
+                        order.append(chain)
+                        byChain[chain] = SessionNamespace(chains: [chain], accounts: chainAccounts, methods: [], events: [])
+                    }
+                    byChain[chain]?.methods.formUnion(granted)
+                    byChain[chain]?.events.formUnion(entry.events.intersection(supportedEvents))
+                }
+            }
         }
+
+        guard !order.isEmpty else { throw AutoNamespacesError.emptySessionNamespacesForbidden }
         var result: [String: SessionNamespace] = [:]
-
-        for key in sessionProposal.requiredNamespaces.keys.sorted() {
-            guard let entry = sessionProposal.requiredNamespaces[key] else {
-                continue
-            }
-            let entryChains = entry.coveredChains(key: key)
-            guard !entryChains.isEmpty, entryChains.allSatisfy(supportedChains.contains) else {
-                throw AutoNamespacesError.requiredChainsNotSatisfied
-            }
-            guard entry.methods.isSubset(of: supportedMethods) else {
-                throw AutoNamespacesError.requiredMethodsNotSatisfied
-            }
-            guard entry.events.isSubset(of: supportedEvents) else {
-                throw AutoNamespacesError.requiredEventsNotSatisfied
-            }
-            let entryAccounts = grantedAccounts(on: entryChains)
-            guard !entryAccounts.isEmpty else {
-                throw AutoNamespacesError.requiredAccountsNotSatisfied
-            }
-
-            merge(
-                into: &result,
-                key: namespaceKey(for: key),
-                SessionNamespace(
-                    chains: entryChains,
-                    accounts: entryAccounts,
-                    methods: entry.methods,
-                    events: entry.events
+        for (family, chains) in Dictionary(grouping: order, by: \.namespace) {
+            let grants = chains.compactMap { byChain[$0] }
+            guard let first = grants.first else { continue }
+            if grants.allSatisfy({ $0.methods == first.methods && $0.events == first.events }) {
+                // Some providers choose the initial network from the first account.
+                result[family] = SessionNamespace(
+                    chains: chains, accounts: grants.flatMap(\.accounts), methods: first.methods, events: first.events
                 )
-            )
-        }
-
-        for key in (sessionProposal.optionalNamespaces ?? [:]).keys.sorted() {
-            guard let entry = sessionProposal.optionalNamespaces?[key] else {
-                continue
+            } else {
+                for chain in chains { result[chain.absoluteString] = byChain[chain] }
             }
-            let entryChains = entry.coveredChains(key: key).filter(supportedChains.contains)
-            let grantedMethods = entry.methods.intersection(supportedMethods)
-            guard !entryChains.isEmpty, !grantedMethods.isEmpty else {
-                continue
-            }
-
-            merge(
-                into: &result,
-                key: namespaceKey(for: key),
-                SessionNamespace(
-                    chains: entryChains,
-                    accounts: grantedAccounts(on: entryChains),
-                    methods: grantedMethods,
-                    events: entry.events.intersection(supportedEvents)
-                )
-            )
-        }
-
-        guard !result.isEmpty else {
-            throw AutoNamespacesError.emptySessionNamespacesForbidden
         }
         return result
-    }
-
-    /// A chain-scoped key (`eip155:1`) is granted under its namespace (`eip155`).
-    private static func namespaceKey(for key: String) -> String {
-        Blockchain(key)?.namespace ?? key
-    }
-
-    private static func merge(into result: inout [String: SessionNamespace], key: String, _ namespace: SessionNamespace) {
-        guard var existing = result[key] else {
-            result[key] = namespace
-            return
-        }
-        existing.chains = (existing.chains ?? []).orderedUnion(namespace.chains ?? [])
-        existing.accounts = existing.accounts.orderedUnion(namespace.accounts)
-        existing.methods.formUnion(namespace.methods)
-        existing.events.formUnion(namespace.events)
-        result[key] = existing
     }
 }
 
@@ -187,9 +214,5 @@ extension Array where Element: Hashable {
     func orderedUnique() -> [Element] {
         var seen = Set<Element>()
         return filter { seen.insert($0).inserted }
-    }
-
-    func orderedUnion(_ other: [Element]) -> [Element] {
-        (self + other).orderedUnique()
     }
 }

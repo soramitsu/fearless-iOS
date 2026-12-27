@@ -31,6 +31,7 @@ final class WalletConnectRequestPreparationTests: XCTestCase {
         let binding = try WalletConnectAccountBinding.resolve(
             address: approved.addressHex.uppercased().replacingOccurrences(of: "0X", with: "0x"),
             blockchain: blockchain,
+            method: .ethereumPersonalSign,
             session: session,
             wallets: [other.wallet, approved.wallet],
             chain: Fixtures.ethereumChain()
@@ -51,6 +52,7 @@ final class WalletConnectRequestPreparationTests: XCTestCase {
             try WalletConnectAccountBinding.resolve(
                 address: notApproved.addressHex,
                 blockchain: blockchain,
+                method: .ethereumPersonalSign,
                 session: session,
                 wallets: [notApproved.wallet, approved.wallet],
                 chain: Fixtures.ethereumChain()
@@ -69,6 +71,7 @@ final class WalletConnectRequestPreparationTests: XCTestCase {
             try WalletConnectAccountBinding.resolve(
                 address: wallet.addressHex,
                 blockchain: Fixtures.ethereumBlockchain("1"),
+                method: .ethereumPersonalSign,
                 session: session,
                 wallets: [wallet.wallet],
                 chain: Fixtures.ethereumChain()
@@ -89,6 +92,7 @@ final class WalletConnectRequestPreparationTests: XCTestCase {
         let binding = try WalletConnectAccountBinding.resolve(
             address: polkadotAddress,
             blockchain: blockchain,
+            method: .polkadotSignMessage,
             session: session,
             wallets: [wallet.wallet],
             chain: Fixtures.westend()
@@ -113,6 +117,44 @@ final class WalletConnectRequestPreparationTests: XCTestCase {
             try await makePreparer().prepare(request: request, session: session, wallets: [wallet.wallet], chains: [Fixtures.ethereumChain()]),
             with: .accountNotApproved
         )
+    }
+
+    func testPrepareRequiresTheExactMethodForThisAccountInBothProposalAndGrant() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let other = AccountGenerator.generateMetaAccount()
+        let chain = Fixtures.ethereumChain()
+        let blockchain = try Fixtures.ethereumBlockchain()
+        let address = try XCTUnwrap(wallet.fetch(for: chain.accountRequest())?.toAddress())
+        let otherAddress = try XCTUnwrap(other.fetch(for: chain.accountRequest())?.toAddress())
+        let account = try XCTUnwrap(Account(blockchain: blockchain, address: address))
+        let otherAccount = try XCTUnwrap(Account(blockchain: blockchain, address: otherAddress))
+        let request = try Fixtures.request(
+            topic: "session", method: .ethereumPersonalSign, params: "[\"0x48656c6c6f\", \"\(address)\"]", chain: blockchain
+        )
+        let required = ["eip155:1": ProposalNamespace(methods: ["personal_sign"], events: [])]
+        let allowed = SessionNamespace(accounts: [account], methods: ["personal_sign"], events: [])
+        let different = SessionNamespace(accounts: [account], methods: ["eth_signTypedData_v4"], events: [])
+        let otherGrant = SessionNamespace(accounts: [otherAccount], methods: ["personal_sign"], events: [])
+        let overgrant = SessionNamespace(accounts: [account], methods: ["personal_sign", "eth_sendTransaction"], events: [])
+        let positive = CovJWalletConnectFixture.session(required: required, namespaces: ["eip155": allowed])
+        XCTAssertFalse(positive.requiresReconnect)
+        let prepared = try await makePreparer().prepare(request: request, session: positive, wallets: [wallet], chains: [chain])
+        XCTAssertEqual(prepared.method, .ethereumPersonalSign)
+        for session in [
+            CovJWalletConnectFixture.session(namespaces: ["eip155": allowed]),
+            CovJWalletConnectFixture.session(required: required, optional: nil, namespaces: ["eip155": allowed]),
+            CovJWalletConnectFixture.session(required: required, namespaces: ["eip155": overgrant]),
+            CovJWalletConnectFixture.session(required: required, namespaces: ["eip155": different]),
+            CovJWalletConnectFixture.session(required: required, namespaces: ["eip155": different, "eip155:1": otherGrant]),
+            CovJWalletConnectFixture.session(required: required, namespaces: ["polkadot": allowed]),
+            CovJWalletConnectFixture.session(required: required, namespaces: ["eip155:56": allowed])
+        ] {
+            XCTAssertTrue(session.requiresReconnect)
+            await assertDeclines(
+                try await makePreparer().prepare(request: request, session: session, wallets: [wallet, other], chains: [chain]),
+                with: .accountNotApproved
+            )
+        }
     }
 
     // MARK: - EVM transactions

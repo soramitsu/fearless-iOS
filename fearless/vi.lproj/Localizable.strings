@@ -1739,3 +1739,23 @@ thuộc đúng mạng";
 "earn.pool.share" = "%@ của pool";
 "earn.pool.token_id" = "ID token %@";
 "earn.pool.dust" = "Dưới %@ mỗi token";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "Nội dung bạn sẽ chia sẻ";
+"connection.review.shared" = "Tài khoản đã kết nối và quyền truy cập";
+"connection.review.boundary" = "Ứng dụng có thể xem các địa chỉ công khai này. Mỗi chữ ký vẫn cần bạn phê duyệt.";
+"connection.review.disconnect" = "Ngắt kết nối sẽ dừng yêu cầu mới. Các quyền đã cấp cho token vẫn còn hiệu lực.";
+"connection.review.request.expiry" = "Yêu cầu hết hạn";
+"connection.review.select" = "Chọn ví để xem tài khoản.";
+"connection.review.unavailable" = "Không thể xác nhận lựa chọn này. Hãy xem các quyền được yêu cầu bên dưới.";
+"connection.review.saved.site" = "Đây là trang đã lưu. Danh tính chưa được xác minh lại.";
+"connection.review.no.account" = "Không có tài khoản nào được liệt kê";
+"connection.review.unknown" = "Quyền không xác định. Kiểm tra tên chính xác bên dưới.";
+"connection.review.limited" = "Phiên này bị chặn ký vì lịch sử quyền không đầy đủ hoặc không rõ ràng. Hãy ngắt kết nối rồi kết nối lại từ ứng dụng để xem xét các quyền.";
+"connection.review.reconnect" = "Cần kết nối lại";
+"connection.review.message" = "Yêu cầu ký thông điệp";
+"connection.review.typed" = "Yêu cầu ký dữ liệu có kiểu, gồm cả giấy phép chi tiêu";
+"connection.review.transaction" = "Yêu cầu ký giao dịch";
+"connection.review.send" = "Yêu cầu ký và gửi giao dịch";
+"connection.review.accounts" = "Nhận thông báo thay đổi tài khoản";
+"connection.review.network" = "Nhận thông báo thay đổi mạng";

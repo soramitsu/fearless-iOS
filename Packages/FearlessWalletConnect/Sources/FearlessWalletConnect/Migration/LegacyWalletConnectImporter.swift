@@ -280,11 +280,15 @@ struct LegacyWalletConnectImporter {
         let peerParticipant: LegacyParticipant
         let controller: LegacyPeer
         let namespaces: [String: LegacyNamespace]
-        let requiredNamespaces: [String: LegacyNamespace]?
         let sessionProperties: [String: String]?
         let acknowledged: Bool?
         /// `JSONEncoder`'s default: seconds since 2001-01-01.
         let expiryDate: Double
+    }
+
+    private struct LegacyPermissionHistory: Decodable {
+        let requiredNamespaces: [String: LegacyNamespace]
+        let optionalNamespaces: [String: LegacyNamespace]?
     }
 
     private struct LegacyPairing: Decodable {
@@ -317,11 +321,19 @@ struct LegacyWalletConnectImporter {
             return nil
         }
 
+        // Remember any lost evidence before the compatibility parser drops malformed records.
+        let history = try? JSONDecoder().decode(LegacyPermissionHistory.self, from: data)
+        var incomplete = history == nil
         var namespaces: [String: SessionNamespace] = [:]
         for (key, namespace) in legacy.namespaces {
             let accounts = (namespace.accounts ?? []).compactMap(Account.init)
             guard CAIP.isNamespaceKey(key), !accounts.isEmpty else {
+                incomplete = true
                 continue
+            }
+            if accounts.count != namespace.accounts?.count || namespace.methods == nil ||
+                namespace.chains?.contains(where: { Blockchain($0) == nil }) == true {
+                incomplete = true
             }
             namespaces[key] = SessionNamespace(
                 chains: namespace.chains.map { $0.compactMap(Blockchain.init) },
@@ -334,14 +346,23 @@ struct LegacyWalletConnectImporter {
             return nil
         }
 
-        var required: [String: ProposalNamespace] = [:]
-        for (key, namespace) in legacy.requiredNamespaces ?? [:] where CAIP.isNamespaceKey(key) {
-            required[key] = ProposalNamespace(
-                chains: namespace.chains.map { $0.compactMap(Blockchain.init) },
-                methods: Set(namespace.methods ?? []),
-                events: Set(namespace.events ?? [])
-            )
+        func readEntries(_ raw: [String: LegacyNamespace]) -> [String: ProposalNamespace] {
+            var entries: [String: ProposalNamespace] = [:]
+            for (key, namespace) in raw {
+                guard CAIP.isNamespaceKey(key), let methods = namespace.methods,
+                      namespace.chains?.contains(where: { Blockchain($0) == nil }) != true else {
+                    incomplete = true
+                    continue
+                }
+                entries[key] = ProposalNamespace(
+                    chains: namespace.chains.map { $0.compactMap(Blockchain.init) },
+                    methods: Set(methods), events: Set(namespace.events ?? [])
+                )
+            }
+            return entries
         }
+        let required = history.map { readEntries($0.requiredNamespaces) }
+        let optional = history?.optionalNamespaces.map(readEntries)
 
         let pairingTopic = legacy.pairingTopic.flatMap { Hex.isKey($0) ? $0 : nil } ?? topic
         return StoredSession(
@@ -353,11 +374,12 @@ struct LegacyWalletConnectImporter {
             controller: legacy.controller.publicKey,
             namespaces: namespaces,
             requiredNamespaces: required,
-            optionalNamespaces: nil,
+            optionalNamespaces: optional,
             sessionProperties: legacy.sessionProperties,
             selfParticipant: StoredParticipant(publicKey: legacy.selfParticipant.publicKey, metadata: selfMetadata),
             peer: StoredParticipant(publicKey: legacy.peerParticipant.publicKey, metadata: peerMetadata),
-            importedFrom: source
+            importedFrom: source,
+            permissionScopeVersion: incomplete ? 0 : nil
         )
     }
 

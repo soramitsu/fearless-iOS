@@ -1731,3 +1731,23 @@ pertence à rede certa";
 "lp.supply.liquidity.screen.title" = "Fornecer liquidez";
 "lp.token.pooled.text" = "O seu %@ no pool";
 "lp.user.pools.title" = "Os seus pools";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "O que vai partilhar";
+"connection.review.shared" = "Contas ligadas e acesso";
+"connection.review.boundary" = "A aplicação pode ver estes endereços públicos. Cada assinatura continua a exigir a sua aprovação.";
+"connection.review.disconnect" = "Desligar impede novos pedidos. As permissões de tokens já concedidas mantêm-se válidas.";
+"connection.review.request.expiry" = "O pedido expira em";
+"connection.review.select" = "Selecione uma carteira para ver as contas.";
+"connection.review.unavailable" = "Não foi possível confirmar a seleção. Verifique as permissões pedidas abaixo.";
+"connection.review.saved.site" = "Este é o site guardado. A sua identidade não foi verificada novamente.";
+"connection.review.no.account" = "Nenhuma conta indicada";
+"connection.review.unknown" = "Permissões desconhecidas. Verifique os nomes exatos abaixo.";
+"connection.review.limited" = "A assinatura está bloqueada nesta sessão porque o histórico de permissões está incompleto ou não é claro. Desligue e volte a ligar a partir da aplicação para rever as permissões.";
+"connection.review.reconnect" = "Volte a ligar";
+"connection.review.message" = "Pedir assinatura de mensagens";
+"connection.review.typed" = "Pedir assinatura de dados tipados, incluindo autorizações de despesa";
+"connection.review.transaction" = "Pedir transações assinadas";
+"connection.review.send" = "Pedir assinatura e envio de transações";
+"connection.review.accounts" = "Receber avisos de alteração de conta";
+"connection.review.network" = "Receber avisos de alteração de rede";

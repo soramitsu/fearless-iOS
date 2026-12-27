@@ -35,7 +35,7 @@ final class WalletConnectRequestPreparer: WalletConnectRequestPreparing {
         wallets: [MetaAccountModel],
         chains: [ChainModel]
     ) async throws -> WalletConnectSigningRequest {
-        guard request.topic == session.topic else {
+        guard request.topic == session.topic, !session.requiresReconnect else {
             throw WalletConnectRequestError.accountNotApproved
         }
 
@@ -57,6 +57,7 @@ final class WalletConnectRequestPreparer: WalletConnectRequestPreparing {
         let binding = try WalletConnectAccountBinding.resolve(
             address: Self.requestedAddress(in: params, method: method),
             blockchain: request.chainId,
+            method: method,
             session: session,
             wallets: wallets,
             chain: chain
@@ -137,15 +138,14 @@ enum WalletConnectAccountBinding {
     static func resolve(
         address: String,
         blockchain: Blockchain,
+        method: WalletConnectMethod,
         session: Session,
         wallets: [MetaAccountModel],
         chain: ChainModel
     ) throws -> (wallet: MetaAccountModel, account: ChainAccountResponse) {
         let requestedAccountId = try accountId(of: address, chain: chain)
 
-        let approvedAccountIds = session.namespaces.values
-            .flatMap(\.accounts)
-            .filter { $0.blockchain == blockchain }
+        let approvedAccountIds = session.signingAccounts(for: method.rawValue, on: blockchain)
             .compactMap { try? accountId(of: $0.address, chain: chain) }
 
         guard approvedAccountIds.contains(requestedAccountId) else {

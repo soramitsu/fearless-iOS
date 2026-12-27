@@ -116,6 +116,7 @@ struct LegacySessionFixture {
             "acknowledged": true,
             "expiryDate": expiry.timeIntervalSinceReferenceDate,
             "timestamp": expiry.addingTimeInterval(-7 * 86400).timeIntervalSinceReferenceDate,
+            "optionalNamespaces": [String: Any](),
             "requiredNamespaces": [
                 "eip155": ["chains": ["eip155:1"], "methods": ["personal_sign"], "events": ["chainChanged"]]
             ]
@@ -274,7 +275,7 @@ final class LegacyImportTests: XCTestCase {
         }
     }
 
-    func testACarriedOverSessionKeepsAnsweringTheDAppAndEndsCleanly() async throws {
+    func testLegacyOvergrantBlocksTheEntireSessionButKeepsPingAndDisconnect() async throws {
         let device = try seed(.reownInAppGroup)
         let relay = FakeRelay()
         let wallet = try await makeWallet(relay: relay, legacy: device.storage)
@@ -285,17 +286,29 @@ final class LegacyImportTests: XCTestCase {
         try await dapp.adoptSession(topic: device.live.topic, symmetricKey: device.live.symmetricKey)
         try await waitUntil { relay.subscriberCount(device.live.topic) == 2 }
 
-        let id = try await dapp.sendRequest(
+        // The old grant contains more than the only recorded request (personal_sign on Ethereum).
+        let blocked = try await dapp.sendRequest(
             method: "polkadot_signMessage",
             params: .object(["address": .string("15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5"), "message": .string("0x01")]),
             chainId: "polkadot:91b171bb158e2d3848fa23a9f1c25182"
         )
-        let request = try await events.waitForRequest()
-        XCTAssertEqual(request.id, id)
-        XCTAssertEqual(request.method, "polkadot_signMessage")
-        try await wallet.respond(topic: device.live.topic, requestId: id, response: .error(JSONRPCError(code: 4001, message: "User rejected request")))
+        let blockedResponse = try await dapp.response(to: blocked)
+        XCTAssertEqual(blockedResponse.errorCode, 5101)
+        let extra = try await dapp.sendRequest(method: "eth_sendTransaction", params: .array([]), chainId: "eip155:1")
+        let extraResponse = try await dapp.response(to: extra)
+        XCTAssertEqual(extraResponse.errorCode, 5101)
+        XCTAssertTrue(events.requests().isEmpty)
+        XCTAssertEqual(wallet.currentSessions.first?.topic, device.live.topic)
+
+        let id = try await dapp.sendRequest(
+            method: "personal_sign",
+            params: .array([.string("0x01"), .string("0xab16a96D359eC26a11e2C2b3d8f8B8942d5Bfcdb")]),
+            chainId: "eip155:1"
+        )
         let answer = try await dapp.response(to: id)
-        XCTAssertEqual(answer.errorCode, 4001)
+        XCTAssertEqual(answer.errorCode, 5101, "Even the originally requested method requires reconnection")
+        XCTAssertTrue(events.requests().isEmpty)
+        XCTAssertTrue(try XCTUnwrap(wallet.currentSessions.first).requiresReconnect)
 
         try await dapp.send(.request(id: 5, method: "wc_sessionPing", params: .object([:])), on: device.live.topic, tag: 1114)
         let pong = try await dapp.response(to: 5)
@@ -312,6 +325,39 @@ final class LegacyImportTests: XCTestCase {
         XCTAssertNotNil(device.storage.group[device.pairing.recordKey])
         XCTAssertNotNil(device.storage.groupKeychain[device.pairing.topic])
         await dapp.close()
+    }
+
+    func testImporterCannotTurnLossyHistoryIntoAnExactGrant() async throws {
+        for kind in ["exact", "missingHistory", "missingOptional", "malformedEntry", "lostAccount", "lostChain", "malformedOptional"] {
+            let device = try seed(.reownInAppGroup)
+            var record = try XCTUnwrap(JSONSerialization.jsonObject(with: device.live.record) as? [String: Any])
+            let address = "eip155:1:0xab16a96D359eC26a11e2C2b3d8f8B8942d5Bfcdb"
+            var entry: [String: Any] = [
+                "chains": ["eip155:1"], "accounts": [address],
+                "methods": ["personal_sign"], "events": ["chainChanged"]
+            ]
+            if kind == "lostAccount" { entry["accounts"] = [address, "invalid"] }
+            if kind == "lostChain" { entry["chains"] = ["eip155:1", "invalid"] }
+            var grants = ["eip155": entry]
+            if kind == "malformedEntry" { grants["not:a:valid:key"] = entry }
+            if kind == "missingHistory" { record.removeValue(forKey: "requiredNamespaces") }
+            if kind == "missingOptional" { record.removeValue(forKey: "optionalNamespaces") }
+            if kind == "malformedOptional" { record["optionalNamespaces"] = "unavailable" }
+            record["namespaces"] = grants
+            let encoded = try JSONSerialization.data(withJSONObject: record)
+            device.storage.group[device.live.recordKey] = encoded
+            let store = InMemoryWalletConnectStore()
+            let wallet = try await makeWallet(relay: FakeRelay(), store: store, legacy: device.storage)
+            let session = try XCTUnwrap(wallet.currentSessions.first)
+            XCTAssertEqual(session.requiresReconnect, kind != "exact", kind)
+            XCTAssertEqual(session.signingAccounts(for: "personal_sign", on: ethereum).isEmpty, kind != "exact", kind)
+            XCTAssertEqual(device.storage.group[device.live.recordKey], encoded)
+            await wallet.stop()
+
+            let restarted = try await makeWallet(relay: FakeRelay(), store: store)
+            XCTAssertEqual(restarted.currentSessions.first?.requiresReconnect, kind != "exact", kind)
+            await restarted.stop()
+        }
     }
 
     func testRecordsThatCannotBeUsedAreLeftBehind() async throws {

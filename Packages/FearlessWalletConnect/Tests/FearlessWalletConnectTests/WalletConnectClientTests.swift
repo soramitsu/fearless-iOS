@@ -210,6 +210,66 @@ final class WalletConnectClientTests: XCTestCase {
         await dapp.close()
     }
 
+    func testSettlementAndRequestsDoNotExpandMethodsAcrossChainsOrTypedDataVersions() async throws {
+        let relay = FakeRelay()
+        let wallet = try await makeWallet(relay: relay)
+        let events = EventRecorder(wallet)
+        let dapp = TestDApp(relay: relay)
+        let polygon = try XCTUnwrap(Blockchain("eip155:137"))
+        let uri = try await dapp.propose(
+            required: .object([
+                "eip155": .object([
+                    "chains": .array([.string("eip155:1")]),
+                    "methods": .array([.string("eth_signTypedData_v4")]),
+                    "events": .array([])
+                ])
+            ]),
+            optional: .object([
+                "eip155:137": .object([
+                    "methods": .array([.string("eth_sendTransaction"), .string("polkadot_signMessage")]),
+                    "events": .array([])
+                ])
+            ])
+        )
+        try await wallet.pair(uri: uri)
+        let proposal = try await events.waitForProposal()
+        let accounts = try [ethereum, polygon].map { try XCTUnwrap(Account(blockchain: $0, address: evmAddress)) }
+        let selected = try AutoNamespaces.build(
+            sessionProposal: proposal, chains: [ethereum, polygon],
+            methods: WalletConnectSigningMethod.allCases.map(\.rawValue), events: [], accounts: accounts,
+            selectedOptionalChains: [polygon]
+        )
+        for extra in ["eth_signTypedData", "eth_sendTransaction", "eth_sign", "polkadot_signMessage"] {
+            var expanded = selected
+            expanded["eip155:1"]?.methods.insert(extra)
+            do {
+                _ = try await wallet.approve(proposalId: proposal.id, namespaces: expanded)
+                XCTFail("Settled a method that was never requested on Ethereum")
+            } catch WalletConnectClient.ClientError.invalidNamespaces {}
+        }
+        XCTAssertTrue(wallet.currentSessions.isEmpty)
+        let session = try await wallet.approve(proposalId: proposal.id, namespaces: selected)
+        _ = try await dapp.proposalAnswer()
+        let payload = try await dapp.settlement()
+        XCTAssertEqual(payload["namespaces"]?["eip155:1"]?["methods"], .array([.string("eth_signTypedData_v4")]))
+        XCTAssertEqual(payload["namespaces"]?["eip155:137"]?["methods"], .array([.string("eth_sendTransaction")]))
+        try await waitUntil { await wallet.isAcknowledged(topic: session.topic) }
+        for (method, chain) in [
+            ("eth_signTypedData", "eip155:1"), ("eth_sendTransaction", "eip155:1"),
+            ("eth_signTypedData_v4", "eip155:137"), ("eth_signTransaction", "eip155:137"),
+            ("polkadot_signMessage", "eip155:137")
+        ] {
+            let id = try await dapp.sendRequest(method: method, params: .array([]), chainId: chain)
+            let answer = try await dapp.response(to: id)
+            XCTAssertEqual(answer.errorCode, 5101)
+        }
+        XCTAssertTrue(events.requests().isEmpty)
+        let accepted = try await dapp.sendRequest(method: "eth_sendTransaction", params: .array([]), chainId: "eip155:137")
+        let request = try await events.waitForRequest()
+        XCTAssertEqual(request.id, accepted)
+        await dapp.close()
+    }
+
     func testRequestsOutsideTheSessionAreRefusedWithTheProtocolCodes() async throws {
         let relay = FakeRelay()
         let wallet = try await makeWallet(relay: relay)
@@ -442,6 +502,150 @@ final class WalletConnectClientTests: XCTestCase {
         let refusal = try await dapp.response(to: id)
         XCTAssertEqual(refusal.errorCode, 4001)
         await dapp.close()
+    }
+
+    func testOvergrantOnRestoreBlocksPendingAndIncomingSigningUntilASeparateReconnect() async throws {
+        let relay = FakeRelay()
+        let store = InMemoryWalletConnectStore()
+        let wallet = try await makeWallet(relay: relay, store: store)
+        let events = EventRecorder(wallet)
+        let firstPeer = TestDApp(relay: relay)
+        let original = try await settle(wallet, firstPeer, events: events)
+        let id = try await firstPeer.sendRequest(method: "personal_sign", params: .array([]), chainId: "eip155:1")
+        let request = try await events.waitForRequest()
+        let initiallyPending = await wallet.isPending(request)
+        XCTAssertTrue(initiallyPending)
+        let mismatched = Request(id: id, topic: request.topic, method: "eth_signTransaction", params: request.params, chainId: ethereum)
+        let matchesOther = await wallet.isPending(mismatched)
+        XCTAssertFalse(matchesOther)
+
+        var state = await wallet.storedState()
+        await wallet.stop()
+        state.sessions[0].permissionScopeVersion = nil
+        state.sessions[0].namespaces["eip155"]?.methods.insert("eth_sendTransaction")
+        try store.saveState(WalletConnectCoding.encoder().encode(state))
+
+        let restored = try await makeWallet(relay: relay, store: store)
+        let restoredEvents = EventRecorder(restored)
+        let old = try XCTUnwrap(restored.currentSessions.first)
+        XCTAssertTrue(old.requiresReconnect)
+        XCTAssertTrue(old.signingAccounts(for: "personal_sign", on: ethereum).isEmpty)
+        XCTAssertEqual(old.topic, original.topic)
+        let pending = await restored.isPending(request)
+        XCTAssertFalse(pending)
+        let before = relay.publishedMessages(on: old.topic).count
+        do {
+            try await restored.respond(topic: old.topic, requestId: id, response: .response(AnyCodable("unavailable")))
+            XCTFail("Delivered a successful response for an unverified session")
+        } catch WalletConnectClient.ClientError.requestNotFound {}
+        XCTAssertEqual(relay.publishedMessages(on: old.topic).count, before)
+        try await restored.respond(topic: old.topic, requestId: id, response: .error(JSONRPCError(code: 4001, message: "User rejected")))
+        let refusal = try await firstPeer.response(to: id)
+        XCTAssertEqual(refusal.errorCode, 4001)
+
+        let blockedId = try await firstPeer.sendRequest(method: "personal_sign", params: .array([]), chainId: "eip155:1")
+        let blocked = try await firstPeer.response(to: blockedId)
+        XCTAssertEqual(blocked.errorCode, 5101)
+        XCTAssertTrue(restoredEvents.requests().isEmpty)
+
+        let newPeer = TestDApp(relay: relay)
+        let new = try await settle(restored, newPeer, events: restoredEvents)
+        XCTAssertFalse(new.requiresReconnect)
+        XCTAssertNotEqual(old.topic, new.topic)
+        XCTAssertEqual(Set(restored.currentSessions.map(\.topic)), [old.topic, new.topic])
+        let allowed = try await newPeer.sendRequest(method: "personal_sign", params: .array([]), chainId: "eip155:1")
+        let incoming = try await restoredEvents.waitForRequest()
+        XCTAssertEqual(incoming.id, allowed)
+        XCTAssertEqual(incoming.topic, new.topic)
+        XCTAssertTrue(try XCTUnwrap(restored.currentSessions.first { $0.topic == old.topic }).requiresReconnect)
+        await firstPeer.close()
+        await newPeer.close()
+    }
+
+    func testUnknownHistorySurvivesRestoreAsBlockedInsteadOfDiscardingTheSession() async throws {
+        let relay = FakeRelay()
+        let wallet = try await makeWallet(relay: relay)
+        let events = EventRecorder(wallet)
+        let dapp = TestDApp(relay: relay)
+        let session = try await settle(wallet, dapp, events: events)
+        let state = await wallet.storedState()
+        let data = try WalletConnectCoding.encoder().encode(try XCTUnwrap(state.sessions.first))
+        let original = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        // A missing map cannot be inferred from the other map, even if it covers every grant.
+        for fresh in [true, false] {
+            for missing in ["requiredNamespaces", "optionalNamespaces"] {
+                var record = original
+                if !fresh { record.removeValue(forKey: "permissionScopeVersion") }
+                let retained = missing == "requiredNamespaces" ? "optionalNamespaces" : "requiredNamespaces"
+                record[retained] = original["optionalNamespaces"]
+                record.removeValue(forKey: missing)
+                let absent = try JSONDecoder().decode(StoredSession.self, from: JSONSerialization.data(withJSONObject: record))
+                XCTAssertTrue(absent.publicSession.requiresReconnect, missing)
+                record[missing] = [String: Any]()
+                let explicit = try JSONDecoder().decode(StoredSession.self, from: JSONSerialization.data(withJSONObject: record))
+                XCTAssertFalse(explicit.publicSession.requiresReconnect, missing)
+            }
+        }
+        for key in ["requiredNamespaces", "optionalNamespaces", "namespaces", "permissionScopeVersion"] {
+            var record = original
+            record[key] = key == "requiredNamespaces" ? nil : ["eip155": ["methods": 1]]
+            let restored = try JSONDecoder().decode(StoredSession.self, from: JSONSerialization.data(withJSONObject: record))
+            XCTAssertEqual(restored.topic, session.topic)
+            XCTAssertTrue(restored.publicSession.requiresReconnect, key)
+            let saved = try WalletConnectCoding.encoder().encode(restored)
+            let next = try JSONDecoder().decode(StoredSession.self, from: saved)
+            XCTAssertTrue(next.publicSession.requiresReconnect, key)
+        }
+        await dapp.close()
+    }
+
+    func testOldMergedPendingProposalCannotAcquireFreshProvenanceButFreshMultichainSurvivesRestart() async throws {
+        let relay = FakeRelay()
+        let store = InMemoryWalletConnectStore()
+        let first = try await makeWallet(relay: relay, store: store)
+        let events = EventRecorder(first)
+        let oldPeer = TestDApp(relay: relay)
+        let required: JSONValue = .object(["eip155": .object([
+            "chains": .array([.string("eip155:1"), .string("eip155:137")]),
+            "methods": .array([.string("personal_sign")]),
+            "events": .array([])
+        ])])
+        let extra: [String: JSONValue] = ["sessionProperties": .object(["permissionScopeVersion": .string("1")])]
+        try await first.pair(uri: try await oldPeer.propose(required: required, optional: .object([:]), extra: extra))
+        let proposal = try await events.waitForProposal()
+        let polygon = try XCTUnwrap(Blockchain("eip155:137"))
+        let accounts = try [ethereum, polygon].map { try XCTUnwrap(Account(blockchain: $0, address: evmAddress)) }
+        let grants = ["eip155": SessionNamespace(chains: [ethereum, polygon], accounts: accounts, methods: ["personal_sign"], events: [])]
+        var state = await first.storedState()
+        await first.stop()
+        state.proposals[0].permissionScopeVersion = nil
+        try store.saveState(WalletConnectCoding.encoder().encode(state))
+        let second = try await makeWallet(relay: relay, store: store)
+        do {
+            _ = try await second.approve(proposalId: proposal.id, namespaces: grants)
+            XCTFail("An ambiguous pending proposal was upgraded into a new grant")
+        } catch WalletConnectClient.ClientError.invalidNamespaces {}
+        XCTAssertTrue(second.currentSessions.isEmpty)
+
+        let newPeer = TestDApp(relay: relay)
+        let newEvents = EventRecorder(second)
+        let uri = try await newPeer.propose(required: required, optional: .object([:]))
+        try await second.pair(uri: uri)
+        let verified = try await newEvents.waitForProposal(pairingTopic: uri.topic)
+        let session = try await second.approve(proposalId: verified.id, namespaces: grants)
+        _ = try await newPeer.proposalAnswer()
+        let payload = try await newPeer.settlement()
+        XCTAssertNil(payload["permissionScopeVersion"])
+        try await waitUntil { await second.isAcknowledged(topic: session.topic) }
+        await second.stop()
+
+        let third = try await makeWallet(relay: relay, store: store)
+        let restored = try XCTUnwrap(third.currentSessions.first)
+        XCTAssertFalse(restored.requiresReconnect)
+        XCTAssertEqual(restored.signingAccounts(for: "personal_sign", on: polygon), [accounts[1]])
+        XCTAssertTrue(restored.signingAccounts(for: "eth_sendTransaction", on: ethereum).isEmpty)
+        await oldPeer.close()
+        await newPeer.close()
     }
 
     func testSuspendedWalletGetsWhatArrivedInTheBackground() async throws {

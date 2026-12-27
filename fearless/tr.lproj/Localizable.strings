@@ -1737,3 +1737,23 @@ ait olduğundan emin olun.";
 "earn.pool.share" = "Havuz payı %@";
 "earn.pool.token_id" = "Token kimliği %@";
 "earn.pool.dust" = "Her tokenden %@ değerinden az";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "Paylaşacaklarınız";
+"connection.review.shared" = "Bağlı hesaplar ve erişim";
+"connection.review.boundary" = "Uygulama bu açık adresleri görebilir. Her imza için yine onayınız gerekir.";
+"connection.review.disconnect" = "Bağlantıyı kesmek yeni istekleri durdurur. Mevcut token izinleri geçerli kalır.";
+"connection.review.request.expiry" = "İsteğin bitişi";
+"connection.review.select" = "Hesapları görmek için cüzdan seçin.";
+"connection.review.unavailable" = "Bu seçim doğrulanamıyor. Aşağıdaki izinleri kontrol edin.";
+"connection.review.saved.site" = "Bu kayıtlı bir sitedir. Kimliği yeniden doğrulanmadı.";
+"connection.review.no.account" = "Hesap listelenmemiş";
+"connection.review.unknown" = "Tanınmayan izinler. Aşağıdaki adları kontrol edin.";
+"connection.review.limited" = "İzin geçmişi eksik veya belirsiz olduğundan bu oturumda imzalama engellendi. İzinleri incelemek için bağlantıyı kesin ve uygulamadan yeniden bağlanın.";
+"connection.review.reconnect" = "Yeniden bağlanın";
+"connection.review.message" = "Mesaj imzası isteme";
+"connection.review.typed" = "Harcama izinleri dahil türü belirli verilerin imzalanmasını isteme";
+"connection.review.transaction" = "İmzalı işlem isteme";
+"connection.review.send" = "İşlemlerin imzalanmasını ve gönderilmesini isteme";
+"connection.review.accounts" = "Hesap değişikliği bildirimi alma";
+"connection.review.network" = "Ağ değişikliği bildirimi alma";

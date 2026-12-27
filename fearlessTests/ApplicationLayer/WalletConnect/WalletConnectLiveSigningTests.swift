@@ -110,6 +110,137 @@ final class WalletConnectLiveSigningTests: XCTestCase {
         service.throttle()
     }
 
+    /// Real peers and production request preparation. Only the disposable wallet's saved proposal history
+    /// is changed, simulating older clients that omitted a map or combined network-specific method lists.
+    func testReconnectAfterUnverifiedHistory() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["FEARLESS_WC_RECONNECT_LIVE"] == "1" else {
+            throw XCTSkip("Run scripts/walletconnect/reference-dapp-reconnect.mjs and set FEARLESS_WC_RECONNECT_LIVE=1")
+        }
+        let exchange = URL(fileURLWithPath: try XCTUnwrap(environment["FEARLESS_WC_EXCHANGE"]))
+        let projectId = try XCTUnwrap(environment["WALLETCONNECT_PROJECT_ID"])
+        let relay = environment["WALLETCONNECT_RELAY_URL"].flatMap(URL.init(string:)) ??
+            WalletConnectClient.Configuration.defaultRelayURL
+        let keystore = InMemoryKeychain()
+        let evm = try WalletConnectTestFixtures.ethereumWallet(seed: 0x5A, keystore: keystore)
+        let ethereum = try XCTUnwrap(Blockchain("eip155:1"))
+        let polygon = try XCTUnwrap(Blockchain("eip155:137"))
+        let eth = try XCTUnwrap(Account(blockchain: ethereum, address: evm.addressHex))
+        let poly = try XCTUnwrap(Account(blockchain: polygon, address: evm.addressHex))
+        let store = InMemoryWalletConnectStore()
+        let configuration = WalletConnectClient.Configuration(
+            projectId: projectId,
+            relayURL: relay,
+            metadata: AppMetadata.createFearlessMetadata(),
+            bundleId: Bundle.main.bundleIdentifier,
+            userAgent: "wc-2/fearless-wallet-ios-reconnect-check"
+        )
+
+        func startWallet() throws -> (WalletConnectServiceImpl, LiveSigningRecorder) {
+            let client = WalletConnectClient(configuration: configuration, stateStore: store, secretStore: store)
+            let recorder = LiveSigningRecorder()
+            let service = WalletConnectServiceImpl(
+                signingPolicy: .production,
+                clientFactory: { _ in client },
+                notificationCenter: NotificationCenter()
+            )
+            service.set(listener: recorder)
+            service.setup()
+            try runLive { await service.startTask?.value }
+            return (service, recorder)
+        }
+
+        func settle(
+            _ phase: String, service: WalletConnectServiceImpl, recorder: LiveSigningRecorder
+        ) throws -> Session {
+            let link = try waitForFile(exchange.appendingPathComponent("uri-\(phase).txt"), timeout: 120)
+            try runLive { try await service.connect(uri: link) }
+            try spin(timeout: 120) { recorder.proposal != nil }
+            let proposal = try XCTUnwrap(recorder.proposal)
+            let namespaces = try AutoNamespaces.build(
+                sessionProposal: proposal,
+                chains: [ethereum, polygon],
+                methods: ["personal_sign", "eth_signTypedData_v4", "eth_sendTransaction"],
+                events: ["chainChanged", "accountsChanged"],
+                accounts: [eth, poly]
+            )
+            try runLive {
+                try await service.submit(proposalDecision: .approve(proposal: proposal, namespaces: namespaces))
+            }
+            _ = try waitForFile(exchange.appendingPathComponent("settled-\(phase)"), timeout: 120)
+            let session = try XCTUnwrap(service.getSessions().first)
+            XCTAssertFalse(session.requiresReconnect)
+            return session
+        }
+
+        var (service, recorder) = try startWallet()
+        var retired = Set<String>()
+        for phase in ["missing", "merged"] {
+            let session = try settle(phase, service: service, recorder: recorder)
+            retired.insert(session.topic)
+            let client = try XCTUnwrap(service.client)
+            try runLive { await client.stop() }
+            service.throttle()
+            let original = try XCTUnwrap(store.loadState())
+            var state = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+            var sessions = try XCTUnwrap(state["sessions"] as? [[String: Any]])
+            XCTAssertEqual(sessions.count, 1)
+            var record = try XCTUnwrap(sessions.first)
+            XCTAssertNotNil(record.removeValue(forKey: "permissionScopeVersion"))
+            if phase == "missing" {
+                XCTAssertNotNil(record.removeValue(forKey: "optionalNamespaces"))
+            }
+            sessions[0] = record
+            state["sessions"] = sessions
+            try store.saveState(JSONSerialization.data(withJSONObject: state))
+            try Data("ready".utf8).write(to: exchange.appendingPathComponent("stopped-\(phase)"))
+            _ = try waitForFile(exchange.appendingPathComponent("sent-\(phase)"), timeout: 120)
+
+            (service, recorder) = try startWallet()
+            let restored = try XCTUnwrap(service.getSessions().first)
+            XCTAssertTrue(restored.topic == session.topic)
+            XCTAssertTrue(restored.requiresReconnect)
+            XCTAssertTrue(restored.signingAccounts(for: "personal_sign", on: ethereum).isEmpty)
+            _ = try waitForFile(exchange.appendingPathComponent("refused-\(phase)"), timeout: 120)
+            XCTAssertTrue(recorder.requests.isEmpty)
+            let current = service
+            try runLive { try await current.disconnect(topic: restored.topic) }
+            XCTAssertTrue(current.getSessions().isEmpty)
+        }
+
+        let fresh = try settle("fresh", service: service, recorder: recorder)
+        XCTAssertFalse(retired.contains(fresh.topic))
+        XCTAssertFalse(fresh.requiresReconnect)
+        XCTAssertEqual(fresh.namespaces["eip155"]?.methods, ["personal_sign"])
+        XCTAssertTrue(fresh.signingAccounts(for: "eth_signTypedData_v4", on: ethereum).isEmpty)
+        XCTAssertTrue(fresh.signingAccounts(for: "personal_sign", on: polygon).isEmpty)
+        try spin(timeout: 120) { !recorder.requests.isEmpty }
+        let request = try XCTUnwrap(recorder.requests.first)
+        XCTAssertTrue(request.topic == fresh.topic)
+        XCTAssertEqual(request.method, "personal_sign")
+        let preparer = WalletConnectRequestPreparer()
+        let signer = WalletConnectSignerImpl(policy: .production, keystore: keystore)
+        let prepared = try runLive {
+            try await preparer.prepare(
+                request: request,
+                session: fresh,
+                wallets: [evm.wallet],
+                chains: [WalletConnectTestFixtures.ethereumChain()]
+            )
+        }
+        let signature = try runLive { try await signer.sign(request: prepared) }
+        let current = service
+        try runLive { try await current.submit(signDecision: .signed(request: request, signature: signature)) }
+        _ = try waitForFile(exchange.appendingPathComponent("verified"), timeout: 120)
+        XCTAssertEqual(recorder.requests.count, 1)
+        try runLive { try await current.disconnect(topic: fresh.topic) }
+        XCTAssertTrue(current.getSessions().isEmpty)
+        service.throttle()
+        let result = try waitForFile(exchange.appendingPathComponent("result.json"), timeout: 120)
+        let report = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any])
+        XCTAssertEqual(report["ok"] as? Bool, true)
+    }
+
     // MARK: - Helpers
 
     /// A Polkadot account with an ed25519 key, stored as the signer reads it (the 32-byte seed), so the dApp can check

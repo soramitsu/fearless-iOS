@@ -1725,3 +1725,23 @@ akan muncul di sini";
 "earn.pool.share" = "%@ dari pool";
 "earn.pool.token_id" = "ID token %@";
 "earn.pool.dust" = "Kurang dari %@ untuk tiap token";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "Yang akan Anda bagikan";
+"connection.review.shared" = "Akun terhubung dan akses";
+"connection.review.boundary" = "Aplikasi dapat melihat alamat publik ini. Setiap tanda tangan tetap memerlukan persetujuan Anda.";
+"connection.review.disconnect" = "Memutus koneksi menghentikan permintaan baru. Izin token yang ada tetap berlaku.";
+"connection.review.request.expiry" = "Permintaan kedaluwarsa";
+"connection.review.select" = "Pilih dompet untuk melihat akun.";
+"connection.review.unavailable" = "Pilihan ini tidak dapat dikonfirmasi. Periksa izin yang diminta di bawah.";
+"connection.review.saved.site" = "Ini adalah situs tersimpan. Identitasnya belum diperiksa ulang.";
+"connection.review.no.account" = "Tidak ada akun terdaftar";
+"connection.review.unknown" = "Izin tidak dikenal. Periksa nama lengkap di bawah.";
+"connection.review.limited" = "Penandatanganan diblokir untuk sesi ini karena riwayat izinnya tidak lengkap atau tidak jelas. Putuskan koneksi, lalu hubungkan kembali dari aplikasi untuk meninjau izinnya.";
+"connection.review.reconnect" = "Hubungkan kembali";
+"connection.review.message" = "Meminta tanda tangan pesan";
+"connection.review.typed" = "Meminta tanda tangan data bertipe, termasuk izin penggunaan token";
+"connection.review.transaction" = "Meminta tanda tangan transaksi";
+"connection.review.send" = "Meminta penandatanganan dan pengiriman transaksi";
+"connection.review.accounts" = "Menerima pemberitahuan perubahan akun";
+"connection.review.network" = "Menerima pemberitahuan perubahan jaringan";

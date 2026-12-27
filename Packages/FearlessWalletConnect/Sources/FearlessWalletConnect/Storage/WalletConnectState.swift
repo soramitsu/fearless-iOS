@@ -30,45 +30,71 @@ struct StoredSession: Codable, Hashable {
     /// The public key of the wallet side; Fearless is the wallet when it is `selfParticipant.publicKey`.
     let controller: String
     var namespaces: [String: SessionNamespace]
-    let requiredNamespaces: [String: ProposalNamespace]
+    let requiredNamespaces: [String: ProposalNamespace]?
     let optionalNamespaces: [String: ProposalNamespace]?
     let sessionProperties: [String: String]?
     let selfParticipant: StoredParticipant
     let peer: StoredParticipant
     var importedFrom: String?
+    /// Local storage only. Never read from dApp metadata, properties or the settlement wire format.
+    var permissionScopeVersion: Int?
 
     var isWalletSession: Bool {
         controller == selfParticipant.publicKey
     }
 
     var publicSession: Session {
-        Session(
+        var session = Session(
             topic: topic,
             pairingTopic: pairingTopic,
             peer: peer.metadata,
-            requiredNamespaces: requiredNamespaces,
+            requiredNamespaces: requiredNamespaces ?? [:],
             optionalNamespaces: optionalNamespaces,
             namespaces: namespaces,
             sessionProperties: sessionProperties,
             expiryDate: Date(timeIntervalSince1970: TimeInterval(expiry))
         )
+        session.permissionScopeVersion = requiredNamespaces == nil ? 0 : permissionScopeVersion
+        return session
     }
 
-    /// Whether the session lets the dApp call `method` on `chain`: a namespace for the chain (or its namespace) that
-    /// has an account on it and lists the method.
     func permits(method: String, on chain: Blockchain) -> Bool {
-        [chain.namespace, chain.absoluteString].contains { key in
-            guard let namespace = namespaces[key] else {
-                return false
-            }
-            return namespace.methods.contains(method) && namespace.accounts.contains { $0.blockchain == chain }
-        }
+        !publicSession.signingAccounts(for: method, on: chain).isEmpty
     }
 
     func grants(chain: Blockchain) -> Bool {
         [chain.namespace, chain.absoluteString].contains { key in
             namespaces[key]?.accounts.contains { $0.blockchain == chain } == true
         }
+    }
+}
+
+// Permission history can be incomplete in an older store. Keep the topic available for disconnect
+// even if one permission field is malformed, without trusting a partial decode on the next launch.
+extension StoredSession {
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        topic = try data.decode(String.self, forKey: .topic)
+        pairingTopic = try data.decode(String.self, forKey: .pairingTopic)
+        relayProtocol = try data.decode(String.self, forKey: .relayProtocol)
+        expiry = try data.decode(Int64.self, forKey: .expiry)
+        acknowledged = try data.decode(Bool.self, forKey: .acknowledged)
+        controller = try data.decode(String.self, forKey: .controller)
+        sessionProperties = try data.decodeIfPresent([String: String].self, forKey: .sessionProperties)
+        selfParticipant = try data.decode(StoredParticipant.self, forKey: .selfParticipant)
+        peer = try data.decode(StoredParticipant.self, forKey: .peer)
+        importedFrom = try data.decodeIfPresent(String.self, forKey: .importedFrom)
+        namespaces = (try? data.decode([String: SessionNamespace].self, forKey: .namespaces)) ?? [:]
+        requiredNamespaces = try? data.decode([String: ProposalNamespace].self, forKey: .requiredNamespaces)
+        do {
+            optionalNamespaces = try data.decodeIfPresent([String: ProposalNamespace].self, forKey: .optionalNamespaces)
+        } catch {
+            optionalNamespaces = nil
+            permissionScopeVersion = 0
+            return
+        }
+        permissionScopeVersion = data.contains(.permissionScopeVersion)
+            ? (try? data.decode(Int.self, forKey: .permissionScopeVersion)) ?? 0 : nil
     }
 }
 
@@ -79,20 +105,44 @@ struct StoredProposal: Codable, Hashable {
     let expiry: Int64
     let relayProtocol: String
     let proposer: StoredParticipant
-    let requiredNamespaces: [String: ProposalNamespace]
+    let requiredNamespaces: [String: ProposalNamespace]?
     let optionalNamespaces: [String: ProposalNamespace]?
     let sessionProperties: [String: String]?
+
+    var permissionScopeVersion: Int?
 
     var publicProposal: Session.Proposal {
         Session.Proposal(
             id: id,
             pairingTopic: pairingTopic,
             proposer: proposer.metadata,
-            requiredNamespaces: requiredNamespaces,
+            requiredNamespaces: requiredNamespaces ?? [:],
             optionalNamespaces: optionalNamespaces,
             sessionProperties: sessionProperties,
             expiryDate: Date(timeIntervalSince1970: TimeInterval(expiry))
         )
+    }
+}
+
+extension StoredProposal {
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        id = try data.decode(Int64.self, forKey: .id)
+        pairingTopic = try data.decode(String.self, forKey: .pairingTopic)
+        expiry = try data.decode(Int64.self, forKey: .expiry)
+        relayProtocol = try data.decode(String.self, forKey: .relayProtocol)
+        proposer = try data.decode(StoredParticipant.self, forKey: .proposer)
+        sessionProperties = try data.decodeIfPresent([String: String].self, forKey: .sessionProperties)
+        requiredNamespaces = try? data.decode([String: ProposalNamespace].self, forKey: .requiredNamespaces)
+        do {
+            optionalNamespaces = try data.decodeIfPresent([String: ProposalNamespace].self, forKey: .optionalNamespaces)
+        } catch {
+            optionalNamespaces = nil
+            permissionScopeVersion = 0
+            return
+        }
+        permissionScopeVersion = data.contains(.permissionScopeVersion)
+            ? (try? data.decode(Int.self, forKey: .permissionScopeVersion)) ?? 0 : nil
     }
 }
 
@@ -101,6 +151,8 @@ struct StoredRequest: Codable, Hashable {
     let id: Int64
     let topic: String
     let expiry: Int64
+    var method: String?
+    var chain: Blockchain?
 }
 
 struct SeenMessage: Codable, Hashable {

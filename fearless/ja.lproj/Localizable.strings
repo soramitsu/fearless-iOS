@@ -1758,3 +1758,23 @@
 "earn.pool.share" = "プールの%@";
 "earn.pool.token_id" = "トークンID %@";
 "earn.pool.dust" = "各トークン%@未満";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "共有する内容";
+"connection.review.shared" = "接続中のアカウントと権限";
+"connection.review.boundary" = "アプリはこれらの公開アドレスを確認できます。署名には毎回承認が必要です。";
+"connection.review.disconnect" = "切断すると新しいリクエストは停止します。既存のトークン利用許可は残ります。";
+"connection.review.request.expiry" = "リクエストの有効期限";
+"connection.review.select" = "ウォレットを選択するとアカウントが表示されます。";
+"connection.review.unavailable" = "この選択を確認できません。以下の要求された権限を確認してください。";
+"connection.review.saved.site" = "保存済みのサイトです。本人性は再確認されていません。";
+"connection.review.no.account" = "アカウントの記載なし";
+"connection.review.unknown" = "不明な権限です。以下の正確な名称を確認してください。";
+"connection.review.limited" = "権限の履歴に不足または不明な点があるため、このセッションでは署名できません。接続を解除し、アプリから再接続して権限を確認してください。";
+"connection.review.reconnect" = "再接続が必要です";
+"connection.review.message" = "メッセージへの署名を要求";
+"connection.review.typed" = "利用許可を含む型付きデータへの署名を要求";
+"connection.review.transaction" = "トランザクションへの署名を要求";
+"connection.review.send" = "トランザクションへの署名と送信を要求";
+"connection.review.accounts" = "アカウント変更通知を受信";
+"connection.review.network" = "ネットワーク変更通知を受信";

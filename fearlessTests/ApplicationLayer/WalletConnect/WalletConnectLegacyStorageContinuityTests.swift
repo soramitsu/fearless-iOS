@@ -1235,7 +1235,7 @@ private final class DelegateRecorder: WalletConnectServiceDelegate {
 
 /// The update from a build that ran Reown 1.8.0 on the same simulator, against a dApp on the live relay
 /// (`scripts/walletconnect/reference-dapp-upgrade.mjs`). The earlier build settled the session and wrote its records;
-/// this build must go on serving it. Skipped unless `FEARLESS_WC_UPGRADE_LIVE=1`.
+/// this build must preserve ping and disconnect while refusing unverified signing. Skipped unless `FEARLESS_WC_UPGRADE_LIVE=1`.
 final class WalletConnectReownUpgradeLiveTests: XCTestCase {
     private final class Recorder: WalletConnectServiceDelegate {
         private(set) var requested: [Request] = []
@@ -1254,16 +1254,6 @@ final class WalletConnectReownUpgradeLiveTests: XCTestCase {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
         }
         throw CancellationError()
-    }
-
-    private func spin(timeout: TimeInterval, until condition: () -> Bool) throws {
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while !condition() {
-            guard Date() < deadline else {
-                throw CancellationError()
-            }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
-        }
     }
 
     func testTheUpdatedAppKeepsServingTheSessionReownSettled() throws {
@@ -1314,15 +1304,11 @@ final class WalletConnectReownUpgradeLiveTests: XCTestCase {
         XCTAssertEqual(session.peer.name, "Fearless upgrade dApp")
         XCTAssertEqual(Set(session.namespaces.keys), ["eip155", "polkadot"])
 
-        // The request the dApp sent while no wallet ran reaches this client and would open its confirmation; the
-        // user rejects it, and the dApp hears that.
-        try spin(timeout: 300) { !recorder.requested.isEmpty }
-        let held = try XCTUnwrap(recorder.requested.first)
-        XCTAssertEqual(held.method, "personal_sign")
-        XCTAssertEqual(held.topic, topic)
-        try runBlocking { try await service.submit(signDecision: .rejected(request: held, error: .userRejected)) }
-
-        _ = try waitForFile(exchange.appendingPathComponent("dapp-ping-done.txt"), timeout: 180)
+        // The dApp used only optional methods. This Reown record lacks the corresponding
+        // proposal history, so the SDK must refuse the held request before any confirmation.
+        XCTAssertTrue(session.requiresReconnect)
+        _ = try waitForFile(exchange.appendingPathComponent("dapp-ping-done.txt"), timeout: 300)
+        XCTAssertTrue(recorder.requested.isEmpty)
         try runBlocking { try await client.ping(topic: topic) }
         try runBlocking { try await service.disconnect(topic: topic) }
 
@@ -1336,7 +1322,8 @@ final class WalletConnectReownUpgradeLiveTests: XCTestCase {
         let evidence: [String: Any] = [
             "sessionCarriedOver": true,
             "clientId": identity,
-            "heldRequestReceived": recorder.requested.first?.method ?? "",
+            "requiresReconnect": session.requiresReconnect,
+            "heldRequestOpenedConfirmation": !recorder.requested.isEmpty,
             "reownSessionRecordRemoved": groupDefaults.data(forKey: sessionRecordKey) == nil
         ]
         try JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys, .prettyPrinted])

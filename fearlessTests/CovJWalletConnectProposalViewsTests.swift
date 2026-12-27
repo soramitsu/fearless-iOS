@@ -107,6 +107,28 @@ final class CovJWalletConnectProposalViewsTests: XCTestCase {
         XCTAssertNil(controller.rootView.tableView.tableFooterView)
     }
 
+    func testReviewWrapsAccessAndReusesTheDetailCellWithoutStalePermissions() throws {
+        let cell = WalletConnectProposalDetailsTableCell(style: .default, reuseIdentifier: nil)
+        let details = WalletConnectProposalCellModel.DetailsViewModel(title: "Example", subtitle: "example.org", icon: nil)
+        let account = "0x" + String(repeating: "ab", count: 20)
+        cell.bind(viewModel: details, review: .init(
+            title: "Access", boundary: "Each signature requires approval.", site: "example.org",
+            groups: [account], expiry: "Expires tomorrow", warning: "Check this site."
+        ))
+        let labels = cell.reviewStack.arrangedSubviews.compactMap { $0 as? UILabel }
+        XCTAssertTrue(labels.first?.accessibilityTraits.contains(.header) == true)
+        XCTAssertTrue(labels.allSatisfy { $0.numberOfLines == 0 && $0.adjustsFontForContentSizeCategory })
+        XCTAssertTrue(labels.contains { $0.text == account })
+        let height = cell.contentView.systemLayoutSizeFitting(
+            CGSize(width: 280, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        ).height
+        XCTAssertGreaterThan(height, UIConstants.cellHeight64)
+        cell.prepareForReuse()
+        cell.bind(viewModel: details)
+        XCTAssertTrue(cell.reviewStack.isHidden)
+        XCTAssertTrue(cell.reviewStack.arrangedSubviews.isEmpty)
+    }
+
     func testExpandableCellHidesEmptyEventsAndRestoresExpandedContent() {
         let cell = WalletConnectProposalExpandableTableCell(style: .default, reuseIdentifier: nil)
         cell.locale = CovJWalletConnectFixture.locale

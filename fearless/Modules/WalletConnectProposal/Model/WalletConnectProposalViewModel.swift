@@ -6,6 +6,7 @@ struct WalletConnectProposalViewModel {
     let indexPath: IndexPath?
     let cells: [WalletConnectProposalCellModel]
     let expiryDate: String?
+    var review: WalletConnectPermissionReview?
 
     lazy var selectedWalletIds: [String]? = {
         let metaIds = cells.compactMap {
@@ -68,6 +69,7 @@ enum WalletConnectProposalCellModel {
         let methods: String
         let events: String
         let isExpanded: Bool
+        var scope: String?
 
         func toggle() -> Self {
             ExpandableViewModel(
@@ -75,7 +77,8 @@ enum WalletConnectProposalCellModel {
                 chain: chain,
                 methods: methods,
                 events: events,
-                isExpanded: !isExpanded
+                isExpanded: !isExpanded,
+                scope: scope
             )
         }
     }

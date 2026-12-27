@@ -328,6 +328,11 @@ final class WalletConnectServiceImpl: WalletConnectService {
             guard signingPolicy.isEnabled else {
                 throw WalletConnectSigningError.unavailable
             }
+            if let client = client {
+                guard await client.isPending(request) else {
+                    throw WalletConnectClient.ClientError.requestNotFound
+                }
+            }
             try await respond(request, .response(signature))
         case let .rejected(request, error):
             try await respond(request, .error(error))
@@ -360,7 +365,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
     /// opens and no key is read.
     func handle(request: Request, session: Session?, context: VerifyContext? = nil) {
         let verification = WalletConnectVerification(context: context)
-        guard verification != .scam, signingPolicy.isEnabled else {
+        guard verification != .scam, signingPolicy.isEnabled, session?.requiresReconnect != true else {
             Task { [weak self] in
                 do {
                     try await self?.respond(request, .error(.userRejected))
@@ -466,7 +471,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
         guard let client = client else {
             return false
         }
-        return await client.isPending(topic: request.topic, requestId: request.id)
+        return await client.isPending(request)
     }
 
     // MARK: - Client
@@ -561,7 +566,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
                         ($0.target as? WalletConnectServiceDelegate)?.didChange(sessions: sessions)
                     }
                 case let .sessionRequest(request, context):
-                    let session = client.currentSessions.first { $0.topic == request.topic }
+                    guard let session = client.currentSessions.first(where: { $0.topic == request.topic }) else { return }
                     self.handle(request: request, session: session, context: context)
                 case let .requestExpired(id, topic):
                     for listener in self.listeners {

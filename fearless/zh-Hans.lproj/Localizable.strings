@@ -1736,3 +1736,23 @@
 "earn.pool.share" = "占池 %@";
 "earn.pool.token_id" = "代币 ID %@";
 "earn.pool.dust" = "每种代币均少于 %@";
+
+/* WalletConnect permissions */
+"connection.review.sharing" = "将共享的内容";
+"connection.review.shared" = "已连接的账户和权限";
+"connection.review.boundary" = "应用可以查看这些公开地址。每次签名仍需您批准。";
+"connection.review.disconnect" = "断开连接会停止新请求。已有的代币授权仍将保留。";
+"connection.review.request.expiry" = "请求到期时间";
+"connection.review.select" = "请选择钱包以查看账户。";
+"connection.review.unavailable" = "无法确认所选内容。请检查下方请求的权限。";
+"connection.review.saved.site" = "这是已保存的网站，尚未重新验证其身份。";
+"connection.review.no.account" = "未列出账户";
+"connection.review.unknown" = "无法识别的权限。请核对下方的确切名称。";
+"connection.review.limited" = "由于权限历史记录不完整或不明确，此会话已禁止签名。请先断开连接，再从应用重新连接以查看权限。";
+"connection.review.reconnect" = "需要重新连接";
+"connection.review.message" = "请求签署消息";
+"connection.review.typed" = "请求签署类型化数据，包括支出许可";
+"connection.review.transaction" = "请求签署交易";
+"connection.review.send" = "请求签署并发送交易";
+"connection.review.accounts" = "接收账户变更通知";
+"connection.review.network" = "接收网络变更通知";

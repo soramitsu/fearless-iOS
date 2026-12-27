@@ -236,14 +236,24 @@ public actor WalletConnectClient {
         state.sessions.first { $0.topic == topic }?.acknowledged == true
     }
 
-    /// Whether the dApp still waits for a request: its session is live, and the request arrived, has not been
-    /// answered and has not expired.
+    /// A restored request without an exact method and chain can only be rejected.
     public func isPending(topic: String, requestId: Int64) -> Bool {
-        guard state.sessions.contains(where: { $0.topic == topic }) else {
-            return false
-        }
+        guard let session = storedSession(topic: topic), session.isWalletSession, session.acknowledged,
+              session.expiry > clock.nowSeconds,
+              let pending = pendingRequest(topic: topic, requestId: requestId),
+              let method = pending.method, let chain = pending.chain else { return false }
+        return session.permits(method: method, on: chain)
+    }
+
+    public func isPending(_ request: Request) -> Bool {
+        guard let pending = pendingRequest(topic: request.topic, requestId: request.id),
+              pending.method == request.method, pending.chain == request.chainId else { return false }
+        return isPending(topic: request.topic, requestId: request.id)
+    }
+
+    func pendingRequest(topic: String, requestId: Int64) -> StoredRequest? {
         let now = clock.nowSeconds
-        return state.requests.contains { $0.topic == topic && $0.id == requestId && $0.expiry > now }
+        return state.requests.first { $0.topic == topic && $0.id == requestId && $0.expiry > now }
     }
 
     func storedSession(topic: String) -> StoredSession? {

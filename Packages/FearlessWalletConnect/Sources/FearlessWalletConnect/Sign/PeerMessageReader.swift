@@ -162,21 +162,65 @@ enum PeerMessageReader {
         }
     }
 
-    /// Whether granted namespaces cover everything a proposal required: an account on each required chain, and each
-    /// required method and event.
+    /// Validate each chain independently, including when the grant uses chain-scoped keys.
     static func covers(required: [String: ProposalNamespace], granted: [String: SessionNamespace]) -> Bool {
         required.allSatisfy { key, need in
             let chains = need.coveredChains(key: key)
-            let candidates = [granted[key], Blockchain(key).flatMap { granted[$0.namespace] }].compactMap { $0 }
-            guard !chains.isEmpty, !candidates.isEmpty else {
-                return false
+            return !chains.isEmpty && chains.allSatisfy { chain in
+                [chain.namespace, chain.absoluteString].contains { key in
+                    guard let grant = granted[key] else { return false }
+                    return grant.accounts.contains { $0.blockchain == chain }
+                        && need.methods.isSubset(of: grant.methods)
+                        && need.events.isSubset(of: grant.events)
+                }
             }
-            let grantedChains = Set(candidates.flatMap { $0.accounts.map(\.blockchain) })
-            let methods = candidates.reduce(into: Set<String>()) { $0.formUnion($1.methods) }
-            let events = candidates.reduce(into: Set<String>()) { $0.formUnion($1.events) }
-            return chains.allSatisfy(grantedChains.contains)
-                && need.methods.isSubset(of: methods)
-                && need.events.isSubset(of: events)
         }
+    }
+
+    /// Set locally for proposals read from the relay and for validated settlements.
+    /// Older clients could flatten distinct chain permissions under one family key.
+    static let currentScopeVersion = 1
+
+    static func hasVerifiedScope(
+        required: [String: ProposalNamespace],
+        optional: [String: ProposalNamespace]?,
+        grants: [String: SessionNamespace],
+        version: Int?
+    ) -> Bool {
+        guard let optional, version == nil || version == currentScopeVersion,
+              isValidGrant(grants), covers(required: required, granted: grants) else { return false }
+
+        // Check the entire original history before considering an individual request. On older records
+        // a family entry spanning several chains cannot prove which methods belonged to each one.
+        var requestsByChain: [Blockchain: [ProposalNamespace]] = [:]
+        for entries in [required, optional] {
+            for (key, entry) in entries {
+                let chains = Set(entry.coveredChains(key: key))
+                if version == nil && chains.count != 1 { return false }
+                for chain in chains { requestsByChain[chain, default: []].append(entry) }
+            }
+        }
+
+        var seen = Set<Blockchain>()
+        for grant in grants.values {
+            let chains = Set(grant.accounts.map(\.blockchain))
+            guard (grant.chains.map(Set.init) ?? chains) == chains,
+                  version != nil || chains.count == 1 else { return false }
+            for chain in chains {
+                guard seen.insert(chain).inserted,
+                      let entries = requestsByChain[chain],
+                      grant.methods.isSubset(of: ProposalNamespace.requestedMethods(
+                          on: chain, required: required, optional: optional
+                      )) else { return false }
+
+                // A legacy union of required and optional methods cannot prove which optional
+                // permissions the user selected. Require one entry to substantiate the whole grant.
+                if version == nil {
+                    let signing = grant.methods.subtracting(ProposalNamespace.networkCommands)
+                    guard entries.contains(where: { signing.isSubset(of: $0.methods) }) else { return false }
+                }
+            }
+        }
+        return true
     }
 }

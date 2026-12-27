@@ -31,9 +31,35 @@ public struct Session: Hashable, Sendable {
         self.expiryDate = expiryDate
     }
 
+    var permissionScopeVersion: Int?
+
+    /// One unverified grant blocks signing for the entire session, while leaving it visible for disconnect.
+    public var requiresReconnect: Bool {
+        !PeerMessageReader.hasVerifiedScope(
+            required: requiredNamespaces, optional: optionalNamespaces, grants: namespaces,
+            version: permissionScopeVersion
+        )
+    }
+
     /// Every account the session grants.
     public var accounts: [Account] {
         namespaces.keys.sorted().flatMap { namespaces[$0]?.accounts ?? [] }
+    }
+
+    /// Require the original request and the exact approved method and account in the same grant.
+    /// Older sessions may contain merged permissions or lack the original optional proposal.
+    public func signingAccounts(for method: String, on chain: Blockchain) -> [Account] {
+        guard !requiresReconnect, WalletConnectSigningMethod(rawValue: method)?.namespace == chain.namespace else { return [] }
+        let requested = ProposalNamespace.requestedMethods(
+            on: chain, required: requiredNamespaces, optional: optionalNamespaces
+        )
+        guard requested.contains(method) else { return [] }
+        return [chain.namespace, chain.absoluteString].flatMap { key -> [Account] in
+            guard let grant = namespaces[key],
+                  grant.chains?.contains(chain) != false,
+                  grant.methods.contains(method) else { return [] }
+            return grant.accounts.filter { $0.blockchain == chain }
+        }
     }
 
     /// A dApp proposal waiting for the person's decision.

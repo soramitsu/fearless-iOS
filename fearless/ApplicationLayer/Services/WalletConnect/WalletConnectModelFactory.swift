@@ -32,57 +32,23 @@ final class WalletConnectModelFactoryImpl: WalletConnectModelFactory {
         chains: [ChainModel],
         optionalChainIds: [ChainModel.Id]?
     ) throws -> [String: SessionNamespace] {
-        let requiredNamespaces = proposal.requiredNamespaces.map { $0.value }
-        let optionalNamespaces = proposal.optionalNamespaces.or([:]).map { $0.value }
-
-        let requiredBlockChains = createChainsResolution(
-            from: proposal,
-            chains: chains
-        ).requiredChains.allowed
-
-        let requiredMethods = requiredNamespaces.map { $0.methods }.reduce([], +)
-        let requiredEvents = requiredNamespaces.map { $0.events }.reduce([], +)
-        let requiredBlockchains = requiredNamespaces.compactMap { $0.chains }.reduce([], +)
-
-        let requiredAccounts = wallets.map {
-            createAccounts(
-                wallet: $0,
-                blockchains: requiredBlockchains,
-                resolvedChains: requiredBlockChains
-            )
-        }.reduce([], +)
-
-        let optionalBlockChains = createChainsResolution(
-            from: proposal,
-            chains: chains.filter { optionalChainIds?.contains($0.chainId) == true }
-        ).optionalChains.allowed
-
-        let optionalBlockchains = optionalNamespaces.compactMap { $0.chains }.reduce([], +)
-        let optionalAccounts = wallets.map {
-            createAccounts(
-                wallet: $0,
-                blockchains: optionalBlockchains,
-                resolvedChains: optionalBlockChains
-            )
-        }.reduce([], +)
-
-        var methods = requiredMethods
-        var events = requiredEvents
-        if optionalChainIds != nil {
-            let optionalMethods = optionalNamespaces.map { $0.methods }.reduce([], +)
-            let optionalEvents = optionalNamespaces.map { $0.events }.reduce([], +)
-            methods.append(contentsOf: optionalMethods)
-            events.append(contentsOf: optionalEvents)
+        let resolution = createChainsResolution(from: proposal, chains: chains)
+        let selected = Set(optionalChainIds ?? [])
+        let optional = resolution.optionalChains.allowed.filter { selected.contains($0.chain.chainId) }
+        let approved = resolution.requiredChains.allowed + optional
+        let blockchains = approved.map(\.blockchain)
+        let accounts = wallets.flatMap {
+            createAccounts(wallet: $0, blockchains: blockchains, resolvedChains: approved)
         }
-
-        let sessionProposal = try AutoNamespaces.build(
+        let entries = Array(proposal.requiredNamespaces.values) + Array((proposal.optionalNamespaces ?? [:]).values)
+        return try AutoNamespaces.build(
             sessionProposal: proposal,
-            chains: requiredBlockChains.map { $0.blockchain } + optionalBlockChains.map { $0.blockchain },
-            methods: methods,
-            events: events,
-            accounts: requiredAccounts + optionalAccounts
+            chains: blockchains,
+            methods: WalletConnectMethod.allCases.map(\.rawValue) + Array(ProposalNamespace.networkCommands),
+            events: entries.flatMap(\.events),
+            accounts: accounts,
+            selectedOptionalChains: Set(optional.map(\.blockchain))
         )
-        return sessionProposal
     }
 
     func resolveChain(
@@ -116,25 +82,12 @@ final class WalletConnectModelFactoryImpl: WalletConnectModelFactory {
         from proposal: Session.Proposal,
         chains: [ChainModel]
     ) -> WalletConnectChainsResolution {
-        let requiredBlockchains = proposal.requiredNamespaces
-            .map { $0.value }
-            .map { $0.chains }
-            .compactMap { $0 }
-            .reduce([], +)
-
         let requiredChains = resolveChains(
-            from: Set(requiredBlockchains),
+            from: proposal.requiredNamespaces.requestedBlockchains,
             chains: chains
         )
-
-        let optionalBlockchains = proposal.optionalNamespaces.or([:])
-            .map { $0.value }
-            .map { $0.chains }
-            .compactMap { $0 }
-            .reduce([], +)
-
         let optionalChains = resolveChains(
-            from: Set(optionalBlockchains),
+            from: proposal.optionalNamespaces.or([:]).requestedBlockchains,
             chains: chains
         )
 
@@ -182,5 +135,11 @@ final class WalletConnectModelFactoryImpl: WalletConnectModelFactory {
             return Account(blockchain: blockchain, address: address)
         }
         return accounts
+    }
+}
+
+extension Dictionary where Key == String, Value == ProposalNamespace {
+    var requestedBlockchains: Set<Blockchain> {
+        Set(flatMap { $0.value.coveredChains(key: $0.key) })
     }
 }

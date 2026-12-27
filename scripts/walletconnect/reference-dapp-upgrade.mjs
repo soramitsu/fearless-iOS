@@ -1,5 +1,5 @@
 // The upgrade check on the live WalletConnect relay: a dApp pairs with an earlier Fearless build (Reown 1.8.0) and
-// keeps its session while the simulator is updated to this branch's build, which must go on serving it.
+// keeps its session while the simulator is updated to this branch's build, which retains the connection but blocks unverified signing.
 //
 // The WalletConnect SDK is under the WalletConnect Community License, so it is never a dependency of this
 // repository; install @walletconnect/sign-client outside it and pass that directory as WALLETCONNECT_REFERENCE_SDK.
@@ -131,7 +131,7 @@ try {
 
   result.before = before;
   result.after = after;
-  result.ok = before.code === 4001 && after.code === 4001 && deletion.topic === session.topic;
+  result.ok = before.code === 4001 && after.code === 5101 && deletion.topic === session.topic;
 } catch (error) {
   step('failed', { error: String(error?.stack ?? error) });
 } finally {

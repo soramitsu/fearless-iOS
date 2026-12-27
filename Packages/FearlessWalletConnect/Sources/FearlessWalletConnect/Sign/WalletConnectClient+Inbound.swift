@@ -165,8 +165,10 @@ extension WalletConnectClient {
             relayProtocol: relayProtocol,
             proposer: proposer,
             requiredNamespaces: required,
-            optionalNamespaces: optional.isEmpty ? nil : optional,
-            sessionProperties: sessionProperties
+            // Persist an explicit empty map. Absence on disk is indistinguishable from lost history.
+            optionalNamespaces: optional,
+            sessionProperties: sessionProperties,
+            permissionScopeVersion: PeerMessageReader.currentScopeVersion
         )
     }
 
@@ -253,7 +255,7 @@ extension WalletConnectClient {
             return
         }
 
-        state.requests.append(StoredRequest(id: id, topic: topic, expiry: expiry))
+        state.requests.append(StoredRequest(id: id, topic: topic, expiry: expiry, method: method, chain: chain))
         if state.requests.count > Self.maxPendingRequests {
             state.requests.removeFirst(state.requests.count - Self.maxPendingRequests)
         }
@@ -261,9 +263,7 @@ extension WalletConnectClient {
         scheduleSweep()
 
         let context = await verifyContext(metadata: session.peer.metadata, delivery: delivery)
-        guard state.sessions.contains(where: { $0.topic == topic }) else {
-            return
-        }
+        guard isPending(topic: topic, requestId: id) else { return }
         let request = Request(
             id: id,
             topic: topic,
