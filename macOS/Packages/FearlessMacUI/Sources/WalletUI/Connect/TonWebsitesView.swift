@@ -69,7 +69,11 @@ struct TonWebsitesView: View {
                 Text("To").font(.headline)
                 WebsiteAddress(address: review.destination)
                 LabeledContent("Amount", value: Self.tonAmount(review.nanoTON)).font(.headline)
-                LabeledContent("Estimated fee", value: Self.tonAmount(String(review.estimatedFee)))
+                if review.network == .testnet {
+                    LabeledContent("Maximum network fee", value: Self.tonAmount(String(review.maximumReviewedFee)))
+                } else {
+                    LabeledContent("Estimated fee", value: Self.tonAmount(String(review.estimatedFee)))
+                }
                 LabeledContent("Bounce on failure", value: review.bounce ? "Yes" : "No")
                 LabeledContent("Expires", value: Date(timeIntervalSince1970: Double(review.expires)).formatted())
             }

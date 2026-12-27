@@ -125,14 +125,15 @@ extension NetworkServices: TonAccountServicing {
         do {
             let epoch = await store.generation
             _ = try await settleEarlier(on: id, sender: request.senderAddress)
-            guard try await store.quoteTonTransaction(request) == review else {
+            let refreshed = try await store.quoteTonTransaction(request)
+            guard review.permits(refreshed) else {
                 throw WalletError.transferRejected("The TON balance, estimated effects, or fee changed. Request a fresh transaction.")
             }
             let signed = try await store.signTonSubmission(transaction, walletID: walletID, approval: approval, epoch: epoch)
             let chain = try Catalog.chain(id), hash = signed.messageHashHex
             let item = try await ActivityItem(id: id.rawValue + "/" + hash, walletID: walletID, assetID: .native(id), direction: .outgoing,
                                         counterparty: review.destination, amount: amount,
-                                        fee: Self.amount(BigUInt(review.estimatedFee), decimals: 9), timestamp: store.now, status: .pending,
+                                        fee: Self.amount(BigUInt(refreshed.estimatedFee), decimals: 9), timestamp: store.now, status: .pending,
                                         hash: hash, explorerURL: chain.explorer?.transactionURL(hash: hash),
                                         title: review.payload == nil ? nil : "Contract interaction")
             let updates = try await trackSubmission(signed.boc, item: item, chain: chain, slot: slot, owner: owner,

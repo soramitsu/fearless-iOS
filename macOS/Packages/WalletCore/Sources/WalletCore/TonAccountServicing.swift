@@ -65,8 +65,22 @@ public struct TonWebsiteTransferReview: Sendable, Equatable {
     public let stateInitHash: String?
     public let expires: UInt64
     public let seqno: UInt32
-    public let estimatedFee: UInt64
+    public private(set) var estimatedFee: UInt64
     public let effects: [String]
+
+    /// Testnet storage rent can tick up between review and signing. Only allow the
+    /// small increase shown on the confirmation sheet, with every other field unchanged.
+    public var maximumReviewedFee: UInt64 {
+        guard network == .testnet else { return estimatedFee }
+        return estimatedFee + min(10, UInt64.max - estimatedFee)
+    }
+
+    public func permits(_ refreshed: Self) -> Bool {
+        guard refreshed.estimatedFee >= estimatedFee, refreshed.estimatedFee <= maximumReviewedFee else { return false }
+        var normalized = refreshed
+        normalized.estimatedFee = estimatedFee
+        return normalized == self
+    }
 
     public init(request: Data, network: TonNetwork, address: String, destination: String, nanoTON: String,
                 bounce: Bool, payload: String?, stateInit: String?, payloadHash: String?, stateInitHash: String?, expires: UInt64,

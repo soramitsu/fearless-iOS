@@ -463,8 +463,9 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             if let stateInit = message.stateInitBocBase64 { details += "\nContract deployment SHA-256: \(Self.digest(stateInit))" }
             return details
         }.joined(separator: "\n\n")
+        let feeLabel = quote.usesFeeCeiling ? "Maximum network fee" : "Network fee"
         let effects = quote.effectDescriptions.joined(separator: "\n")
-        let details = "Application: \(session.appUrl.absoluteString)\nWallet: \(wallet.name)\nNetwork: \(network == "-3" ? "TON Testnet" : "TON Mainnet")\n\n\(descriptions)\n\nExpected effects:\n\(effects)\n\nNetwork fee: \(Self.formatTon(String(quote.feeNanotons))) TON"
+        let details = "Application: \(session.appUrl.absoluteString)\nWallet: \(wallet.name)\nNetwork: \(network == "-3" ? "TON Testnet" : "TON Mainnet")\n\n\(descriptions)\n\nExpected effects:\n\(effects)\n\n\(feeLabel): \(Self.formatTon(String(quote.feeNanotons))) TON"
         guard try await approve(title: "Review TON transaction", details: details) else {
             return LegacyTonConnectRPCOutcome(response: try LegacyTonConnectProtocol.response(id: request.id, errorCode: 300, message: "Transaction declined"), messageHashHex: nil)
         }

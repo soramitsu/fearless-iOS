@@ -162,6 +162,12 @@ final class TonSendService: @unchecked Sendable {
             jetton: identity.jetton,
             tonConnect: identity.tonConnect
         )
+        var reviewedFee = feeNanotons
+        if identity.network == .testnet, identity.tonConnect != nil {
+            let limit = min(maximumFeeNanotons, Self.defaultMaximumFeeNanotons)
+            guard feeNanotons <= limit else { throw TonSendServiceError.invalidEmulationFee }
+            reviewedFee += min(limit - feeNanotons, TonTransferFeeQuote.testnetConnectFeeMargin)
+        }
         return try TonTransferFeeQuote(
             templateCreatedAt: estimated.templateCreatedAt,
             issuedAt: issuedAt,
@@ -173,7 +179,7 @@ final class TonSendService: @unchecked Sendable {
             transactionRequest: transaction,
             walletState: estimated.walletState,
             unsignedMessage: estimated.emulationMessage,
-            feeNanotons: feeNanotons,
+            feeNanotons: reviewedFee,
             executionEffects: estimated.emulation.executionEffects
         )
     }
@@ -334,7 +340,7 @@ final class TonSendService: @unchecked Sendable {
             guard emulation.executionEffects == feeQuote?.executionEffects
             else { throw TonSendServiceError.feeQuoteMismatch }
             if let feeQuote,
-               emulation.totalFeeNanotons != feeQuote.feeNanotons {
+               !feeQuote.acceptsSignedFee(emulation.totalFeeNanotons) {
                 throw TonSendServiceError.feeChangedAfterConfirmation(
                     quoted: feeQuote.feeNanotons,
                     signedEmulation: emulation.totalFeeNanotons ?? 0
@@ -598,7 +604,7 @@ extension TonSendService {
                     }
                     try validateEmulation(emulation)
                     if let feeQuote = pending.feeQuote,
-                       emulation.totalFeeNanotons != feeQuote.feeNanotons {
+                       !feeQuote.acceptsSignedFee(emulation.totalFeeNanotons) {
                         throw TonSendServiceError.feeChangedAfterConfirmation(
                             quoted: feeQuote.feeNanotons,
                             signedEmulation: emulation.totalFeeNanotons ?? 0

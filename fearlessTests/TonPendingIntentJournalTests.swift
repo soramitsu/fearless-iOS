@@ -505,6 +505,35 @@ final class TonRecordedMessageTests: XCTestCase {
         XCTAssertEqual(wallet.server.executed.count, 2)
     }
 
+    func testTestnetWebsiteFeeCeilingSurvivesJournalRoundTrip() async throws {
+        for fee in [1000, 1001, 1010] as [UInt64] {
+            let wallet = try TonHeldWallet()
+            wallet.server.reviewedSignedOperationOrigin = "https://testnet.tonapi.io"
+            wallet.server.signedWebsiteFee = fee
+            let request = try wallet.websiteRequest(validUntil: wallet.start + 300, network: .testnet)
+            let answer = try await wallet.confirm(request)
+            let record = try XCTUnwrap(wallet.record(network: .testnet))
+            XCTAssertEqual(record.feeQuote?.feeNanotons, 1010)
+            XCTAssertEqual(record.emulation?.totalFeeNanotons, fee)
+            XCTAssertEqual(answer, .sent(record.message.messageHashHex))
+            XCTAssertEqual(wallet.server.broadcasts, [record.message.messageHashHex])
+        }
+    }
+
+    func testWebsiteFeeOutsideApprovalNeverBroadcasts() async throws {
+        for (network, fee) in [(TonTransferNetwork.testnet, UInt64(1011)), (.testnet, 999), (.mainnet, 1001), (.mainnet, 999)] {
+            let wallet = try TonHeldWallet()
+            if network == .testnet { wallet.server.reviewedSignedOperationOrigin = "https://testnet.tonapi.io" }
+            wallet.server.signedWebsiteFee = fee
+            let request = try wallet.websiteRequest(validUntil: wallet.start + 300, network: network)
+            let hash = try await wallet.confirm(request).unknownHash()
+            let record = try XCTUnwrap(wallet.record(network: network))
+            XCTAssertEqual(record.message.messageHashHex, hash)
+            XCTAssertNil(record.emulation)
+            XCTAssertTrue(wallet.server.broadcasts.isEmpty)
+        }
+    }
+
     /// The website keeps the signed message. A TON account that another wallet app deleted counts from 0 again, so a
     /// message that lasted longer could be handed in once more and pay the website a second time.
     func testWebsitesMessageExpiresWithinMinutesWhateverItAskedFor() async throws {
@@ -723,9 +752,9 @@ final class TonHeldWallet: @unchecked Sendable {
         )
     }
 
-    func websiteRequest(validUntil: UInt64, id: String = "session/rpc-1") throws -> TonConnectTransferRequest {
+    func websiteRequest(validUntil: UInt64, id: String = "session/rpc-1", network: TonTransferNetwork = .mainnet) throws -> TonConnectTransferRequest {
         try TonConnectTransferRequest(
-            publicKey: account.publicKey, senderAddress: account.address, network: .mainnet, validUntil: validUntil,
+            publicKey: account.publicKey, senderAddress: account.address, network: network, validUntil: validUntil,
             replayIdentifier: id,
             messages: [TonConnectTransferMessage(
                 recipientAddress: "0:" + String(repeating: "22", count: 32), amountNanotons: "123"
@@ -798,8 +827,9 @@ final class TonHeldWallet: @unchecked Sendable {
         )
     }
 
-    func record() throws -> TonPendingSignedIntent? {
-        try TonKeychainPendingIntentJournal(keystore: keystore).load(senderRaw: senderRaw())
+    func record(network: TonTransferNetwork = .mainnet) throws -> TonPendingSignedIntent? {
+        let prefix = network == .testnet ? "testnet:" : ""
+        return try TonKeychainPendingIntentJournal(keystore: keystore).load(senderRaw: prefix + senderRaw())
     }
 
     func recordedHash() throws -> String? {
@@ -880,7 +910,8 @@ private final class TonRecordKeystore: KeystoreProtocol {
 
 /// A chain that executes each sequence number once, behind a server that may show an older state.
 final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
-    let reviewedSignedOperationOrigin: String? = TonAPIClientFactory.canonicalAuthenticatedOrigin.absoluteString
+    var signedWebsiteFee: UInt64 = 1000
+    var reviewedSignedOperationOrigin: String? = TonAPIClientFactory.canonicalAuthenticatedOrigin.absoluteString
 
     private(set) var sequenceNumber: UInt64 = 7
     /// The hashes of the messages that landed, in order.
@@ -952,7 +983,7 @@ final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
         message: TonSignedExternalMessage, intent: TonEmulationIntent
     ) async throws -> TonEmulationResult {
         signedHashes.append(message.messageHashHex)
-        return try emulation(intent)
+        return try emulation(intent, websiteFee: signedWebsiteFee)
     }
 
     func broadcast(message: TonSignedExternalMessage) async throws {
@@ -978,7 +1009,7 @@ final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
         return .confirmed
     }
 
-    private func emulation(_ intent: TonEmulationIntent) throws -> TonEmulationResult {
+    private func emulation(_ intent: TonEmulationIntent, websiteFee: UInt64 = 1000) throws -> TonEmulationResult {
         guard intent.tonConnect != nil else {
             return TonEmulationResult(accepted: true, totalFeeNanotons: 1000)
         }
@@ -996,7 +1027,7 @@ final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
             [Components.Schemas.Action].self, from: JSONSerialization.data(withJSONObject: [action])
         )
         return try TonEmulationResult(
-            accepted: true, totalFeeNanotons: 1000, executionEffects: TonConnectExecutionEffects(actions: actions)
+            accepted: true, totalFeeNanotons: websiteFee, executionEffects: TonConnectExecutionEffects(actions: actions)
         )
     }
 }

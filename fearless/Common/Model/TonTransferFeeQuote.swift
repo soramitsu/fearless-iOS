@@ -14,7 +14,7 @@ enum TonTransferFeeQuoteError: Error, Equatable {
 ///
 /// The quote binds the user-visible fee to the canonical unsigned Wallet V4R2 signing
 /// payload. A signed submission must reproduce that payload byte-for-byte and signed
-/// emulation must return the exact quoted fee before the app may broadcast.
+/// emulation must match the reviewed fee policy before the app may broadcast.
 struct TonTransferFeeQuote: Equatable, Sendable {
     static let currentVersion: UInt8 = 1
     static let maximumAgeSeconds: UInt64 = 30
@@ -34,6 +34,17 @@ struct TonTransferFeeQuote: Equatable, Sendable {
     let unsignedMessage: TonUnsignedEmulationMessage
     let feeNanotons: UInt64
     let executionEffects: TonConnectExecutionEffects?
+
+    // Testnet storage rent can tick up between the two simulations. Bind the displayed
+    // ceiling to the quote ID. Never add an allowance to an already approved quote.
+    static let testnetConnectFeeMargin: UInt64 = 10
+
+    var usesFeeCeiling: Bool { identity.network == .testnet && identity.tonConnect != nil }
+
+    func acceptsSignedFee(_ fee: UInt64?) -> Bool {
+        guard let fee, fee > 0, fee <= feeNanotons else { return false }
+        return fee == feeNanotons || (usesFeeCeiling && feeNanotons - fee <= Self.testnetConnectFeeMargin)
+    }
 
     var effectDescriptions: [String] { executionEffects?.descriptions ?? [] }
 

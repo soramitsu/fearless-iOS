@@ -341,7 +341,7 @@ extension TonPendingIntentJournalCodec {
             phase = "confirmed"
             if let emulation = pending.emulation {
                 guard emulation.accepted,
-                      emulation.totalFeeNanotons == quote.feeNanotons,
+                      quote.acceptsSignedFee(emulation.totalFeeNanotons),
                       emulation.executionEffects == quote.executionEffects
                 else {
                     throw TonPendingIntentJournalError.corrupted
@@ -354,7 +354,7 @@ extension TonPendingIntentJournalCodec {
             }
         } else if let emulation = pending.emulation {
             guard emulation.accepted,
-                  emulation.totalFeeNanotons == quote.feeNanotons,
+                  quote.acceptsSignedFee(emulation.totalFeeNanotons),
                   emulation.executionEffects == quote.executionEffects
             else {
                 throw TonPendingIntentJournalError.corrupted
@@ -699,7 +699,7 @@ extension TonPendingIntentJournalCodec {
             confirmed = false
         case "emulated":
             guard record.signedEmulationAccepted == true,
-                  record.signedEmulationFeeNanotons == quote.feeNanotons
+                  quote.acceptsSignedFee(record.signedEmulationFeeNanotons)
             else {
                 throw TonPendingIntentJournalError.corrupted
             }
@@ -715,7 +715,7 @@ extension TonPendingIntentJournalCodec {
                 emulation = nil
             } else {
                 guard record.signedEmulationAccepted == true,
-                      record.signedEmulationFeeNanotons == quote.feeNanotons
+                      quote.acceptsSignedFee(record.signedEmulationFeeNanotons)
                 else {
                     throw TonPendingIntentJournalError.corrupted
                 }
