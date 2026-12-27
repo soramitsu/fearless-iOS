@@ -89,10 +89,11 @@ final class TonWebsiteTransactionTests: XCTestCase {
         let restore = try TonConnectTransferRequest.decodeCanonical(reviewed.request)
         do { _ = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password("wrong")); XCTFail("Missing consent") }
         catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
-        lock.withLock { fee += 1 }
-        do { _ = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password(password)); XCTFail("Accepted changed fee") }
+        XCTAssertEqual(reviewed.maximumReviewedFee, 1_350_010)
+        lock.withLock { fee = Int(reviewed.maximumReviewedFee) + 1 }
+        do { _ = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password(password)); XCTFail("Accepted a fee above the reviewed maximum") }
         catch { XCTAssertNotNil(error as? WalletError) }
-        lock.withLock { fee -= 1 }
+        lock.withLock { fee = Int(reviewed.maximumReviewedFee) }
         XCTAssertTrue(lock.withLock { broadcasts.isEmpty })
         let result = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password(password))
         await fulfillment(of: [sent], timeout: 1)
