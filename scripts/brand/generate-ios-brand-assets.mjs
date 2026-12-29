@@ -13,7 +13,8 @@
 //   node scripts/brand/generate-ios-brand-assets.mjs --check --no-kit        committed files against the manifest only
 // The kit defaults to $FEARLESS_BRAND_KIT, else the nearest brand/yatagarasu above this checkout. Without a kit,
 // --check still verifies the committed assets against design/brand/ios-brand-assets.manifest.json.
-// No renderer is involved: the outputs are pure functions of the kit's bytes, so any machine reproduces them.
+// No renderer is involved: the outputs are pure functions of the kit's bytes, so any machine reproduces them. The one
+// exception is the turning glass crest (section 8), a committed render that this script only pins.
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -228,6 +229,19 @@ record(join(MEDIA, 'shikiban.json'), kitFile('tokens/shikiban.json'));
 // 7. The sunset sky behind the wallet's balance, byte for byte.
 record(join(ASSETS, 'fwSkyCard.imageset', 'sky-card.jpg'), kitFile('png/sky/sky-card.jpg'));
 record(join(ASSETS, 'fwSkyCard.imageset', 'Contents.json'), contents([{ filename: 'sky-card.jpg', idiom: 'universal' }]));
+
+// 8. The first screen's mark: the master crest as turning glass, in the style of the glass eagle it replaces.
+// `render-crest-spin.sh` renders it from the committed crest. A GPU render is not bit-exact, so the approved encode is
+// committed and pinned here rather than rebuilt; the generator only checks and keeps it.
+const CREST_SPIN = {
+  'crest-spin.mov': '0c00de1e24992d8bac2d3b0140023005bb72a1790b4d6ca308444c915ae2db0c',
+  'crest-spin-still.png': '55bffc02aeec3a23fe130abd4565015f41405405ef9b33bd691c241205b810a5',
+};
+for (const [name, hash] of Object.entries(CREST_SPIN)) {
+  const bytes = readFileSync(join(MEDIA, name));
+  if (sha256(bytes) !== hash) throw new Error(`fearless/Brand/${name}: sha256 ${sha256(bytes)} is not the approved ${hash}`);
+  record(join(MEDIA, name), bytes);
+}
 
 // ---- Manifest, write or check
 

@@ -135,6 +135,8 @@
     "macOS/Packages/FearlessMacUI/Sources/DesignSystem/Resources/Brand/Audio/feedback-send.m4a": "9e258cf65db8e91d8200b9522b1327eebf63c6a625007be956e010ad0438e8ec",
     "fearless/Brand/shikiban.json": "6949daff2d3d4deef0a77712b3830ceaf0487560613ba2c5b623ca873f97a455",
     "fearless/Assets.xcassets/fwSkyCard.imageset/sky-card.jpg": "aebc70bd5eaaad6dd2961a64d0fb3846d51ed7783d953379fc5f4517e81ef753",
-    "fearless/Assets.xcassets/fwSkyCard.imageset/Contents.json": "e0bda77bef6951de89817de1b1910e55a2c7b7bac80c6214d11a934058d80922"
+    "fearless/Assets.xcassets/fwSkyCard.imageset/Contents.json": "e0bda77bef6951de89817de1b1910e55a2c7b7bac80c6214d11a934058d80922",
+    "fearless/Brand/crest-spin.mov": "0c00de1e24992d8bac2d3b0140023005bb72a1790b4d6ca308444c915ae2db0c",
+    "fearless/Brand/crest-spin-still.png": "55bffc02aeec3a23fe130abd4565015f41405405ef9b33bd691c241205b810a5"
   }
 }

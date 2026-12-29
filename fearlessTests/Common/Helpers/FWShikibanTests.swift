@@ -295,7 +295,10 @@ final class FWLaunchFlightTests: XCTestCase {
         window.layoutIfNeeded()
         let tiers = FWFlightTierFinder.tiers(in: controller)
         let welcome = try XCTUnwrap(controller.welcomeView)
-        XCTAssertTrue(tiers.contains { $0.view === welcome.lockup && $0.tier == 0 })
+        let crest = try XCTUnwrap(welcome.crestSpin)
+        XCTAssertTrue(tiers.contains { $0.view === crest && $0.tier == 0 })
+        XCTAssertNil(welcome.lockup)
+        XCTAssertNil(welcome.hero)
         XCTAssertTrue(tiers.contains { $0.view === welcome.primaryButton && $0.tier == 1 })
         XCTAssertFalse(tiers.contains { $0.view === controller.view }, "not one piece")
     }

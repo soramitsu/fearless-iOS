@@ -1,23 +1,30 @@
 import UIKit
 
-/// The welcome (Yatagarasu brand, 2026-11-10), as on the design's Welcome board: the animated crow full-bleed behind
-/// the top of the page, and the stacked lockup with the actions over the dark lower part. Tapping the crow plays its
-/// call. The introduction keeps its existing gateway; wallet choices appear only on the login route.
+/// The welcome (Yatagarasu brand, 2026-11-10). The introduction, the app's first screen, shows the glass crest turning
+/// above its text on the sun-lit page. The wallet choice follows the design's Welcome board: the animated crow
+/// full-bleed behind the top of the page, and the stacked lockup with the actions over the dark lower part; tapping the
+/// crow plays its call. The introduction keeps its existing gateway; wallet choices appear only on the login route.
 final class FWWelcomeView: UIView {
     enum Mode { case introduction, walletChoice }
 
-    /// The share of the page the crow keeps clear above the content; longer content scrolls instead.
+    /// The share of the page the crow or the glass crest keeps clear above the content; longer content scrolls instead.
     static let heroShare: CGFloat = 0.34
     /// The fade from the footage into the ink behind the content.
     static let fadeHeight: CGFloat = 72
     /// The lockup's tallest share of the window, so the actions keep their room on short phones.
     static let lockupHeightFraction: CGFloat = 0.2
+    /// The clear space kept around the glass crest.
+    static let crestMargin: CGFloat = 16
 
     let scrollView = UIScrollView()
-    let hero: FWWelcomeHeroView
-    /// The crow: a labelled button over the footage that plays the crow's call.
+    /// The introduction's mark, the turning glass crest. Nil on the wallet choice.
+    let crestSpin: FWCrestSpinView?
+    /// The wallet choice's crow. Nil on the introduction.
+    let hero: FWWelcomeHeroView?
+    /// The crow: a labelled button over the footage that plays the crow's call. Only on the wallet choice.
     let callButton = UIButton(type: .custom)
-    let lockup: FWLockupView
+    /// The wallet choice's mark. Nil on the introduction.
+    let lockup: FWLockupView?
     let titleLabel = UILabel()
     let bodyLabel = UILabel()
     let primaryButton: FWWelcomeActionButton
@@ -28,15 +35,26 @@ final class FWWelcomeView: UIView {
     let privacyButton: FWWelcomeActionButton
     private let mode: Mode
     private let backing = FWWelcomeBackingView()
+    private let sunlitBackground: FWSunlitBackgroundView?
     private let foot = UIView()
 
     var locale: Locale = .current { didSet { applyLocalization() } }
 
     init(mode: Mode, effects: FWEffects = .shared, media: FWWelcomeHeroView.Media = .bundled) {
         self.mode = mode
-        hero = FWWelcomeHeroView(media: media, effects: effects)
-        // The crow's footage is this page's light, so the lockup carries no glow of its own.
-        lockup = FWLockupView(effects: effects, glows: false)
+        switch mode {
+        case .introduction:
+            crestSpin = FWCrestSpinView(effects: effects)
+            sunlitBackground = FWSunlitBackgroundView(effects: effects)
+            hero = nil
+            lockup = nil
+        case .walletChoice:
+            crestSpin = nil
+            sunlitBackground = nil
+            hero = FWWelcomeHeroView(media: media, effects: effects)
+            // The crow's footage is this page's light, so the lockup carries no glow of its own.
+            lockup = FWLockupView(effects: effects, glows: false)
+        }
         primaryButton = FWWelcomeActionButton(style: .primary, effects: effects)
         restoreButton = FWWelcomeActionButton(style: .secondary, effects: effects)
         preinstalledButton = FWWelcomeActionButton(style: .secondary, effects: effects)
@@ -50,11 +68,14 @@ final class FWWelcomeView: UIView {
 
     private func setupLayout() {
         backgroundColor = FWSunlit.Palette.background
-        addSubview(hero)
-        hero.snp.makeConstraints { $0.edges.equalToSuperview() }
+        for paint in [hero, sunlitBackground].compactMap({ $0 }) {
+            addSubview(paint)
+            paint.snp.makeConstraints { $0.edges.equalToSuperview() }
+        }
         // Ink under the home indicator, continuing the content's backing below the scroll view.
         foot.backgroundColor = FWSunlit.Palette.background
         foot.isUserInteractionEnabled = false
+        foot.isHidden = hero == nil
         addSubview(foot)
         foot.snp.makeConstraints { make in
             make.top.equalTo(safeAreaLayoutGuide.snp.bottom)
@@ -107,17 +128,47 @@ final class FWWelcomeView: UIView {
         }
         callButton.accessibilityIdentifier = "welcomeCrowCall"
         callButton.accessibilityTraits = [.button, .playsSound]
-        callButton.addAction(UIAction { [weak self] _ in self?.hero.playCall() }, for: .touchUpInside)
+        callButton.addAction(UIAction { [weak self] _ in self?.hero?.playCall() }, for: .touchUpInside)
+        // The ink and the tap target belong to the crow's footage.
+        backing.isHidden = hero == nil
+        callButton.isHidden = hero == nil
+        if let crestSpin {
+            placeCrest(crestSpin, on: page, above: stack)
+        }
         return stack
     }
 
+    /// Centres the glass crest between the top of the page and the text.
+    private func placeCrest(_ crest: FWCrestSpinView, on page: UIView, above stack: UIView) {
+        let room = UILayoutGuide()
+        page.addLayoutGuide(room)
+        room.snp.makeConstraints { make in
+            make.top.equalToSuperview().inset(Self.crestMargin)
+            make.leading.trailing.equalToSuperview()
+            make.bottom.equalTo(stack.snp.top).offset(-Self.crestMargin)
+        }
+        page.addSubview(crest)
+        crest.snp.makeConstraints { crest.makePageConstraints($0, in: room, page: page) }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let crestSpin, let sunlitBackground else { return }
+        // The crest is the page's sun, wherever the text leaves it.
+        sunlitBackground.sunCenter = crestSpin.laidOutCenter(in: self)
+    }
+
     private func setupContent(in stack: UIStackView) {
-        let lockupRow = UIView()
-        lockupRow.addSubview(lockup)
-        lockup.maximumHeightFraction = Self.lockupHeightFraction
-        lockup.snp.makeConstraints { make in
-            lockup.makePageConstraints(make)
-            make.top.bottom.equalToSuperview()
+        if let lockup {
+            let lockupRow = UIView()
+            lockupRow.addSubview(lockup)
+            lockup.maximumHeightFraction = Self.lockupHeightFraction
+            lockup.snp.makeConstraints { make in
+                lockup.makePageConstraints(make)
+                make.top.bottom.equalToSuperview()
+            }
+            stack.addArrangedSubview(lockupRow)
+            stack.setCustomSpacing(24, after: lockupRow)
         }
         for label in [titleLabel, bodyLabel] {
             label.numberOfLines = 0
@@ -129,9 +180,8 @@ final class FWWelcomeView: UIView {
         titleLabel.accessibilityTraits = .header
         titleLabel.textColor = FWSunlit.Palette.textPrimary
         bodyLabel.textColor = FWSunlit.Palette.textSecondary
-        [lockupRow, titleLabel, bodyLabel, primaryButton, restoreButton,
+        [titleLabel, bodyLabel, primaryButton, restoreButton,
          preinstalledButton, recoveryButton, termsButton, privacyButton].forEach(stack.addArrangedSubview)
-        stack.setCustomSpacing(24, after: lockupRow)
         stack.setCustomSpacing(32, after: bodyLabel)
         primaryButton.accessibilityIdentifier = "welcomePrimary"
         restoreButton.accessibilityIdentifier = "welcomeRestore"
@@ -229,11 +279,13 @@ private final class FWWelcomeBackingView: UIView {
 // MARK: - Launch flight tiers (kit v4)
 
 extension FWWelcomeView {
-    /// 0 the lockup, 1 the main control, 2 the rest. The crow footage behind stays put, as the screen's background.
+    /// 0 the mark (the glass crest or the lockup), 1 the main control, 2 the rest. The page's paint stays put: the crow
+    /// footage or the sun-lit background.
     var flightTiers: [FWFlightTier] {
         let rest: [UIView] = [titleLabel, bodyLabel, restoreButton, preinstalledButton, recoveryButton, termsButton,
                               privacyButton, callButton]
-        return [FWFlightTier(view: lockup, tier: 0), FWFlightTier(view: primaryButton, tier: 1)]
+        let marks: [UIView] = [crestSpin, lockup].compactMap { $0 }
+        return marks.map { FWFlightTier(view: $0, tier: 0) } + [FWFlightTier(view: primaryButton, tier: 1)]
             + rest.map { FWFlightTier(view: $0, tier: 2) }
     }
 }

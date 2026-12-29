@@ -559,9 +559,7 @@ final class FWLockupViewTests: XCTestCase {
     private func pages() -> [(String, Room, () -> UIView)] {
         [
             ("unlock", .aboveKeypad, { CheckPincodeViewLayout() }),
-            ("welcome", .heightCapped, { FWWelcomeView(mode: .introduction) }),
             ("wallet choice", .heightCapped, { FWWelcomeView(mode: .walletChoice) }),
-            ("start", .free, { OnboardingStartViewLayout() }),
             ("about", .free, { AboutViewLayout() })
         ]
     }
@@ -598,6 +596,36 @@ final class FWLockupViewTests: XCTestCase {
                 let contentBounds = page is AboutViewLayout ? page.bounds : page.safeAreaLayoutGuide.layoutFrame
                 let visibleContent = page.convert(contentBounds, to: window)
                 XCTAssertEqual(frame.midX, visibleContent.midX, accuracy: 1, context)
+            }
+        }
+    }
+
+    func testTheFirstScreenShowsTheGlassCrestAboveItsTextAtEveryPhoneSize() throws {
+        let pages: [(String, () -> UIView)] = [
+            ("welcome", { FWWelcomeView(mode: .introduction) }), ("start", { OnboardingStartViewLayout() })
+        ]
+        let sizes = [(320, 568), (375, 667), (402, 874), (440, 956), (1024, 1366)].map { CGSize(width: $0, height: $1) }
+        for (name, make) in pages {
+            for size in sizes {
+                let page = make()
+                let window = try host(page, width: size.width, height: size.height)
+                defer { window.isHidden = true; window.rootViewController = nil }
+                let context = "\(name) at \(size)"
+                XCTAssertFalse(descendants(page).contains { $0 is FWLockupView || $0 is FWWelcomeHeroView }, context)
+                let crest = try XCTUnwrap(descendants(page).compactMap { $0 as? FWCrestSpinView }.first, context)
+                XCTAssertEqual(crest.bounds.width, crest.bounds.height, accuracy: 1, context)
+                XCTAssertGreaterThanOrEqual(crest.bounds.width, 128, context)
+                XCTAssertLessThanOrEqual(crest.bounds.width, FWCrestSpinView.maximumWidth + 1, context)
+                let frame = crest.convert(crest.bounds, to: page)
+                XCTAssertTrue(page.bounds.contains(frame), context)
+                XCTAssertEqual(frame.midX, page.safeAreaLayoutGuide.layoutFrame.midX, accuracy: 1, context)
+                let labels = descendants(page).compactMap { $0 as? UILabel }.filter { !($0.text ?? "").isEmpty }
+                let text = try XCTUnwrap(labels.map { $0.convert($0.bounds, to: page).minY }.min(), context)
+                XCTAssertLessThanOrEqual(frame.maxY, text + 0.5, context)
+                let sky = try XCTUnwrap(descendants(page).compactMap { $0 as? FWSunlitBackgroundView }.first, context)
+                let sun = try XCTUnwrap(sky.sunCenter, context)
+                XCTAssertEqual(sun.x, frame.midX, accuracy: 1, context)
+                XCTAssertEqual(sun.y, frame.midY, accuracy: 1, context)
             }
         }
     }

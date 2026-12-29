@@ -94,6 +94,70 @@ final class CovELaunchAndHeroTests: XCTestCase {
         XCTAssertEqual(frame.midX, 110)
         XCTAssertEqual(frame.height, 800, accuracy: 0.001)
     }
+
+    func testGlassCrestSpinsOnlyWhileVisibleAndMotionIsAllowed() throws {
+        let fixture = try CovEEffectFixture()
+        let center = NotificationCenter()
+        let crest = FWCrestSpinView(effects: fixture.effects, lifecycle: center)
+        XCTAssertFalse(crest.isSpinning, "Nothing plays before the crest is on screen")
+        let page = UIView()
+        page.addSubview(crest)
+        crest.snp.makeConstraints { make in
+            make.center.equalToSuperview()
+            make.width.equalTo(260)
+        }
+        let window = CovEHost.window(for: page, frame: CGRect(x: 0, y: 0, width: 390, height: 500))
+        defer { CovEHost.close(window) }
+        center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        XCTAssertFalse(crest.showsStillOnly)
+        XCTAssertTrue(crest.isSpinning)
+        XCTAssertTrue(crest.isAccessibilityElement)
+        XCTAssertEqual(crest.accessibilityLabel, "Fearless")
+        XCTAssertEqual(crest.bounds.size, CGSize(width: 260, height: 260))
+        XCTAssertEqual(crest.loopLayer.frame, crest.bounds)
+        let player = try XCTUnwrap(crest.loopLayer.player)
+        XCTAssertTrue(player.isMuted)
+        XCTAssertTrue(
+            CovEHost.spin(until: { crest.stillView.isHidden }, timeout: 10),
+            "The still must leave once the transparent loop shows, or both crests are visible"
+        )
+        crest.isHidden = true
+        XCTAssertFalse(crest.isSpinning)
+        crest.isHidden = false
+        XCTAssertTrue(crest.isSpinning)
+        XCTAssertTrue(crest.loopLayer.player === player, "Hiding pauses the loop and keeps it loaded")
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertFalse(crest.isSpinning)
+        center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        XCTAssertTrue(crest.isSpinning)
+        fixture.effects.userChoice = .reduced
+        XCTAssertTrue(crest.showsStillOnly)
+        XCTAssertFalse(crest.isSpinning)
+        XCTAssertNil(crest.loopLayer.player)
+        XCTAssertFalse(crest.stillView.isHidden)
+        XCTAssertNotNil(crest.stillView.image)
+    }
+
+    func testGlassCrestFootageIsSilentSquareTransparentAndLoopsWholeTurns() async throws {
+        let media = FWCrestSpinView.Media.bundled
+        let asset = try AVURLAsset(url: XCTUnwrap(media.loop))
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertTrue(audio.isEmpty)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let (size, formats) = try await track.load(.naturalSize, .formatDescriptions)
+        XCTAssertEqual(size.width, size.height)
+        let alphaKey = kCMFormatDescriptionExtension_ContainsAlphaChannel
+        let hasAlpha = formats.contains {
+            CMFormatDescriptionGetExtension($0, extensionKey: alphaKey) as? Bool == true
+        }
+        XCTAssertTrue(hasAlpha, "The page must show around the crest")
+        let seconds = try await asset.load(.duration).seconds
+        XCTAssertEqual((seconds / 1.9).rounded(), seconds / 1.9, accuracy: 0.02)
+        let still = try XCTUnwrap(media.still.flatMap { UIImage(contentsOfFile: $0.path) }?.cgImage)
+        XCTAssertEqual(CGFloat(still.width), size.width)
+        XCTAssertEqual(CGFloat(still.height), size.height)
+    }
 }
 
 final class CovELaunchProcessInfo: ProcessInfo, @unchecked Sendable {

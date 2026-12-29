@@ -1,8 +1,8 @@
 import UIKit
 
 final class OnboardingStartViewLayout: UIView {
-    /// The stacked lockup whose crest lights the page (Yatagarasu brand; the welcome screen carries the crow).
-    private let mediaView = FWLockupView()
+    /// The turning glass crest, which lights the page.
+    let crestSpin = FWCrestSpinView()
 
     private let sunlitBackground = FWSunlitBackgroundView()
 
@@ -58,20 +58,21 @@ final class OnboardingStartViewLayout: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        sunlitBackground.sunCenter = mediaView.convert(mediaView.crestCenterPoint, to: self)
+        sunlitBackground.sunCenter = crestSpin.laidOutCenter(in: self)
     }
 
     private func setupLayout() {
         backgroundColor = FWSunlit.Palette.background
         addSubview(sunlitBackground)
         sunlitBackground.snp.makeConstraints { make in make.edges.equalToSuperview() }
-        let lockupRow = UIView()
-        lockupRow.addSubview(mediaView)
-        mediaView.snp.makeConstraints { make in
-            mediaView.makePageConstraints(make)
-            make.top.bottom.equalToSuperview()
+        let crestRow = UIView()
+        crestRow.addSubview(crestSpin)
+        crestSpin.snp.makeConstraints { make in
+            make.top.bottom.centerX.equalToSuperview()
+            make.width.equalToSuperview().multipliedBy(FWCrestSpinView.widthFraction).priority(.high)
+            make.width.lessThanOrEqualTo(FWCrestSpinView.maximumWidth)
         }
-        stackView.addArrangedSubview(lockupRow)
+        stackView.addArrangedSubview(crestRow)
         stackView.addArrangedSubview(label)
 
         addSubview(stackView)
