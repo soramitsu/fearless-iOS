@@ -682,12 +682,14 @@ class CaptureControllerTests(unittest.TestCase):
         self.assertEqual(CAPTURE.marketing_version_for("2026.12.24"), "4.2.5")
         self.assertEqual(CAPTURE.APP_STORE_425_BUILD_NUMBER, "2026.12.26")
         self.assertEqual(CAPTURE.marketing_version_for("2026.12.26"), "4.2.5")
-        self.assertEqual(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER, "2026.12.27")
+        self.assertEqual(CAPTURE.APP_STORE_426_BUILD_NUMBER, "2026.12.27")
+        self.assertEqual(CAPTURE.marketing_version_for("2026.12.27"), "4.2.6")
+        self.assertEqual(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER, "2026.12.30")
         self.assertEqual(CAPTURE.SUBSTRATE_STARTUP_FIX_BUILD_NUMBER, "2026.11.18")
         self.assertEqual(CAPTURE.UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER, "2026.11.17")
         self.assertEqual(
-            CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS[-5:],
-            ("2026.11.25", "2026.12.19", "2026.12.24", "2026.12.26", "2026.12.27")
+            CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS[-6:],
+            ("2026.11.25", "2026.12.19", "2026.12.24", "2026.12.26", "2026.12.27", "2026.12.30")
         )
         self.assertEqual(
             len(set(CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS)),
@@ -698,7 +700,7 @@ class CaptureControllerTests(unittest.TestCase):
         self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.LAUNCH_CRASH_FIX_BUILD_NUMBER), "4.2.2")
         self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.BRANDED_RELEASE_BUILD_NUMBER), "4.2.3")
         self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.TON_CONNECT_HARDENING_BUILD_NUMBER), "4.2.5")
-        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER), "4.2.6")
+        self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER), "4.2.7")
         self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.SUBSTRATE_STARTUP_FIX_BUILD_NUMBER), "4.2.4")
         self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER), "4.2.4")
         self.assertEqual(CAPTURE.marketing_version_for(CAPTURE.APP_REVIEW_SUBMISSION_BUILD_NUMBER), "4.2.0")
