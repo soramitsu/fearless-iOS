@@ -15,8 +15,12 @@ permissions:
 
 jobs:
   build:
-    runs-on: macOS-latest
-    timeout-minutes: 120
+    # The app uses iOS 27.1 classes, and macOS-latest still builds with Xcode 26. The suite passed 14,000 tests in
+    # December 2026: at the November rate, building and running it takes about 165 minutes.
+    runs-on: xcode-27
+    timeout-minutes: 240
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     permissions:
       contents: read
       id-token: write
@@ -125,7 +129,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SP_DIR"
           SOURCE_PACKAGES_DIR="$SP_DIR" python3 scripts/deps/verify-native-source.py "$(pwd)"
           echo "Available simulators (before selection):" && xcrun simctl list devices | sed -n '1,100p'
-          UDID_RAW="$(LOG_PREFIX='[codecov]' PREFERRED_NAME='iPhone 16' ALLOW_CREATE=1 BOOT_SIMULATOR=0 bash scripts/ci/select-simulator.sh)"
+          UDID_RAW="$(LOG_PREFIX='[codecov]' PREFERRED_NAME='iPhone 17' ALLOW_CREATE=1 BOOT_SIMULATOR=0 bash scripts/ci/select-simulator.sh)"
           UDID="$(printf '%s\n' "$UDID_RAW" | awk 'match($0, /[A-Fa-f0-9-]{36}/) { print substr($0, RSTART, RLENGTH); exit }')"
           if [ -z "$UDID" ]; then
             echo "Failed to select simulator UDID. Raw selector output: $UDID_RAW" >&2
