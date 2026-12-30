@@ -1351,7 +1351,8 @@ private extension FearlessWindow {
 
 final class LargePhoneTabBarTests: XCTestCase {
     /// iOS 27 lays a phone's tab items out itself across the whole bar, whatever `itemPositioning` says, so in a large
-    /// phone window the capsule keeps its iPhone geometry and stays around the system's items.
+    /// phone window the capsule stays around the system's items. From iOS 26 the system centres its selection in a
+    /// glass capsule of its own, so the drawn one lies exactly on it.
     func testLargePhoneWindowKeepsTheCapsuleAroundTheSystemItems() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
         let controllers = MainTabBarDestination.allCases.map { _ in
@@ -1377,9 +1378,24 @@ final class LargePhoneTabBarTests: XCTestCase {
             let bar = tabBar.tabBar
             let background = try XCTUnwrap(bar.subviews.compactMap { $0 as? TabBarBackgroundView }.first)
             background.layoutIfNeeded()
-            let capsule = background.surface.frame
-            XCTAssertEqual(capsule, TabBarBackgroundView.capsuleFrame(in: bar.bounds, bottomInset: bar.safeAreaInsets.bottom))
-            XCTAssertEqual(capsule.minX, 12, "\(size)")
+            let drawnCapsule = background.surface.frame
+            // UIKit's own frames carry rounding noise on some widths.
+            let capsule = drawnCapsule.insetBy(dx: -0.01, dy: -0.01)
+            if #available(iOS 26.0, *) {
+                let system = try XCTUnwrap(TabBarBackgroundView.systemCapsuleFrame(in: bar), "\(size)")
+                XCTAssertEqual(drawnCapsule.midX, system.midX, accuracy: 0.01, "\(size)")
+                XCTAssertEqual(drawnCapsule.midY, system.midY, accuracy: 0.01, "\(size)")
+                XCTAssertEqual(drawnCapsule.width, system.width, accuracy: 0.01, "\(size)")
+                XCTAssertEqual(drawnCapsule.height, system.height, accuracy: 0.01, "\(size)")
+                XCTAssertEqual(background.rim.cornerRadiusValue, system.height / 2, "\(size)")
+            } else {
+                XCTAssertNil(TabBarBackgroundView.systemCapsuleFrame(in: bar), "\(size)")
+                XCTAssertEqual(
+                    drawnCapsule, TabBarBackgroundView.capsuleFrame(in: bar.bounds, bottomInset: bar.safeAreaInsets.bottom)
+                )
+                XCTAssertLessThanOrEqual(drawnCapsule.minX, 12, "\(size)")
+                XCTAssertEqual(background.rim.cornerRadiusValue, FWSunlit.Radius.tabBar, "\(size)")
+            }
             XCTAssertEqual(window.traitCollection.isLargePhoneWindow, size.width == 951, "\(size)")
             let systemViews = bar.subviews.filter {
                 !($0 is TabBarBackgroundView || $0 is FWTabWellView || $0 is TabBarMiddleButton) && !$0.isHidden

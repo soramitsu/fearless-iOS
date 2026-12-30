@@ -70,6 +70,8 @@ final class MainTabBarViewController: UITabBarController {
 
         tabBarUsesFoldPane = AdaptiveLayout.layoutHorizontalBar(tabBar, in: view, wasUsingPane: tabBarUsesFoldPane)
         tabBar.sendSubviewToBack(tabBarBackgroundView)
+        // The system may move its own capsule without resizing the bar.
+        tabBarBackgroundView.setNeedsLayout()
         tabWell.keep(in: tabBar, above: tabBarBackgroundView)
         tabWell.update(in: tabBar, selectedIndex: selectedIndex, animated: false)
         tabBar.bringSubviewToFront(middleButton)

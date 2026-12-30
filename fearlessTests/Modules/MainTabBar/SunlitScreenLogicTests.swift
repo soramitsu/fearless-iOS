@@ -55,6 +55,24 @@ final class TabBarSunlitWellTests: XCTestCase {
             XCTAssertTrue(capsule.contains(well), "\(destination): \(well) outside \(capsule)")
         }
     }
+
+    /// iOS 25 and earlier: the well of the first and last tabs never sits on the capsule's rim, on any phone width.
+    func testOuterWellsKeepAGapToTheCapsuleRimOnEveryPhoneWidth() {
+        for width: CGFloat in [375, 390, 393, 402, 414, 430, 440, 951] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: 83)
+            let capsule = TabBarBackgroundView.capsuleFrame(in: bounds, bottomInset: 34)
+            let half = FWTabWellView.size.width / 2
+            let first = TabBarSunlitWell.wellCenter(in: bounds, bottomInset: 34, selectedIndex: 0)
+            let last = TabBarSunlitWell.wellCenter(
+                in: bounds, bottomInset: 34, selectedIndex: MainTabBarDestination.allCases.count - 1
+            )
+            let gap = TabBarBackgroundView.wellGap - 0.001
+            XCTAssertGreaterThanOrEqual(first.x - half - capsule.minX, gap, "\(width)")
+            XCTAssertGreaterThanOrEqual(capsule.maxX - last.x - half, gap, "\(width)")
+            XCTAssertGreaterThanOrEqual(capsule.minX, 0, "\(width)")
+            XCTAssertLessThanOrEqual(capsule.maxX, width, "\(width)")
+        }
+    }
 }
 
 @MainActor

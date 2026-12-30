@@ -101,17 +101,44 @@ final class TabBarBackgroundView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// The capsule around the tab items: inset from the sides, clear of the home indicator.
+    /// The least gap between the capsule's rim and the well of the first or last tab.
+    static let wellGap: CGFloat = 5
+
+    /// The capsule around the tab items where the system draws none: inset from the sides, clear of the home indicator,
+    /// and wide enough that the first and last tabs' wells stay inside its rim.
     static func capsuleFrame(in bounds: CGRect, bottomInset: CGFloat) -> CGRect {
         let itemHeight = max(44, bounds.height - bottomInset)
         let top: CGFloat = -4
         let bottom = min(itemHeight + 6, bounds.height - 2)
-        return CGRect(x: 12, y: top, width: max(0, bounds.width - 24), height: max(44, bottom - top))
+        let slot = bounds.width / CGFloat(MainTabBarDestination.allCases.count)
+        let side = max(0, min(12, (slot - FWTabWellView.size.width) / 2 - wellGap))
+        return CGRect(x: side, y: top, width: max(0, bounds.width - side * 2), height: max(44, bottom - top))
+    }
+
+    /// From iOS 26 the system draws its items and their selection in a glass capsule of its own, which is not where
+    /// `capsuleFrame` would be. The frame of that capsule in the tab bar's coordinates, or nil when there is none:
+    /// the widest part of the bar that spans several items without filling the bar.
+    static func systemCapsuleFrame(in tabBar: UITabBar) -> CGRect? {
+        guard TabBarSunlitWell.systemDrawsSelection else { return nil }
+        return tabBar.subviews.lazy
+            .filter { !($0 is TabBarBackgroundView || $0 is FWTabWellView || $0 is TabBarMiddleButton) }
+            .filter { !$0.isHidden && $0.alpha > 0.01 && $0.bounds.height >= 44 }
+            .map(\.frame)
+            .filter { $0.width > FWTabWellView.size.width * 4 && $0.width < tabBar.bounds.width }
+            .max { $0.width < $1.width }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        surface.frame = Self.capsuleFrame(in: bounds, bottomInset: safeAreaInsets.bottom)
+        // On the system's own capsule, so that its selection sits evenly inside the rim and only one edge shows.
+        let system = (superview as? UITabBar).flatMap(Self.systemCapsuleFrame(in:))
+        let frame = system ?? Self.capsuleFrame(in: bounds, bottomInset: safeAreaInsets.bottom)
+        let radius = system == nil ? FWSunlit.Radius.tabBar : frame.height / 2
+        if rim.cornerRadiusValue != radius {
+            surface.shape = { UIBezierPath(roundedRect: $0, cornerRadius: radius) }
+            rim.cornerRadiusValue = radius
+        }
+        surface.frame = frame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         rim.frame = surface.bounds
