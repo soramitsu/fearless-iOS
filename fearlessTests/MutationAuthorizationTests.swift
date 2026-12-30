@@ -789,6 +789,66 @@ extension MutationAuthorizationTests {
         wait(for: [finished], timeout: 3)
         XCTAssertEqual(lock.concurrentlyRead { value }, 2)
     }
+
+    // 4.2.6 froze for good after unlocking: launch checks held every thread that Swift tasks can
+    // use while they waited for a write, and that write was waiting for one of the same threads.
+    func testReadsFromEveryTaskThreadCannotFreezeAQueuedRegistryWrite() {
+        let lock = fearless.ReaderWriterLock()
+        var writes = 0
+        let expected = finishesWithEveryTaskThreadReading(
+            write: { lock.exclusivelyWrite { writes += 1 } },
+            read: { _ = lock.concurrentlyRead { writes } }
+        )
+        XCTAssertEqual(lock.concurrentlyRead { writes }, expected)
+    }
+
+    func testReadsFromEveryTaskThreadCannotFreezeAConnectionListWrite() {
+        let list = SafeArray<Int>()
+        let expected = finishesWithEveryTaskThreadReading(
+            write: { list.append(1) },
+            read: { _ = list.first(where: { $0 == 0 }) }
+        )
+        XCTAssertEqual(list.count, expected)
+        list.remove(where: { $0 == 1 })
+        XCTAssertTrue(list.isEmpty)
+        list.replace(array: [4, 5])
+        XCTAssertEqual(Array(list), [4, 5])
+    }
+
+    func testRegistryReadSeesEveryWriteQueuedBeforeItInOrder() {
+        let lock = fearless.ReaderWriterLock()
+        var order: [Int] = []
+        for number in 0 ..< 500 {
+            lock.exclusivelyWrite { order.append(number) }
+            XCTAssertEqual(lock.concurrentlyRead { order.last }, number)
+        }
+        XCTAssertEqual(lock.concurrentlyRead { order }, Array(0 ..< 500))
+    }
+
+    /// Returns the number of writes submitted. Fails, and leaves its tasks stuck, if they freeze.
+    private func finishesWithEveryTaskThreadReading(
+        write: @escaping () -> Void,
+        read: @escaping () -> Void
+    ) -> Int {
+        let tasks = ProcessInfo.processInfo.activeProcessorCount * 4
+        let rounds = 50
+        let finished = expectation(description: "no task is left waiting")
+        Task.detached {
+            for _ in 0 ..< rounds {
+                await withTaskGroup(of: Void.self) { group in
+                    for number in 0 ..< tasks {
+                        group.addTask(priority: .userInitiated) {
+                            if number.isMultiple(of: 4) { write() }
+                            read()
+                        }
+                    }
+                }
+            }
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 30)
+        return rounds * tasks / 4
+    }
 }
 
 private extension Harness {
