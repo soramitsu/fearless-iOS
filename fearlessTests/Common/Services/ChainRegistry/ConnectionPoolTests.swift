@@ -226,6 +226,7 @@ final class SubstrateNodeSelectionTests: XCTestCase {
     func testProviderBackupRequiresAConfiguredKeyAndKnownChainAndHost() throws {
         let cases = [
             ("a85cfb9b9fd4d622a5b28289a02347af987d8f73fa3108450e2b4a11c1ce5755", "rpc.basilisk.cloud", "basilisk"),
+            ("84322d9cddbf35088f1e54e9a85c967a41a56a4f43445768125e61af166c7d31", "ws.unique.network", "unique"),
             ("e7e0962324a3b86c83404dbea483f25fb5dab4c224791c81b756cfc948006174", "parachain-rpc.origin-trail.network", "neuroweb"),
             ("5d3c298622d5634ed019bf61ea4b71655030015bde9beb0d6a24743714462c86", "rpc-pendulum.prd.pendulumchain.tech", "pendulum"),
             (Chain.soraMain.genesisHash, "mof2.sora.org", "sora-mainnet"),
