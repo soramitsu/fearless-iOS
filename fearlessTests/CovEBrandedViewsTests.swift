@@ -217,7 +217,8 @@ final class CovEBrandedViewsTests: XCTestCase {
         well.systemDrawsSelection = true
         well.layoutIfNeeded()
         XCTAssertTrue(well.well.isHidden)
-        XCTAssertEqual(well.dot.frame.minY, 3)
+        // Inside the bottom of the system's 54 pt selection, which shares the well's centre.
+        XCTAssertEqual(well.dot.frame.maxY, FWTabWellView.size.height / 2 + 26)
         well.move(to: CGPoint(x: 80, y: 40), visible: false, animated: true)
         XCTAssertTrue(CovEHost.spin(until: { well.center.x == 80 && well.alpha == 0 }))
     }

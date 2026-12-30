@@ -70,6 +70,8 @@ final class MainTabBarViewController: UITabBarController {
 
         tabBarUsesFoldPane = AdaptiveLayout.layoutHorizontalBar(tabBar, in: view, wasUsingPane: tabBarUsesFoldPane)
         tabBar.sendSubviewToBack(tabBarBackgroundView)
+        // The system may move its own capsule without resizing the bar.
+        tabBarBackgroundView.setNeedsLayout()
         tabWell.keep(in: tabBar, above: tabBarBackgroundView)
         tabWell.update(in: tabBar, selectedIndex: selectedIndex, animated: false)
         tabBar.bringSubviewToFront(middleButton)
@@ -306,7 +308,7 @@ final class MainTabBarViewController: UITabBarController {
             element.accessibilityLabel = destination.title
             element.accessibilityTraits = selectedIndex == destination.rawValue ? [.button, .selected] : .button
             if view.traitCollection.isLargePhoneWindow,
-               let frame = TabBarSunlitWell.systemItemFrame(in: tabBar, title: destination.title) {
+               let frame = TabBarSunlitWell.systemItemFrame(in: tabBar, index: destination.rawValue) {
                 element.accessibilityFrameInContainerSpace = frame
                 continue
             }

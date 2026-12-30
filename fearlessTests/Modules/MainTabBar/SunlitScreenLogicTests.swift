@@ -55,6 +55,113 @@ final class TabBarSunlitWellTests: XCTestCase {
             XCTAssertTrue(capsule.contains(well), "\(destination): \(well) outside \(capsule)")
         }
     }
+
+    /// iOS 25 and earlier: the well of the first and last tabs never sits on the capsule's rim, on any phone width.
+    func testOuterWellsKeepAGapToTheCapsuleRimOnEveryPhoneWidth() {
+        for width: CGFloat in [375, 390, 393, 402, 414, 430, 440, 951] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: 83)
+            let capsule = TabBarBackgroundView.capsuleFrame(in: bounds, bottomInset: 34)
+            let half = FWTabWellView.size.width / 2
+            let first = TabBarSunlitWell.wellCenter(in: bounds, bottomInset: 34, selectedIndex: 0)
+            let last = TabBarSunlitWell.wellCenter(
+                in: bounds, bottomInset: 34, selectedIndex: MainTabBarDestination.allCases.count - 1
+            )
+            let gap = TabBarBackgroundView.wellGap - 0.001
+            XCTAssertGreaterThanOrEqual(first.x - half - capsule.minX, gap, "\(width)")
+            XCTAssertGreaterThanOrEqual(capsule.maxX - last.x - half, gap, "\(width)")
+            XCTAssertGreaterThanOrEqual(capsule.minX, 0, "\(width)")
+            XCTAssertLessThanOrEqual(capsule.maxX, width, "\(width)")
+        }
+    }
+}
+
+/// Finding a tab's item among the system's own views, which carry no accessibility labels unless VoiceOver or another
+/// accessibility client runs.
+final class TabBarSystemItemTests: XCTestCase {
+    private final class Bar: UITabBar {
+        var shownItems: [UITabBarItem] = []
+        override var items: [UITabBarItem]? {
+            get { shownItems }
+            set { shownItems = newValue ?? [] }
+        }
+    }
+
+    private let frames = [
+        CGRect(x: 25, y: 4, width: 83, height: 54), CGRect(x: 88, y: 4, width: 83, height: 54),
+        CGRect(x: 151, y: 4, width: 91, height: 54)
+    ]
+
+    /// A bar whose system capsule draws its items twice, as iOS 26 does, `titles` from left to right.
+    private func bar(items: [String?], drawn titles: [String?], rightToLeft: Bool = false) -> UITabBar {
+        let bar = Bar(frame: CGRect(x: 0, y: 0, width: 402, height: 83))
+        bar.semanticContentAttribute = rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        bar.shownItems = items.map { UITabBarItem(title: $0, image: nil, selectedImage: nil) }
+        let capsule = UIView(frame: CGRect(x: 21, y: 0, width: 360, height: 62))
+        bar.addSubview(capsule)
+        for _ in 0 ..< 2 {
+            let row = UIView(frame: capsule.bounds)
+            capsule.addSubview(row)
+            for (title, frame) in zip(titles, frames) {
+                let control = UIControl(frame: frame.offsetBy(dx: -21, dy: 0))
+                let wrapper = UIView(frame: control.bounds)
+                let label = UILabel(frame: CGRect(x: 20, y: 33, width: 40, height: 14))
+                label.text = title
+                label.accessibilityLabel = nil
+                wrapper.addSubview(label)
+                control.addSubview(wrapper)
+                row.addSubview(control)
+            }
+        }
+        bar.addSubview(TabBarMiddleButton(frame: CGRect(x: 173, y: -28, width: 56, height: 56)))
+        return bar
+    }
+
+    func testTheItemIsFoundByItsShownTitle() {
+        let titles = ["Wallet", "Earn", "Settings"]
+        let bar = bar(items: titles, drawn: titles)
+        for index in titles.indices {
+            XCTAssertEqual(TabBarSunlitWell.systemItemFrame(in: bar, index: index), frames[index], titles[index])
+        }
+        XCTAssertNil(TabBarSunlitWell.systemItemFrame(in: bar, index: 3))
+    }
+
+    /// The system enlarges the item under a finger, just when the tab changes.
+    func testATouchedItemKeepsItsRestingFrame() throws {
+        let titles = ["Wallet", "Earn", "Settings"]
+        let bar = bar(items: titles, drawn: titles)
+        for row in try XCTUnwrap(bar.subviews.first { $0.bounds.width == 360 }).subviews {
+            row.subviews[1].transform = CGAffineTransform(scaleX: 1.16, y: 1.16)
+        }
+        for index in titles.indices {
+            XCTAssertEqual(TabBarSunlitWell.systemItemFrame(in: bar, index: index), frames[index], titles[index])
+        }
+    }
+
+    func testRightToLeftMirrorsTheRow() {
+        let titles = ["Wallet", "Earn", "Settings"]
+        let titled = bar(items: titles, drawn: titles.reversed(), rightToLeft: true)
+        // Without a title that settles it, the place in the row does.
+        let untitled = bar(items: titles, drawn: [nil, nil, nil], rightToLeft: true)
+        let repeated = bar(items: ["Tab", "Tab", "Tab"], drawn: ["Tab", "Tab", "Tab"], rightToLeft: true)
+        for index in titles.indices {
+            let expected = frames[titles.count - 1 - index]
+            XCTAssertEqual(TabBarSunlitWell.systemItemFrame(in: titled, index: index), expected, titles[index])
+            XCTAssertEqual(TabBarSunlitWell.systemItemFrame(in: untitled, index: index), expected, titles[index])
+            XCTAssertEqual(TabBarSunlitWell.systemItemFrame(in: repeated, index: index), expected, titles[index])
+        }
+    }
+
+    func testTheRowOrderSettlesMissingAndRepeatedTitles() {
+        for drawn: [String?] in [[nil, nil, nil], ["Tab", "Tab", "Tab"]] {
+            let bar = bar(items: drawn, drawn: drawn)
+            for index in frames.indices {
+                XCTAssertEqual(TabBarSunlitWell.systemItemFrame(in: bar, index: index), frames[index], "\(drawn) \(index)")
+            }
+        }
+        // Fewer drawn items than tabs and no matching title: no guess.
+        XCTAssertNil(TabBarSunlitWell.systemItemFrame(in: bar(items: ["A", "B", "C", "D"], drawn: ["X", "Y", "Z"]), index: 0))
+        XCTAssertNil(TabBarSunlitWell.systemItemFrame(in: Bar(frame: .zero), index: 0))
+    }
 }
 
 @MainActor
