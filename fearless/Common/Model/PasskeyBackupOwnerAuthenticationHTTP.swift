@@ -157,7 +157,7 @@ final class HTTPPasskeyOwnerAuthSource: PasskeyBackupOwnerAuthenticationSource {
                 "subject", "namespace", "userHandle", "expiresAt"
             ]),
                 object["kind"] == .string("authentication"),
-                object["rpId"] == .string(PasskeyBackupContract.PASSKEY_RP_ID),
+                object["rpId"] == .string(PasskeyBackupContract.passkeyRelyingPartyId),
                 object["platform"] == .string("ios"),
                 object["subject"] == .null,
                 object["namespace"] == .null,

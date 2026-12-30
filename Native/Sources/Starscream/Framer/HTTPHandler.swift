@@ -70,8 +70,12 @@ public struct HTTPWSHeader {
             let val = "permessage-deflate; client_max_window_bits; server_max_window_bits=15"
             req.setValue(val, forHTTPHeaderField: HTTPWSHeader.extensionName)
         }
-        let hostValue = req.allHTTPHeaderFields?[HTTPWSHeader.hostName] ?? "\(parts.host):\(parts.port)"
-        req.setValue(hostValue, forHTTPHeaderField: HTTPWSHeader.hostName)
+        // Some RPC proxies route by the exact Host value and reject the default port.
+        if req.value(forHTTPHeaderField: HTTPWSHeader.hostName) == nil {
+            let defaultPort = parts.isTLS ? 443 : 80
+            let host = parts.port == defaultPort ? parts.host : "\(parts.host):\(parts.port)"
+            req.setValue(host, forHTTPHeaderField: HTTPWSHeader.hostName)
+        }
         return req
     }
     

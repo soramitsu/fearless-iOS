@@ -12,28 +12,27 @@ enum PasskeyBackupKeyWrapperError: Error, Equatable {
 }
 
 /// Public authenticated context. A caller must obtain owner and epoch from the reviewed lifecycle authority.
+/// FPBKWRP2 records never store it: the reader rebuilds it, and the KEK and AAD bind it.
 struct PasskeyBackupKeyWrapperContext: Equatable, CustomStringConvertible, CustomDebugStringConvertible {
     let ownerSubject: String
     let credentialId: String
     let keyEpoch: Int64
-    let envelopeMetadata: PasskeyBackupEnvelopeMetadata
+    let envelopeMetadata: PasskeyBackupGenerationEnvelopeMetadata
 
     init(
         ownerSubject: String,
         credentialId: String,
         keyEpoch: Int64,
-        envelopeMetadata: PasskeyBackupEnvelopeMetadata
+        envelopeMetadata: PasskeyBackupGenerationEnvelopeMetadata
     ) throws {
-        let strings = [PasskeyBackupContract.PASSKEY_RP_ID, ownerSubject, envelopeMetadata.storageKey,
-                       envelopeMetadata.walletId, envelopeMetadata.accountName, credentialId]
+        let strings = [PasskeyBackupContract.passkeyRelyingPartyId, ownerSubject, envelopeMetadata.storageKey,
+                       envelopeMetadata.walletId, credentialId]
         guard ownerSubject.hasPrefix("owner:"), ownerSubject.utf8.count == 49,
               let owner = try? PasskeyBackupContract.decodeBase64URL(String(ownerSubject.dropFirst(6))),
               owner.count == 32,
-              credentialId.utf8.count <= 512,
-              let credential = try? PasskeyBackupContract.decodeBase64URL(credentialId),
-              (1 ... 384).contains(credential.count), keyEpoch >= 0,
+              Self.isCredentialId(credentialId), keyEpoch >= 0,
               strings.allSatisfy({ $0.utf8.count <= 4096 }),
-              57 + strings.reduce(0, { $0 + $1.utf8.count }) <= 4096 else {
+              53 + strings.reduce(0, { $0 + $1.utf8.count }) <= 4096 else {
             throw PasskeyBackupKeyWrapperError.invalidContext
         }
         self.ownerSubject = ownerSubject
@@ -45,12 +44,22 @@ struct PasskeyBackupKeyWrapperContext: Equatable, CustomStringConvertible, Custo
     var description: String { "PasskeyBackupKeyWrapperContext(<redacted>)" }
     var debugDescription: String { description }
 
-    /// Byte contract shared with Android. No locale, JSON serializer or host byte order participates.
+    /// The credential ID rule a wrapper context applies; checkable before any context exists.
+    static func isCredentialId(_ credentialId: String) -> Bool {
+        guard credentialId.utf8.count <= 512,
+              let credential = try? PasskeyBackupContract.decodeBase64URL(credentialId) else {
+            return false
+        }
+        return (1 ... 384).contains(credential.count)
+    }
+
+    /// FPBKWRAP2 byte contract shared with Android. No account name, locale, JSON serializer or host
+    /// byte order participates.
     func canonicalBytes() -> Data {
-        var data = Data("FPBKWRAP1".utf8)
-        Self.append(UInt32(1), to: &data)
-        for value in [PasskeyBackupContract.PASSKEY_RP_ID, ownerSubject, envelopeMetadata.storageKey,
-                      envelopeMetadata.walletId, envelopeMetadata.accountName] {
+        var data = Data("FPBKWRAP2".utf8)
+        Self.append(UInt32(2), to: &data)
+        for value in [PasskeyBackupContract.passkeyRelyingPartyId, ownerSubject, envelopeMetadata.storageKey,
+                      envelopeMetadata.walletId] {
             Self.append(value, to: &data)
         }
         Self.append(UInt64(envelopeMetadata.createdAtMillis), to: &data)
@@ -115,26 +124,27 @@ final class PasskeyBackupCredentialKeyWrapper {
         return salt
     }
 
-    /// Opaque canonical record; no PRF output or plaintext backup key is serialized.
+    static let recordBytes = 136
+
+    /// Canonical FPBKWRP2 record: salts, nonce and the sealed key, 136 bytes. Its context is never
+    /// stored; the reader rebuilds it, and the KEK and AAD bind it, so a wrong context fails unwrap.
     func encodeRecord(_ record: PasskeyBackupCredentialKeyWrapperRecord) -> Data {
-        let context = record.context.canonicalBytes()
-        return Self.recordHeader(contextLength: context.count) + context + record.prfSalt + record.hkdfSalt +
-            record.nonce + record.ciphertextAndTag
+        Self.recordHeader + record.prfSalt + record.hkdfSalt + record.nonce + record.ciphertextAndTag
+    }
+
+    /// Checks the record's layout alone; it needs no context because the record stores none.
+    func requireCanonicalRecord(_ encoded: Data) throws {
+        guard encoded.count == Self.recordBytes, encoded.prefix(Self.recordHeader.count) == Self.recordHeader else {
+            throw PasskeyBackupKeyWrapperError.invalidRecord
+        }
     }
 
     /// A verified owner/credential/backup manifest must supply expectedContext, never the untrusted record.
     func decodeRecord(
         _ encoded: Data, expectedContext: PasskeyBackupKeyWrapperContext
     ) throws -> PasskeyBackupCredentialKeyWrapperRecord {
-        let expected = expectedContext.canonicalBytes()
-        guard encoded.count == 140 + expected.count,
-              encoded.prefix(16) == Self.recordHeader(contextLength: expected.count) else {
-            throw PasskeyBackupKeyWrapperError.invalidRecord
-        }
-        guard encoded.dropFirst(16).prefix(expected.count) == expected else {
-            throw PasskeyBackupKeyWrapperError.contextMismatch
-        }
-        let payload = encoded.dropFirst(16 + expected.count)
+        try requireCanonicalRecord(encoded)
+        let payload = Data(encoded).dropFirst(Self.recordHeader.count)
         return try PasskeyBackupCredentialKeyWrapperRecord(
             context: expectedContext, prfSalt: Data(payload.prefix(32)),
             hkdfSalt: Data(payload.dropFirst(32).prefix(32)),
@@ -211,14 +221,14 @@ final class PasskeyBackupCredentialKeyWrapper {
         }
         return HKDF<SHA256>.deriveKey(
             inputKeyMaterial: SymmetricKey(data: prfOutput), salt: hkdfSalt,
-            info: Data("FPBK-PRF-KEK-v1".utf8) + context.canonicalBytes() + prfSalt, outputByteCount: 32
+            info: Data("FPBK-PRF-KEK-v2".utf8) + context.canonicalBytes() + prfSalt, outputByteCount: 32
         )
     }
 
     static func additionalAuthenticatedData(
         context: PasskeyBackupKeyWrapperContext, prfSalt: Data, hkdfSalt: Data
     ) -> Data {
-        Data("FPBK-WRAP-AAD-v1".utf8) + context.canonicalBytes() + prfSalt + hkdfSalt
+        Data("FPBK-WRAP-AAD-v2".utf8) + context.canonicalBytes() + prfSalt + hkdfSalt
     }
 
     static func secureRandomBytes(count: Int) throws -> Data {
@@ -232,12 +242,6 @@ final class PasskeyBackupCredentialKeyWrapper {
         return bytes
     }
 
-    private static func recordHeader(contextLength: Int) -> Data {
-        var header = Data("FPBKWRP1".utf8)
-        for value in [UInt32(1), UInt32(contextLength)] {
-            var bigEndian = value.bigEndian
-            withUnsafeBytes(of: &bigEndian) { header.append(contentsOf: $0) }
-        }
-        return header
-    }
+    /// ASCII "FPBKWRP2" then uint32(2).
+    private static let recordHeader = Data("FPBKWRP2".utf8) + Data([0, 0, 0, 2])
 }

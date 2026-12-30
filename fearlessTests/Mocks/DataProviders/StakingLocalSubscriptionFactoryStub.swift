@@ -188,11 +188,11 @@ final class StakingLocalSubscriptionFactoryStub: RelaychainStakingLocalSubscript
         AnySingleValueProvider(SingleValueProviderStub(item: totalReward))
     }
 
-    func getStashItemProvider(for address: AccountAddress) -> StreamableProvider<StashItem> {
+    func getStashItemProvider(for address: AccountAddress, chainId: String) -> StreamableProvider<StashItem> {
         let provider = SubstrateDataProviderFactory(
             facade: storageFacade,
             operationManager: OperationManager()
-        ).createStashItemProvider(for: address)
+        ).createStashItemProvider(for: address, chainId: chainId)
 
         // No-op persist; test provider is driven by upstream factory and doesn't require CoreData write
 

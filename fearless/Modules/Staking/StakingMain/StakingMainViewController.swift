@@ -59,6 +59,7 @@ final class StakingMainViewController: UIViewController, AdaptiveDesignable {
     var amountFormatterFactory: AssetBalanceFormatterFactoryProtocol?
 
     var keyboardHandler: FearlessKeyboardHandler?
+    private var keyboardBottomInset: CGFloat = 0
 
     // MARK: - UIViewController
 
@@ -360,8 +361,7 @@ final class StakingMainViewController: UIViewController, AdaptiveDesignable {
     private func changeActionButtonVisibility(_ isVisible: Bool) {
         var insets = scrollView.contentInset
         let bottomInset: CGFloat = isVisible ? 84 : 0
-        let currentInset = insets.bottom
-        insets.bottom = max(currentInset, bottomInset)
+        insets.bottom = max(keyboardBottomInset, bottomInset)
 
         scrollView.contentInset = insets
         actionButton.isHidden = !isVisible
@@ -516,29 +516,22 @@ extension StakingMainViewController: KeyboardViewAdoptable {
     func offsetFromKeyboardWithInset(_: CGFloat) -> CGFloat { 0 }
 
     func updateWhileKeyboardFrameChanging(_ frame: CGRect) {
-        if let responder = view.firstResponder {
-            var inset = scrollView.contentInset
-            var responderFrame: CGRect
-            responderFrame = responder.convert(responder.frame, to: scrollView)
-
-            if frame.height == 0 {
-                inset.bottom = 0
-                scrollView.contentInset = inset
-                actionButton.snp.updateConstraints { make in
-                    make.bottom.equalTo(view.safeAreaLayoutGuide).inset(UIConstants.bigOffset)
-                }
-            } else {
-                inset.bottom = frame.height
-                scrollView.contentInset = inset
-                actionButton.snp.updateConstraints { make in
-                    make.bottom.equalTo(view.safeAreaLayoutGuide)
-                        .inset(frame.height - UIConstants.accessoryBarHeight - UIConstants.bigOffset)
-                }
+        keyboardBottomInset = frame.height
+        let responder = view.firstResponder
+        if frame.height == 0 || responder != nil {
+            let bottomInset = frame.height == 0
+                ? UIConstants.bigOffset
+                : frame.height - UIConstants.accessoryBarHeight - UIConstants.bigOffset
+            actionButton.snp.updateConstraints { make in
+                make.bottom.equalTo(view.safeAreaLayoutGuide).inset(bottomInset)
             }
+        }
+        changeActionButtonVisibility(!actionButton.isHidden)
+        if let responder = responder {
+            let responderFrame = responder.convert(responder.bounds, to: scrollView)
             scrollView.scrollRectToVisible(responderFrame, animated: true)
         }
 
-        changeActionButtonVisibility(!actionButton.isHidden)
         UIView.animate(withDuration: Constants.keyboardAnimateDuration) {
             self.view.layoutIfNeeded()
         }

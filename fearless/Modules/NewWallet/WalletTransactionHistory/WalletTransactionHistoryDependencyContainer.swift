@@ -32,7 +32,8 @@ final class WalletTransactionHistoryDependencyContainer: WalletTransactionHistor
         guard
             let operationFactory = HistoryOperationFactoriesAssembly.createOperationFactory(
                 chain: chainAsset.chain,
-                txStorage: AnyDataProviderRepository(txStorage)
+                txStorage: AnyDataProviderRepository(txStorage),
+                wallet: selectedAccount
             )
         else {
             throw WalletTransactionHistoryDependencyContainerError.unsupported
@@ -49,11 +50,12 @@ final class WalletTransactionHistoryDependencyContainer: WalletTransactionHistor
         }.reduce([], +)
 
         if let address = UniversalWalletAccountAddressResolver.address(for: chainAsset.chain, wallet: selectedAccount) {
+            let cacheId = (operationFactory as? BitcoinHistoryOperationFactory)?.cacheIdentifier ?? address
             dataProvider = try? dataProviderFactory.createDataProvider(
                 for: address,
                 asset: chainAsset.asset,
                 chain: chainAsset.chain,
-                targetIdentifier: "wallet.transaction.history.\(address).\(chainAsset.chainAssetId)",
+                targetIdentifier: "wallet.transaction.history.\(cacheId).\(chainAsset.chainAssetId)",
                 filters: filters
             )
         }

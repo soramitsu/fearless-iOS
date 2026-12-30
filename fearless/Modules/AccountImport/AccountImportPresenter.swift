@@ -232,19 +232,13 @@ private extension AccountImportPresenter {
         // (`UniversalRootRecoveryOperation`): no raw seed, JSON or derivation options.
         return isDedicatedBitcoinChainFlow ||
             UniversalWalletRegistry.solanaNetwork(for: model.chain.chainId) != nil ||
-            UniversalWalletChainAccountSupport.chainId(
-                model.chain.chainId,
-                matches: UniversalWalletRegistry.taira.chainId
-            )
+            UniversalWalletRegistry.irohaNetwork(for: model.chain.chainId) != nil
     }
 
     var dedicatedUniversalCryptoType: CryptoType {
         guard case let .chain(model) = flow,
               UniversalWalletRegistry.solanaNetwork(for: model.chain.chainId) != nil ||
-              UniversalWalletChainAccountSupport.chainId(
-                  model.chain.chainId,
-                  matches: UniversalWalletRegistry.taira.chainId
-              ) else {
+              UniversalWalletRegistry.irohaNetwork(for: model.chain.chainId) != nil else {
             return .ecdsa
         }
 
@@ -257,6 +251,10 @@ private extension AccountImportPresenter {
     ) {
         guard let selectedSourceType = selectedSourceType else {
             return
+        }
+
+        if let cryptoType = preferredData?.cryptoType {
+            selectedCryptoType = cryptoType
         }
 
         switch flow {
@@ -1082,7 +1080,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
                 selectedSourceType: data.selectedSourceType,
                 source: data.source,
                 username: data.username,
-                ethereumDerivationPath: data.ethereumDerivationPath,
+                ethereumDerivationPath: "",
                 substrateDerivationPath: data.substrateDerivationPath,
                 selectedCryptoType: data.selectedCryptoType,
                 password: data.password
@@ -1369,14 +1367,19 @@ extension AccountImportPresenter: Localizable {
             sourceViewModel = localized
             view.setSource(viewModel: localized)
         }
-        applyCryptoTypeViewModel(preservingSelectability: true)
+        if selectedSourceType != .legacyTonMnemonic, !isDedicatedUniversalChainFlow {
+            applyCryptoTypeViewModel(preservingSelectability: true)
+        }
     }
 }
 
 extension AccountImportPresenter: UIDocumentPickerDelegate {
     func documentPicker(_: UIDocumentPickerViewController, didPickDocumentAt url: URL) {
-        guard let jsonData = try? Data(contentsOf: url, options: .dataReadingMapped),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
+        // The picker hands over a copy in the app's temporary directory; read it fully,
+        // then remove it so no keystore stays on disk.
+        let jsonData = try? Data(contentsOf: url)
+        SensitiveExportFiles.removePickedCopy(url)
+        guard let jsonData, let jsonString = String(data: jsonData, encoding: .utf8) else {
             showInvalidJsonAlert()
             return
         }

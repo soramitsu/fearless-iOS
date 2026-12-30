@@ -1,6 +1,5 @@
 import Foundation
 import SSFModels
-import SoraKeystore
 
 protocol AddressBookViewModelFactoryProtocol {
     func buildCellViewModels(
@@ -17,20 +16,6 @@ struct ContactsTableSectionModel {
 }
 
 final class AddressBookViewModelFactory: AddressBookViewModelFactoryProtocol {
-    private let accountScoreFetcher: AccountStatisticsFetching
-    private let chain: ChainModel
-    private let settings: SettingsManagerProtocol
-
-    init(
-        accountScoreFetcher: AccountStatisticsFetching,
-        chain: ChainModel,
-        settings: SettingsManagerProtocol
-    ) {
-        self.accountScoreFetcher = accountScoreFetcher
-        self.chain = chain
-        self.settings = settings
-    }
-
     func buildCellViewModels(
         savedContacts: [Contact],
         recentContacts: [ContactType],
@@ -38,54 +23,31 @@ final class AddressBookViewModelFactory: AddressBookViewModelFactoryProtocol {
         locale: Locale
     ) -> [ContactsTableSectionModel] {
         let recentContactsViewModels = recentContacts.map { contactType in
-
-            let accountScoreViewModel = AccountScoreViewModel(
-                fetcher: accountScoreFetcher,
-                address: contactType.address,
-                chain: chain,
-                settings: settings,
-                eventCenter: EventCenter.shared,
-                logger: Logger.shared
-            )
-
-            return ContactTableCellModel(
-                contactType: contactType,
-                delegate: cellsDelegate,
-                accountScoreViewModel: accountScoreViewModel
-            )
+            ContactTableCellModel(contactType: contactType, delegate: cellsDelegate)
         }
         let recentContactsSection = ContactsTableSectionModel(
             name: R.string.localizable.contactsRecent(preferredLanguages: locale.rLanguages),
             cellViewModels: recentContactsViewModels
         )
 
-        let contactsFirstLetters: [Character] = Array(Set(savedContacts
-                .sorted { $0.name < $1.name }
-                .compactMap { contact in
-                    contact.name.first
-                }
-        ))
-        let savedContactsSections: [ContactsTableSectionModel] = contactsFirstLetters.map { firstLetter in
-            let contacts = savedContacts.filter { contact in
-                contact.name.first?.lowercased() == firstLetter.lowercased()
-            }
+        let sortedContacts = savedContacts.sorted {
+            let lhs = $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rhs = $1.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let order = lhs.compare(rhs, options: .caseInsensitive, locale: locale)
+            return order == .orderedSame ? $0.address < $1.address : order == .orderedAscending
+        }
+        let grouped = Dictionary(grouping: sortedContacts) { contact in
+            let name = contact.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.first.map { String($0).uppercased(with: locale) } ?? "#"
+        }
+        let initials = grouped.keys.sorted { $0.compare($1, locale: locale) == .orderedAscending }
+        let savedContactsSections = initials.map { initial in
+            let contacts = grouped[initial] ?? []
             let cellModels = contacts.map { contact in
-                let accountScoreViewModel = AccountScoreViewModel(
-                    fetcher: accountScoreFetcher,
-                    address: contact.address,
-                    chain: chain,
-                    settings: settings,
-                    eventCenter: EventCenter.shared,
-                    logger: Logger.shared
-                )
-
-                return ContactTableCellModel(contactType: .saved(contact), delegate: cellsDelegate, accountScoreViewModel: accountScoreViewModel)
+                ContactTableCellModel(contactType: .saved(contact), delegate: cellsDelegate)
             }
-            return ContactsTableSectionModel(name: String(firstLetter), cellViewModels: cellModels)
+            return ContactsTableSectionModel(name: initial, cellViewModels: cellModels)
         }
-        if savedContacts.isEmpty, recentContacts.isEmpty {
-            return []
-        }
-        return ([recentContactsSection] + savedContactsSections).filter { $0.cellViewModels.isNotEmpty }
+        return recentContacts.isEmpty ? savedContactsSections : [recentContactsSection] + savedContactsSections
     }
 }

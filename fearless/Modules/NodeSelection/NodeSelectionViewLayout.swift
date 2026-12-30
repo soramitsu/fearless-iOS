@@ -22,7 +22,7 @@ final class NodeSelectionViewLayout: UIView {
 
     let tableView: UITableView = {
         let view = UITableView()
-        view.backgroundColor = .black
+        view.backgroundColor = R.color.colorBlack()
         return view
     }()
 
@@ -56,7 +56,7 @@ final class NodeSelectionViewLayout: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        backgroundColor = .black
+        backgroundColor = R.color.colorBlack()
 
         setupLayout()
         applyLocalization()

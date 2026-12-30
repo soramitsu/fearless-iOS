@@ -116,23 +116,32 @@ extension AccountFetching {
         operation.completionBlock = {
             DispatchQueue.main.async {
                 if let result = operation.result {
-                    guard let accounts = try? result.get() else {
-                        closure(.failure(ChainAccountFetchingError.accountNotExists))
+                    let accounts: [MetaAccountModel]
+                    switch result {
+                    case let .success(value): accounts = value
+                    case let .failure(error):
+                        closure(.failure(error))
                         return
                     }
 
+                    // Answer once: with the wallet that owns the address, or with accountNotExists when none does.
                     for meta in accounts {
+                        var match: Result<ChainAccountResponse?, Error>?
                         let found = fetchChainAccountFor(
                             meta: meta,
                             chain: chain,
-                            address: address,
-                            closure: closure
-                        )
+                            address: address
+                        ) { result in
+                            match = result
+                        }
 
-                        if found {
+                        if found, let match = match {
+                            closure(match)
                             return
                         }
                     }
+
+                    closure(.failure(ChainAccountFetchingError.accountNotExists))
                 } else {
                     closure(.failure(BaseOperationError.parentOperationCancelled))
                 }
@@ -152,8 +161,11 @@ extension AccountFetching {
         operation.completionBlock = {
             DispatchQueue.main.async {
                 if let result = operation.result {
-                    guard let accounts = try? result.get() else {
-                        closure(.failure(ChainAccountFetchingError.accountNotExists))
+                    let accounts: [MetaAccountModel]
+                    switch result {
+                    case let .success(value): accounts = value
+                    case let .failure(error):
+                        closure(.failure(error))
                         return
                     }
 
@@ -214,8 +226,11 @@ extension AccountFetching {
         operation.completionBlock = {
             DispatchQueue.main.async {
                 if let result = operation.result {
-                    guard let accounts = try? result.get() else {
-                        closure(.failure(ChainAccountFetchingError.accountNotExists))
+                    let accounts: [MetaAccountModel]
+                    switch result {
+                    case let .success(value): accounts = value
+                    case let .failure(error):
+                        closure(.failure(error))
                         return
                     }
 

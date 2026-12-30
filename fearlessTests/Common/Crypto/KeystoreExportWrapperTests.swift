@@ -46,6 +46,28 @@ final class KeystoreExportWrapperTests: XCTestCase {
         XCTAssertEqual(try fixture.keystore.fetchKey(for: fixture.tag), fixture.secret)
     }
 
+    /// A file made of a key that does not open the account would look like a backup and restore nothing.
+    func testKeyOfAnotherAccountIsNeverExported() throws {
+        let fixtures = try [
+            makeFixture(cryptoType: .sr25519), makeFixture(cryptoType: .ed25519), makeFixture(cryptoType: .ecdsa),
+            makeFixture(cryptoType: .ecdsa, ethereum: true),
+            makeFixture(cryptoType: .sr25519, chainSpecific: true),
+            makeFixture(cryptoType: .ecdsa, ethereum: true, chainSpecific: true)
+        ]
+        for fixture in fixtures {
+            let foreign: Data = fixture.account.cryptoType == .sr25519
+                ? try SNKeyFactory().createKeypair(fromSeed: Data(repeating: 7, count: 32)).privateKey().rawData()
+                : Data(repeating: 7, count: 32)
+            try fixture.keystore.saveKey(foreign, with: fixture.tag)
+            XCTAssertThrowsError(try export(fixture)) { error in
+                guard case KeystoreExportWrapperError.keyDoesNotMatchAccount = error else {
+                    return XCTFail("\(error)")
+                }
+            }
+            XCTAssertEqual(try fixture.keystore.fetchKey(for: fixture.tag), foreign)
+        }
+    }
+
     func testExportRequiresCorrectPasswordAndRejectsTamperedCiphertext() throws {
         let fixture = try makeFixture(cryptoType: .ed25519)
         let exported = try export(fixture)

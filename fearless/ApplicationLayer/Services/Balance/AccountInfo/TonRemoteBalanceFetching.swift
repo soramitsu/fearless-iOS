@@ -15,15 +15,18 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
     private let chainRegistry: ChainRegistryProtocol
     private let repositoryWrapper: BalanceRepositoryCacheWrapper
     private let jettonInjector: TonJettonInjector
+    private let sessionConfiguration: URLSessionConfiguration?
 
     init(
         chainRegistry: ChainRegistryProtocol,
         repositoryWrapper: BalanceRepositoryCacheWrapper,
-        jettonInjector: TonJettonInjector
+        jettonInjector: TonJettonInjector,
+        sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.chainRegistry = chainRegistry
         self.repositoryWrapper = repositoryWrapper
         self.jettonInjector = jettonInjector
+        self.sessionConfiguration = sessionConfiguration
     }
 
     func fetchAccountInfos(
@@ -33,7 +36,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         guard let accountId = wallet.fetch(for: chain.accountRequest())?.accountId else {
             throw TonRemoteBalanceFetchingError.missingAccount
         }
-        let address = try accountId.asTonAddress().toRaw()
+        let address = try Self.rawAddress(accountId, chain: chain, wallet: wallet)
 
         let chainAssets = chain.chainAssets.divide { chainAsset in
             chainAsset.chainAssetType.tonAssetType == .normal
@@ -78,7 +81,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         guard let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
             throw TonRemoteBalanceFetchingError.missingAccount
         }
-        let address = try accountId.asTonAddress().toRaw()
+        let address = try Self.rawAddress(accountId, chain: chainAsset.chain, wallet: wallet)
 
         let accountInfo: AccountInfo?
         switch chainAsset.chainAssetType.tonAssetType {
@@ -131,7 +134,8 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
             throw TonRemoteBalanceFetchingError.missingAccount
         }
 
-        let address = try accountId.asTonAddress().toFriendly().toString()
+        let owner = try Self.rawAddress(accountId, chain: normal.chain, wallet: wallet)
+        let address = try TonSwift.Address.parse(raw: owner).toString(testOnly: Self.isTestnet(normal.chain), bounceable: false)
         let chainAccountInfos = try await getChainAccountInfos(
             address: address,
             currency: wallet.selectedCurrency,
@@ -163,12 +167,26 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         return union
     }
 
+    private static func rawAddress(_ id: Data, chain: ChainModel, wallet: MetaAccountModel) throws -> String {
+        // Universal wallets persist the Ed25519 key as their account id. TonAPI needs the contract hash.
+        if let response = wallet.fetch(for: chain.accountRequest()), response.isChainAccount,
+           id == response.publicKey {
+            return try TonAddressCodec.v4R2AccountHash(publicKey: response.publicKey).asTonAddress().toRaw()
+        }
+        return try id.asTonAddress().toRaw()
+    }
+
+    private static func isTestnet(_ chain: ChainModel) -> Bool {
+        UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: TonChainSelection.testnetChainId)
+    }
+
     private func getTonRates(
         currency: Currency,
         chain: ChainModel
     ) async throws -> [String: Components.Schemas.TokenRates] {
+        guard !Self.isTestnet(chain) else { return [:] }
         let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient()
+        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
         let response = try await tonAPIClient.getRates(
             query: .init(tokens: "TON", currencies: currency.id.uppercased())
@@ -242,12 +260,15 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         chain: ChainModel
     ) async throws -> AccountInfo {
         let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient()
+        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
         async let response = try tonAPIClient.getAccount(.init(path: .init(account_id: address)))
         async let rates = try getTonRates(currency: currency, chain: chain)
 
         let account = try TonAccount(account: try await response.ok.body.json)
+        guard account.address == (try TonSwift.Address.parse(address)) else {
+            throw TonRemoteBalanceFetchingError.balanceError
+        }
         let stringBalance = String(account.balance)
         guard let balance = BigUInt(string: stringBalance) else {
             throw TonRemoteBalanceFetchingError.balanceError
@@ -270,7 +291,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         chain: ChainModel
     ) async throws -> [TonJettonBalance] {
         let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient()
+        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
         let response = try await tonAPIClient.getAccountJettonsBalances(
             path: .init(account_id: address),
@@ -286,7 +307,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
             let walletAddress = try TonSwift.Address.parse(jetton.wallet_address.address)
             let jettonInfo = try TonJettonInfo(jettonPreview: jetton.jetton)
             let jettonItem = TonJettonItem(jettonInfo: jettonInfo, walletAddress: walletAddress)
-            let rates = mapJettonRates(rates: jetton.price, currency: currency)
+            let rates = Self.isTestnet(chain) ? [] : mapJettonRates(rates: jetton.price, currency: currency)
             return TonJettonBalance(
                 item: jettonItem,
                 quantity: quantity,
@@ -346,10 +367,11 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         rates: Components.Schemas.TokenRates?,
         currency: Currency
     ) -> [PriceData] {
-        guard let price = rates?.prices?.additionalProperties.first?.value else {
+        let currencyKey = currency.id.uppercased()
+        guard let price = rates?.prices?.additionalProperties[currencyKey] else {
             return []
         }
-        let fiatDayChangeString = rates?.diff_24h?.additionalProperties.first?.value
+        let fiatDayChangeString = rates?.diff_24h?.additionalProperties[currencyKey]
         let fiatDayChangeDecimal = Self.parseFiatDayChangePercent(fiatDayChangeString)
         let priceData = PriceData(
             currencyId: currency.id,

@@ -177,6 +177,11 @@ extension StakingBalanceRelaychainViewModelState: StakingBalanceRelaychainStrate
             countdownTimer.start(with: eraCountdown.timeIntervalTillNextActiveEraStart(), runLoop: .main, mode: .common)
         case .failure:
             eraCountdown = nil
+            if case .stopped = countdownTimer.state {
+                stateListener?.modelStateDidChanged(viewModelState: self)
+            } else {
+                countdownTimer.stop()
+            }
         }
     }
 }

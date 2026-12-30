@@ -42,6 +42,8 @@ final class AssetNetworksPresenter {
     // MARK: - Private methods
 
     private func provideViewModel() {
+        guard let view = view else { return }
+
         let viewModels = viewModelFactory.buildViewModels(
             chainAssets: chainAssets,
             accountInfos: accountInfos,
@@ -53,8 +55,9 @@ final class AssetNetworksPresenter {
             chainSettings: chainSettings
         )
 
-        DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceive(viewModels: viewModels)
+        DispatchQueue.main.async { [weak self, weak view] in
+            guard let self = self, let view = view, self.view === view else { return }
+            view.didReceive(viewModels: viewModels)
         }
     }
 }
@@ -113,6 +116,7 @@ extension AssetNetworksPresenter: AssetNetworksViewOutput {
 extension AssetNetworksPresenter: AssetNetworksInteractorOutput {
     func didReceiveChainAssets(_ chainAssets: [ChainAsset]) {
         self.chainAssets = chainAssets
+        provideViewModel()
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {
@@ -151,7 +155,9 @@ extension AssetNetworksPresenter: AssetNetworksInteractorOutput {
 // MARK: - Localizable
 
 extension AssetNetworksPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        provideViewModel()
+    }
 }
 
 extension AssetNetworksPresenter: AssetNetworksModuleInput {}

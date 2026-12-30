@@ -157,6 +157,8 @@ class ModalPickerViewController<C: UITableViewCell & ModalPickerCellProtocol, T>
     // MARK: Table View Delegate
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        guard indexPath.section == 0, viewModels.indices.contains(indexPath.row) else { return }
+
         tableView.deselectRow(at: indexPath, animated: true)
 
         if var oldCell = tableView.cellForRow(at: IndexPath(row: selectedIndex, section: 0)) as? C {
@@ -164,7 +166,7 @@ class ModalPickerViewController<C: UITableViewCell & ModalPickerCellProtocol, T>
         }
 
         if var newCell = tableView.cellForRow(at: indexPath) as? C {
-            newCell.checkmarked = true
+            newCell.checkmarked = showSelection
         }
 
         selectedIndex = indexPath.row

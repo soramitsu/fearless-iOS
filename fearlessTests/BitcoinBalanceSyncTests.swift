@@ -266,6 +266,26 @@ final class BitcoinBalanceSyncTests: XCTestCase {
         XCTAssertEqual(limited.calls, 1, "The second call is held back by the service's Retry-After")
     }
 
+    func testRevokingRecoveryDiscardsEvenAnUncooperativeInFlightScan() async throws {
+        let cache = BitcoinWalletBalanceCache()
+        let started = expectation(description: "Old scan started")
+        let previous = Task {
+            try await cache.value(for: Self.cacheKey) {
+                started.fulfill()
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                return Self.syncResult(totalSats: 42)
+            }
+        }
+        await fulfillment(of: [started], timeout: 10)
+        await cache.invalidate(walletId: "wallet")
+        do {
+            _ = try await previous.value
+            XCTFail("A cancelled scan returned the previous recovery balance")
+        } catch is CancellationError {}
+        let fresh = try await cache.value(for: Self.cacheKey) { Self.syncResult(totalSats: 7) }
+        XCTAssertEqual(fresh.totalSats, 7)
+    }
+
     func testOfflineScanIsRetriedOnTheNextRefresh() async throws {
         let cache = BitcoinWalletBalanceCache()
         let offline = CountingLoader(error: URLError(.notConnectedToInternet))

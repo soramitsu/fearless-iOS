@@ -35,8 +35,8 @@ final class WalletBalanceTotalsTests: XCTestCase {
 
     func testHeaderTotalExcludesExplicitHidden() throws {
         let chain = makeChain(name: "Alpha")
-        let visible = makeChainAsset(chain: chain, symbol: "VIS", price: 2)
-        let hidden = makeChainAsset(chain: chain, symbol: "HID", price: 5)
+        let visible = makeChainAsset(chain: chain, symbol: "VIS", price: 2, change: -100)
+        let hidden = makeChainAsset(chain: chain, symbol: "HID", price: 5, change: -150)
         let wallet = AccountGenerator.generateMetaAccount()
         let accountInfos = balances(wallet: wallet, [visible: (10, 0, 0), hidden: (4, 0, 0)])
         hide(hidden, in: wallet)
@@ -47,6 +47,8 @@ final class WalletBalanceTotalsTests: XCTestCase {
         XCTAssertEqual(balance.totalFiatValue, 40, "wallet management still counts the hidden holding")
         XCTAssertEqual(balance.exclusions.hiddenCount, 1)
         XCTAssertEqual(balance.exclusions.hiddenFiat, 20)
+        XCTAssertEqual(balance.dayChangeValue, 0)
+        XCTAssertEqual(balance.totalDayChangePercent, 0)
         XCTAssertEqual(balance.allHoldingsCaption, PortfolioTestCopy.text("portfolio.balance.incl_hidden"))
     }
 
@@ -420,8 +422,7 @@ final class WalletBalanceTotalsTests: XCTestCase {
         let balances = try XCTUnwrap(WalletBalanceBuilder().buildBalance(for: accountInfos, [wallet], [hidden]))
 
         let cards = WalletsManagmentViewModelFactory(
-            assetBalanceFormatterFactory: AssetBalanceFormatterFactory(),
-            accountScoreFetcher: AccountStatisticsFetchingStub()
+            assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
         ).buildViewModel(
             viewType: .wallets,
             from: [ManagedMetaAccountModel(info: wallet)],
@@ -535,6 +536,28 @@ final class WalletBalanceTotalsTests: XCTestCase {
 
         XCTAssertEqual(viewModel.exclusions.map(\.kind), [.hiddenAssets])
         XCTAssertNil(viewModel.hiddenFundsNotice)
+    }
+}
+
+extension WalletBalanceTotalsTests {
+    func testDailyChangesUsePriorValuesForEachHoldingAndWallet() throws {
+        let chain = makeChain(name: "Daily change")
+        let gain = makeChainAsset(chain: chain, symbol: "UP", price: 20, change: 100)
+        let loss = makeChainAsset(chain: chain, symbol: "DOWN", price: 5, change: -50)
+        let wallet = AccountGenerator.generateMetaAccount()
+        let infos = balances(wallet: wallet, [gain: (10, 0, 0), loss: (10, 0, 0)])
+        let all = try header(wallet, [gain, loss], infos)
+        XCTAssertEqual(all.dayChangeValue, 50)
+        XCTAssertEqual(all.dayChangePercent, Decimal(1) / 4)
+        XCTAssertEqual(try header(wallet, [], [:]).dayChangePercent, 0)
+
+        hide(gain, in: wallet)
+        let value = try header(wallet, [gain, loss], infos)
+        XCTAssertEqual(value.dayChangeValue, -50)
+        XCTAssertEqual(value.dayChangePercent, Decimal(-1) / 2)
+        XCTAssertEqual(value.exclusions.hiddenDayChange, 100)
+        XCTAssertEqual(value.totalDayChangeValue, 50)
+        XCTAssertEqual(value.totalDayChangePercent, Decimal(1) / 4)
     }
 }
 
@@ -676,6 +699,7 @@ private extension WalletBalanceTotalsTests {
         chain: ChainModel,
         symbol: String,
         price: Decimal? = nil,
+        change: Decimal? = nil,
         isUtility: Bool = false,
         isNative: Bool = false
     ) -> ChainAsset {
@@ -687,7 +711,7 @@ private extension WalletBalanceTotalsTests {
             precision: 0,
             icon: nil,
             price: price,
-            fiatDayChange: nil,
+            fiatDayChange: change,
             currencyId: id,
             existentialDeposit: nil,
             color: nil,
@@ -708,7 +732,7 @@ private extension WalletBalanceTotalsTests {
                     currencyId: Currency.defaultCurrency().id,
                     priceId: priceId,
                     price: NSDecimalNumber(decimal: price).stringValue,
-                    fiatDayChange: nil,
+                    fiatDayChange: change,
                     coingeckoPriceId: asset.coingeckoPriceId
                 )
             ])
@@ -972,17 +996,5 @@ enum PortfolioTestCopy {
 
     static func text(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: NSLocalizedString(key, comment: ""), arguments: arguments)
-    }
-}
-
-private final class AccountStatisticsFetchingStub: AccountStatisticsFetching {
-    func subscribeForStatistics(
-        address _: String
-    ) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
-        AsyncThrowingStream { $0.finish() }
-    }
-
-    func fetchStatistics(address _: String) async throws -> AccountStatisticsResponse? {
-        nil
     }
 }

@@ -45,9 +45,20 @@
         return nil;
     }
 
+    // The native derivation returns a zeroed keypair for invalid input, so refuse it here.
+    NSData *parentData = parent.rawData;
+
+    if (!sr25519_keypair_is_valid(parentData.bytes, parentData.length)) {
+        if (error) {
+            *error = [[self class] createInvalidKeypairError];
+        }
+
+        return nil;
+    }
+
     uint8_t keypair[SR25519_KEYPAIR_SIZE];
 
-    sr25519_derive_keypair_hard(keypair, parent.rawData.bytes, chaincode.bytes);
+    sr25519_derive_keypair_hard(keypair, parentData.bytes, chaincode.bytes);
 
     NSData *keypairData = [NSData dataWithBytes:keypair length:SR25519_KEYPAIR_SIZE];
 
@@ -65,9 +76,20 @@
         return nil;
     }
 
+    // The native derivation returns a zeroed keypair for invalid input, so refuse it here.
+    NSData *parentData = parent.rawData;
+
+    if (!sr25519_keypair_is_valid(parentData.bytes, parentData.length)) {
+        if (error) {
+            *error = [[self class] createInvalidKeypairError];
+        }
+
+        return nil;
+    }
+
     uint8_t keypair[SR25519_KEYPAIR_SIZE];
 
-    sr25519_derive_keypair_soft(keypair, parent.rawData.bytes, chaincode.bytes);
+    sr25519_derive_keypair_soft(keypair, parentData.bytes, chaincode.bytes);
 
     NSData *keypairData = [NSData dataWithBytes:keypair length:SR25519_KEYPAIR_SIZE];
 
@@ -85,11 +107,22 @@
         return nil;
     }
 
+    // SNPublicKey accepts any 32 bytes, so check that the parent is a valid point.
+    NSData *parentData = parentPublicKey.rawData;
+
+    if (!sr25519_public_key_is_valid(parentData.bytes, parentData.length)) {
+        if (error) {
+            *error = [[self class] createInvalidPublicKeyError];
+        }
+
+        return nil;
+    }
+
     uint8_t publicKeyBytes[SR25519_PUBLIC_SIZE];
 
-    sr25519_derive_public_soft(publicKeyBytes, parentPublicKey.rawData.bytes, chaincode.bytes);
+    sr25519_derive_public_soft(publicKeyBytes, parentData.bytes, chaincode.bytes);
 
-    NSData *publicKeyData = [NSData dataWithBytes:publicKeyBytes length:SR25519_KEYPAIR_SIZE];
+    NSData *publicKeyData = [NSData dataWithBytes:publicKeyBytes length:SR25519_PUBLIC_SIZE];
 
     return [[SNPublicKey alloc] initWithRawData:publicKeyData error:error];
 }
@@ -100,6 +133,18 @@
     return [NSError errorWithDomain:NSStringFromClass([self class])
                                code:SNKeyFactoryErrorInvalidChaincode
                            userInfo:@{NSLocalizedDescriptionKey: message}];
+}
+
++ (nonnull NSError*)createInvalidKeypairError {
+    return [NSError errorWithDomain:NSStringFromClass([self class])
+                               code:SNKeyFactoryErrorInvalidKeypair
+                           userInfo:@{NSLocalizedDescriptionKey: @"Invalid SR25519 parent keypair"}];
+}
+
++ (nonnull NSError*)createInvalidPublicKeyError {
+    return [NSError errorWithDomain:NSStringFromClass([self class])
+                               code:SNKeyFactoryErrorInvalidPublicKey
+                           userInfo:@{NSLocalizedDescriptionKey: @"Invalid SR25519 parent public key"}];
 }
 
 @end

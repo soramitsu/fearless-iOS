@@ -27,11 +27,11 @@ extension UIImage {
 
         let url = URL(fileURLWithPath: path)
         let data = try? Data(contentsOf: url)
-        guard let d = data else {
+        guard let imageData = data else {
             return nil
         }
 
-        return makeGIFFromData(data: d, repeatCount: repeatCount)
+        return makeGIFFromData(data: imageData, repeatCount: repeatCount)
     }
 
     class func makeGIFFromData(data: Data, repeatCount: Int = 0) -> GIF? {
@@ -43,13 +43,13 @@ extension UIImage {
         var images = [UIImage]()
         var duration = 0.0
 
-        for i in 0 ..< count {
-            if let cgImage = CGImageSourceCreateImageAtIndex(source, i, nil) {
+        for frameIndex in 0 ..< count {
+            if let cgImage = CGImageSourceCreateImageAtIndex(source, frameIndex, nil) {
                 let image = UIImage(cgImage: cgImage)
                 images.append(image)
 
                 let delaySeconds = UIImage.delayForImageAtIndex(
-                    Int(i),
+                    Int(frameIndex),
                     source: source
                 )
                 duration += delaySeconds

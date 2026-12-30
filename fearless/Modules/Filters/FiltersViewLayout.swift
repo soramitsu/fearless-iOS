@@ -87,8 +87,21 @@ final class FiltersViewLayout: UIView {
     func bind(viewModel: FiltersViewModel) {
         switch viewModel.mode {
         case .multiSelection:
+            resetButton.isHidden = false
+            navigationBar.setRightViews([resetButton])
             addApplyButtonIfNeeded()
         case .singleSelection:
+            if applyButton.superview != nil {
+                applyButton.snp.removeConstraints()
+                applyButton.removeFromSuperview()
+                frame.size.height = max(0, frame.height - UIConstants.actionHeight - UIConstants.hugeOffset)
+                tableView.snp.remakeConstraints { make in
+                    make.top.equalTo(navigationBar.snp.bottom).offset(UIConstants.defaultOffset)
+                    make.width.equalToSuperview()
+                    make.centerX.equalToSuperview()
+                    make.bottom.equalToSuperview().inset(UIConstants.hugeOffset)
+                }
+            }
             resetButton.isHidden = true
             navigationBar.setRightViews([navigationBar.backButton])
         }

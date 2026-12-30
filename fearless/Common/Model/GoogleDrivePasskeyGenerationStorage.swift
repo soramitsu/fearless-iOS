@@ -115,8 +115,10 @@ final class GoogleDrivePasskeyGenerationStorage {
 
     /// Expected context/digest must come from authenticated owner state or a durable local journal.
     /// nil observes a 404 only; it never permits abandoning, recreating or deleting a candidate.
+    /// `expectedWallet` comes from the same authenticated state; the file names no wallet.
     func readCandidate(
-        fileID: String, expectedContext: PasskeyBackupGenerationV1.Context, expectedSha256: String
+        fileID: String, expectedContext: PasskeyBackupGenerationV1.Context, expectedSha256: String,
+        expectedWallet: PasskeyBackupExpectedWalletIdentity
     ) async throws -> PasskeyBackupGenerationV1? {
         try GoogleDriveGenerationResponse.requireFileID(fileID)
         guard expectedSha256.range(of: #"\A[0-9a-f]{64}\z"#, options: .regularExpression) != nil else {
@@ -139,19 +141,21 @@ final class GoogleDrivePasskeyGenerationStorage {
             throw GoogleDrivePasskeyBackupError.malformedResponse
         }
         return try PasskeyBackupGenerationV1Format.decode(
-            response.body, expectedContext: expectedContext, expectedSha256: expectedSha256
+            response.body, expectedContext: expectedContext, expectedSha256: expectedSha256,
+            expectedWallet: expectedWallet
         )
     }
 
     /// Restore reads the exact committed owner head, never a Drive listing or a local hint.
     /// The caller must obtain `authenticatedHead` from a fresh owner session and still unwrap,
     /// decrypt, and verify the original wallet before reporting recovery.
-    func readCurrentHead(_ authenticatedHead: PasskeyBackupAuthenticatedHead) async throws
-        -> PasskeyBackupGenerationV1? {
+    func readCurrentHead(
+        _ authenticatedHead: PasskeyBackupAuthenticatedHead, expectedWallet: PasskeyBackupExpectedWalletIdentity
+    ) async throws -> PasskeyBackupGenerationV1? {
         let expected = try authenticatedHead.currentReadParameters()
         return try await readCandidate(
             fileID: expected.fileID, expectedContext: expected.context,
-            expectedSha256: expected.sha256
+            expectedSha256: expected.sha256, expectedWallet: expectedWallet
         )
     }
 
@@ -215,7 +219,7 @@ final class GoogleDrivePasskeyGenerationStorage {
     }
 
     private static func properties(_ context: PasskeyBackupGenerationV1.Context, digest: String) -> [String: String] {
-        ["format": "FPBKGEN1", "generationId": context.generationId, "bundleSha256": digest,
+        ["format": "FPBKGEN2", "generationId": context.generationId, "bundleSha256": digest,
          "namespaceSha256": PasskeyBackupGenerationV1Format.sha256(Data(context.backupNamespace.utf8))]
     }
 

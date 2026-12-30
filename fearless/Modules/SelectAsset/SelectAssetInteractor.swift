@@ -2,6 +2,30 @@ import UIKit
 import RobinHood
 import SSFModels
 
+/// Narrows the fetched assets to the ones the picker's purpose supports.
+struct SelectAssetScope {
+    let include: ([ChainAsset]) -> [ChainAsset]
+    /// Shown instead of an empty picker.
+    let emptyError: Error
+
+    static func buyable(_ wallet: MetaAccountModel) -> SelectAssetScope {
+        SelectAssetScope(
+            include: { PortfolioFundingPolicy.candidates($0, wallet: wallet, action: .buy) },
+            emptyError: NoBuyableAssetError()
+        )
+    }
+}
+
+struct NoBuyableAssetError: Error, ErrorContentConvertible {
+    func toErrorContent(for locale: Locale?) -> ErrorContent {
+        let locale = locale ?? .current
+        return ErrorContent(
+            title: PortfolioStrings.text("portfolio.buy", locale: locale),
+            message: PortfolioStrings.text("portfolio.buy_unavailable", locale: locale)
+        )
+    }
+}
+
 final class SelectAssetInteractor {
     // MARK: - Private properties
 
@@ -10,6 +34,7 @@ final class SelectAssetInteractor {
     private let chainAssetFetching: ChainAssetFetchingProtocol
     private let accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol
     private let wallet: MetaAccountModel
+    private let scope: SelectAssetScope?
 
     private var chainAssets: [ChainAsset]?
 
@@ -21,12 +46,14 @@ final class SelectAssetInteractor {
         chainAssetFetching: ChainAssetFetchingProtocol,
         accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol,
         chainAssets: [ChainAsset]?,
-        wallet: MetaAccountModel
+        wallet: MetaAccountModel,
+        scope: SelectAssetScope? = nil
     ) {
         self.chainAssetFetching = chainAssetFetching
         self.accountInfoSubscriptionAdapter = accountInfoSubscriptionAdapter
         self.chainAssets = chainAssets
         self.wallet = wallet
+        self.scope = scope
     }
 
     private func fetchChainAssets() {
@@ -45,11 +72,14 @@ final class SelectAssetInteractor {
             }
 
             switch result {
-            case let .success(chainAssets):
+            case let .success(fetched):
+                let scope = self?.scope
+                let chainAssets = scope?.include(fetched) ?? fetched
                 self?.chainAssets = chainAssets
                 self?.output?.didReceiveChainAssets(result: .success(chainAssets))
                 if chainAssets.isEmpty {
-                    self?.output?.didReceiveChainAssets(result: .failure(BaseOperationError.parentOperationCancelled))
+                    let error = scope?.emptyError ?? BaseOperationError.parentOperationCancelled
+                    self?.output?.didReceiveChainAssets(result: .failure(error))
                 }
                 self?.subscribeToAccountInfo(for: chainAssets)
             case let .failure(error):

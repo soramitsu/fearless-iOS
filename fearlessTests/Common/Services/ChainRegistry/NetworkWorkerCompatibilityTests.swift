@@ -1,4 +1,5 @@
 import XCTest
+import SoraKeystore
 @testable import fearless
 
 final class NetworkWorkerCompatibilityTests: XCTestCase {
@@ -104,6 +105,8 @@ final class NetworkWorkerCompatibilityTests: XCTestCase {
         configuration.protocolClasses = [URLProtocolMock.self]
         return URLSession(configuration: configuration)
     }
+
+
 }
 
 private final class SignerSpy: RequestSigner {

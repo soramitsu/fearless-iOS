@@ -1,16 +1,68 @@
+import SoraFoundation
+import SSFModels
+import UIKit
 import XCTest
+@testable import fearless
 
-class CreateContactTests: XCTestCase {
+@MainActor
+final class CreateContactTests: XCTestCase {
+    private let output = CreatedContacts()
+    private let view = ContactForm()
+    private let alice = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
 
-    override func setUp() {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+    private func makePresenter() -> CreateContactPresenter {
+        let presenter = CreateContactPresenter(
+            interactor: CreateContactInteractor(),
+            router: CreateContactRouter(),
+            localizationManager: LocalizationManager.shared,
+            viewModelFactory: CreateContactViewModelFactory(),
+            moduleOutput: output,
+            chain: SelectAssetContractFixture.asset().chain,
+            address: alice
+        )
+        presenter.didLoad(view: view)
+        return presenter
     }
 
-    override func tearDown() {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+    func testWhitespaceOnlyNameIsInvalidAndCannotBeSubmitted() {
+        let presenter = makePresenter()
+        presenter.nameTextDidChanged(" \t  ")
+        XCTAssertFalse(view.valid)
+        presenter.didTapCreateButton()
+        XCTAssertTrue(output.contacts.isEmpty)
     }
 
-    func testExample() throws {
-        throw XCTSkip("Placeholder test: to be implemented")
+    func testLateSubmitAfterInvalidEditDoesNotSave() {
+        let presenter = makePresenter()
+        presenter.nameTextDidChanged("Alice")
+        XCTAssertTrue(view.valid)
+        presenter.addressTextDidChanged("invalid")
+        XCTAssertFalse(view.valid)
+        presenter.didTapCreateButton()
+        XCTAssertTrue(output.contacts.isEmpty)
+    }
+
+    func testRepeatedSubmitCreatesOnlyOneTrimmedContact() {
+        let presenter = makePresenter()
+        presenter.nameTextDidChanged("  Alice B.  ")
+        presenter.didTapCreateButton()
+        presenter.didTapCreateButton()
+        XCTAssertEqual(output.contacts, [Contact(name: "Alice B.", address: alice, chainId: "Alpha")])
+    }
+}
+
+private final class ContactForm: UIViewController, CreateContactViewInput {
+    var valid = false
+    func didReceive(locale _: Locale) {}
+    func didReceive(viewModel _: CreateContactViewModel) {}
+    func updateState(isValid: Bool) {
+        valid = isValid
+    }
+}
+
+private final class CreatedContacts: CreateContactModuleOutput {
+    var contacts: [Contact] = []
+    func didCreate(contact: Contact) {
+        contacts.append(contact)
     }
 }

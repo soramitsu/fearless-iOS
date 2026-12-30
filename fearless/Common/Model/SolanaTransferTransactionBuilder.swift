@@ -279,6 +279,25 @@ enum SolanaTransferTransactionBuilder {
         )
     }
 
+    private static func checkedPlan(
+        _ sourcePlan: SolanaTokenPlan?, source: String, rawAmount: Int64, allowsSplit: Bool
+    ) throws -> SolanaTokenPlan {
+        let plan = try sourcePlan ?? SolanaTokenPlan(
+            holdings: [.init(address: source, units: UInt64(rawAmount))],
+            associated: nil, amount: UInt64(rawAmount)
+        )
+        guard plan.total == UInt64(rawAmount), plan.debits.first?.address == source,
+              plan.debits.count == 1 || allowsSplit else {
+            throw SolanaTransferTransactionError.invalidSourceTokenAccount
+        }
+        for debit in plan.debits {
+            guard try normalizePublicKey(debit.address, error: .invalidSourceTokenAccount) == debit.address else {
+                throw SolanaTransferTransactionError.invalidSourceTokenAccount
+            }
+        }
+        return plan
+    }
+
     static func buildTokenSendChecked(
         ownerAddress: String,
         sourceTokenAccount: String,
@@ -291,7 +310,8 @@ enum SolanaTransferTransactionBuilder {
         extraAccounts: [SolanaTokenTransferExtraAccount] = [],
         destinationWalletAddress: String? = nil,
         associatedTokenAccountInstruction: SolanaAssociatedTokenAccountInstruction = .createIdempotent,
-        computeBudget: SolanaComputeBudget? = nil
+        computeBudget: SolanaComputeBudget? = nil,
+        sourcePlan: SolanaTokenPlan? = nil
     ) throws -> SolanaUnsignedTokenSendTransaction {
         guard rawAmount > 0 else {
             throw SolanaTransferTransactionError.invalidTokenAmount
@@ -305,6 +325,10 @@ enum SolanaTransferTransactionBuilder {
 
         let normalizedOwner = try normalizePublicKey(ownerAddress, error: .invalidSender)
         let normalizedSource = try normalizePublicKey(sourceTokenAccount, error: .invalidSourceTokenAccount)
+        let plan = try checkedPlan(
+            sourcePlan, source: normalizedSource, rawAmount: rawAmount, allowsSplit: extraAccounts.isEmpty
+        )
+        let sources = plan.debits.map(\.address)
         let normalizedDestinationWallet = try destinationWalletAddress.map {
             try normalizePublicKey($0, error: .invalidWallet)
         }
@@ -340,11 +364,7 @@ enum SolanaTransferTransactionBuilder {
             )
         }
 
-        var uniqueRoleKeys = [
-            normalizedOwner,
-            normalizedSource,
-            normalizedDestination
-        ]
+        var uniqueRoleKeys = [normalizedOwner] + sources + [normalizedDestination]
         if let normalizedDestinationWallet, normalizedDestinationWallet != normalizedOwner {
             uniqueRoleKeys.append(normalizedDestinationWallet)
         }
@@ -366,10 +386,7 @@ enum SolanaTransferTransactionBuilder {
 
         let writableExtras = normalizedExtras.filter(\.isWritable)
         let readonlyExtras = normalizedExtras.filter { !$0.isWritable }
-        let unsignedWritableAccounts = [
-            normalizedSource,
-            normalizedDestination
-        ] + writableExtras.map(\.address)
+        let unsignedWritableAccounts = sources + [normalizedDestination] + writableExtras.map(\.address)
         var unsignedReadonlyAccounts: [String] = []
         if let normalizedDestinationWallet, normalizedDestinationWallet != normalizedOwner {
             unsignedReadonlyAccounts.append(normalizedDestinationWallet)
@@ -414,21 +431,23 @@ enum SolanaTransferTransactionBuilder {
             )
         }
 
-        var transferData = Data([tokenTransferCheckedInstruction])
-        transferData.append(littleEndian(UInt64(rawAmount)))
-        transferData.append(UInt8(decimals))
-        instructions.append(
-            CompiledSolanaInstruction(
-                programAddress: normalizedProgram,
-                accountAddresses: [
-                    normalizedSource,
-                    normalizedMint,
-                    normalizedDestination,
-                    normalizedOwner
-                ] + normalizedExtras.map(\.address),
-                data: transferData
+        for debit in plan.debits {
+            var transferData = Data([tokenTransferCheckedInstruction])
+            transferData.append(littleEndian(debit.units))
+            transferData.append(UInt8(decimals))
+            instructions.append(
+                CompiledSolanaInstruction(
+                    programAddress: normalizedProgram,
+                    accountAddresses: [
+                        debit.address,
+                        normalizedMint,
+                        normalizedDestination,
+                        normalizedOwner
+                    ] + normalizedExtras.map(\.address),
+                    data: transferData
+                )
             )
-        )
+        }
 
         var message = Data([1, 0, UInt8(unsignedReadonlyAccounts.count)])
         message.append(compactU16(accountKeys.count))
@@ -447,6 +466,7 @@ enum SolanaTransferTransactionBuilder {
 
         let transaction = transactionWithSingleEmptySignature(message)
 
+        guard transaction.count <= 1232 else { throw SolanaTransferTransactionError.tooManyExtraAccounts }
         return SolanaUnsignedTokenSendTransaction(
             createsDestinationAssociatedTokenAccount: normalizedDestinationWallet != nil,
             decimals: decimals,
@@ -459,7 +479,7 @@ enum SolanaTransferTransactionBuilder {
             ownerAddress: normalizedOwner,
             rawAmount: rawAmount,
             recentBlockhash: normalizedBlockhash,
-            sourceTokenAccount: normalizedSource,
+            sourcePlan: plan,
             tokenProgram: tokenProgram,
             transaction: transaction,
             transactionBase64: transaction.base64EncodedString()
@@ -512,7 +532,7 @@ enum SolanaTransferTransactionBuilder {
         return normalized
     }
 
-    private static func decodePublicKey(_ value: String, error: SolanaTransferTransactionError) throws -> Data {
+    static func decodePublicKey(_ value: String, error: SolanaTransferTransactionError) throws -> Data {
         let decoded = try base58Decode(value, error: error)
         guard decoded.count == publicKeyBytes else {
             throw error
@@ -639,6 +659,12 @@ enum SolanaTransferTransactionBuilder {
         return String(encoded.reversed())
     }
 
+    static func isTransactionSignature(_ value: String) -> Bool {
+        guard (64 ... 88).contains(value.utf8.count),
+              let decoded = try? base58Decode(value, error: .invalidSender) else { return false }
+        return decoded.count == signatureBytes
+    }
+
     private static func base58Decode(_ value: String, error: SolanaTransferTransactionError) throws -> Data {
         guard !value.isEmpty else {
             throw error
@@ -751,6 +777,16 @@ enum SolanaTokenProgram: Equatable {
     case splToken
     case token2022
 
+    var balanceProgram: String {
+        self == .splToken ? "spl-token" : "token-2022"
+    }
+
+    /// The associated token program adds an account type byte and an empty
+    /// ImmutableOwner extension to an otherwise plain Token-2022 account.
+    var associatedAccountSize: Int {
+        self == .splToken ? 165 : 170
+    }
+
     var programAddress: String {
         switch self {
         case .splToken:
@@ -827,7 +863,8 @@ struct SolanaUnsignedTokenSendTransaction: Equatable {
     let ownerAddress: String
     let rawAmount: Int64
     let recentBlockhash: String
-    let sourceTokenAccount: String
+    let sourcePlan: SolanaTokenPlan
+    var sourceTokenAccount: String { sourcePlan.debits[0].address }
     let tokenProgram: SolanaTokenProgram
     let transaction: Data
     let transactionBase64: String

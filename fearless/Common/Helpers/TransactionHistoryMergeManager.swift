@@ -15,8 +15,8 @@ enum TransactionHistoryMergeItem {
     func compareWithItem(_ item: TransactionHistoryMergeItem) -> Bool {
         switch (self, item) {
         case let (.local(localItem1), .local(localItem2)):
-            if localItem1.status == .pending, localItem2.status != .pending {
-                return true
+            if (localItem1.status == .pending) != (localItem2.status == .pending) {
+                return localItem1.status == .pending
             } else {
                 return compareBlockNumberIfExists(
                     number1: localItem1.blockNumber,
@@ -113,8 +113,10 @@ final class TransactionHistoryMergeManager {
         subscanItems: [WalletRemoteHistoryItemProtocol],
         localItems: [TransactionHistoryItem]
     ) -> TransactionHistoryMergeResult {
-        let existingHashes = Set(subscanItems.map(\.identifier))
-        let minSubscanItem = subscanItems.last
+        let existingHashes = Set(subscanItems.flatMap {
+            [$0.identifier, $0.extrinsicHash].compactMap { $0 }
+        })
+        let minSubscanItem = subscanItems.min { $0.itemTimestamp < $1.itemTimestamp }
 
         let hashesToRemove: [String] = localItems.compactMap { item in
             if existingHashes.contains(item.txHash) {
@@ -125,7 +127,7 @@ final class TransactionHistoryMergeManager {
                 return nil
             }
 
-            if item.timestamp < subscanItem.itemTimestamp {
+            if item.status != .pending, item.timestamp < subscanItem.itemTimestamp {
                 return item.txHash
             }
 
@@ -167,8 +169,10 @@ final class TransactionHistoryMergeManager {
         subqueryItems: [WalletRemoteHistoryItemProtocol],
         localItems: [TransactionHistoryItem]
     ) -> TransactionHistoryMergeResult {
-        let existingHashes = Set(subqueryItems.map(\.identifier))
-        let minSubscanItem = subqueryItems.last
+        let existingHashes = Set(subqueryItems.flatMap {
+            [$0.identifier, $0.extrinsicHash].compactMap { $0 }
+        })
+        let minSubscanItem = subqueryItems.min { $0.itemTimestamp < $1.itemTimestamp }
 
         let hashesToRemove: [String] = localItems.compactMap { item in
             if existingHashes.contains(item.txHash) {
@@ -179,7 +183,7 @@ final class TransactionHistoryMergeManager {
                 return nil
             }
 
-            if item.timestamp < subscanItem.itemTimestamp {
+            if item.status != .pending, item.timestamp < subscanItem.itemTimestamp {
                 return item.txHash
             }
 

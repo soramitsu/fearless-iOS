@@ -28,7 +28,7 @@ class WalletDetailsViewModelFactory {
         chainId: UniversalWalletRegistry.nexus.chainId,
         parentId: nil,
         paraId: nil,
-        name: "SORA Nexus",
+        name: UniversalWalletRegistry.minamotoChainModel.name,
         assets: [],
         xcm: nil,
         nodes: [],
@@ -71,49 +71,7 @@ class WalletDetailsViewModelFactory {
     }
 
     private func account(for chain: ChainModel, flow: WalletDetailsFlow) -> ChainAccountResponse? {
-        guard case .normal = flow,
-              UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: UniversalWalletRegistry.nexus.chainId)
-        else {
-            return flow.wallet.fetch(for: chain.accountRequest())
-        }
-
-        let dedicatedAccounts = flow.wallet.chainAccounts.filter {
-            UniversalWalletChainAccountSupport.chainId($0.chainId, matches: UniversalWalletRegistry.nexus.chainId)
-        }
-        // A dedicated Nexus identity takes priority. Never replace an invalid
-        // existing identity with a different account's address.
-        let candidate: ChainAccountModel?
-        if dedicatedAccounts.isEmpty {
-            let tairaAccounts = flow.wallet.chainAccounts.filter {
-                UniversalWalletChainAccountSupport.isValidTairaAccount($0)
-            }
-            candidate = tairaAccounts.count == 1 ? tairaAccounts.first : nil
-        } else {
-            candidate = dedicatedAccounts.count == 1 ? dedicatedAccounts.first : nil
-        }
-        guard let candidate,
-              candidate.cryptoType == CryptoType.ed25519.rawValue,
-              !candidate.ethereumBased,
-              candidate.accountId == candidate.publicKey,
-              candidate.publicKey.count == 32,
-              UniversalWalletChainAccountSupport.address(
-                  for: chain.chainId, publicKey: candidate.publicKey
-              ) != nil else {
-            return nil
-        }
-        // Iroha derivation is network-independent; I105 applies the Nexus
-        // discriminant locally to the same wallet public key used on Taira.
-        return ChainAccountResponse(
-            chainId: chain.chainId,
-            accountId: candidate.accountId,
-            publicKey: candidate.publicKey,
-            name: flow.wallet.name,
-            cryptoType: .ed25519,
-            addressPrefix: 0,
-            isEthereumBased: false,
-            isChainAccount: true,
-            walletId: flow.wallet.metaId
-        )
+        flow.wallet.fetch(for: chain.accountRequest())
     }
 
     private func buildSection(
@@ -156,7 +114,8 @@ class WalletDetailsViewModelFactory {
                 return true
             }
 
-            return chain.name.lowercased().contains(searchText.lowercased())
+            return chain.name.localizedCaseInsensitiveContains(searchText) ||
+                (chain.chainId == UniversalWalletRegistry.nexus.chainId && "SORA Nexus".localizedCaseInsensitiveContains(searchText))
         }
         // Chains where another stored account can be chosen get their own section at the
         // top, so the user finds them without knowing which networks are affected.
@@ -245,7 +204,8 @@ extension WalletDetailsViewModelFactory: WalletDetailsViewModelFactoryProtocol {
             }) {
             accountChains.append(chain)
         }
-        accountChains.append(Self.offlineNexusChain)
+        let hasMinamoto = chains.contains { $0.chainId == UniversalWalletRegistry.nexus.chainId && !$0.disabled }
+        accountChains.append(hasMinamoto ? UniversalWalletRegistry.minamotoChainModel : Self.offlineNexusChain)
         let sections = buildSections(
             flow: flow, chains: accountChains, chainsWithStoredAccounts: chainsWithStoredAccounts,
             locale: locale, searchText: searchText

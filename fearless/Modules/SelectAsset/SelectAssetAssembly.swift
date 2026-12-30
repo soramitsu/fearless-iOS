@@ -13,7 +13,8 @@ final class SelectAssetAssembly {
         output: SelectAssetModuleOutput,
         contextTag: Int? = nil,
         isFullSize: Bool = false,
-        isEmbed: Bool = false
+        isEmbed: Bool = false,
+        scope: SelectAssetScope? = nil
     ) -> SelectAssetModuleCreationResult? {
         let localizationManager = LocalizationManager.shared
         let chainRepository = ChainRepositoryFactory().createRepository(
@@ -38,7 +39,8 @@ final class SelectAssetAssembly {
             chainAssetFetching: chainAssetFetching,
             accountInfoSubscriptionAdapter: accountInfoSubscriptionAdapter,
             chainAssets: chainAssets,
-            wallet: wallet
+            wallet: wallet,
+            scope: scope
         )
         let router = SelectAssetRouter()
 

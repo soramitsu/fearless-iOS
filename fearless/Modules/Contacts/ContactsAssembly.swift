@@ -34,7 +34,8 @@ enum ContactsAssembly {
         guard
             let historyOperationFactory = HistoryOperationFactoriesAssembly.createOperationFactory(
                 chain: source.chain,
-                txStorage: AnyDataProviderRepository(txStorage)
+                txStorage: AnyDataProviderRepository(txStorage),
+                wallet: wallet
             )
         else {
             return nil
@@ -63,16 +64,11 @@ enum ContactsAssembly {
         )
         let router = ContactsRouter()
 
-        let accountScoreFetcher = NomisAccountStatisticsFetcher(networkWorker: NetworkWorkerDefault(), signer: NomisRequestSigner())
         let presenter = ContactsPresenter(
             interactor: interactor,
             router: router,
             localizationManager: localizationManager,
-            viewModelFactory: AddressBookViewModelFactory(
-                accountScoreFetcher: accountScoreFetcher,
-                chain: source.chain,
-                settings: SettingsManager.shared
-            ),
+            viewModelFactory: AddressBookViewModelFactory(),
             moduleOutput: moduleOutput,
             source: source,
             wallet: wallet

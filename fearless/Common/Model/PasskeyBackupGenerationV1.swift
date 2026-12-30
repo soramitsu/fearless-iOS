@@ -8,7 +8,25 @@ enum PasskeyBackupGenerationError: Error, Equatable {
     case digestMismatch
 }
 
-/// An immutable encrypted candidate. Neither decoding nor a matching digest proves that the backup can be opened.
+/// The encrypted envelope of a generation and the binding it was sealed under. The file stores only
+/// the creation time and schema of that binding; the wallet comes from the reader's authenticated head.
+struct PasskeyBackupGenerationEnvelope: Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+    let metadata: PasskeyBackupGenerationEnvelopeMetadata
+    let encryptedPayload: Data
+
+    init(metadata: PasskeyBackupGenerationEnvelopeMetadata, encryptedPayload: Data) throws {
+        guard !encryptedPayload.isEmpty else { throw PasskeyBackupError.emptyEncryptedPayload }
+        try PasskeyBackupEnvelopeV1Format.validateCanonicalEnvelope(encryptedPayload)
+        self.metadata = metadata
+        self.encryptedPayload = encryptedPayload
+    }
+
+    var description: String { "PasskeyBackupGenerationEnvelope(<redacted>)" }
+    var debugDescription: String { description }
+}
+
+/// An immutable encrypted FPBKGEN2 candidate. Neither decoding nor a matching digest proves that the
+/// backup can be opened. The Swift name predates FPBKGEN2; the bytes are version 2.
 struct PasskeyBackupGenerationV1: CustomStringConvertible, CustomDebugStringConvertible {
     struct Context: Equatable, CustomStringConvertible, CustomDebugStringConvertible {
         let ownerSubject: String
@@ -61,15 +79,15 @@ struct PasskeyBackupGenerationV1: CustomStringConvertible, CustomDebugStringConv
     }
 
     let context: Context
-    let envelope: PasskeyBackupEncryptedRecord
+    let envelope: PasskeyBackupGenerationEnvelope
     let wrappers: [PasskeyBackupCredentialKeyWrapperRecord]
 
     init(
-        context: Context, envelope: PasskeyBackupEncryptedRecord,
+        context: Context, envelope: PasskeyBackupGenerationEnvelope,
         wrappers: [PasskeyBackupCredentialKeyWrapperRecord]
     ) throws {
         guard (1 ... 32).contains(wrappers.count) else { throw PasskeyBackupGenerationError.invalidFormat }
-        let metadata = try envelope.envelopeMetadata()
+        let metadata = envelope.metadata
         let sorted = wrappers.sorted { $0.context.credentialId < $1.context.credentialId }
         guard Set(sorted.map { $0.context.credentialId }).count == sorted.count,
               sorted.allSatisfy({ $0.context.ownerSubject == context.ownerSubject &&
@@ -85,12 +103,15 @@ struct PasskeyBackupGenerationV1: CustomStringConvertible, CustomDebugStringConv
     var debugDescription: String { description }
 }
 
-/// FPBKGEN1 is shared with Android. Expected context and SHA-256 must come from an authenticated head or durable journal.
+/// FPBKGEN2, shared with Android. The bytes hold no Google account name, storage key or wallet ID.
+/// Expected context and SHA-256 must come from an authenticated head or durable journal, and the
+/// expected wallet from that head or the caller's own expected wallet identity.
 enum PasskeyBackupGenerationV1Format {
     static let maximumBytes = 512 * 1024
+    private static let version: UInt32 = 2
     private static let maximumTextBytes = 2048
     private static let maximumWrapperBytes = 8192
-    private static let magic = Data("FPBKGEN1".utf8)
+    private static let magic = Data("FPBKGEN2".utf8)
 
     static func sha256(_ bytes: Data) -> String {
         SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
@@ -106,45 +127,67 @@ enum PasskeyBackupGenerationV1Format {
     }
 
     static func encode(_ generation: PasskeyBackupGenerationV1) throws -> Data {
-        var data = magic
-        append(UInt32(1), to: &data)
-        let context = generation.context
-        try appendText(context.ownerSubject, to: &data)
-        try appendText(context.backupNamespace, to: &data)
-        try appendText(context.generationId, to: &data)
-        append(UInt64(context.parentHeadRevision), to: &data)
-        data.append(context.parentHeadSha256 == nil ? 0 : 1)
-        if let digest = context.parentHeadSha256 { data.append(try digestBytes(digest)) }
-        append(UInt64(context.keyEpoch), to: &data)
-        data.append(try digestBytes(context.storageAccountBinding))
-        let envelope = generation.envelope
-        try appendText(envelope.storageKey, to: &data)
-        try appendText(envelope.walletId, to: &data)
-        try appendText(envelope.accountName, to: &data)
-        append(UInt64(envelope.createdAtMillis), to: &data)
-        append(UInt32(envelope.schemaVersion), to: &data)
-        try appendBytes(envelope.encryptedPayload, maximum: maximumBytes, to: &data)
-        append(UInt32(generation.wrappers.count), to: &data)
         let codec = PasskeyBackupCredentialKeyWrapper()
-        for record in generation.wrappers {
-            try appendText(record.context.credentialId, to: &data)
-            try appendBytes(codec.encodeRecord(record), maximum: maximumWrapperBytes, to: &data)
-        }
-        guard data.count <= maximumBytes else { throw PasskeyBackupGenerationError.invalidFormat }
-        return data
+        return try encode(
+            context: generation.context, createdAtMillis: generation.envelope.metadata.createdAtMillis,
+            schemaVersion: generation.envelope.metadata.schemaVersion,
+            payload: generation.envelope.encryptedPayload,
+            wrappers: generation.wrappers.map { ($0.context.credentialId, codec.encodeRecord($0)) }
+        )
     }
 
+    /// Checks exact canonical bytes against a context and digest. The bytes name no wallet, so the
+    /// check needs none; the local journal uses it before it holds a wallet identity.
+    static func requireCanonical(
+        _ bytes: Data, expectedContext: PasskeyBackupGenerationV1.Context, expectedSha256: String
+    ) throws {
+        _ = try parse(bytes, expectedContext: expectedContext, expectedSha256: expectedSha256)
+    }
+
+    /// A wrong expected wallet still decodes; it fails at unwrap and decryption, which bind it.
     static func decode(
         _ bytes: Data, expectedContext: PasskeyBackupGenerationV1.Context,
-        expectedSha256: String
+        expectedSha256: String, expectedWallet: PasskeyBackupExpectedWalletIdentity
     ) throws -> PasskeyBackupGenerationV1 {
+        let parsed = try parse(bytes, expectedContext: expectedContext, expectedSha256: expectedSha256)
+        let metadata = try PasskeyBackupGenerationEnvelopeMetadata(
+            storageKey: expectedWallet.storageKey, walletId: expectedWallet.walletId,
+            createdAtMillis: parsed.createdAtMillis, schemaVersion: parsed.schemaVersion
+        )
+        let codec = PasskeyBackupCredentialKeyWrapper()
+        let wrappers = try parsed.wrappers.map { credentialId, record in
+            try codec.decodeRecord(record, expectedContext: PasskeyBackupKeyWrapperContext(
+                ownerSubject: parsed.context.ownerSubject, credentialId: credentialId,
+                keyEpoch: parsed.context.keyEpoch, envelopeMetadata: metadata
+            ))
+        }
+        let generation = try PasskeyBackupGenerationV1(
+            context: parsed.context,
+            envelope: PasskeyBackupGenerationEnvelope(metadata: metadata, encryptedPayload: parsed.payload),
+            wrappers: wrappers
+        )
+        guard try encode(generation) == bytes else { throw PasskeyBackupGenerationError.invalidFormat }
+        return generation
+    }
+
+    private struct Parsed {
+        let context: PasskeyBackupGenerationV1.Context
+        let createdAtMillis: Int64
+        let schemaVersion: Int
+        let payload: Data
+        let wrappers: [(String, Data)]
+    }
+
+    private static func parse(
+        _ bytes: Data, expectedContext: PasskeyBackupGenerationV1.Context, expectedSha256: String
+    ) throws -> Parsed {
         guard (1 ... maximumBytes).contains(bytes.count),
               PasskeyBackupGenerationV1.Context.isDigest(expectedSha256) else {
             throw PasskeyBackupGenerationError.invalidFormat
         }
         guard sha256(bytes) == expectedSha256 else { throw PasskeyBackupGenerationError.digestMismatch }
         var reader = Reader(bytes)
-        guard try reader.take(magic.count) == magic, try reader.uint32() == 1 else {
+        guard try reader.take(magic.count) == magic, try reader.uint32() == version else {
             throw PasskeyBackupGenerationError.invalidFormat
         }
         let owner = try reader.text()
@@ -160,38 +203,70 @@ enum PasskeyBackupGenerationV1Format {
             keyEpoch: reader.int64(), storageAccountBinding: hex(reader.take(32))
         )
         guard context == expectedContext else { throw PasskeyBackupGenerationError.contextMismatch }
-        let storageKey = try reader.text()
-        let walletId = try reader.text()
-        let accountName = try reader.text()
-        let created = try reader.int64()
+        let created = try PasskeyBackupContract.validateCreatedAtMillis(reader.int64())
         let schema = try reader.uint32()
-        let encrypted = try reader.bytes(maximum: maximumBytes)
-        let envelope = try PasskeyBackupEncryptedRecord(
-            storageKey: storageKey, walletId: walletId, accountName: accountName,
-            createdAtMillis: created, encryptedPayload: encrypted, schemaVersion: Int(schema)
+        guard schema == UInt32(PasskeyBackupContract.schemaVersion) else {
+            throw PasskeyBackupError.unsupportedSchemaVersion(Int(schema))
+        }
+        let payload = try reader.bytes(maximum: maximumBytes)
+        try PasskeyBackupEnvelopeV1Format.validateCanonicalEnvelope(payload)
+        let wrappers = try parseWrappers(&reader)
+        guard reader.remaining == 0 else { throw PasskeyBackupGenerationError.invalidFormat }
+        let parsed = Parsed(
+            context: context, createdAtMillis: created, schemaVersion: Int(schema), payload: payload, wrappers: wrappers
         )
+        // Every field above has one encoding; re-encoding proves it without a wallet.
+        guard try encode(
+            context: context, createdAtMillis: created, schemaVersion: Int(schema), payload: payload, wrappers: wrappers
+        ) == bytes else {
+            throw PasskeyBackupGenerationError.invalidFormat
+        }
+        return parsed
+    }
+
+    /// One to 32 wrappers in strictly increasing credential order, each a canonical FPBKWRP2 record.
+    private static func parseWrappers(_ reader: inout Reader) throws -> [(String, Data)] {
         let count = try reader.uint32()
         guard (1 ... 32).contains(Int(count)) else { throw PasskeyBackupGenerationError.invalidFormat }
         let codec = PasskeyBackupCredentialKeyWrapper()
-        let metadata = try envelope.envelopeMetadata()
-        var wrappers: [PasskeyBackupCredentialKeyWrapperRecord] = []
-        var previousId: String?
+        var wrappers: [(String, Data)] = []
         for _ in 0 ..< Int(count) {
             let credentialId = try reader.text()
-            if let previousId = previousId, credentialId <= previousId {
+            guard PasskeyBackupKeyWrapperContext.isCredentialId(credentialId),
+                  wrappers.last.map({ $0.0 < credentialId }) ?? true else {
                 throw PasskeyBackupGenerationError.invalidFormat
             }
-            previousId = credentialId
-            let expected = try PasskeyBackupKeyWrapperContext(
-                ownerSubject: context.ownerSubject, credentialId: credentialId,
-                keyEpoch: context.keyEpoch, envelopeMetadata: metadata
-            )
-            wrappers.append(try codec.decodeRecord(reader.bytes(maximum: maximumWrapperBytes), expectedContext: expected))
+            let record = try reader.bytes(maximum: maximumWrapperBytes)
+            try codec.requireCanonicalRecord(record)
+            wrappers.append((credentialId, record))
         }
-        guard reader.remaining == 0 else { throw PasskeyBackupGenerationError.invalidFormat }
-        let generation = try PasskeyBackupGenerationV1(context: context, envelope: envelope, wrappers: wrappers)
-        guard try encode(generation) == bytes else { throw PasskeyBackupGenerationError.invalidFormat }
-        return generation
+        return wrappers
+    }
+
+    private static func encode(
+        context: PasskeyBackupGenerationV1.Context, createdAtMillis: Int64, schemaVersion: Int,
+        payload: Data, wrappers: [(String, Data)]
+    ) throws -> Data {
+        var data = magic
+        append(version, to: &data)
+        try appendText(context.ownerSubject, to: &data)
+        try appendText(context.backupNamespace, to: &data)
+        try appendText(context.generationId, to: &data)
+        append(UInt64(context.parentHeadRevision), to: &data)
+        data.append(context.parentHeadSha256 == nil ? 0 : 1)
+        if let digest = context.parentHeadSha256 { data.append(try digestBytes(digest)) }
+        append(UInt64(context.keyEpoch), to: &data)
+        data.append(try digestBytes(context.storageAccountBinding))
+        append(UInt64(createdAtMillis), to: &data)
+        append(UInt32(schemaVersion), to: &data)
+        try appendBytes(payload, maximum: maximumBytes, to: &data)
+        append(UInt32(wrappers.count), to: &data)
+        for (credentialId, record) in wrappers {
+            try appendText(credentialId, to: &data)
+            try appendBytes(record, maximum: maximumWrapperBytes, to: &data)
+        }
+        guard data.count <= maximumBytes else { throw PasskeyBackupGenerationError.invalidFormat }
+        return data
     }
 
     private static func appendText(_ value: String, to data: inout Data) throws {

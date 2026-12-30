@@ -87,6 +87,7 @@ final class StakingPayoutConfirmationViewFactory: StakingPayoutConfirmationViewF
             cryptoType: accountResponse.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 
@@ -95,7 +96,8 @@ final class StakingPayoutConfirmationViewFactory: StakingPayoutConfirmationViewF
             chainFormat: chainAsset.chain.chainFormat,
             cryptoType: accountResponse.cryptoType,
             runtimeRegistry: runtimeService,
-            engine: connection
+            engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId
         )
 
         let substrateStorageFacade = SubstrateDataStorageFacade.shared

@@ -46,8 +46,9 @@ final class WalletConnectActiveSessionsTableCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func bind(viewModel: WalletConnectActiveSessionsViewModel) {
-        nameLabel.text = viewModel.name
+    func bind(viewModel: WalletConnectActiveSessionsViewModel, locale: Locale = .current) {
+        let prefix = viewModel.requiresReconnect ? PortfolioStrings.text("connection.review.reconnect", locale: locale) + " · " : ""
+        nameLabel.text = prefix + viewModel.name
         hostLabel.text = viewModel.host
         viewModel.icon?.loadImage(
             on: iconImageView,

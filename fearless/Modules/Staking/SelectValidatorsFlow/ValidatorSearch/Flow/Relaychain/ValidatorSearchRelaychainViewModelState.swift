@@ -1,7 +1,7 @@
 import Foundation
 
 final class ValidatorSearchRelaychainViewModelState: ValidatorSearchViewModelState {
-    var stateListener: ValidatorSearchModelStateListener?
+    weak var stateListener: ValidatorSearchModelStateListener?
     private(set) var fullValidatorList: [SelectedValidatorInfo]
     private(set) var selectedValidatorList: [SelectedValidatorInfo]
     private(set) var filteredValidatorList: [SelectedValidatorInfo] = []
@@ -26,6 +26,7 @@ final class ValidatorSearchRelaychainViewModelState: ValidatorSearchViewModelSta
     }
 
     func validatorInfoFlow(index: Int) -> ValidatorInfoFlow? {
+        guard filteredValidatorList.indices.contains(index) else { return nil }
         let validator = filteredValidatorList[index]
 
         return .relaychain(validatorInfo: validator, address: nil)
@@ -63,7 +64,9 @@ final class ValidatorSearchRelaychainViewModelState: ValidatorSearchViewModelSta
     }
 
     func changeValidatorSelection(at index: Int) {
-        guard var viewModel = viewModel else { return }
+        guard var viewModel = viewModel,
+              filteredValidatorList.indices.contains(index),
+              viewModel.cellViewModels.indices.contains(index) else { return }
 
         let changedValidator = filteredValidatorList[index]
 
@@ -107,7 +110,11 @@ extension ValidatorSearchRelaychainViewModelState: ValidatorSearchRelaychainStra
             return
         }
 
-        fullValidatorList.append(validatorInfo)
+        if let index = fullValidatorList.firstIndex(where: { $0.address == validatorInfo.address }) {
+            fullValidatorList[index] = validatorInfo
+        } else {
+            fullValidatorList.append(validatorInfo)
+        }
         filteredValidatorList = [validatorInfo]
         stateListener?.modelStateDidChanged(viewModelState: self)
     }

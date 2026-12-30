@@ -24,6 +24,18 @@ struct MetaAccountModel: Equatable, Codable {
 
     var legacyTonAccount: LegacyTonAccount? = nil
 
+    // A quarantined row is different from a missing account. Older wallet
+    // snapshots omit this value. Core Data recomputes it from the stored rows.
+    var blockedIrohaChainIds: Set<String>? = nil
+
+    func blocksIrohaAccount(_ network: UniversalWalletRegistry.IrohaNetwork) -> Bool {
+        if blockedIrohaChainIds?.contains(network.chainId) == true { return true }
+        return chainAccounts.contains {
+            UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity($0.chainId) &&
+                UniversalWalletChainAccountSupport.irohaNetworkForRejection($0.chainId) == network
+        }
+    }
+
     var backupAddress: String {
         if let legacyTonAccount, substratePublicKey == nil {
             return legacyTonAccount.address
@@ -98,7 +110,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -120,7 +133,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -142,7 +156,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -164,7 +179,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -186,7 +202,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -208,7 +225,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -230,7 +248,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -252,7 +271,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -274,7 +294,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -296,7 +317,8 @@ extension MetaAccountModel {
             assetsVisibility: newAssetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -318,7 +340,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: isBackuped,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 
@@ -340,7 +363,8 @@ extension MetaAccountModel {
             assetsVisibility: assetsVisibility,
             hasBackup: hasBackup,
             favouriteChainIds: favouriteChainIds,
-            legacyTonAccount: legacyTonAccount
+            legacyTonAccount: legacyTonAccount,
+            blockedIrohaChainIds: blockedIrohaChainIds
         )
     }
 }

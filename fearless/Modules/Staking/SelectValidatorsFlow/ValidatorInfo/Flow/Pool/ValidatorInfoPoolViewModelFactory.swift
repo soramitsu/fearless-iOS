@@ -90,7 +90,7 @@ final class ValidatorInfoPoolViewModelFactory {
         let estimatedRewardDecimal = validatorInfo.stakeInfo?.stakeReturn ?? 0.0
         let estimatedReward = NumberFormatter.percentAPY.localizableResource()
             .value(for: locale).stringFromDecimal(estimatedRewardDecimal) ?? ""
-        let comission = NumberFormatter.percentPlain.localizableResource()
+        let comission = NumberFormatter.percentBase.localizableResource()
             .value(for: locale).stringFromDecimal(validatorInfo.commission) ?? ""
 
         let minStake = validatorInfo.stakeInfo?.nominators
@@ -99,7 +99,8 @@ final class ValidatorInfoPoolViewModelFactory {
             .suffix(validatorInfo.stakeInfo.map { Int($0.maxNominatorsRewarded ?? 0) } ?? 0)
             .first
         let minStakeViewModel = minStake.map {
-            balanceViewModelFactory.balanceFromPrice($0, priceData: priceData, usageCase: .detailsCrypto).value(for: locale)
+            balanceViewModelFactory.balanceFromPrice($0, priceData: priceData, usageCase: .detailsCrypto)
+                .value(for: locale)
         }
         return ValidatorInfoViewModel.Exposure(
             nominators: nominators,
@@ -167,7 +168,6 @@ final class ValidatorInfoPoolViewModelFactory {
         let balance = balanceViewModelFactory.balanceFromPrice(amount, priceData: priceData, usageCase: .listCrypto)
 
         return LocalizableResource { locale in
-
             let title = title.value(for: locale)
 
             return StakingAmountViewModel(
@@ -179,7 +179,11 @@ final class ValidatorInfoPoolViewModelFactory {
 }
 
 extension ValidatorInfoPoolViewModelFactory: ValidatorInfoViewModelFactoryProtocol {
-    func buildViewModel(viewModelState: ValidatorInfoViewModelState, priceData: PriceData?, locale: Locale) -> ValidatorInfoViewModel? {
+    func buildViewModel(
+        viewModelState: ValidatorInfoViewModelState,
+        priceData: PriceData?,
+        locale: Locale
+    ) -> ValidatorInfoViewModel? {
         guard
             let relaychainViewModelState = viewModelState as? ValidatorInfoPoolViewModelState,
             let validatorInfo = relaychainViewModelState.validatorInfo
@@ -191,7 +195,7 @@ extension ValidatorInfoPoolViewModelFactory: ValidatorInfoViewModelFactoryProtoc
 
         let status: ValidatorInfoViewModel.StakingStatus
 
-        if validatorInfo.stakeInfo != nil {
+        if validatorInfo.stakeInfo != nil, validatorInfo.elected {
             let exposure = createExposure(from: validatorInfo, priceData: priceData, locale: locale)
             status = .elected(exposure: exposure)
         } else {
@@ -218,7 +222,10 @@ extension ValidatorInfoPoolViewModelFactory: ValidatorInfoViewModelFactoryProtoc
         )
     }
 
-    func buildStakingAmountViewModels(viewModelState: ValidatorInfoViewModelState, priceData: PriceData?) -> [LocalizableResource<StakingAmountViewModel>]? {
+    func buildStakingAmountViewModels(
+        viewModelState: ValidatorInfoViewModelState,
+        priceData: PriceData?
+    ) -> [LocalizableResource<StakingAmountViewModel>]? {
         guard
             let relaychainViewModelState = viewModelState as? ValidatorInfoPoolViewModelState,
             let validatorInfo = relaychainViewModelState.validatorInfo

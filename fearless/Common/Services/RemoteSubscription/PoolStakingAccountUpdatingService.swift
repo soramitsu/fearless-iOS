@@ -55,7 +55,6 @@ final class PoolStakingAccountUpdatingService: PoolStakingAccountUpdatingService
             operationQueue: operationQueue,
             logger: logger
         )
-        accountSubscription?.subscribeRemote()
     }
 
     func clearSubscription() {

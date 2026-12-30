@@ -101,7 +101,14 @@ extension NftCollectionViewController: UICollectionViewDataSource, UICollectionV
 
     func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
         if kind == UICollectionView.elementKindSectionHeader {
-            let sectionHeader = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "NftCollectionViewSectionHeader", for: indexPath) as! CollectionViewSectionHeader
+            let reusableView = collectionView.dequeueReusableSupplementaryView(
+                ofKind: kind,
+                withReuseIdentifier: "NftCollectionViewSectionHeader",
+                for: indexPath
+            )
+            guard let sectionHeader = reusableView as? CollectionViewSectionHeader else {
+                return reusableView
+            }
 
             switch indexPath.section {
             case 0:

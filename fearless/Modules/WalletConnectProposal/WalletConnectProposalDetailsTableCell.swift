@@ -20,6 +20,8 @@ final class WalletConnectProposalDetailsTableCell: UITableViewCell {
         return view
     }()
 
+    let reviewStack = UIFactory.default.createVerticalStackView(spacing: UIConstants.defaultOffset)
+
     let dropTriangleImageView: UIImageView = {
         let imageView = UIImageView()
         imageView.image = R.image.dropTriangle()
@@ -46,7 +48,20 @@ final class WalletConnectProposalDetailsTableCell: UITableViewCell {
         view.contentInsets = UIEdgeInsets(top: 8.0, left: 8.0, bottom: 8.0, right: 8.0)
     }
 
-    func bind(viewModel: WalletConnectProposalCellModel.DetailsViewModel) {
+    func bind(
+        viewModel: WalletConnectProposalCellModel.DetailsViewModel,
+        review: WalletConnectPermissionReview? = nil
+    ) {
+        reviewStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        reviewStack.isHidden = review == nil
+        if let review {
+            addReviewLine(review.title, title: true)
+            if let site = review.site { addReviewLine(site) }
+            if let warning = review.warning { addReviewLine(warning, warning: true) }
+            addReviewLine(review.boundary)
+            for group in review.groups { addReviewLine(group) }
+            if let expiry = review.expiry { addReviewLine(expiry) }
+        }
         view.title = viewModel.title
         view.subtitle = viewModel.subtitle
         if viewModel.icon != nil {
@@ -67,11 +82,28 @@ final class WalletConnectProposalDetailsTableCell: UITableViewCell {
 
     // MARK: - Private methods
 
+    private func addReviewLine(_ text: String, title: Bool = false, warning: Bool = false) {
+        let label = UILabel()
+        label.text = text
+        label.font = .fw(title ? .titleS : .bodyM, compatibleWith: traitCollection)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = warning ? R.color.colorOrange() : R.color.colorWhite()
+        label.numberOfLines = 0
+        if title { label.accessibilityTraits.insert(.header) }
+        reviewStack.addArrangedSubview(label)
+    }
+
     private func setupLayout() {
-        contentView.addSubview(view)
-        view.snp.makeConstraints { make in
+        let stack = UIStackView(arrangedSubviews: [view, reviewStack])
+        stack.axis = .vertical
+        stack.spacing = UIConstants.defaultOffset
+        reviewStack.isHidden = true
+        contentView.addSubview(stack)
+        stack.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview()
             make.top.bottom.equalToSuperview().inset(UIConstants.minimalOffset)
+        }
+        view.snp.makeConstraints { make in
             make.height.equalTo(UIConstants.cellHeight64)
         }
 

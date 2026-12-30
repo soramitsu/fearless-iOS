@@ -26,7 +26,8 @@ struct StorageUpdateData {
 
             key = keyData
 
-            if let valueString = change[1], let valueData = try? Data(hexStringSSF: valueString) {
+            if let valueString = change[1] {
+                guard let valueData = try? Data(hexStringSSF: valueString) else { return nil }
                 value = valueData
             } else {
                 value = nil

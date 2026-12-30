@@ -187,6 +187,7 @@ extension LiquidityPoolRemoveLiquidityViewController: LiquidityPoolRemoveLiquidi
 
     func setButtonLoadingState(isLoading: Bool) {
         rootView.previewButton.set(loading: isLoading)
+        updatePreviewButton()
     }
 }
 

@@ -26,6 +26,9 @@ final class LiquidityPoolsListViewLayout: UIView {
         button.setTitleColor(.white, for: .normal)
         button.setImage(R.image.iconChevronRight(), for: .normal)
         button.semanticContentAttribute = .forceRightToLeft
+        button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
         button.backgroundColor = R.color.colorWhite8()
         button.isHidden = true
         return button
@@ -160,7 +163,7 @@ final class LiquidityPoolsListViewLayout: UIView {
         }
 
         moreButton.snp.makeConstraints { make in
-            make.width.equalTo(61)
+            make.width.greaterThanOrEqualTo(61)
             make.height.equalTo(24)
             make.trailing.equalToSuperview().inset(12)
             make.centerY.equalToSuperview()

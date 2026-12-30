@@ -1,0 +1,15 @@
+{
+  "exitCode": 0,
+  "startedAt": "2026-10-29T18:55:09.647914+00:00",
+  "finishedAt": "2026-10-29T18:55:26.441801+00:00",
+  "before": {
+    "Sources/Framer/HTTPHandler.swift": "93ddfed26d445beefa5b289dd2a9f7eab2f595a1e4fd4365e6cc02bf936f73f7",
+    "Tests/AuthorizedWriteTests/HandshakeSecurityTests.swift": "62f97382c6f0ad65a5a85e32e0ae55f735815b5ffd015583bf65a8507b719071"
+  },
+  "after": {
+    "Sources/Framer/HTTPHandler.swift": "93ddfed26d445beefa5b289dd2a9f7eab2f595a1e4fd4365e6cc02bf936f73f7",
+    "Tests/AuthorizedWriteTests/HandshakeSecurityTests.swift": "62f97382c6f0ad65a5a85e32e0ae55f735815b5ffd015583bf65a8507b719071"
+  },
+  "sourceStable": true,
+  "logSha256": "bcf145558e07ddcba367c83135f12410768183b9c14ae9fbf195ed5959888e55"
+}

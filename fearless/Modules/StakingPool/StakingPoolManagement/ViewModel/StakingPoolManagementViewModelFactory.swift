@@ -60,8 +60,7 @@ extension StakingPoolManagementViewModelFactory: StakingPoolManagementViewModelF
         guard let stakingInfo = stakingInfo,
               let activeEra = activeEra,
               let stakingDuration = stakingDuration,
-              let unbondingEra = stakingInfo.unbondingEras.map({ $0.era }).min(),
-              unbondingEra > activeEra else {
+              let unbondingEra = stakingInfo.unbondingEras.map({ $0.era }).filter({ $0 > activeEra }).min() else {
             return nil
         }
 
@@ -85,7 +84,7 @@ extension StakingPoolManagementViewModelFactory: StakingPoolManagementViewModelF
         }
 
         return StakingPoolManagementViewModel(
-            stakeMoreButtonVisible: stakeInfo?.points != BigUInt.zero,
+            stakeMoreButtonVisible: unstakeButtonEnabled,
             unstakeButtonVisible: unstakeButtonEnabled
         )
     }

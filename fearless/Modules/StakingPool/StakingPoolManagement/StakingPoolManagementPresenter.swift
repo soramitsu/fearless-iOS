@@ -104,11 +104,10 @@ final class StakingPoolManagementPresenter {
     }
 
     private func provideStakeAmountViewModel() {
-        guard let stakeInfo = stakeInfo,
-              let stakedAmount = Decimal.fromSubstrateAmount(
-                  stakeInfo.points,
-                  precision: Int16(chainAsset.asset.precision)
-              ) else {
+        guard let stakedAmount = Decimal.fromSubstrateAmount(
+            stakeInfo?.points ?? .zero,
+            precision: Int16(chainAsset.asset.precision)
+        ) else {
             return
         }
 
@@ -134,6 +133,7 @@ final class StakingPoolManagementPresenter {
                   precision: Int16(chainAsset.asset.precision)
               ),
               claimableDecimal > 0 else {
+            view?.didReceive(redeemableViewModel: nil)
             return
         }
 
@@ -183,7 +183,7 @@ final class StakingPoolManagementPresenter {
 
     private func fetchSelectedValidators() {
         let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
-        let userRoleCanSelectValidators = stakingPool?.info.roles.nominator == accountId
+        let userRoleCanSelectValidators = accountId != nil && stakingPool?.info.roles.nominator == accountId
 
         guard
             let nomination = nomination
@@ -401,6 +401,7 @@ extension StakingPoolManagementPresenter: StakingPoolManagementInteractorOutput 
 
     func didReceive(stakingPool: StakingPool?) {
         self.stakingPool = stakingPool
+        fetchSelectedValidators()
         fetchPoolBalance()
         providePoolNomination()
 
@@ -467,7 +468,14 @@ extension StakingPoolManagementPresenter: StakingPoolManagementInteractorOutput 
 // MARK: - Localizable
 
 extension StakingPoolManagementPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        provideBalanceViewModel()
+        provideStakeAmountViewModel()
+        provideUnstakingViewModel()
+        provideRedeemableViewModel()
+        provideClaimableViewModel()
+        provideRedeemDelayViewModel()
+    }
 }
 
 extension StakingPoolManagementPresenter: StakingPoolManagementModuleInput {

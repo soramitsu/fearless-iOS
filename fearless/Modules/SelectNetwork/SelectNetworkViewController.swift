@@ -36,8 +36,10 @@ final class SelectNetworkViewController: SelectableListViewController<SelectionI
         configure()
     }
 
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // A temporary cover or a cancelled swipe leaves the picker active.
+        guard isBeingDismissed || isMovingFromParent || navigationController?.isBeingDismissed == true else { return }
         output.willDisappear()
     }
 
@@ -52,8 +54,8 @@ final class SelectNetworkViewController: SelectableListViewController<SelectionI
     private func setupLayout() {
         rootView.tableView.snp.makeConstraints { make in
             // An iPad card is bounded by its window; the list scrolls in the room it has.
-            let height = make.height.equalTo(UIScreen.main.bounds.height)
-            if UIDevice.current.userInterfaceIdiom == .pad {
+            let height = make.height.equalTo(AdaptiveLayout.appWindowHeight)
+            if AdaptiveLayout.sheetHeightsGiveWay {
                 height.priority(.high)
             }
         }

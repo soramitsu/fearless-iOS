@@ -20,11 +20,15 @@ enum ChainSyncServiceError: Error {
 // Sync validation stays with the state it guards.
 // swiftlint:disable:next type_body_length
 final class ChainSyncService {
-    static let fetchLocalData = false
+    // Exercise an unreleased production catalog in the separate development app.
+    #if DEBUG && FW_BUNDLED_PRODUCTION_CHAINS
+        static let fetchLocalData = true
+    #else
+        static let fetchLocalData = false
+    #endif
     static let historyExplorerCompatibilityType = "subsquid"
     static let stakingExplorerCompatibilityType = "subquery"
     static let genericExplorerCompatibilityType = "etherscan"
-    private static let soraXorCurrencyId = "0x0200000000000000000000000000000000000000000000000000000000000000"
 
     struct SyncChanges {
         let newOrUpdatedItems: [ChainModel]
@@ -451,9 +455,7 @@ final class ChainSyncService {
         do {
             // A retired network is left out here, so the stored copy is kept disabled below.
             let remoteOnlyChains = NetworkRetirement.applying(
-                to: Self.removingAppOwnedChainAliases(
-                    from: remoteChains.map { normalizeSoraNexusChainAssets($0) }
-                )
+                to: Self.removingAppOwnedChainAliases(from: remoteChains)
             )
             guard remoteOnlyChains.isNotEmpty else {
                 complete(
@@ -624,51 +626,6 @@ final class ChainSyncService {
         }
     }
 
-    private func normalizeSoraNexusChainAssets(_ chain: ChainModel) -> ChainModel {
-        guard isSoraNexus(chain) else {
-            return chain
-        }
-
-        let hasXor = chain.assets.contains {
-            $0.currencyId == Self.soraXorCurrencyId || $0.symbol.lowercased() == "xor"
-        }
-
-        guard !hasXor else {
-            return chain
-        }
-
-        let updatedChain = chain
-        let xorAsset = AssetModel(
-            id: "b5a44630-920e-43ee-809f-61890d0888b0",
-            name: "sora",
-            symbol: "xor",
-            precision: 18,
-            icon: URL(string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/tokens/coloured/XOR.svg"),
-            currencyId: Self.soraXorCurrencyId,
-            color: "EE2233",
-            isUtility: true,
-            isNative: true,
-            staking: .relayChain,
-            type: .soraAsset,
-            priceProvider: PriceProvider(
-                type: .sorasubquery,
-                id: Self.soraXorCurrencyId,
-                precision: nil
-            ),
-            coingeckoPriceId: "sora"
-        )
-        updatedChain.assets.insert(xorAsset)
-        return updatedChain
-    }
-
-    private func isSoraNexus(_ chain: ChainModel) -> Bool {
-        let name = chain.name.lowercased()
-        let chainId = chain.chainId.lowercased()
-        return (name.contains("sora") && name.contains("nexus"))
-            || chainId.contains("sora-nexus")
-            || chainId.contains("soranexus")
-    }
-
     private func syncChanges(
         remoteChains: [ChainModel],
         localChains: [ChainModel]
@@ -812,12 +769,14 @@ final class ChainSyncService {
     }
 
     private func fetchLocalData() throws -> [ChainModel] {
-        guard let chainsUrl = Bundle.main.url(forResource: "chains", withExtension: "json") else {
+        guard let chainsUrl = Bundle.main.url(forResource: "chains", withExtension: "json", subdirectory: "v13") else {
             throw ChainSyncServiceError.missingLocalFile
         }
 
         let data = try Data(contentsOf: chainsUrl)
-        return try JSONDecoder().decode([ChainModel].self, from: data)
+        let chains = try decodeChainsTolerant(from: data)
+        nodeCatalogOrder.record(catalog: data)
+        return chains
     }
 
     private func complete(result: Result<SyncChanges, Error>) {

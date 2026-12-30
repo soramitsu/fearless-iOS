@@ -10,6 +10,7 @@ final class ValidatorSearchRelaychainStrategy {
     private let validatorOperationFactory: ValidatorOperationFactoryProtocol
     private let operationManager: OperationManagerProtocol
     private let output: ValidatorSearchRelaychainStrategyOutput?
+    private var requestId: UUID?
     private var currentOperation: CompoundOperationWrapper<[SelectedValidatorInfo]>?
 
     init(
@@ -22,7 +23,12 @@ final class ValidatorSearchRelaychainStrategy {
         self.output = output
     }
 
-    private func cancelSearch() {
+    deinit {
+        cancelSearch()
+    }
+
+    func cancelSearch() {
+        requestId = nil
         currentOperation?.cancel()
         currentOperation = nil
     }
@@ -31,26 +37,26 @@ final class ValidatorSearchRelaychainStrategy {
 extension ValidatorSearchRelaychainStrategy: ValidatorSearchStrategy {
     func performValidatorSearch(accountId: AccountId) {
         cancelSearch()
+        let requestId = UUID()
+        self.requestId = requestId
 
         let searchOperation = validatorOperationFactory
             .wannabeValidatorsOperation(for: [accountId])
 
         currentOperation = searchOperation
 
-        searchOperation.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+        let targetOperation = searchOperation.targetOperation
+        targetOperation.completionBlock = { [weak self, weak operation = targetOperation] in
+            DispatchQueue.main.async { [weak self, weak operation] in
+                guard let self = self, self.requestId == requestId, let operation = operation else { return }
+                self.currentOperation = nil
+                self.requestId = nil
+
                 do {
-                    self?.currentOperation = nil
-                    let result = try searchOperation.targetOperation.extractNoCancellableResultData()
-
-                    guard let validatorInfo = result.first else {
-                        self?.output?.didReceiveValidatorInfo(nil)
-                        return
-                    }
-
-                    self?.output?.didReceiveValidatorInfo(validatorInfo)
+                    let result = try operation.extractNoCancellableResultData()
+                    self.output?.didReceiveValidatorInfo(result.first)
                 } catch {
-                    self?.output?.didReceiveError(error)
+                    self.output?.didReceiveError(error)
                 }
             }
         }

@@ -188,12 +188,13 @@ class ContainerViewController: UIViewController, AdaptiveDesignable {
             scrollView.addSubview(content.contentView)
             content.contentView.autoresizingMask = []
 
-            (content as? UIViewController)?.didMove(toParent: self)
             content.observable.add(observer: self)
 
             if let contentReloadable = content as? Reloadable {
                 contentReloadable.reloadableDelegate = self
             }
+
+            (content as? UIViewController)?.didMove(toParent: self)
         }
     }
 
@@ -206,12 +207,13 @@ class ContainerViewController: UIViewController, AdaptiveDesignable {
             scrollView.addSubview(draggable.draggableView)
             draggable.draggableView.autoresizingMask = []
 
-            (draggable as? UIViewController)?.didMove(toParent: self)
             draggable.delegate = self
 
             if let draggableReloadable = draggable as? Reloadable {
                 draggableReloadable.reloadableDelegate = self
             }
+
+            (draggable as? UIViewController)?.didMove(toParent: self)
         }
     }
 
@@ -518,6 +520,7 @@ extension ContainerViewController: DraggableDelegate {
                 draggable?.set(dragableState: draggableState, animated: true)
             } else {
                 updateDraggableLayout()
+                draggable?.set(dragableState: draggableState, animated: false)
 
                 switch draggableState {
                 case .compact:
@@ -525,6 +528,7 @@ extension ContainerViewController: DraggableDelegate {
                     shadowView = nil
                 case .full:
                     setupShadowView()
+                    shadowView?.alpha = Constants.draggableMaxShadowAlpha
                 }
             }
         }

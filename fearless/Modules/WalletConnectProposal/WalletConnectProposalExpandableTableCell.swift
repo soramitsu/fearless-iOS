@@ -109,7 +109,8 @@ final class WalletConnectProposalExpandableTableCell: UITableViewCell {
 
     func bind(viewModel: WalletConnectProposalCellModel.ExpandableViewModel) {
         visibleTitle.text = viewModel.cellTitle
-        chainNameLabel.text = viewModel.chain
+        chainNameLabel.numberOfLines = 0
+        chainNameLabel.text = [viewModel.chain, viewModel.scope].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
         methodsLabel.text = viewModel.methods
         eventsLabel.text = viewModel.events
 

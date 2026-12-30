@@ -165,7 +165,7 @@ final class EthereumNodeFetching: EthereumNodeFetchingProtocol {
         // Public and custom node URLs may already contain authentication/path
         // components. Preserve them exactly; unrelated provider keys must never
         // be appended or disclosed to these hosts.
-        let transport = try Web3WebSocketProvider(wsUrl: url.absoluteString, timeout: .seconds(10))
+        let transport = try EthereumSocketTransport(url: url)
         let provider = EthereumBidirectionalNodeProvider(
             url: url,
             transport: transport,

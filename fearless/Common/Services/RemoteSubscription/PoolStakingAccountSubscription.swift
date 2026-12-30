@@ -13,6 +13,10 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
     struct Subscription {
         let handlers: [StorageChildSubscribing]
         let subscriptionId: UInt16
+        /// The connection that opened the subscription. The registry replaces a chain's
+        /// connection when the chain's nodes change, and the identifier may belong to
+        /// another subscription there.
+        let connection: ChainConnection
     }
 
     private let accountId: AccountId
@@ -26,6 +30,7 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
     private let mutex = NSLock()
 
     private var subscription: Subscription?
+    private var generation = UUID()
 
     init(
         accountId: AccountId,
@@ -52,15 +57,29 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
     }
 
     private func unsubscribeRemote() {
+        _ = beginRemoteSubscription()
+    }
+
+    private func beginRemoteSubscription() -> UUID {
+        let next = UUID()
         mutex.lock()
-
-        if let subscriptionId = subscription?.subscriptionId {
-            chainRegistry.getConnection(for: chainAsset.chain.chainId)?.cancelForIdentifier(subscriptionId)
-        }
-
+        let previous = subscription
         subscription = nil
-
+        generation = next
         mutex.unlock()
+
+        if let previous { endRemoteSubscription(previous) }
+        return next
+    }
+
+    /// cancelForIdentifier only withdraws an unanswered request; an established
+    /// subscription keeps running on the node until it is unsubscribed.
+    private func endRemoteSubscription(_ subscription: Subscription) {
+        do {
+            try subscription.connection.unsubsribe(subscription.subscriptionId)
+        } catch {
+            logger?.error("Can't unsubscribe from pool staking storage: \(error)")
+        }
     }
 
     private func createRequest(for accountId: AccountId) throws -> [(StorageCodingPath, Data)] {
@@ -72,6 +91,7 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
     }
 
     func subscribeRemote() {
+        let request = beginRemoteSubscription()
         mutex.lock()
 
         defer {
@@ -126,7 +146,7 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
                         SubscriptionStorageKeys(remote: $0.0, local: $0.1)
                     }
 
-                    self?.subscribeToRemote(with: keysList)
+                    self?.subscribeToRemote(with: keysList, request: request)
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
                 }
@@ -142,13 +162,15 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
     }
 
     private func subscribeToRemote(
-        with keysList: [SubscriptionStorageKeys]
+        with keysList: [SubscriptionStorageKeys], request: UUID
     ) {
         mutex.lock()
 
         defer {
             mutex.unlock()
         }
+
+        guard generation == request else { return }
 
         do {
             guard let connection = chainRegistry.getConnection(for: chainAsset.chain.chainId) else {
@@ -158,7 +180,7 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
             let storageParams = keysList.map { $0.remote.toHex(includePrefix: true) }
 
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
-                self?.handleUpdate(update.params.result)
+                self?.handleUpdate(update.params.result, request: request)
             }
 
             let failureClosure: (Error, Bool) -> Void = { [weak self] error, unsubscribed in
@@ -176,7 +198,7 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
                 childSubscriptionFactory.createEmptyHandlingSubscription(keys: keys)
             }
 
-            subscription = Subscription(handlers: handlers, subscriptionId: subscriptionId)
+            subscription = Subscription(handlers: handlers, subscriptionId: subscriptionId, connection: connection)
 
         } catch {
             logger?.error("Can't subscribe to storage: \(error)")
@@ -206,7 +228,7 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
         }
     }
 
-    private func handleUpdate(_ update: StorageUpdate) {
+    private func handleUpdate(_ update: StorageUpdate, request: UUID) {
         mutex.lock()
 
         defer {
@@ -217,6 +239,8 @@ final class PoolStakingAccountSubscription: PoolStakingAccountSubscriptionProtoc
             logger?.warning("Staking update received but subscription is missing")
             return
         }
+
+        guard request == generation else { return }
 
         let updateData = StorageUpdateData(update: update)
 

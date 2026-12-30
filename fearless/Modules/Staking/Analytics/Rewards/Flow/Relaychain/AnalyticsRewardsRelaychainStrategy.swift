@@ -40,7 +40,7 @@ final class AnalyticsRewardsRelaychainStrategy {
 extension AnalyticsRewardsRelaychainStrategy: AnalyticsRewardsStrategy {
     func setup() {
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
     }
 

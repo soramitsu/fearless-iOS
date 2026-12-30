@@ -22,7 +22,7 @@ final class ChainAccountInteractor {
     private let chainAssetFetching: ChainAssetFetchingProtocol
     private let storageRequestFactory: StorageRequestFactoryProtocol
     private let walletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol
-    private let dependencyContainer = BalanceInfoDepencyContainer()
+    private let dependencyContainer: BalanceInfoDependencyPreparing
     private var currentDependencies: BalanceInfoDependencies?
     private let ethRemoteBalanceFetching: EthereumRemoteBalanceFetching
     private let chainRegistry: ChainRegistryProtocol
@@ -30,6 +30,9 @@ final class ChainAccountInteractor {
 
     private var remoteFetchTimer: Timer?
     private var hasLegacyCrowdloan = false
+    private var dataRequestId = UUID()
+    private var catalogRequestId = UUID()
+    private var balanceListener: WalletBalanceSubscriptionListener?
 
     init(
         wallet: MetaAccountModel,
@@ -43,7 +46,8 @@ final class ChainAccountInteractor {
         walletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol,
         ethRemoteBalanceFetching: EthereumRemoteBalanceFetching,
         chainRegistry: ChainRegistryProtocol,
-        accountInfoRemoteService: AccountInfoRemoteService
+        accountInfoRemoteService: AccountInfoRemoteService,
+        dependencyContainer: BalanceInfoDependencyPreparing = BalanceInfoDepencyContainer()
     ) {
         self.wallet = wallet
         self.chainAsset = chainAsset
@@ -57,175 +61,173 @@ final class ChainAccountInteractor {
         self.ethRemoteBalanceFetching = ethRemoteBalanceFetching
         self.chainRegistry = chainRegistry
         self.accountInfoRemoteService = accountInfoRemoteService
+        self.dependencyContainer = dependencyContainer
+    }
+
+    deinit {
+        remoteFetchTimer?.invalidate()
+        if let balanceListener {
+            walletBalanceSubscriptionAdapter.unsubscribe(listener: balanceListener)
+        }
     }
 
     private func getAvailableChainAssets() {
+        let requestId = UUID()
+        catalogRequestId = requestId
+        let requestedWallet = wallet
+        let requestedChainAsset = chainAsset
         chainAssetFetching.fetch(
             shouldUseCache: true,
-            filters: [
-                .enabledChains,
-                .enabled(wallet: wallet)
-            ],
+            filters: [.enabledChains, .enabled(wallet: requestedWallet)],
             sortDescriptors: []
         ) { [weak self] result in
-            guard let strongSelf = self else {
-                return
-            }
-
-            switch result {
-            case let .success(availableChainAssets):
-                strongSelf.availableChainAssets = CuratedAssetRelationshipResolver.relatedChainAssets(
-                    to: strongSelf.chainAsset,
-                    among: availableChainAssets
-                )
-            default:
-                strongSelf.availableChainAssets = []
-            }
-
-            strongSelf.presenter?.didReceive(availableChainAssets: strongSelf.availableChainAssets)
-        }
-    }
-
-    private func fetchChainAssetBasedData() {
-        if UniversalWalletChainAccountSupport.isUniversalWalletChain(
-            chainAsset.chain.chainId
-        ) {
-            fetchUniversalChainAssetData()
-            return
-        }
-
-        guard let dependencies = dependencyContainer.prepareDepencies(chainAsset: chainAsset) else {
-            return
-        }
-
-        currentDependencies = dependencies
-
-        fetchBalanceLocks()
-        fetchMinimalBalance(using: dependencies.existentialDepositService)
-
-        if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId {
-            dependencies.accountInfoFetching.fetch(for: chainAsset, accountId: accountId) { [weak self] chainAsset, accountInfo in
-                guard let strongSelf = self else {
-                    return
+            let deliver = { [weak self] in
+                guard let self, self.catalogRequestId == requestId else { return }
+                switch result {
+                case let .success(availableChainAssets):
+                    self.availableChainAssets = CuratedAssetRelationshipResolver.relatedChainAssets(
+                        to: requestedChainAsset,
+                        among: availableChainAssets
+                    )
+                default:
+                    self.availableChainAssets = []
                 }
-
-                strongSelf.presenter?.didReceive(accountInfo: accountInfo, for: chainAsset, accountId: accountId)
-
-                strongSelf.walletBalanceSubscriptionAdapter.subscribeChainAssetBalance(
-                    wallet: strongSelf.wallet,
-                    chainAsset: chainAsset,
-                    listener: strongSelf
-                )
+                self.presenter?.didReceive(availableChainAssets: self.availableChainAssets)
             }
+            if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
         }
     }
 
-    private func fetchUniversalChainAssetData() {
-        guard let accountId = wallet.fetch(
-            for: chainAsset.chain.accountRequest()
-        )?.accountId else {
-            return
+    private func deliverData(for requestId: UUID, _ body: @escaping (ChainAccountInteractor) -> Void) {
+        let deliver = { [weak self] in
+            guard let self, self.dataRequestId == requestId else { return }
+            body(self)
         }
+        if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+    }
 
-        presenter?.didReceiveBalanceLocks(.zero)
-        presenter?.didReceiveAssetFrozen(.zero)
-        presenter?.didReceiveMinimumBalance(result: .success(.zero))
+    private func beginDataRequest() -> UUID {
+        dataRequestId = UUID()
+        catalogRequestId = UUID()
+        availableChainAssets = []
+        if let balanceListener {
+            walletBalanceSubscriptionAdapter.unsubscribe(listener: balanceListener)
+            self.balanceListener = nil
+        }
+        currentDependencies = nil
+        hasLegacyCrowdloan = false
+        remoteFetchTimer?.invalidate()
+        remoteFetchTimer = nil
+        return dataRequestId
+    }
 
-        let requestedChainAsset = chainAsset
+    private func fetchChainAssetBasedData(requestId: UUID) {
+        guard dataRequestId == requestId else { return }
         let requestedWallet = wallet
-        Task { [weak self] in
-            guard let self else {
-                return
-            }
-
-            do {
-                let accountInfo = try await accountInfoRemoteService.fetchAccountInfo(
-                    for: requestedChainAsset,
-                    wallet: requestedWallet
-                )
-                await MainActor.run {
-                    guard
-                        self.wallet.metaId == requestedWallet.metaId,
-                        self.chainAsset.chainAssetId == requestedChainAsset.chainAssetId
-                    else {
-                        return
-                    }
-                    self.presenter?.didReceive(
-                        accountInfo: accountInfo,
-                        for: requestedChainAsset,
-                        accountId: accountId
-                    )
-                }
-            } catch {
-                await MainActor.run {
-                    guard
-                        self.wallet.metaId == requestedWallet.metaId,
-                        self.chainAsset.chainAssetId == requestedChainAsset.chainAssetId
-                    else {
-                        return
-                    }
-                    self.presenter?.didReceive(
-                        accountInfo: nil,
-                        for: requestedChainAsset,
-                        accountId: accountId
-                    )
-                }
-            }
-        }
-    }
-
-    private func fetchBalanceLocks() {
-        guard
-            let balanceLocksFetcher = currentDependencies?.balanceLocksFetcher,
-            let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
-        else {
-            presenter?.didReceiveBalanceLocksError(ChainRegistryError.runtimeMetadaUnavailable)
-            presenter?.didReceiveAssetFrozenError(ChainRegistryError.runtimeMetadaUnavailable)
-
+        let requestedChainAsset = chainAsset
+        if UniversalWalletChainAccountSupport.isUniversalWalletChain(requestedChainAsset.chain.chainId) {
+            fetchUniversalChainAssetData(wallet: requestedWallet, chainAsset: requestedChainAsset, requestId: requestId)
             return
         }
 
-        Task {
-            do {
-                let totalLocks = try await balanceLocksFetcher.fetchTotalLocks(for: accountId, currencyId: chainAsset.currencyId)
-                await MainActor.run(body: {
-                    presenter?.didReceiveBalanceLocks(totalLocks)
-                })
-            } catch {
-                await MainActor.run(body: {
-                    self.presenter?.didReceiveBalanceLocksError(error)
-                })
-            }
+        guard let dependencies = dependencyContainer.prepareDepencies(chainAsset: requestedChainAsset) else { return }
+        currentDependencies = dependencies
+        fetchBalanceLocks(wallet: requestedWallet, chainAsset: requestedChainAsset, requestId: requestId)
+        guard dataRequestId == requestId else { return }
+        fetchMinimalBalance(
+            using: dependencies.existentialDepositService,
+            chainAsset: requestedChainAsset,
+            requestId: requestId
+        )
+        guard dataRequestId == requestId else { return }
 
-            do {
-                let assetLocks = try await balanceLocksFetcher.fetchAssetLocks(for: accountId, currencyId: chainAsset.currencyId)
-                await MainActor.run(body: {
-                    presenter?.didReceiveAssetFrozen(assetLocks)
-                })
-            } catch {
-                await MainActor.run(body: {
-                    self.presenter?.didReceiveAssetFrozenError(error)
-                })
-            }
-
-            if self.chainAsset.chain.isRelaychain, self.chainAsset.isUtility {
-                let legacyLock = (try? await balanceLocksFetcher.fetchCrowdloanLocks(for: accountId)) ?? .zero
-                await MainActor.run {
-                    self.hasLegacyCrowdloan = legacyLock > .zero
+        if let accountId = requestedWallet.fetch(for: requestedChainAsset.chain.accountRequest())?.accountId {
+            dependencies.accountInfoFetching
+                .fetch(for: requestedChainAsset, accountId: accountId) { [weak self] asset, info in
+                    guard asset.chainAssetId == requestedChainAsset.chainAssetId else { return }
+                    self?.deliverData(for: requestId) { owner in
+                        owner.presenter?.didReceive(accountInfo: info, for: requestedChainAsset, accountId: accountId)
+                        guard owner.dataRequestId == requestId else { return }
+                        let listener = ChainAccountBalanceListener(
+                            type: .chainAsset(wallet: requestedWallet, chainAsset: requestedChainAsset)
+                        ) { [weak owner] result in
+                            owner?.deliverData(for: requestId) { $0.presenter?.didReceiveWalletBalancesResult(result) }
+                        }
+                        if let previous = owner.balanceListener {
+                            owner.walletBalanceSubscriptionAdapter.unsubscribe(listener: previous)
+                        }
+                        owner.balanceListener = listener
+                        owner.walletBalanceSubscriptionAdapter.subscribeChainAssetBalance(
+                            wallet: requestedWallet, chainAsset: requestedChainAsset, listener: listener
+                        )
+                    }
                 }
-            } else {
-                await MainActor.run {
-                    self.hasLegacyCrowdloan = false
+        }
+    }
+
+    private func fetchUniversalChainAssetData(wallet: MetaAccountModel, chainAsset: ChainAsset, requestId: UUID) {
+        guard let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else { return }
+        deliverData(for: requestId) { $0.presenter?.didReceiveBalanceLocks(.zero) }
+        deliverData(for: requestId) { $0.presenter?.didReceiveAssetFrozen(.zero) }
+        deliverData(for: requestId) { $0.presenter?.didReceiveMinimumBalance(result: .success(.zero)) }
+        guard dataRequestId == requestId else { return }
+        let remoteService = accountInfoRemoteService
+        Task { [weak self] in
+            do {
+                let accountInfo = try await remoteService.fetchAccountInfo(for: chainAsset, wallet: wallet)
+                self?.deliverData(for: requestId) {
+                    $0.presenter?.didReceive(accountInfo: accountInfo, for: chainAsset, accountId: accountId)
+                }
+            } catch {
+                self?.deliverData(for: requestId) {
+                    $0.presenter?.didReceive(accountInfo: nil, for: chainAsset, accountId: accountId)
                 }
             }
         }
     }
 
-    private func fetchMinimalBalance(using service: ExistentialDepositServiceProtocol) {
-        service.fetchExistentialDeposit(
-            chainAsset: chainAsset
-        ) { [weak self] result in
-            self?.presenter?.didReceiveMinimumBalance(result: result)
+    private func fetchBalanceLocks(wallet: MetaAccountModel, chainAsset: ChainAsset, requestId: UUID) {
+        guard let balanceLocksFetcher = currentDependencies?.balanceLocksFetcher,
+              let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
+            deliverData(for: requestId) {
+                $0.presenter?.didReceiveBalanceLocksError(ChainRegistryError.runtimeMetadaUnavailable)
+            }
+            deliverData(for: requestId) {
+                $0.presenter?.didReceiveAssetFrozenError(ChainRegistryError.runtimeMetadaUnavailable)
+            }
+            return
+        }
+        Task { [weak self] in
+            do {
+                let totalLocks = try await balanceLocksFetcher.fetchTotalLocks(
+                    for: accountId, currencyId: chainAsset.currencyId
+                )
+                self?.deliverData(for: requestId) { $0.presenter?.didReceiveBalanceLocks(totalLocks) }
+            } catch {
+                self?.deliverData(for: requestId) { $0.presenter?.didReceiveBalanceLocksError(error) }
+            }
+            do {
+                let assetLocks = try await balanceLocksFetcher.fetchAssetLocks(
+                    for: accountId, currencyId: chainAsset.currencyId
+                )
+                self?.deliverData(for: requestId) { $0.presenter?.didReceiveAssetFrozen(assetLocks) }
+            } catch {
+                self?.deliverData(for: requestId) { $0.presenter?.didReceiveAssetFrozenError(error) }
+            }
+            if chainAsset.chain.isRelaychain, chainAsset.isUtility {
+                let legacyLock = (try? await balanceLocksFetcher.fetchCrowdloanLocks(for: accountId)) ?? .zero
+                self?.deliverData(for: requestId) { $0.hasLegacyCrowdloan = legacyLock > .zero }
+            }
+        }
+    }
+
+    private func fetchMinimalBalance(
+        using service: ExistentialDepositServiceProtocol,
+        chainAsset: ChainAsset,
+        requestId: UUID
+    ) {
+        service.fetchExistentialDeposit(chainAsset: chainAsset) { [weak self] result in
+            self?.deliverData(for: requestId) { $0.presenter?.didReceiveMinimumBalance(result: result) }
         }
     }
 }
@@ -233,8 +235,10 @@ final class ChainAccountInteractor {
 extension ChainAccountInteractor: ChainAccountInteractorInputProtocol {
     func setup() {
         eventCenter.add(observer: self, dispatchIn: .main)
+        let requestId = beginDataRequest()
         getAvailableChainAssets()
-        fetchChainAssetBasedData()
+        fetchChainAssetBasedData(requestId: requestId)
+        guard dataRequestId == requestId else { return }
         updateData()
     }
 
@@ -273,10 +277,12 @@ extension ChainAccountInteractor: ChainAccountInteractorInputProtocol {
 
     func update(chain: ChainModel) {
         if let newChainAsset = availableChainAssets.first(where: { $0.chain.chainId == chain.chainId }) {
+            let requestId = beginDataRequest()
             chainAsset = newChainAsset
             presenter?.didUpdate(chainAsset: chainAsset)
-
-            fetchChainAssetBasedData()
+            guard dataRequestId == requestId else { return }
+            getAvailableChainAssets()
+            fetchChainAssetBasedData(requestId: requestId)
         } else {
             assertionFailure("Unable to select this chain")
         }
@@ -291,10 +297,14 @@ extension ChainAccountInteractor: ChainAccountInteractorInputProtocol {
             return
         }
 
-        remoteFetchTimer = Timer.scheduledTimer(withTimeInterval: Constants.remoteFetchTimerTimeInterval, repeats: false, block: { [weak self] timer in
-            timer.invalidate()
-            self?.remoteFetchTimer = nil
-        })
+        remoteFetchTimer = Timer.scheduledTimer(
+            withTimeInterval: Constants.remoteFetchTimerTimeInterval,
+            repeats: false,
+            block: { [weak self] timer in
+                timer.invalidate()
+                self?.remoteFetchTimer = nil
+            }
+        )
         ethRemoteBalanceFetching.fetch(for: chainAsset, accountId: accountId, completionBlock: { _, _ in })
     }
 
@@ -315,27 +325,35 @@ extension ChainAccountInteractor: EventVisitorProtocol {
             guard let self = self else { return false }
             return updatedChain.chainId == self.chainAsset.chain.chainId
         }) {
+            let requestId = beginDataRequest()
             chainAsset = ChainAsset(chain: updated, asset: chainAsset.asset)
-
-            fetchChainAssetBasedData()
+            getAvailableChainAssets()
+            fetchChainAssetBasedData(requestId: requestId)
         }
     }
 
     func processSelectedAccountChanged(event: SelectedAccountChanged) {
+        let requestId = beginDataRequest()
         wallet = event.account
-        fetchChainAssetBasedData()
         presenter?.didReceiveWallet(wallet: event.account)
+        guard dataRequestId == requestId else { return }
+        getAvailableChainAssets()
+        fetchChainAssetBasedData(requestId: requestId)
     }
 }
 
 extension ChainAccountInteractor: AccountFetching {}
 
-extension ChainAccountInteractor: WalletBalanceSubscriptionListener {
-    var type: WalletBalanceListenerType {
-        .chainAsset(wallet: wallet, chainAsset: chainAsset)
+private final class ChainAccountBalanceListener: WalletBalanceSubscriptionListener {
+    let type: WalletBalanceListenerType
+    private let receive: (WalletBalancesResult) -> Void
+
+    init(type: WalletBalanceListenerType, receive: @escaping (WalletBalancesResult) -> Void) {
+        self.type = type
+        self.receive = receive
     }
 
     func handle(result: WalletBalancesResult) {
-        presenter?.didReceiveWalletBalancesResult(result)
+        receive(result)
     }
 }

@@ -389,7 +389,7 @@ extension AccountEventAction.JettonTransfer {
         self.recipient = recipient
         senderAddress = try TonSwift.Address.parse(jettonTransfer.senders_wallet)
         recipientAddress = try TonSwift.Address.parse(jettonTransfer.recipients_wallet)
-        amount = BigUInt(stringLiteral: jettonTransfer.amount)
+        amount = try parseTonEventAmount(jettonTransfer.amount)
         jettonInfo = try TonJettonInfo(jettonPreview: jettonTransfer.jetton)
         comment = jettonTransfer.comment
     }
@@ -441,7 +441,7 @@ extension AccountEventAction.Unsubscription {
 extension AccountEventAction.AuctionBid {
     init(auctionBid: Components.Schemas.AuctionBidAction) throws {
         auctionType = auctionBid.auction_type
-        price = AccountEventAction.Price(price: auctionBid.amount)
+        price = try AccountEventAction.Price(price: auctionBid.amount)
         bidder = try WalletAccount(accountAddress: auctionBid.bidder)
         auction = try WalletAccount(accountAddress: auctionBid.auction)
 
@@ -459,7 +459,7 @@ extension AccountEventAction.NFTPurchase {
         nft = try TonNFT(nftItem: nftPurchase.nft)
         seller = try WalletAccount(accountAddress: nftPurchase.seller)
         buyer = try WalletAccount(accountAddress: nftPurchase.buyer)
-        price = BigUInt(stringLiteral: nftPurchase.amount.value)
+        price = try parseTonEventAmount(nftPurchase.amount.value)
     }
 }
 
@@ -490,8 +490,8 @@ extension AccountEventAction.WithdrawStakeRequest {
 extension AccountEventAction.JettonSwap {
     init(jettonSwap: Components.Schemas.JettonSwapAction) throws {
         dex = jettonSwap.dex
-        amountIn = BigUInt(stringLiteral: jettonSwap.amount_in)
-        amountOut = BigUInt(stringLiteral: jettonSwap.amount_out)
+        amountIn = try parseTonEventAmount(jettonSwap.amount_in)
+        amountOut = try parseTonEventAmount(jettonSwap.amount_out)
         tonIn = (jettonSwap.ton_in ?? 0) != 0
         tonOut = (jettonSwap.ton_out ?? 0) != 0
         user = try WalletAccount(accountAddress: jettonSwap.user_wallet)
@@ -513,7 +513,7 @@ extension AccountEventAction.JettonMint {
     init(jettonMint: Components.Schemas.JettonMintAction) throws {
         recipient = try WalletAccount(accountAddress: jettonMint.recipient)
         recipientsWallet = try TonSwift.Address.parse(jettonMint.recipients_wallet)
-        amount = BigUInt(stringLiteral: jettonMint.amount)
+        amount = try parseTonEventAmount(jettonMint.amount)
         jettonInfo = try TonJettonInfo(jettonPreview: jettonMint.jetton)
     }
 }
@@ -522,7 +522,7 @@ extension AccountEventAction.JettonBurn {
     init(jettonBurn: Components.Schemas.JettonBurnAction) throws {
         sender = try WalletAccount(accountAddress: jettonBurn.sender)
         senderWallet = try TonSwift.Address.parse(jettonBurn.senders_wallet)
-        amount = BigUInt(stringLiteral: jettonBurn.amount)
+        amount = try parseTonEventAmount(jettonBurn.amount)
         jettonInfo = try TonJettonInfo(jettonPreview: jettonBurn.jetton)
     }
 }
@@ -546,8 +546,8 @@ extension AccountEventAction.DomainRenew {
 }
 
 extension AccountEventAction.Price {
-    init(price: Components.Schemas.Price) {
-        amount = BigUInt(stringLiteral: price.value)
+    init(price: Components.Schemas.Price) throws {
+        amount = try parseTonEventAmount(price.value)
         tokenName = price.token_name
     }
 }
@@ -620,8 +620,8 @@ extension TonNFT {
             let address = try TonSwift.Address.parse(nftSale.address)
             let market = try WalletAccount(accountAddress: nftSale.market)
             var ownerWalletAccount: WalletAccount?
-            if let nftSaleOwner = nftItem.owner {
-                ownerWalletAccount = try WalletAccount(accountAddress: nftSaleOwner)
+            if let nftSaleOwner = nftSale.owner {
+                ownerWalletAccount = try? WalletAccount(accountAddress: nftSaleOwner)
             }
             sale = Sale(address: address, market: market, owner: ownerWalletAccount)
         }
@@ -672,6 +672,14 @@ extension TonNFT {
         }
         return Preview(size5: size5, size100: size100, size500: size500, size1500: size1500)
     }
+}
+
+private func parseTonEventAmount(_ value: String) throws -> BigUInt {
+    guard !value.isEmpty, value.utf8.allSatisfy({ (48 ... 57).contains($0) }),
+          let amount = BigUInt(value, radix: 10) else {
+        throw ConvenienceError(error: "Invalid TON event amount")
+    }
+    return amount
 }
 
 private func addressToTonAddress(address: AccountAddress) throws -> String {

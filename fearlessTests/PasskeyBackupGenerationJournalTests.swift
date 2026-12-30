@@ -74,8 +74,8 @@ final class PasskeyBackupGenerationJournalTests: XCTestCase {
         XCTAssertFalse(prepared.createAttempted)
         XCTAssertEqual(prepared.sha256, candidate.sha256)
         XCTAssertEqual(prepared.bytes, candidate.bytes)
-        XCTAssertEqual(candidate.bytes.count, 785)
-        XCTAssertEqual(candidate.sha256, "1c92b544dc25c687c202317d0e5747b5690a1056cf72e61d1dfab84c07c057a4")
+        XCTAssertEqual(candidate.bytes.count, 527)
+        XCTAssertEqual(candidate.sha256, "ca21af5ce35bba33ed6b523dfafc0b9b5f28a04391727c037c3f25773066b36b")
         let recordURL = parent.appendingPathComponent("passkey-generations-v1/op-\(operationID).journal")
         let persistedBytes = try Data(contentsOf: recordURL)
         XCTAssertNil(persistedBytes.range(of: Data("cross-platform-passkey-backup".utf8)))
@@ -175,7 +175,8 @@ final class PasskeyBackupGenerationJournalTests: XCTestCase {
             account: account, tokenProvider: NeverJournalTokenProvider()
         )
         let generation = try PasskeyBackupGenerationV1Format.decode(
-            candidate.bytes, expectedContext: candidate.context, expectedSha256: candidate.sha256
+            candidate.bytes, expectedContext: candidate.context, expectedSha256: candidate.sha256,
+            expectedWallet: wallet()
         )
         let sameGeneration = try store.prepareCandidate(fileID: "different-drive-id", generation: generation)
         XCTAssertThrowsError(try journal.persistPrepared(
@@ -191,7 +192,7 @@ final class PasskeyBackupGenerationJournalTests: XCTestCase {
         let (fixtureCandidate, scope) = try fixture()
         let existing = try PasskeyBackupGenerationV1Format.decode(
             fixtureCandidate.bytes, expectedContext: fixtureCandidate.context,
-            expectedSha256: fixtureCandidate.sha256
+            expectedSha256: fixtureCandidate.sha256, expectedWallet: wallet()
         )
         let account = try GoogleDriveBackupAccount(subject: subject, email: "alice@example.com")
         let store = try GoogleDrivePasskeyGenerationStorage(
@@ -213,7 +214,7 @@ final class PasskeyBackupGenerationJournalTests: XCTestCase {
                 context: PasskeyBackupKeyWrapperContext(
                     ownerSubject: scope.ownerSubject,
                     credentialId: originalWrapper.context.credentialId,
-                    keyEpoch: 1, envelopeMetadata: existing.envelope.envelopeMetadata()
+                    keyEpoch: 1, envelopeMetadata: existing.envelope.metadata
                 ),
                 prfSalt: originalWrapper.prfSalt, hkdfSalt: originalWrapper.hkdfSalt,
                 nonce: originalWrapper.nonce, ciphertextAndTag: originalWrapper.ciphertextAndTag
@@ -307,6 +308,12 @@ final class PasskeyBackupGenerationJournalTests: XCTestCase {
         return url
     }
 
+    private func wallet() throws -> PasskeyBackupExpectedWalletIdentity {
+        try PasskeyBackupExpectedWalletIdentity(
+            storageKey: "wallet-1234", walletId: "wallet-001", publicIdentitySha256: String(repeating: "b", count: 64)
+        )
+    }
+
     private func fixture() throws -> (
         GoogleDrivePasskeyGenerationStorage.Candidate, PasskeyBackupGenerationJournalScope
     ) {
@@ -315,15 +322,14 @@ final class PasskeyBackupGenerationJournalTests: XCTestCase {
             account: account, tokenProvider: NeverJournalTokenProvider()
         )
         let owner = "owner:ERERERERERERERERERERERERERERERERERERERERERE"
-        let metadata = try PasskeyBackupEnvelopeMetadata(
-            storageKey: "wallet-1234", walletId: "wallet-001",
-            accountName: "alice@example.com", createdAtMillis: 1_767_225_600_000
+        let metadata = try PasskeyBackupGenerationEnvelopeMetadata(
+            storageKey: "wallet-1234", walletId: "wallet-001", createdAtMillis: 1_767_225_600_000
         )
-        let envelope = try PasskeyBackupEncryptedRecord(
-            storageKey: metadata.storageKey, walletId: metadata.walletId,
-            accountName: metadata.accountName, createdAtMillis: metadata.createdAtMillis,
+        // The shared FPBKGEN2 vector's envelope and wrapper (passkey-generation-v2.json).
+        let envelope = try PasskeyBackupGenerationEnvelope(
+            metadata: metadata,
             encryptedPayload: PasskeyBackupContract.decodeBase64URL(
-                "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fJxz0FX_uLctQsHJRM3AfVA"
+                "RlBCS0FFQUQBAQwQAAAAHQABAgMEBQYHCAkKC83JBCkpwJEyw__KPV-GpFaKNXesucIWrPbymd1fQeNEWAdr4FXqC0xTJc7uYA"
             )
         )
         let wrapper = try PasskeyBackupCredentialKeyWrapperRecord(
@@ -334,7 +340,7 @@ final class PasskeyBackupGenerationJournalTests: XCTestCase {
             prfSalt: Data(repeating: 0x33, count: 32),
             hkdfSalt: Data(repeating: 0x44, count: 32), nonce: Data(repeating: 0x55, count: 12),
             ciphertextAndTag: PasskeyBackupContract.decodeBase64URL(
-                "m_xnd6ezMk5VjmGJjqjAVrBDJYQTp7NxcktIT8CmyM8uzo4ZphIMYP-2QRflGgs5"
+                "EdqHWPulyBeuweNuZYsKQhnz7NnzCDBV1ezQxotwGtprFplOmYFjrqcz_XMXYfVL"
             )
         )
         let context = try PasskeyBackupGenerationV1.Context(

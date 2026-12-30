@@ -6,6 +6,7 @@ import RobinHood
 import SoraFoundation
 import SSFModels
 import SSFUtils
+import SSFQRService
 #if canImport(SSFAssetManagmentStorage)
     import SSFAssetManagmentStorage
 #endif
@@ -20,6 +21,16 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     /// a test that needs another language sets it and restores this one.
     private var languageBeforeTest: String?
 
+    /// Copy and paste go to this store, not the system pasteboard. A system pasteboard read can
+    /// wait for a paste-permission answer when the content came from elsewhere, for example from
+    /// the Mac clipboard that Simulator syncs, and one such read hung a test host for minutes.
+    private final class TestPasteboard: PasteboardStringAccessing {
+        private(set) var writes = 0
+        var string: String? { didSet { writes += 1 } }
+    }
+
+    private let pasteboard = TestPasteboard()
+
     override func setUp() {
         super.setUp()
         languageBeforeTest = LocalizationManager.shared.selectedLocalization
@@ -31,6 +42,18 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             LocalizationManager.shared.selectedLocalization = languageBeforeTest
         }
         super.tearDown()
+    }
+
+    /// A test host relaunched after another test's timeout can start the next test before its
+    /// scene is active, and the Solana form refuses to continue in an inactive scene by design.
+    @MainActor
+    private func waitForActiveScene() async throws {
+        for _ in 0 ..< 200 {
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            if UIApplication.shared.applicationState == .active, scene?.activationState == .foregroundActive { return }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTFail("The test host scene did not become active")
     }
 
     // MARK: - Interactor
@@ -394,6 +417,58 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         )
     }
 
+    // MARK: - EVM and Substrate transfers whose outcome is unknown
+
+    func testPendingSendOutcomeUnknownShowsTheHashNotAFailure() throws {
+        let context = makeConfirmPresenter()
+        let hash = "0x" + String(repeating: "ab", count: 32)
+
+        context.presenter.didTransfer(result: .failure(PendingSendError.outcomeUnknown(hash: hash)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "Never the generic \"failed\" message")
+        XCTAssertEqual(sheet.title, "Transfer status is unknown")
+        XCTAssertTrue(sheet.message?.contains("Don't send it again") == true)
+        XCTAssertTrue(sheet.message?.contains(hash) == true)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction hash"])
+
+        sheet.actions[0].handler?()
+        XCTAssertEqual(pasteboard.string, hash)
+    }
+
+    func testPendingSendPriorSendSucceededReportsTheEarlierHash() throws {
+        let context = makeConfirmPresenter()
+        let hash = "0x" + String(repeating: "cd", count: 32)
+
+        context.presenter.didTransfer(result: .failure(PendingSendError.priorSendSucceeded(hash: hash)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        XCTAssertEqual(sheet.title, "Your earlier transfer went through")
+        XCTAssertTrue(sheet.message?.contains(hash) == true)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "This transfer was not sent")
+    }
+
+    func testPendingSendRefusalsExplainWhyNothingWasSent() throws {
+        let cases: [(PendingSendError, String)] = [
+            (.priorSendUnresolved(canReplace: true), "send exactly the same transfer again"),
+            (.priorSendUnresolved(canReplace: false), "Wait a few minutes"),
+            (.priorSendCheckFailed, "couldn't check an earlier transfer"),
+            (.recordUnavailable, "couldn't save this transfer")
+        ]
+        for (error, phrase) in cases {
+            let context = makeConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(error))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first, "\(error)")
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "\(error)")
+            XCTAssertTrue(sheet.message?.contains(phrase) == true, "\(error)")
+            XCTAssertTrue(sheet.actions.isEmpty, "\(error)")
+        }
+    }
+
     // MARK: - Bitcoin transfers whose outcome is unknown (IOSUX-3 B1)
 
     func testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry() throws {
@@ -411,7 +486,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         XCTAssertEqual(sheet.actions.map(\.title), ["Retry sending", "Copy transaction ID"])
 
         sheet.actions[1].handler?()
-        XCTAssertEqual(UIPasteboard.general.string, txid)
+        XCTAssertEqual(pasteboard.string, txid)
 
         sheet.actions[0].handler?()
         sheet.dismissCompletion?()
@@ -460,7 +535,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
 
         let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
         XCTAssertEqual(sheet.title, "Your earlier transfer was sent")
+        XCTAssertEqual(context.interactor.acknowledgedHashes, [])
         sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.acknowledgedHashes, [txid])
         XCTAssertEqual(context.interactor.refreshFeeCount, 1)
         XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
         XCTAssertTrue(context.interactor.replacementRequests.isEmpty)
@@ -509,7 +586,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         XCTAssertEqual(sheet.actions.map(\.title), ["Retry sending", "Copy transaction ID"])
 
         sheet.actions[1].handler?()
-        XCTAssertEqual(UIPasteboard.general.string, Self.solanaSignature)
+        XCTAssertEqual(pasteboard.string, Self.solanaSignature)
         sheet.actions[0].handler?()
         sheet.dismissCompletion?()
         XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
@@ -530,7 +607,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true)
         XCTAssertEqual(sheet.actions.map(\.title), ["Copy ID"])
         sheet.actions[0].handler?()
-        XCTAssertEqual(UIPasteboard.general.string, Self.solanaSignature)
+        XCTAssertEqual(pasteboard.string, Self.solanaSignature)
         sheet.dismissCompletion?()
         XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
         XCTAssertEqual(context.interactor.refreshFeeCount, 1)
@@ -611,7 +688,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
                 XCTAssertNil(sheet.presentingViewController)
                 XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
                 XCTAssertEqual(context.interactor.refreshFeeCount, 1)
-                if category == .large { XCTAssertEqual(UIPasteboard.general.string, Self.solanaSignature) }
+                if category == .large { XCTAssertEqual(pasteboard.string, Self.solanaSignature) }
             }
         }
     }
@@ -638,7 +715,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
                 XCTAssertTrue(model.actions.isEmpty)
                 XCTAssertEqual(model.closeAction, bundle.localizedString(forKey: "common.close", value: nil, table: nil))
                 XCTAssertEqual(model.message, message)
-                let clipboardBefore = UIPasteboard.general.string
+                let clipboardBefore = pasteboard.string
+                let writesBefore = pasteboard.writes
                 let window = UIWindow(windowScene: scene)
                 window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
                 window.overrideUserInterfaceStyle = .dark
@@ -692,7 +770,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
                 XCTAssertNil(sheet.presentingViewController)
                 XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
                 XCTAssertEqual(context.interactor.refreshFeeCount, 1)
-                XCTAssertEqual(UIPasteboard.general.string, clipboardBefore)
+                XCTAssertEqual(pasteboard.string, clipboardBefore)
+                XCTAssertEqual(pasteboard.writes, writesBefore, "Closing the sheet must not copy")
             }
         }
     }
@@ -740,8 +819,16 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             XCTAssertEqual(sheet.title, title)
             XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true, "\(error)")
             XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction ID"])
+            XCTAssertEqual(context.interactor.acknowledgedHashes, [], "\(error)")
             sheet.dismissCompletion?()
             XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(error)")
+            // A transfer that may still land, or whose record is gone already, has no result to have seen.
+            switch error {
+            case .solanaPriorTransferUnresolved, .solanaTransferFailed:
+                XCTAssertEqual(context.interactor.acknowledgedHashes, [], "\(error)")
+            default:
+                XCTAssertEqual(context.interactor.acknowledgedHashes, [Self.solanaSignature], "\(error)")
+            }
             XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "\(error)")
             XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
         }
@@ -763,6 +850,31 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             XCTAssertTrue(message.contains("Check your balance") && message.contains("Solscan"), message)
             XCTAssertFalse(message.contains("nothing left your wallet"), message)
             XCTAssertFalse(sheet.actions.map(\.title).contains("Retry sending"), "\(error)")
+        }
+    }
+
+    /// Only one host proved the expiry, so the transfer may have landed: the sheets say its
+    /// status is open, never that it expired, and offer neither a retry nor a new payment.
+    func testSolanaExpiryOnlyOneHostProvedReadsAsStillPending() throws {
+        for (error, title) in [
+            (TransferServiceError.solanaExpiryUnconfirmed(signature: Self.solanaSignature), "Transfer status is unknown"),
+            (.solanaPriorExpiryUnconfirmed(signature: Self.solanaSignature), "An earlier transfer is unresolved")
+        ] {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(error))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first, "\(error)")
+            XCTAssertEqual(sheet.title, title)
+            XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction ID"])
+            let message = sheet.message?.lowercased() ?? ""
+            XCTAssertFalse(message.isEmpty)
+            for phrase in ["expired", "nothing left", "send it again.", "two minutes", "solscan"] {
+                XCTAssertFalse(message.contains(phrase), "\(phrase): \(message)")
+            }
+            sheet.dismissCompletion?()
+            XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "\(error)")
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
         }
     }
 
@@ -1006,7 +1118,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             viewModelFactory: SendViewModelFactoryStub(),
             dataValidatingFactory: SendDataValidatingFactory(presentable: router),
             wallet: AccountGenerator.generateMetaAccount(),
-            initialData: .chainAsset(chainAsset)
+            initialData: .chainAsset(chainAsset),
+            pasteboard: pasteboard
         )
         presenter.didLoad(view: view)
         return PresenterContext(
@@ -1029,7 +1142,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     private func makeConfirmPresenter(
         chainAsset: ChainAsset = ChainAsset(chain: SendDependencyErrorSurfacingTests.bitcoinChain, asset: SendDependencyErrorSurfacingTests.btcAsset),
         receiver: String = "bc1qslk39wvggqa0vl8nd6jckaz54dw3vk45c5w60m",
-        scamInfo: ScamInfo? = nil
+        scamInfo: ScamInfo? = nil,
+        submissionAuthorizer: SubmissionAuthorizing = GrantingSubmissionAuthorizer()
     ) -> ConfirmContext {
         let wireframe = WalletSendConfirmWireframeSpy()
         let view = WalletSendConfirmViewStub()
@@ -1057,9 +1171,15 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             ),
             scamInfo: scamInfo,
             feeViewModel: nil,
-            localizationManager: LocalizationManager.shared
+            localizationManager: LocalizationManager.shared,
+            submissionAuthorizer: submissionAuthorizer,
+            pasteboard: pasteboard
         )
         presenter.view = view
+        if chainAsset.chain.chainId == Self.solanaChain.chainId {
+            presenter.setup()
+            presenter.didReceiveMinimumBalance(result: .success(.zero))
+        }
         return ConfirmContext(
             presenter: presenter,
             interactor: interactor,
@@ -1207,8 +1327,10 @@ private final class SendInteractorStub: SendInteractorInput {
 
     func setup(with _: SendInteractorOutput) {}
 
+    var onUpdateSubscriptions: ((ChainAsset) -> Void)?
     func updateSubscriptions(for chainAsset: ChainAsset) {
         updatedChainAssets.append(chainAsset)
+        onUpdateSubscriptions?(chainAsset)
     }
 
     var deferNetworks = false
@@ -1223,7 +1345,11 @@ private final class SendInteractorStub: SendInteractorInput {
     }
 
     private(set) var estimatedAmounts: [BigUInt] = []
-    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) { estimatedAmounts.append(amount) }
+    var onEstimateFee: (() -> Void)?
+    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) {
+        estimatedAmounts.append(amount)
+        onEstimateFee?()
+    }
 
     var validationOverride: AddressValidationResult?
     var validationForInput: ((String?) -> AddressValidationResult)?
@@ -1335,10 +1461,6 @@ private struct SendViewModelFactoryStub: SendViewModelFactoryProtocol {
     func buildNetworkViewModel(chain: ChainModel, canEdit: Bool) -> SelectNetworkViewModel {
         SelectNetworkViewModel(chainName: chain.name, iconViewModel: nil, canEdit: canEdit)
     }
-
-    func buildAccountScoreViewModel(address _: String?, chain _: ChainModel) -> AccountScoreViewModel? {
-        nil
-    }
 }
 
 private final class SendViewStub: UIViewController, SendViewInput {
@@ -1376,7 +1498,7 @@ private final class SendViewStub: UIViewController, SendViewInput {
     func didStopFeeCalculation() {}
     func didStopTipCalculation() {}
     func didReceive(viewModel _: RecipientViewModel) {}
-    func didReceive(accountScoreViewModel _: AccountScoreViewModel?) {}
+    func didReceive(recipientAddress _: String) {}
     func didBlockUserInteractive(isUserInteractiveAmount _: Bool) {}
     func setInputAccessoryView(visible _: Bool) {}
     func setHistoryButton(isVisible _: Bool) {}
@@ -1406,11 +1528,14 @@ private final class WalletSendConfirmInteractorStub: WalletSendConfirmInteractor
         completion(true)
     }
 
+    private(set) var acknowledgedHashes: [String] = []
+
     func acknowledgeSubmittedTransfer(
-        hash _: String,
+        hash: String,
         recoveredIdentity _: TonTransferIntentIdentity?,
         completion: @escaping (Bool) -> Void
     ) {
+        acknowledgedHashes.append(hash)
         completion(true)
     }
 
@@ -1433,7 +1558,7 @@ private final class WalletSendConfirmInteractorStub: WalletSendConfirmInteractor
     }
 }
 
-private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframeProtocol {
+private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframeProtocol, WalletSendConfirmCompletionPresenting {
     private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []
     private(set) var receiveChainAssets: [ChainAsset] = []
     private(set) var finishCount = 0
@@ -1465,6 +1590,13 @@ private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframePro
     }
 
     func complete(on _: ControllerBackedProtocol?, title: String, chainAsset _: ChainAsset) { completedHashes.append(title) }
+
+    func completeAfterPresentation(
+        on view: ControllerBackedProtocol?, title: String, chainAsset: ChainAsset, completion: @escaping () -> Void
+    ) {
+        complete(on: view, title: title, chainAsset: chainAsset)
+        completion()
+    }
 
     func presentSuccessNotification(
         _: String,
@@ -1591,6 +1723,7 @@ extension SendDependencyErrorSurfacingTests {
         await context.transport.gate.open()
         await task.value
         XCTAssertEqual(context.store.pending(for: context.scope)?.transactionBase64, original.transactionBase64)
+        XCTAssertEqual(context.store.pending(for: context.scope)?.reportedAsSent, false, "Nobody has seen that it was sent")
         XCTAssertEqual(context.transport.sent.count, 1)
         XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "Acknowledged output stays durable, without taking over the old screen")
         XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
@@ -1618,10 +1751,9 @@ extension SendDependencyErrorSurfacingTests {
         let context = try makeSolanaPipeline(hold: .none)
         context.interactor.submitExtrinsic()
         try await XCTUnwrap(context.interactor.transferTask).value
-        let record = try XCTUnwrap(context.store.pending(for: context.scope))
+        let record = try await seenRecord(context)
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.sent, [record.transactionBase64])
-        XCTAssertTrue(record.reportedAsSent)
         XCTAssertEqual(context.wireframe.completedHashes, [record.signature])
         XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
     }
@@ -1641,7 +1773,18 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(context.transport.sent, [record.transactionBase64, record.transactionBase64])
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.wireframe.completedHashes, [record.signature])
-        XCTAssertTrue(try XCTUnwrap(context.store.pending(for: context.scope)).reportedAsSent)
+        _ = try await seenRecord(context)
+    }
+
+    /// The payment's record once the receipt was seen: the screen acknowledges it in a task of its own.
+    @MainActor
+    private func seenRecord(_ context: SolanaPipelineContext) async throws -> SolanaPendingBroadcast {
+        for _ in 0 ..< 500 where context.store.pending(for: context.scope)?.reportedAsSent != true {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let record = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertTrue(record.reportedAsSent, "The receipt was shown")
+        return record
     }
 
     private struct SolanaPipelineContext {
@@ -1695,7 +1838,8 @@ extension SendDependencyErrorSurfacingTests {
             walletSendConfirmViewModelFactory: WalletSendConfirmViewModelFactory(amountFormatterFactory: AssetBalanceFormatterFactory(),
                 assetInfo: chainAsset.asset.displayInfo(with: chainAsset.chain.icon)), logger: nil,
             chainAsset: chainAsset, wallet: wallet, call: .transfer(transfer), scamInfo: nil, feeViewModel: nil,
-            localizationManager: LocalizationManager.shared)
+            localizationManager: LocalizationManager.shared, submissionAuthorizer: GrantingSubmissionAuthorizer(),
+            pasteboard: pasteboard)
         presenter.view = view
         interactor.presenter = presenter
         return SolanaPipelineContext(presenter: presenter, interactor: interactor, wireframe: wireframe, view: view,
@@ -1932,6 +2076,34 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
+    func testConfirmSendsNothingUntilThePinIsEnteredAndACancelKeepsConfirmUsable() {
+        let authorizer = RecordingSubmissionAuthorizer()
+        let context = makeConfirmPresenter(
+            chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset),
+            receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk",
+            submissionAuthorizer: authorizer
+        )
+        var loadingStarts = 0
+        context.view.onStartLoading = { loadingStarts += 1 }
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        let loadingBefore = loadingStarts
+
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(authorizer.completions.count, 1)
+        XCTAssertEqual(context.interactor.submittedCount, 0, "Nothing is signed or sent before the PIN")
+        authorizer.answer(0, false)
+        XCTAssertEqual(context.interactor.submittedCount, 0, "A cancelled PIN sends nothing")
+        XCTAssertEqual(loadingStarts, loadingBefore, "and leaves Confirm usable")
+
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(authorizer.completions.count, 2)
+        authorizer.answer(1, true)
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+        XCTAssertEqual(loadingStarts, loadingBefore + 1)
+    }
+
+    @MainActor
     func testSolanaOwnershipCurrentFailureAllowsExplicitNewAttempt() throws {
         let context = makeSolanaConfirmPresenter()
         context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
@@ -2012,7 +2184,7 @@ extension SendDependencyErrorSurfacingTests {
         await task.value
         let retained = try XCTUnwrap(store.pending(for: scope))
         XCTAssertEqual(retained.transactionBase64, original.transactionBase64)
-        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertFalse(retained.reportedAsSent, "Its screen is gone")
         XCTAssertEqual(transport.sent, [original.transactionBase64])
         XCTAssertTrue(wireframe.completedHashes.isEmpty)
         XCTAssertTrue(wireframe.presentedSheets.isEmpty)
@@ -2209,7 +2381,7 @@ extension SendDependencyErrorSurfacingTests {
         let retained = try XCTUnwrap(context.store.pending(for: context.scope))
         XCTAssertEqual(retained.transactionBase64, pending.transactionBase64)
         XCTAssertEqual(retained.signature, pending.signature)
-        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertFalse(retained.reportedAsSent, "The other wallet's screen says nothing about it")
         XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "Selection suppresses obsolete UI, never erases already admitted output")
@@ -2245,10 +2417,9 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(selection.settings.value?.metaId, selection.original.metaId)
         await context.transport.gate.open()
         await task.value
-        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        let pending = try await seenRecord(context)
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
-        XCTAssertTrue(pending.reportedAsSent)
         XCTAssertEqual(context.wireframe.completedHashes, [pending.signature])
     }
 
@@ -2260,10 +2431,9 @@ extension SendDependencyErrorSurfacingTests {
         let context = try makeSolanaPipeline(hold: .none, selectedWallet: XCTUnwrap(selection.settings.value), selectionSettings: selection.settings)
         context.interactor.submitExtrinsic()
         try await XCTUnwrap(context.interactor.transferTask).value
-        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        let pending = try await seenRecord(context)
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
-        XCTAssertTrue(pending.reportedAsSent)
         XCTAssertEqual(context.wireframe.completedHashes, [pending.signature])
     }
 
@@ -2275,6 +2445,7 @@ extension SendDependencyErrorSurfacingTests {
 
     @MainActor
     private func makeSolanaSelectionFixture() async throws -> SolanaSelectionFixture {
+        try await waitForActiveScene()
         let account = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase)
         let chainAccount = ChainAccountModel(chainId: Self.solanaChain.chainId, accountId: account.publicKey,
             publicKey: account.publicKey, cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false)
@@ -2483,7 +2654,7 @@ extension SendDependencyErrorSurfacingTests {
         try await XCTUnwrap(context.interactor.transferTask).value
         let retained = try XCTUnwrap(context.store.pending(for: context.scope))
         XCTAssertEqual(retained.transactionBase64, pending.transactionBase64)
-        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertFalse(retained.reportedAsSent)
         XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
     }
 
@@ -2492,6 +2663,8 @@ extension SendDependencyErrorSurfacingTests {
         let selection = try await makeSolanaSelectionFixture()
         let context = try makeSolanaPipeline(hold: .none, selectedWallet: selection.original,
                                              selectionSettings: selection.settings)
+        context.presenter.setup()
+        context.presenter.didReceiveMinimumBalance(result: .success(.zero))
         context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)),
                                                  for: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset))
         context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
@@ -2775,7 +2948,13 @@ extension SendDependencyErrorSurfacingTests {
         let presenter = SendPresenter(interactor: interactor, router: router,
             localizationManager: LocalizationManager.shared, viewModelFactory: SendViewModelFactoryStub(),
             dataValidatingFactory: validating, wallet: selection.original, initialData: .chainAsset(asset),
-            selectedWalletSettings: selection.settings)
+            selectedWalletSettings: selection.settings, pasteboard: pasteboard)
+        interactor.onUpdateSubscriptions = { [weak presenter] asset in
+            presenter?.didReceiveDependencies(for: asset)
+        }
+        interactor.onEstimateFee = { [weak presenter] in
+            presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        }
         presenter.didLoad(view: view)
         let context = PresenterContext(presenter: presenter, interactor: interactor, router: router, view: view, chainAsset: asset, validating: validating)
         presenter.searchTextDidChanged(Self.formRecipient)
@@ -3169,10 +3348,9 @@ extension SendDependencyErrorSurfacingTests {
             selectionSettings: selection.settings, originatingSelection: lease)
         pipeline.interactor.submitExtrinsic()
         try await XCTUnwrap(pipeline.interactor.transferTask).value
-        let record = try XCTUnwrap(pipeline.store.pending(for: pipeline.scope))
+        let record = try await seenRecord(pipeline)
         XCTAssertEqual(pipeline.keys.reads, 1)
         XCTAssertEqual(pipeline.transport.sent, [record.transactionBase64])
-        XCTAssertTrue(record.reportedAsSent)
         XCTAssertEqual(pipeline.wireframe.completedHashes, [record.signature])
     }
 }
@@ -3487,7 +3665,8 @@ extension SendDependencyErrorSurfacingTests {
         let (_, model) = try await presentActualAmountWarning(native, validationOnContinue: true)
         model.actions[0].button.sendActions(for: .touchUpInside)
         try await waitForFormUI { native.controller.presentedViewController == nil }
-        native.context.presenter.didTapContinueButton()
+        // Proceed resumes the original full validation without another Continue tap.
+        model.actions[0].button.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.count, 1)
         XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(9_500_000_000))
     }
@@ -3529,6 +3708,21 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(native.controller.rootView.amountView.textField.text, "0.03")
         native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
+
+    @MainActor
+    func testSolanaNativeInputImmediateContinueRequiresQuoteForEditedAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        native.context.interactor.onEstimateFee = nil
+        replaceNativeAmountInput(native, with: "0.03")
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.last, BigUInt(30_000_000))
+        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
     }
 
@@ -3826,13 +4020,11 @@ extension SendDependencyErrorSurfacingTests {
 
     @MainActor
     func testSolanaNativeRecipientFreshNativePasteAfterClearRemainsUsable() async throws {
-        let previousPasteboard = UIPasteboard.general.items
-        defer { UIPasteboard.general.items = previousPasteboard }
         let native = try await makeNativeRecipientInput()
         defer { closeNativeAmountInput(native) }
         try nativeRecipientButton("clean", in: native.controller.rootView.searchView).sendActions(for: .touchUpInside)
         await drainNativeAmountQueue()
-        UIPasteboard.general.string = Self.otherFormRecipient
+        pasteboard.string = Self.otherFormRecipient
         let paste = try nativeRecipientButton("pasteTapped", in: native.controller.rootView.searchView)
         XCTAssertFalse(paste.isHidden)
         paste.sendActions(for: .touchUpInside)
@@ -3995,19 +4187,16 @@ extension SendDependencyErrorSurfacingTests {
             prepareDependencies: { _ in try await dependencies.wait() }
         )
         let router = SendRouterSpy()
-        let settings = InMemorySettingsManager()
-        settings.accountScoreEnabled = true
         let presenter = SendPresenter(
             interactor: interactor,
             router: router,
             localizationManager: LocalizationManager.shared,
-            viewModelFactory: SendViewModelFactory(
-                iconGenerator: UniversalIconGenerator(), accountScoreFetcher: SendScamWarningScoreFetcher(), settings: settings
-            ),
+            viewModelFactory: SendViewModelFactory(iconGenerator: UniversalIconGenerator()),
             dataValidatingFactory: SendDataValidatingFactory(presentable: router),
             wallet: wallet,
             initialData: .chainAsset(asset),
-            tokenCatalog: CanonicalTokenGroupCatalog(data: nil, testnets: .bundled)
+            tokenCatalog: CanonicalTokenGroupCatalog(data: nil, testnets: .bundled),
+            pasteboard: pasteboard
         )
         let controller = SendViewController(initialData: .chainAsset(asset), output: presenter, localizationManager: LocalizationManager.shared)
         controller.loadViewIfNeeded()
@@ -4121,17 +4310,6 @@ private final class SendScamWarningDependencyGate {
         pending.removeAll()
         continuations.forEach { $0.resume(throwing: CancellationError()) }
     }
-}
-
-private struct SendScamWarningScoreFetcher: AccountStatisticsFetching {
-    func subscribeForStatistics(address: String) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
-        AsyncThrowingStream { continuation in
-            continuation.yield(AccountStatisticsResponse(data: AccountStatistics(score: 0.8, address: address, stats: nil)))
-            continuation.finish()
-        }
-    }
-
-    func fetchStatistics(address _: String) async throws -> AccountStatisticsResponse? { nil }
 }
 
 private extension SendInteractorStub {
@@ -4294,5 +4472,53 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertTrue(
             scamWarningLabels(in: fixture.controller.rootView.scamWarningView).contains(fixture.second.warning.name)
         )
+    }
+}
+
+// MARK: - SORA QR codes
+
+extension SendDependencyErrorSurfacingTests {
+    /// A scanned SORA QR code for an asset this wallet does not offer shows the "unsupported asset" sheet. The chain
+    /// lookup finishes off the main thread, and the presenter used to build the sheet (UIKit buttons) and present it
+    /// there, so it was not reliably shown.
+    func testSoraQrCodeForAnUnsupportedAssetPresentsItsSheetOnTheMainThread() throws {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
+        let presented = XCTestExpectation(description: "the unsupported asset sheet is presented")
+        let threads = MainThreadRecorder()
+        context.router.sheetForwarder = { _, _ in
+            threads.record()
+            presented.fulfill()
+        }
+        let qrInfo = SoraQRInfo(
+            address: "cnVkoGs3rEMqLqY27c2nfVXJRGdzNJk2ns78DcqtppaSRe8qm",
+            rawPublicKey: Data(),
+            username: "",
+            assetId: "0x0200000000000000000000000000000000000000000000000000000000000000",
+            amount: nil
+        )
+
+        context.presenter.didFinishWith(scanType: .qrInfo(.sora(qrInfo)))
+
+        wait(for: [presented], timeout: 10)
+        XCTAssertEqual(threads.values, [true], "the sheet is built and presented on the main thread")
+        let sheet = try XCTUnwrap(context.router.presentedSheets.last)
+        XCTAssertEqual(sheet.message, R.string.localizable.errorScanQrDisabledAsset(preferredLanguages: ["en"]))
+    }
+}
+
+private final class MainThreadRecorder {
+    private let lock = NSLock()
+    private var recorded: [Bool] = []
+
+    var values: [Bool] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func record() {
+        lock.lock()
+        recorded.append(Thread.isMainThread)
+        lock.unlock()
     }
 }

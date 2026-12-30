@@ -48,6 +48,7 @@ final class XcmDependencyContainer: XcmDependencyContainerProtocol {
             cryptoType: fromChainData.cryptoType,
             runtimeRegistry: runtimeRegistry,
             engine: engine,
+            expectedGenesisHash: fromChainModel.chainId,
             operationManager: operationManager
         )
 

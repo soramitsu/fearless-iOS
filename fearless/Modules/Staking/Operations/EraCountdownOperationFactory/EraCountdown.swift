@@ -22,10 +22,16 @@ struct EraCountdown {
         let numberOfSlotsPerSession = UInt64(sessionLength)
         let currentSessionIndexInt = UInt64(currentSessionIndex)
 
-        let sessionStartSlot = currentSessionIndexInt * numberOfSlotsPerSession + genesisSlot
-        let sessionProgress = currentSlot &- sessionStartSlot
-        let eraProgress = (currentSessionIndexInt - UInt64(activeEraStartSessionIndex)) *
-            numberOfSlotsPerSession + sessionProgress
+        let (sessionStartSlot, sessionOverflow) = (currentSessionIndexInt * numberOfSlotsPerSession)
+            .addingReportingOverflow(genesisSlot)
+        guard !sessionOverflow,
+              currentSessionIndex >= activeEraStartSessionIndex,
+              currentSlot >= sessionStartSlot else { return 0 }
+        let sessionProgress = currentSlot - sessionStartSlot
+        let previousSessions = currentSessionIndexInt - UInt64(activeEraStartSessionIndex)
+        let (eraProgress, eraOverflow) = (previousSessions * numberOfSlotsPerSession)
+            .addingReportingOverflow(sessionProgress)
+        guard !eraOverflow else { return 0 }
 
         let eraRemained = TimeInterval(UInt64(eraLength) * numberOfSlotsPerSession) - TimeInterval(eraProgress)
         let eraRemainedTimeInterval = eraRemained * blockTimeInSeconds
@@ -39,7 +45,8 @@ struct EraCountdown {
     }
 
     func timeIntervalTillNextActiveEraStart() -> TimeInterval {
-        timeIntervalTillStart(targetEra: activeEra + 1)
+        guard activeEra < EraIndex.max else { return 0 }
+        return timeIntervalTillStart(targetEra: activeEra + 1)
     }
 
     func timeIntervalTillSet(targetEra: EraIndex) -> TimeInterval {
@@ -50,6 +57,7 @@ struct EraCountdown {
     }
 
     func timeIntervalTillNextCurrentEraSet() -> TimeInterval {
-        timeIntervalTillSet(targetEra: currentEra + 1)
+        guard currentEra < EraIndex.max else { return 0 }
+        return timeIntervalTillSet(targetEra: currentEra + 1)
     }
 }

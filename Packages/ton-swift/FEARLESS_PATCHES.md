@@ -9,3 +9,14 @@ The app uses the same pinned signing, key derivation and V4R2 implementation. Lo
 - Reject invalid BOC reference and root indexes with a thrown error, avoiding out-of-bounds traps on untrusted contract payloads. The app applies additional bounded wire preflight.
 
 Independent @ton/core cell/StateInit/transfer vectors and existing native signing vectors cover compatibility. Replace this local package only when an upstream pinned version passes the same checks; revert the aggregator package path and remove this directory to return to the original 1.0.4 dependency.
+
+## October 2026 cell API validation
+
+Corrected `Bitstring.at` to reject the end index, preventing truncated input
+from reading beyond the buffer. Made `subbuffer` use an explicit half-open byte
+range instead of the package's misleading exclusive `ClosedRange` extension. Unaligned calls still return nil. Added
+primitive wire-value/round-trip checks, dictionary proof compatibility checks,
+and a 301-cell BOC file round-trip with index/checksum combinations. HashmapE
+exotic-root behavior is preserved to match ton-core: no readable entries does
+not establish an empty on-chain dictionary. Signed variable integers are not
+part of this package's API; the old broad test wish-list was removed.

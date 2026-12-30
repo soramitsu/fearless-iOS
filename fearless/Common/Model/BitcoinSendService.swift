@@ -51,7 +51,10 @@ final class BitcoinSendService {
         )
     }
 
-    func prepare(_ request: BitcoinSendRequest) async throws -> BitcoinPreparedSendTransaction {
+    func prepare(
+        _ request: BitcoinSendRequest,
+        validateAccount: () throws -> Void = {}
+    ) async throws -> BitcoinPreparedSendTransaction {
         let plan = try await planner.plan(
             amountSats: request.amountSats,
             sources: request.sources,
@@ -63,12 +66,15 @@ final class BitcoinSendService {
             maxInputs: request.maxInputs,
             requiredOutpoints: request.requiredOutpoints,
             network: request.network,
-            baseURL: request.baseURL
+            baseURL: request.baseURL,
+            validateAccount: validateAccount
         )
         if let expectedFeeSats = request.expectedFeeSats,
            plan.feeSats != expectedFeeSats {
             throw BitcoinSendServiceError.feeQuoteMismatch
         }
+        try Task.checkCancellation()
+        try validateAccount()
         let transaction = try BitcoinTransactionBuilder.buildP2wpkhTransaction(
             mnemonic: request.mnemonic,
             passphrase: request.passphrase,
@@ -92,23 +98,26 @@ final class BitcoinSendService {
     /// Signs and broadcasts one payment. With a `scope` the signed transaction is recorded
     /// before it leaves the device, so that whatever happens next (a timeout, a crash, a lost
     /// reply) the wallet still knows a payment may be in flight and never builds a second one
-    /// from other coins. `replacing` is the unresolved transfer this payment supersedes; the
-    /// request must then require that transfer's inputs.
+    /// from other coins. The record stays after a success too, until `acknowledge` says that the user
+    /// has seen it. `sourceAddress` names the account in the record. `replacing` are the
+    /// unresolved transfers this payment supersedes, whichever wallet filed them; the request must
+    /// then require their inputs.
     func send(
         _ request: BitcoinSendRequest,
         scope: BitcoinPendingBroadcastScope? = nil,
-        replacing: BitcoinPendingBroadcast? = nil
+        sourceAddress: String? = nil,
+        replacing: [BitcoinPendingBroadcast] = [],
+        validateAccount: () throws -> Void = {}
     ) async throws -> BitcoinSentTransaction {
-        let prepared = try await prepare(request)
-        if let replacing {
-            let spent = Set(prepared.plan.selectedUtxos.map(\.outpoint))
-            guard replacing.inputs.allSatisfy({ spent.contains($0.outpoint.normalized) }) else {
-                throw BitcoinSendServiceError.replacementDoesNotConflict
-            }
+        let prepared = try await prepare(request, validateAccount: validateAccount)
+        try validateAccount()
+        let spent = Set(prepared.plan.selectedUtxos.map(\.outpoint))
+        guard replacing.allSatisfy({ $0.inputs.allSatisfy { spent.contains($0.outpoint.normalized) } }) else {
+            throw BitcoinSendServiceError.replacementDoesNotConflict
         }
 
-        if let scope {
-            let record = BitcoinPendingBroadcast(
+        let record = scope.map { scope in
+            BitcoinPendingBroadcast(
                 walletId: scope.walletId,
                 chainId: scope.chainId,
                 txid: prepared.transaction.txid,
@@ -120,12 +129,20 @@ final class BitcoinSendService {
                     BitcoinPendingBroadcast.Input(txid: $0.txid, vout: $0.vout, valueSats: $0.valueSats)
                 },
                 createdAt: now(),
-                replaced: replacing?.replacementLineage ?? []
+                sourceAddress: sourceAddress,
+                replaced: replacing.flatMap(\.replacementLineage),
+                superseded: replacing
             )
+        }
+        if let scope, let record {
             do {
                 try pendingStore.save(record, for: scope)
             } catch {
                 throw BitcoinSendServiceError.pendingBroadcastNotRecorded
+            }
+            // The new record carries them; one filed under this wallet is already overwritten.
+            for replaced in replacing where replaced.scope != scope {
+                pendingStore.clear(txid: replaced.txid, for: replaced.scope)
             }
         }
 
@@ -139,44 +156,39 @@ final class BitcoinSendService {
         } catch let error as BitcoinSendServiceError {
             switch error {
             case .broadcastNotSent, .broadcastRejected:
-                // No node has this transaction and nobody else holds it: it cannot land.
-                restore(replacing, clearing: prepared.transaction.txid, scope: scope)
+                // No node has this transaction and nobody else holds it: it cannot land. The
+                // transfers it was meant to replace are exactly as unresolved as before.
+                if let record {
+                    settle(record, leaving: replacing)
+                }
             default:
                 break
             }
             throw error
         }
 
-        if let scope {
-            pendingStore.clear(txid: prepared.transaction.txid, for: scope)
-        }
         return BitcoinSentTransaction(
             broadcastTxid: prepared.transaction.txid,
             prepared: prepared
         )
     }
 
-    /// Looks up the transfer recorded for `scope`, if any, and forgets it once the indexers
-    /// prove what became of it. Builds and signs nothing.
+    /// Looks up a recorded transfer. One that can never confirm is forgotten; what it replaced and may
+    /// still confirm is then recorded again on its own, for the caller to look up in turn. One that
+    /// reached the network stays recorded until the user has seen that (`acknowledge`). Builds and
+    /// signs nothing.
     func checkPending(
-        scope: BitcoinPendingBroadcastScope,
+        _ record: BitcoinPendingBroadcast,
         network: BitcoinIndexerNetwork,
         baseURL: String?
     ) async -> BitcoinPendingBroadcastCheck {
-        guard let record = pendingStore.pending(for: scope) else {
-            return .none
-        }
-
         switch await resolver.status(of: record, network: network, baseURL: baseURL) {
         case .seen:
-            pendingStore.clear(txid: record.txid, for: scope)
             return .sent(txid: record.txid)
         case let .replacedTransferSeen(txid):
-            pendingStore.clear(txid: record.txid, for: scope)
             return .sent(txid: txid)
-        case .dead:
-            pendingStore.clear(txid: record.txid, for: scope)
-            return .none
+        case let .dead(lost):
+            return settle(record, leaving: record.mayStillConfirm(without: lost)) ? .none : .unresolved(record)
         case .unknown:
             return .unresolved(record)
         }
@@ -186,29 +198,69 @@ final class BitcoinSendService {
     /// first time, so however often this runs it is the same payment and can be confirmed once.
     func rebroadcast(
         _ record: BitcoinPendingBroadcast,
-        scope: BitcoinPendingBroadcastScope,
         network: BitcoinIndexerNetwork,
         baseURL: String?
     ) async throws -> String {
         do {
             try await deliver(txHex: record.txHex, txid: record.txid, network: network, baseURL: baseURL)
-            pendingStore.clear(txid: record.txid, for: scope)
             return record.txid
         } catch is BitcoinSendServiceError {
             // A refusal now says nothing about the earlier attempt; only the chain does.
             switch await resolver.status(of: record, network: network, baseURL: baseURL) {
             case .seen:
-                pendingStore.clear(txid: record.txid, for: scope)
                 return record.txid
             case let .replacedTransferSeen(txid):
-                pendingStore.clear(txid: record.txid, for: scope)
                 throw BitcoinSendServiceError.replacedTransferSent(txid: txid)
-            case .dead:
-                pendingStore.clear(txid: record.txid, for: scope)
+            case let .dead(lost):
+                settle(record, leaving: record.mayStillConfirm(without: lost))
                 throw BitcoinSendServiceError.pendingTransferCannotConfirm(txid: record.txid)
             case .unknown:
                 throw BitcoinSendServiceError.broadcastOutcomeUnknown(txid: record.txid)
             }
+        }
+    }
+
+    /// The user has seen that `txid` reached the network. The record that held it goes; what else it
+    /// replaced and may still confirm is recorded again on its own. Without this call the next payment
+    /// finds the transfer sent, says so and stops once.
+    @discardableResult
+    func acknowledge(txid: String, among held: [BitcoinPendingBroadcast]) -> Bool {
+        if let record = held.first(where: { $0.txid == txid }) {
+            forget(record)
+            return true
+        }
+        guard let record = held.first(where: { $0.replacementLineage.contains { $0.txid == txid } }) else {
+            return false
+        }
+        return settle(record, leaving: record.mayStillConfirm(after: txid))
+    }
+
+    /// Where the record is filed, whichever wallet asks.
+    private func forget(_ record: BitcoinPendingBroadcast) {
+        pendingStore.clear(txid: record.txid, for: record.scope)
+    }
+
+    /// Records each of `transfers` where it was filed, and only then lets go of `record`: a crash in
+    /// between leaves a transfer held twice, never one that nothing holds. Returns false, with
+    /// `record` still in place, when one could not be written.
+    @discardableResult
+    private func settle(_ record: BitcoinPendingBroadcast, leaving transfers: [BitcoinPendingBroadcast]) -> Bool {
+        let inPlace = transfers.firstIndex { $0.scope == record.scope }
+        do {
+            for (index, transfer) in transfers.enumerated() where index != inPlace {
+                let filed = pendingStore.pending(for: transfer.scope)
+                let isFree = filed.map { $0.txid == transfer.txid } ?? true
+                let transfer = isFree ? transfer : transfer.filedAlone
+                try pendingStore.save(transfer, for: transfer.scope)
+            }
+            if let inPlace {
+                try pendingStore.save(transfers[inPlace], for: record.scope)
+            } else {
+                forget(record)
+            }
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -254,29 +306,12 @@ final class BitcoinSendService {
         }
         throw BitcoinSendServiceError.broadcastOutcomeUnknown(txid: txid)
     }
-
-    /// A replacement that provably never left the device leaves the transfer it was meant to
-    /// replace exactly as unresolved as before.
-    private func restore(
-        _ replacing: BitcoinPendingBroadcast?,
-        clearing txid: String,
-        scope: BitcoinPendingBroadcastScope?
-    ) {
-        guard let scope else {
-            return
-        }
-        if let replacing {
-            try? pendingStore.save(replacing, for: scope)
-        } else {
-            pendingStore.clear(txid: txid, for: scope)
-        }
-    }
 }
 
 enum BitcoinPendingBroadcastCheck: Equatable {
-    /// Nothing is in flight.
+    /// It can never confirm; it is no longer tracked. A transfer it replaced may be, again.
     case none
-    /// An earlier transfer reached the network; it is no longer tracked.
+    /// An earlier transfer reached the network. It is tracked until the user has seen that.
     case sent(txid: String)
     /// An earlier transfer may still be in flight.
     case unresolved(BitcoinPendingBroadcast)

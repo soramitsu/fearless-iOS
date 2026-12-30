@@ -1,5 +1,16 @@
 import Foundation
 
+struct TonSwapQuery {
+    var limit: Int = TonIndexerRoutes.defaultSwapLimit
+    var fromUtime: Int64?
+    var toUtime: Int64?
+    var payToken: String?
+    var receiveToken: String?
+    var executionType: TonSwapExecutionType?
+    var status: TonSwapStatus?
+    var includeReverse: Bool?
+}
+
 protocol TonIndexerClientProtocol {
     func health(baseURL: String?) async throws -> TonHealthStatus
     func contracts(baseURL: String?) async throws -> TonContractsResponse
@@ -19,14 +30,7 @@ protocol TonIndexerClientProtocol {
     func swaps(
         address: String,
         baseURL: String?,
-        limit: Int,
-        fromUtime: Int64?,
-        toUtime: Int64?,
-        payToken: String?,
-        receiveToken: String?,
-        executionType: TonSwapExecutionType?,
-        status: TonSwapStatus?,
-        includeReverse: Bool?
+        query: TonSwapQuery
     ) async throws -> TonSwapsResponse
     func jettonTransferPayload(jetton: String, owner: String, baseURL: String?) async throws -> TonJettonTransferPayloadResponse
     func runGetMethod(address: String, method: String, stack: [[TonJSONValue]], baseURL: String?) async throws -> TonRunGetMethodResponse
@@ -112,27 +116,20 @@ final class TonIndexerClient: TonIndexerClientProtocol {
     func swaps(
         address: String,
         baseURL: String? = nil,
-        limit: Int = TonIndexerRoutes.defaultSwapLimit,
-        fromUtime: Int64? = nil,
-        toUtime: Int64? = nil,
-        payToken: String? = nil,
-        receiveToken: String? = nil,
-        executionType: TonSwapExecutionType? = nil,
-        status: TonSwapStatus? = nil,
-        includeReverse: Bool? = nil
+        query: TonSwapQuery = TonSwapQuery()
     ) async throws -> TonSwapsResponse {
         try await get(
             try TonIndexerRoutes.swapsURL(
                 address: address,
                 baseURL: resolvedBaseURL(baseURL),
-                limit: limit,
-                fromUtime: fromUtime,
-                toUtime: toUtime,
-                payToken: payToken,
-                receiveToken: receiveToken,
-                executionType: executionType,
-                status: status,
-                includeReverse: includeReverse
+                limit: query.limit,
+                fromUtime: query.fromUtime,
+                toUtime: query.toUtime,
+                payToken: query.payToken,
+                receiveToken: query.receiveToken,
+                executionType: query.executionType,
+                status: query.status,
+                includeReverse: query.includeReverse
             )
         )
     }

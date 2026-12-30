@@ -11,6 +11,10 @@ import SnapKit
  */
 @IBDesignable
 class TriangularedButton: BackgroundedContentControl {
+    /// Which shared style painted the button; the neutral style repaints when `isEnabled` changes.
+    enum FWStyleRole { case other, neutral }
+
+    var fwStyleRole: FWStyleRole = .other
     private var isLoading: Bool = false
     private(set) var wrappingLabel: UILabel?
     private var wrappingHeight: Constraint?
@@ -18,15 +22,23 @@ class TriangularedButton: BackgroundedContentControl {
     private var wrappingLeading: Constraint?
     private var wrappingIcon: UIImageView?
 
+    private var sharesRow = false
+
+    private var wrappingTextOffset: CGFloat {
+        wrappingIcon?.image == nil ? 16 : (sharesRow ? 46 : 52)
+    }
+
     private var wrappingTextWidth: CGFloat {
-        max(1, bounds.width - (wrappingIcon?.image == nil ? 32 : 68))
+        max(1, bounds.width - wrappingTextOffset - 16)
     }
 
     /// Keep this control's action/loading/disabled semantics while wrapping its title.
+    /// Buttons that share a row have one height, so their titles stay on one line and shrink to fit instead.
     func configureWrappingTitle(
-        locale: Locale, compatibleWith traits: UITraitCollection, minimumHeight: CGFloat = 56
+        locale: Locale, compatibleWith traits: UITraitCollection, minimumHeight: CGFloat = 56, sharesRow: Bool = false
     ) {
         wrappingMinimumHeight = max(44, minimumHeight)
+        self.sharesRow = sharesRow
         if wrappingLabel == nil {
             let label = UILabel()
             label.numberOfLines = 0
@@ -54,7 +66,10 @@ class TriangularedButton: BackgroundedContentControl {
         }
         wrappingIcon?.image = imageWithTitleView?.iconImage
         wrappingIcon?.isHidden = isLoading || wrappingIcon?.image == nil
-        wrappingLeading?.update(offset: wrappingIcon?.image == nil ? 16 : 52)
+        wrappingLeading?.update(offset: wrappingTextOffset)
+        wrappingLabel?.numberOfLines = sharesRow ? 1 : 0
+        wrappingLabel?.adjustsFontSizeToFitWidth = sharesRow
+        wrappingLabel?.minimumScaleFactor = sharesRow ? 0.6 : 0
         wrappingLabel?.text = imageWithTitleView?.title
         wrappingLabel?.font = .fw(.labelL, locale: locale, compatibleWith: traits)
         wrappingLabel?.textColor = imageWithTitleView?.titleColor
@@ -82,6 +97,22 @@ class TriangularedButton: BackgroundedContentControl {
         if label.preferredMaxLayoutWidth != width {
             label.preferredMaxLayoutWidth = width
             invalidateIntrinsicContentSize()
+        }
+    }
+
+    override var isEnabled: Bool {
+        didSet {
+            if fwStyleRole == .neutral, isEnabled != oldValue, !isLoading {
+                applyNeutralPaint()
+            }
+        }
+    }
+
+    /// Press feedback (sun-lit redesign): the background sinks through its highlight and the button scales.
+    override var isHighlighted: Bool {
+        didSet {
+            guard isHighlighted != oldValue else { return }
+            FWPress.apply(isHighlighted, to: self, surface: nil)
         }
     }
 

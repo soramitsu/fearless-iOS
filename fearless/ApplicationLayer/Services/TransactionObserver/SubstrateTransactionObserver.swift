@@ -30,7 +30,8 @@ final class SubstrateTransactionObserver: TransactionObserver {
             let subscription = JSONRPCSubscription(
                 requestId: requestId,
                 requestData: .init(),
-                requestOptions: .init(resendOnReconnect: true),
+                // It has no request of its own, so there is nothing to send again.
+                requestOptions: .init(resendOnReconnect: false),
                 updateClosure: updateClosure,
                 failureClosure: failureClosure
             )

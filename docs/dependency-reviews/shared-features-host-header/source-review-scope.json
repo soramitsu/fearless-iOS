@@ -1,0 +1,10 @@
+{
+  "status": "dependency-pin-source-review-passed",
+  "revision": "50687e84f04004f189d189675989ad76b666581f",
+  "tree": "a69320f75020f94cdb8d6dc3449955eb8a5b1bb3",
+  "onlyChangedPath": "Package.swift",
+  "transportRevision": "28f5a6250dfde86e55d894fe184c846820003e2b",
+  "verifiedSourceFileCount": 1168,
+  "nativeTestsRun": false,
+  "note": "The dependency package top-level historical Package.resolved is unchanged; the two app resolvers and SDK Package.swift are authoritative for the app graph."
+}

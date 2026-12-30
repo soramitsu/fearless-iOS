@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 final class BackupWalletRouter: BackupWalletRouterInput {
     func showMnemonicExport(
@@ -110,5 +110,19 @@ final class BackupWalletRouter: BackupWalletRouterInput {
         let module = WalletDetailsViewFactory
             .createView(flow: .normal(wallet: wallet))
         view?.controller.navigationController?.pushViewController(module.controller, animated: true)
+    }
+}
+
+enum WalletBackupNavigation {
+    static func present(
+        from view: ControllerBackedProtocol?, wallet: MetaAccountModel? = nil,
+        onboarding: Bool = false, onRestored: (() -> Void)? = nil
+    ) {
+        DispatchQueue.main.async {
+            guard let host = view?.controller, host.viewIfLoaded?.window != nil,
+                  host.presentedViewController == nil else { return }
+            let backup = WalletBackupViewController(wallet: wallet, onboarding: onboarding, onRestored: onRestored)
+            host.present(UINavigationController(rootViewController: backup), animated: true)
+        }
     }
 }

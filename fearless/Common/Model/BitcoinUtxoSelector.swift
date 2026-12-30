@@ -22,7 +22,7 @@ final class BitcoinUtxoSelector {
     ) throws -> [BitcoinSpendableUtxo] {
         let address: String
         do {
-            address = try BitcoinIndexerRoutes.normalizeAddress(source.address, network: network)
+            address = try BitcoinIndexerRoutes.normalizeSourceAddress(source.address, network: network)
         } catch {
             throw BitcoinUtxoSelectionError.invalidSourceAddress
         }
@@ -78,9 +78,11 @@ final class BitcoinUtxoSelector {
         var total: Int64 = 0
         var noChangeRemainder: Int64 = 0
         var noChangeFee: Int64 = 0
+        var scriptBytes = 0
 
         for utxo in candidates {
             selected.append(utxo)
+            scriptBytes += utxo.scriptSigBytes
             guard selected.count <= maxInputs else {
                 throw BitcoinUtxoSelectionError.tooManyInputsRequired
             }
@@ -94,6 +96,7 @@ final class BitcoinUtxoSelector {
 
             noChangeFee = try estimateFee(
                 inputCount: selected.count,
+                scriptBytes: scriptBytes,
                 changeOutput: false,
                 recipientOutputVbytes: recipientOutputVbytes,
                 feeRateSatPerVbyte: feeRateSatPerVbyte
@@ -124,6 +127,7 @@ final class BitcoinUtxoSelector {
 
             let withChangeFee = try estimateFee(
                 inputCount: selected.count,
+                scriptBytes: scriptBytes,
                 changeOutput: true,
                 recipientOutputVbytes: recipientOutputVbytes,
                 feeRateSatPerVbyte: feeRateSatPerVbyte
@@ -179,6 +183,7 @@ final class BitcoinUtxoSelector {
         }
         let fee = try estimateFee(
             inputCount: inputs.count,
+            scriptBytes: inputs.reduce(0) { $0 + $1.scriptSigBytes },
             changeOutput: false,
             recipientOutputVbytes: recipientOutputVbytes,
             feeRateSatPerVbyte: feeRateSatPerVbyte
@@ -284,12 +289,13 @@ final class BitcoinUtxoSelector {
     /// not pushed below it by a larger output.
     private func estimateFee(
         inputCount: Int,
+        scriptBytes: Int,
         changeOutput: Bool,
         recipientOutputVbytes: Int,
         feeRateSatPerVbyte: Double
     ) throws -> Int64 {
         let vsize = try estimateP2wpkhTransactionVSize(inputCount: inputCount, outputCount: changeOutput ? 2 : 1) -
-            Self.p2wpkhOutputVbytes + recipientOutputVbytes
+            Self.p2wpkhOutputVbytes + recipientOutputVbytes + scriptBytes
         let fee = ceil(Double(vsize) * feeRateSatPerVbyte)
         guard fee.isFinite, fee > 0, fee <= Double(Int64.max) else {
             throw BitcoinUtxoSelectionError.invalidFeeRate
@@ -362,6 +368,9 @@ struct BitcoinUtxoSource: Equatable {
 struct BitcoinSpendableUtxo: Equatable {
     let address: String?
     let derivationPath: String?
+    /// One push byte and the 22-byte witness program in each BIP49 input.
+    var scriptSigBytes: Int { derivationPath?.hasPrefix("m/49'") == true ? 23 : 0 }
+
     let scriptPubKey: String?
     let txid: String
     let valueSats: Int64

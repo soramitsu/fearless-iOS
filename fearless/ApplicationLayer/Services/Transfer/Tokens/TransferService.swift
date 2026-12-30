@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SSFModels
 import SSFExtrinsicKit
@@ -32,6 +33,8 @@ enum TransferServiceError: Error {
     case transferFailed(reason: String)
     case tonProductionSendDisabled
     case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String)
+    /// Nobody can say whether an earlier TON transfer went through; this one was not sent.
+    case tonPriorTransferUnverified(identity: TonTransferIntentIdentity, messageHashHex: String)
     case tonBroadcastOutcomeUnknown(messageHashHex: String)
     case bitcoinSendPaused
     case solanaSendPaused
@@ -60,11 +63,17 @@ enum TransferServiceError: Error {
     case solanaPriorTransferNotSent(signature: String)
     /// Nothing left the wallet for this Solana transfer, and the reason is known.
     case solanaTransferNotSent(SolanaTransferNotSentReason)
-    /// This Solana transfer's blockhash expired, but too few nodes could prove it never
+    /// Only one host proved that this Solana transfer's blockhash expired, so it may have
+    /// landed. The wallet keeps it and sends nothing new until that is settled.
+    case solanaExpiryUnconfirmed(signature: String)
+    /// Only one host proved the expiry of an earlier Solana transfer, so this one was not signed
+    /// or sent. The earlier one stays recorded.
+    case solanaPriorExpiryUnconfirmed(signature: String)
+    /// This Solana transfer's blockhash expired, but it is too old for any node to prove it never
     /// landed. Nothing more is retried; the user checks the balance and the transaction.
     case solanaTransferUnverified(signature: String)
-    /// An earlier Solana transfer's blockhash expired, but too few nodes could prove it never
-    /// landed, so this one was not signed or sent. Confirming again sends it.
+    /// An earlier Solana transfer's blockhash expired, but it is too old for any node to prove it
+    /// never landed, so this one was not signed or sent. Confirming again sends it.
     case solanaPriorTransferUnverified(signature: String)
     /// The cluster processed the transfer and it failed: the amount did not move; the network
     /// fee was paid.
@@ -95,6 +104,9 @@ protocol TransferServiceProtocol {
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener)
     func unsubscribe()
     func confirmFeePresentation(id: String, fee: BigUInt) async -> Bool
+    /// The user has seen that `hash` was sent, now or earlier. TON, Solana and Bitcoin keep the
+    /// record of a transfer that may have gone through until then: a result that no screen showed is
+    /// told before the next transfer, which stops once.
     func acknowledgeSubmittedTransfer(hash: String, transfer: Transfer) async -> Bool
     func acknowledgeRecoveredTransfer(
         hash: String,
@@ -129,6 +141,7 @@ private struct BitcoinTransferFeeQuoteIdentity: Equatable {
     let amountSats: Int64
     let recipientAddress: String
     let sourceAddress: String
+    let recovery: BitcoinKeyDerivation.Recovery?
     let network: BitcoinIndexerNetwork
     let baseURL: String?
 }
@@ -141,24 +154,30 @@ private struct BitcoinTransferFeeQuote {
     let requiredOutpoints: Set<BitcoinOutpoint>
 }
 
-/// One transfer at a time per wallet and network: a second `submit` racing the first could
-/// read the coin set before the first has recorded what it is about to spend.
+/// One transfer at a time per account and network: a second `submit` racing the first, from
+/// this wallet or another one with the account, could read the coin set before the first has
+/// recorded what it is about to spend.
 private final class BitcoinSubmissionRegistry {
+    struct Account: Hashable {
+        let network: BitcoinIndexerNetwork
+        let sourceAddress: String
+    }
+
     static let shared = BitcoinSubmissionRegistry()
 
     private let lock = NSLock()
-    private var active = Set<BitcoinPendingBroadcastScope>()
+    private var active = Set<Account>()
 
-    func begin(_ scope: BitcoinPendingBroadcastScope) -> Bool {
+    func begin(_ account: Account) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return active.insert(scope).inserted
+        return active.insert(account).inserted
     }
 
-    func end(_ scope: BitcoinPendingBroadcastScope) {
+    func end(_ account: Account) {
         lock.lock()
         defer { lock.unlock() }
-        active.remove(scope)
+        active.remove(account)
     }
 }
 
@@ -223,6 +242,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
     private let sendService: BitcoinSendService
     private let balanceSync: BitcoinBalanceSync
     private let mnemonicProvider: BitcoinMnemonicProviding
+    private let descriptorProvider: BitcoinAccountDescriptorProviding
+    private let descriptorBackfill: BitcoinAccountDescriptorBackfill
     private let sendGate: UniversalSendGate
     private let pendingStore: BitcoinPendingBroadcastStoring
     private let feeQuoteStore = BitcoinTransferFeeQuoteStore()
@@ -233,6 +254,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
         chain: ChainModel,
         client: BitcoinIndexerClientProtocol = BitcoinFailoverIndexerClient(),
         mnemonicProvider: BitcoinMnemonicProviding = KeychainBitcoinMnemonicProvider(),
+        descriptorStore: BitcoinAccountDescriptorStore = .shared,
         sendGate: UniversalSendGate = .production,
         pendingStore: BitcoinPendingBroadcastStoring = BitcoinPendingBroadcastStore.shared,
         statusPolling: BitcoinSendService.StatusPolling = .standard
@@ -245,6 +267,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
             discovery: BitcoinReceiveDiscovery(client: client)
         )
         self.mnemonicProvider = mnemonicProvider
+        descriptorProvider = descriptorStore
+        descriptorBackfill = BitcoinAccountDescriptorBackfill(store: descriptorStore)
         self.sendGate = sendGate
         self.pendingStore = pendingStore
     }
@@ -268,20 +292,33 @@ final class BitcoinTransferService: TransferServiceProtocol {
         let generation = feeQuoteStore.begin(identity: quoteIdentity)
 
         do {
-            guard let secret = try resolveMnemonic(
-                context: context,
-                required: true,
-                failure: TransferServiceError.cannotEstimateFee(reason:)
-            ) else {
-                throw TransferServiceError.cannotEstimateFee(
-                    reason: "Bitcoin mnemonic root material is unavailable"
+            // A quote is made while the amount is typed: it reads the account's public descriptor,
+            // and the phrase only for an account that has none yet.
+            let sources: [BitcoinUtxoSource]
+            if let descriptor = descriptorProvider.descriptor(for: wallet, chain: chain),
+               descriptor.network == bitcoinKeyDerivationNetwork(for: context.network) {
+                sources = try await resolveSpendSources(
+                    context: context,
+                    descriptor: descriptor,
+                    failure: TransferServiceError.cannotEstimateFee(reason:)
+                )
+            } else {
+                guard let secret = try resolveMnemonic(
+                    context: context,
+                    required: true,
+                    failure: TransferServiceError.cannotEstimateFee(reason:)
+                ) else {
+                    throw TransferServiceError.cannotEstimateFee(
+                        reason: "Bitcoin mnemonic root material is unavailable"
+                    )
+                }
+                recordDescriptor(from: secret)
+                sources = try await resolveSpendSources(
+                    context: context,
+                    secret: secret,
+                    failure: TransferServiceError.cannotEstimateFee(reason:)
                 )
             }
-            let sources = try await resolveSpendSources(
-                context: context,
-                secret: secret,
-                failure: TransferServiceError.cannotEstimateFee(reason:)
-            )
             // A transfer that replaces an unresolved one must spend that one's coins, so the
             // fee shown is the fee of exactly that transaction.
             var requiredOutpoints = replacementOutpoints(for: context)
@@ -313,7 +350,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
                     sources: sources,
                     recipientAddress: quoteIdentity.recipientAddress,
                     network: context.network,
-                    baseURL: context.baseURL
+                    baseURL: context.baseURL,
+                    validateAccount: { try self.validateRecovery(quoteIdentity) }
                 )
                 guard amountSats <= maxSend.spendableSats, maxSend.maxAmountSats >= maxSend.minimumAmountSats else {
                     throw BitcoinUtxoSelectionError.insufficientFunds
@@ -358,22 +396,24 @@ final class BitcoinTransferService: TransferServiceProtocol {
             failure: TransferServiceError.transferFailed(reason:)
         )
         let scope = pendingScope
-        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+        let submission = context.submission
+        guard BitcoinSubmissionRegistry.shared.begin(submission) else {
             throw TransferServiceError.transferFailed(
-                reason: "Another Bitcoin transfer from this wallet is still being sent"
+                reason: "Another Bitcoin transfer from this account is still being sent"
             )
         }
-        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+        defer { BitcoinSubmissionRegistry.shared.end(submission) }
 
         // Double-pay guard. If an earlier transfer may still be in flight, nothing is planned or
         // signed: a new plan would pick other coins, and both payments could confirm.
-        let replacing = try await requireNoTransferInFlight(scope: scope, context: context)
+        let account = sendingAccount(for: context)
+        let replacing = try await requireNoTransferInFlight(account: account, context: context)
         guard let quote = feeQuoteStore.consume(identity: quoteIdentity) else {
             throw TransferServiceError.transferFailed(
                 reason: "Bitcoin fee quote is missing or expired; review the fee again"
             )
         }
-        let requiredOutpoints = replacing?.inputs.map(\.outpoint.normalized) ?? []
+        let requiredOutpoints = Self.outpoints(of: replacing)
         guard quote.requiredOutpoints == Set(requiredOutpoints) else {
             throw TransferServiceError.transferFailed(
                 reason: "Bitcoin fee quote no longer matches the coins to spend; review the fee again"
@@ -388,6 +428,18 @@ final class BitcoinTransferService: TransferServiceProtocol {
             throw TransferServiceError.transferFailed(
                 reason: "Bitcoin mnemonic root material is unavailable"
             )
+        }
+        // The user confirmed this transfer: later refreshes and quotes can use the descriptor.
+        recordDescriptor(from: secret)
+        // Only the phrase names every address of an account whose descriptor is not complete. A
+        // record of an earlier version that no address told apart is looked at once more.
+        if pendingStore.pendingInOtherWallets(than: scope).contains(where: { account.ownership(of: $0) == .unknown }) {
+            let complete = try sendingAccount(for: context, secret: secret)
+            guard try await requireNoTransferInFlight(account: complete, context: context) == replacing else {
+                throw TransferServiceError.transferFailed(
+                    reason: "Bitcoin fee quote no longer matches the coins to spend; review the fee again"
+                )
+            }
         }
         let sources = try await resolveSpendSources(
             context: context,
@@ -412,12 +464,14 @@ final class BitcoinTransferService: TransferServiceProtocol {
                     baseURL: context.baseURL
                 ),
                 scope: scope,
-                replacing: replacing
+                sourceAddress: context.sourceAddress,
+                replacing: replacing,
+                validateAccount: { try self.validateRecovery(quoteIdentity) }
             )
         } catch BitcoinUtxoSelectionError.requiredInputUnavailable {
             // The replacement can no longer spend the earlier transfer's coins, so it could not
             // conflict with it. Stay blocked until the indexers show what spent them.
-            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: replacing?.txid ?? "")
+            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: replacing.first?.txid ?? "")
         } catch let error as BitcoinSendServiceError {
             await invalidateBalance(for: context)
             throw Self.transferError(for: error)
@@ -431,21 +485,20 @@ final class BitcoinTransferService: TransferServiceProtocol {
     func retryUnresolvedTransfer(hash: String) async throws -> String {
         try sendGate.requireTransfer(on: .bitcoin)
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
-        let scope = pendingScope
-        guard let record = pendingStore.pending(for: scope), record.txid == hash else {
+        guard let record = reportedTransfer(hash: hash) else {
             throw TransferServiceError.transferFailed(reason: "There is no unresolved Bitcoin transfer to retry")
         }
-        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+        let submission = context.submission
+        guard BitcoinSubmissionRegistry.shared.begin(submission) else {
             throw TransferServiceError.transferFailed(
-                reason: "Another Bitcoin transfer from this wallet is still being sent"
+                reason: "Another Bitcoin transfer from this account is still being sent"
             )
         }
-        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+        defer { BitcoinSubmissionRegistry.shared.end(submission) }
 
         do {
             let txid = try await sendService.rebroadcast(
                 record,
-                scope: scope,
                 network: context.network,
                 baseURL: context.baseURL
             )
@@ -457,14 +510,19 @@ final class BitcoinTransferService: TransferServiceProtocol {
         }
     }
 
+    func acknowledgeSubmittedTransfer(hash: String, transfer _: Transfer) async -> Bool {
+        let held = [pendingStore.pending(for: pendingScope)].compactMap { $0 } +
+            pendingStore.pendingInOtherWallets(than: pendingScope)
+        return sendService.acknowledge(txid: hash, among: held)
+    }
+
     func allowReplacingUnresolvedTransfer(hash: String) async -> Bool {
-        let scope = pendingScope
-        guard var record = pendingStore.pending(for: scope), record.txid == hash else {
+        guard var record = reportedTransfer(hash: hash) else {
             return false
         }
         record.replacementAllowedAt = Date()
         do {
-            try pendingStore.save(record, for: scope)
+            try pendingStore.save(record, for: record.scope)
             return true
         } catch {
             return false
@@ -475,32 +533,81 @@ final class BitcoinTransferService: TransferServiceProtocol {
         BitcoinPendingBroadcastScope(walletId: wallet.metaId, chainId: chain.chainId)
     }
 
-    /// Returns the unresolved transfer the user chose to replace, or `nil` when nothing is in
+    /// The transfers that hold the account: the one filed under this wallet, then the ones other
+    /// wallets with the same account filed.
+    private func heldTransfers(of account: BitcoinSendingAccount) -> [BitcoinPendingBroadcast] {
+        let own = pendingStore.pending(for: pendingScope).map { [$0] } ?? []
+        return own + pendingStore.pendingInOtherWallets(than: pendingScope).filter { account.ownership(of: $0) == .own }
+    }
+
+    /// The transfer a refused attempt named. Its transaction ID is all the answer needs.
+    private func reportedTransfer(hash: String) -> BitcoinPendingBroadcast? {
+        if let own = pendingStore.pending(for: pendingScope), own.txid == hash {
+            return own
+        }
+        return pendingStore.pendingInOtherWallets(than: pendingScope).first { $0.txid == hash }
+    }
+
+    private func sendingAccount(for context: BitcoinTransferContext) -> BitcoinSendingAccount {
+        BitcoinSendingAccount(
+            address: context.sourceAddress,
+            descriptor: descriptorProvider.descriptor(for: wallet, chain: chain)
+        )
+    }
+
+    private func sendingAccount(
+        for context: BitcoinTransferContext,
+        secret: UniversalWalletSecret
+    ) throws -> BitcoinSendingAccount {
+        let network = bitcoinKeyDerivationNetwork(for: context.network)
+        var native = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: network
+        )
+        let wrapped = try BitcoinKeyDerivation.deriveAccountDescriptor(
+            mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: network, purpose: .wrapped
+        )
+        native.recovery = .init(publicKey: wrapped.publicKey, chainCode: wrapped.chainCode)
+        return BitcoinSendingAccount(address: context.sourceAddress, descriptor: native)
+    }
+
+    /// Returns the unresolved transfers the user chose to replace, none when nothing is in
     /// flight. Throws when an earlier transfer was sent after all, or is unresolved and the
     /// user has not chosen what to do about it.
     private func requireNoTransferInFlight(
-        scope: BitcoinPendingBroadcastScope,
+        account: BitcoinSendingAccount,
         context: BitcoinTransferContext
-    ) async throws -> BitcoinPendingBroadcast? {
-        switch await sendService.checkPending(scope: scope, network: context.network, baseURL: context.baseURL) {
-        case .none:
-            return nil
-        case let .sent(txid):
-            await invalidateBalance(for: context)
-            throw TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)
-        case let .unresolved(record):
-            guard record.replacementAllowedAt != nil else {
-                throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: record.txid)
+    ) async throws -> [BitcoinPendingBroadcast] {
+        var unresolved: [BitcoinPendingBroadcast] = [], checked: [BitcoinPendingBroadcast] = []
+        // Settling one transfer can record others again: those it replaced and that can still
+        // confirm. They are looked up too.
+        while let record = heldTransfers(of: account).first(where: { !checked.contains($0) }) {
+            checked.append(record)
+            switch await sendService.checkPending(record, network: context.network, baseURL: context.baseURL) {
+            case .none:
+                continue
+            case let .sent(txid):
+                await invalidateBalance(for: context)
+                throw TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)
+            case let .unresolved(record):
+                unresolved.append(record)
             }
-            return record
         }
+        if let blocking = unresolved.first(where: { $0.replacementAllowedAt == nil }) {
+            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: blocking.txid)
+        }
+        return unresolved
     }
 
-    private func replacementOutpoints(for _: BitcoinTransferContext) -> [BitcoinOutpoint] {
-        guard let record = pendingStore.pending(for: pendingScope), record.replacementAllowedAt != nil else {
-            return []
-        }
-        return record.inputs.map(\.outpoint.normalized)
+    private func replacementOutpoints(for context: BitcoinTransferContext) -> [BitcoinOutpoint] {
+        let held = heldTransfers(of: sendingAccount(for: context))
+        return held.allSatisfy { $0.replacementAllowedAt != nil } ? Self.outpoints(of: held) : []
+    }
+
+    /// The coins of every replaced transfer, each once: a payment that spends them all excludes
+    /// each of those transfers.
+    private static func outpoints(of records: [BitcoinPendingBroadcast]) -> [BitcoinOutpoint] {
+        var seen = Set<BitcoinOutpoint>()
+        return records.flatMap { $0.inputs.map(\.outpoint.normalized) }.filter { seen.insert($0).inserted }
     }
 
     private func planQuote(
@@ -517,13 +624,21 @@ final class BitcoinTransferService: TransferServiceProtocol {
             changeAddress: context.sourceAddress,
             requiredOutpoints: requiredOutpoints,
             network: context.network,
-            baseURL: context.baseURL
+            baseURL: context.baseURL,
+            validateAccount: { try self.validateRecovery(quoteIdentity) }
         )
+    }
+
+    private func validateRecovery(_ identity: BitcoinTransferFeeQuoteIdentity) throws {
+        try Task.checkCancellation()
+        guard descriptorProvider.descriptor(for: wallet, chain: chain)?.recovery == identity.recovery else {
+            throw BitcoinSendServiceError.feeQuoteMismatch
+        }
     }
 
     private func invalidateBalance(for context: BitcoinTransferContext) async {
         await BitcoinWalletBalanceCache.shared.invalidate(
-            balanceCacheKey(for: context)
+            balanceCacheKey(for: context, descriptor: descriptorProvider.descriptor(for: wallet, chain: chain))
         )
     }
 
@@ -642,6 +757,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
             amountSats: amountSats,
             recipientAddress: recipient.address,
             sourceAddress: context.sourceAddress,
+            recovery: descriptorProvider.descriptor(for: wallet, chain: chain)?.recovery,
             network: context.network,
             baseURL: context.baseURL
         )
@@ -684,11 +800,64 @@ final class BitcoinTransferService: TransferServiceProtocol {
         return secret
     }
 
+    private func recordDescriptor(from secret: UniversalWalletSecret) {
+        guard let slot = UniversalWalletSlot(chainId: chain.chainId) else {
+            return
+        }
+        _ = try? descriptorBackfill.record(secret, for: wallet, slot: slot)
+    }
+
+    /// The funded addresses, found from the account's public descriptor. The scan is the one
+    /// the phrase would make, so it shares the wallet's balance cache entry.
+    private func resolveSpendSources(
+        context: BitcoinTransferContext,
+        descriptor: BitcoinKeyDerivation.AccountDescriptor,
+        failure: (String) -> TransferServiceError
+    ) async throws -> [BitcoinUtxoSource] {
+        let firstSource = BitcoinUtxoSource(
+            address: context.sourceAddress,
+            derivationPath: bitcoinKeyDerivationNetwork(for: context.network).firstReceivePath
+        )
+        do {
+            let result = try await BitcoinWalletBalanceCache.shared.value(
+                for: balanceCacheKey(for: context, descriptor: descriptor),
+                staleOnFailure: true
+            ) {
+                try await self.balanceSync.balance(
+                    descriptor: descriptor,
+                    baseURL: context.baseURL,
+                    gapLimit: nil,
+                    maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead
+                )
+            }
+            let fundedSources = BitcoinBalanceSync.spendSources(in: result.discovery).map {
+                BitcoinUtxoSource(address: $0.address, derivationPath: $0.path)
+            }
+            return fundedSources.isEmpty ? [firstSource] : fundedSources
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw failure("Bitcoin spendable-address discovery failed")
+        }
+    }
+
     private func resolveSpendSources(
         context: BitcoinTransferContext,
         secret: UniversalWalletSecret?,
         failure: (String) -> TransferServiceError
     ) async throws -> [BitcoinUtxoSource] {
+        if let secret,
+           let descriptor = descriptorProvider.descriptor(for: wallet, chain: chain),
+           descriptor.recovery != nil {
+            let derived = try BitcoinKeyDerivation.deriveAccountDescriptor(
+                mnemonic: secret.mnemonic, passphrase: secret.passphrase, network: descriptor.network, purpose: .wrapped
+            )
+            guard descriptor.wrappedDescriptor == derived else {
+                throw failure("Bitcoin recovery account verification failed")
+            }
+            return try await resolveSpendSources(context: context, descriptor: descriptor, failure: failure)
+        }
+
         let firstSource = BitcoinUtxoSource(
             address: context.sourceAddress,
             derivationPath: bitcoinKeyDerivationNetwork(for: context.network).firstReceivePath
@@ -700,7 +869,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
         do {
             let keyNetwork = bitcoinKeyDerivationNetwork(for: context.network)
             let result = try await BitcoinWalletBalanceCache.shared.value(
-                for: balanceCacheKey(for: context),
+                for: balanceCacheKey(for: context, descriptor: nil),
                 staleOnFailure: true
             ) {
                 try await self.balanceSync.balance(
@@ -725,7 +894,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
     }
 
     private func balanceCacheKey(
-        for context: BitcoinTransferContext
+        for context: BitcoinTransferContext,
+        descriptor: BitcoinKeyDerivation.AccountDescriptor?
     ) -> BitcoinWalletBalanceCache.Key {
         let network = bitcoinNetwork(for: chain)
         return BitcoinWalletBalanceCache.Key(
@@ -734,7 +904,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
             baseURL: context.baseURL,
             gapLimit: network?.defaultGapLimit
                 ?? UniversalWalletRegistry.bitcoinMainnet.defaultGapLimit,
-            maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead
+            maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead,
+            account: descriptor?.cacheAccount(context.sourceAddress) ?? context.sourceAddress
         )
     }
 
@@ -858,10 +1029,12 @@ final class TonTransferService: TransferServiceProtocol {
         let amountNanotons: String
         let bounce: Bool
         let jetton: TonJettonTransferDetails?
+        var network: TonTransferNetwork = .mainnet
 
         var request: TonNativeEstimateRequest {
             TonNativeEstimateRequest(
                 asset: jetton.map { .jetton(masterAddress: $0.masterAddress) } ?? .nativeTon,
+                network: network,
                 publicKey: publicKey,
                 senderAddress: senderAddress,
                 recipientAddress: recipientAddress,
@@ -948,7 +1121,9 @@ final class TonTransferService: TransferServiceProtocol {
 
     func submit(transfer: Transfer) async throws -> String {
         #if !DEBUG
-            guard wallet.legacyTonAccount != nil else { throw TransferServiceError.tonProductionSendDisabled }
+            guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil else {
+                throw TransferServiceError.tonProductionSendDisabled
+            }
         #endif
         let resolved = try await resolveTransfer(
             for: transfer,
@@ -975,6 +1150,12 @@ final class TonTransferService: TransferServiceProtocol {
         } catch let error as TonSendServiceError {
             if case let .priorIntentConfirmed(identity, messageHashHex) = error {
                 throw TransferServiceError.tonPriorTransferConfirmed(
+                    identity: identity,
+                    messageHashHex: messageHashHex
+                )
+            }
+            if case let .priorIntentUnverified(identity, messageHashHex) = error {
+                throw TransferServiceError.tonPriorTransferUnverified(
                     identity: identity,
                     messageHashHex: messageHashHex
                 )
@@ -1094,7 +1275,7 @@ final class TonTransferService: TransferServiceProtocol {
            asset.id == UniversalWalletRegistry.tonNativeAssetId || asset.id.uppercased() == "TON",
            asset.symbol.uppercased() == "TON", asset.precision == 9,
            asset.type == nil || asset.type == .normal { return true }
-        return allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
+        return TonChainSelection.network(for: chainAsset.chain) == .mainnet && allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
             asset.type != .normal && asset.ethereumType == nil && asset.precision <= 255 &&
             (try? TonTransferTransactionBuilder.canonicalMainnetAddress(asset.id, basechainOnly: true)) != nil
     }
@@ -1111,12 +1292,8 @@ final class TonTransferService: TransferServiceProtocol {
             throw failure("TON transfer chain does not match the selected service")
         }
 
-        let chainId = chain.chainId.lowercased()
-        guard !(chain.options ?? []).contains(.testnet),
-              chainId == TonChainSelection.mainnetChainId ||
-              chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId ||
-              chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.id
-        else {
+        guard let network = TonChainSelection.network(for: chain),
+              TonChainSelection.network(for: transfer.chainAsset.chain) == network else {
             throw failure("Unsupported TON network: \(chain.chainId)")
         }
 
@@ -1161,7 +1338,7 @@ final class TonTransferService: TransferServiceProtocol {
         let bounce: Bool
         do {
             bounce = try TonTransferTransactionBuilder.requiredBounceFlag(
-                forRecipientAddress: transfer.receiver
+                forRecipientAddress: transfer.receiver, network: network
             )
         } catch {
             throw failure("TON recipient address or bounce policy is invalid")
@@ -1173,7 +1350,8 @@ final class TonTransferService: TransferServiceProtocol {
             recipientAddress: transfer.receiver,
             amountNanotons: transfer.amount.description,
             bounce: bounce,
-            jetton: nil
+            jetton: nil,
+            network: network
         )
     }
 }
@@ -1308,42 +1486,19 @@ final class SolanaTransferService: TransferServiceProtocol {
             context: context,
             failure: TransferServiceError.cannotEstimateFee(reason:)
         )
-        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
-            transfer.receiver,
-            purpose: .tokenTransfer,
-            rpcClient: rpcClient,
-            rpcURL: rpcURL
-        )
-        let destinationTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-            walletAddress: recipient.address,
-            mintAddress: token.mintAddress,
-            tokenProgram: .splToken
-        )
-        let destinationTokenAccountExists = try await rpcClient.accountExists(
-            address: destinationTokenAccount,
-            commitment: .confirmed,
-            rpcURL: rpcURL
-        )
-        let budget = await computeBudget(
-            for: SolanaComputeBudgetQuoteKey(
-                kind: destinationTokenAccountExists ? .tokenTransfer : .tokenTransferOpeningAccount,
-                recipient: recipient.address,
-                assetId: transfer.chainAsset.asset.id
-            ),
-            writableAccounts: [context.sourceAddress, token.sourceTokenAccount, destinationTokenAccount]
-        )
         let blockhash = try await rpcClient.latestBlockhash(commitment: .confirmed, rpcURL: rpcURL)
         let unsigned = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
             ownerAddress: context.sourceAddress,
             sourceTokenAccount: token.sourceTokenAccount,
-            destinationTokenAccount: destinationTokenAccountExists ? destinationTokenAccount : nil,
+            destinationTokenAccount: token.destinationExists ? token.destination : nil,
             mintAddress: token.mintAddress,
             rawAmount: token.rawAmount,
             decimals: token.decimals,
             recentBlockhash: blockhash.value.blockhash,
-            tokenProgram: .splToken,
-            destinationWalletAddress: destinationTokenAccountExists ? nil : recipient.address,
-            computeBudget: budget
+            tokenProgram: token.program,
+            destinationWalletAddress: token.destinationExists ? nil : token.recipient,
+            computeBudget: token.budget,
+            sourcePlan: token.plan
         )
         let fee = try await rpcClient.feeForMessage(
             unsigned.messageBase64,
@@ -1354,15 +1509,17 @@ final class SolanaTransferService: TransferServiceProtocol {
         guard let fee else {
             throw TransferServiceError.cannotEstimateFee(reason: "Solana token transfer fee is unavailable")
         }
-        guard !destinationTokenAccountExists else {
-            return (BigUInt(UInt64(fee)), .zero)
-        }
-
-        let rent = BigUInt(UInt64(try await rpcClient.minimumBalanceForRentExemption(
-            dataLength: SolanaRecipientValidator.tokenAccountDataLength,
+        let deposit = token.destinationExists ? 0 : try await rpcClient.minimumBalanceForRentExemption(
+            dataLength: token.program.associatedAccountSize,
             commitment: .confirmed,
             rpcURL: rpcURL
-        )))
+        )
+        guard fee > 0, token.destinationExists || deposit > 0 else {
+            throw TransferServiceError.cannotEstimateFee(reason: "Solana token transfer costs are unavailable")
+        }
+        try Task.checkCancellation()
+        budgetQuotes.saveReview(token, costs: SolanaTokenCosts(fee: fee, rent: deposit))
+        let rent = BigUInt(UInt64(deposit))
         return (BigUInt(UInt64(fee)) + rent, rent)
     }
 
@@ -1374,8 +1531,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
 
         let scope = pendingScope
-        guard let attempt = SolanaSubmissionRegistry.shared.begin(scope) else {
-            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+        guard let attempt = SolanaSubmissionRegistry.shared.begin(broadcaster.account(on: scope)) else {
+            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this account is still being sent")
         }
         defer { SolanaSubmissionRegistry.shared.end(attempt) }
 
@@ -1434,8 +1591,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         try SolanaSendAuthorization.requireCurrent()
         try sendGate.requireTransfer(on: .solana)
         let scope = pendingScope
-        guard let attempt = SolanaSubmissionRegistry.shared.begin(scope) else {
-            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+        guard let attempt = SolanaSubmissionRegistry.shared.begin(broadcaster.account(on: scope)) else {
+            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this account is still being sent")
         }
         defer { SolanaSubmissionRegistry.shared.end(attempt) }
 
@@ -1451,6 +1608,10 @@ final class SolanaTransferService: TransferServiceProtocol {
         return try Self.signature(from: outcome)
     }
 
+    func acknowledgeSubmittedTransfer(hash: String, transfer _: Transfer) async -> Bool {
+        broadcaster.acknowledge(signature: hash, scope: pendingScope)
+    }
+
     private func requireNoTransferInFlight(
         scope: SolanaPendingBroadcastScope, attempt: SolanaSubmissionRegistry.Attempt
     ) async throws {
@@ -1464,7 +1625,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         switch state {
         case .inProgress:
             throw TransferServiceError.transferFailed(
-                reason: "Another Solana transfer from this wallet is still being sent"
+                reason: "Another Solana transfer from this account is still being sent"
             )
         case .clear:
             return
@@ -1478,6 +1639,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaPriorTransferUnverified(signature: signature)
         case let .unresolved(signature):
             throw TransferServiceError.solanaPriorTransferUnresolved(signature: signature)
+        case let .expiryUnconfirmed(signature):
+            throw TransferServiceError.solanaPriorExpiryUnconfirmed(signature: signature)
         }
     }
 
@@ -1543,30 +1706,7 @@ final class SolanaTransferService: TransferServiceProtocol {
             context: context,
             failure: TransferServiceError.transferFailed(reason:)
         )
-        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
-            transfer.receiver,
-            purpose: .tokenTransfer,
-            rpcClient: rpcClient,
-            rpcURL: rpcURL
-        )
-        let destinationTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-            walletAddress: recipient.address,
-            mintAddress: token.mintAddress,
-            tokenProgram: .splToken
-        )
-        let destinationTokenAccountExists = try await rpcClient.accountExists(
-            address: destinationTokenAccount,
-            commitment: .confirmed,
-            rpcURL: rpcURL
-        )
-        let budget = await computeBudget(
-            for: SolanaComputeBudgetQuoteKey(
-                kind: destinationTokenAccountExists ? .tokenTransfer : .tokenTransferOpeningAccount,
-                recipient: recipient.address,
-                assetId: transfer.chainAsset.asset.id
-            ),
-            writableAccounts: [context.sourceAddress, token.sourceTokenAccount, destinationTokenAccount]
-        )
+        let costs = try budgetQuotes.reviewedCosts(for: token)
         let prepared = try await sendService.prepareTokenTransfer(
             SolanaTokenSendRequest(
                 mnemonic: secret.mnemonic,
@@ -1576,10 +1716,13 @@ final class SolanaTransferService: TransferServiceProtocol {
                 decimals: token.decimals,
                 passphrase: secret.passphrase,
                 rpcURL: rpcURL,
-                tokenProgram: .splToken,
-                destinationWalletAddress: recipient.address,
-                computeBudget: budget
-            )
+                tokenProgram: token.program,
+                destinationWalletAddress: token.recipient,
+                computeBudget: token.budget
+            ),
+            expectedDestinationExists: token.destinationExists,
+            sourcePlan: token.plan,
+            reviewedCosts: costs
         )
 
         return PreparedBroadcast(
@@ -1600,9 +1743,14 @@ final class SolanaTransferService: TransferServiceProtocol {
         }
 
         let recentFees = (try? await rpcClient.recentPrioritizationFees(accounts: writableAccounts, rpcURL: rpcURL)) ?? []
+        // Allow a further 12k units per checked debit while keeping the
+        // existing 0.0002 SOL upper bound on the priority fee.
+        let extra = UInt32(max(0, key.sources.count - 1)) * 12000
+        let limit = SolanaPriorityFeePolicy.unitLimit(for: key.kind) + extra
+        let price = SolanaPriorityFeePolicy.unitPrice(recentFees: recentFees)
         let budget = SolanaComputeBudget(
-            unitLimit: SolanaPriorityFeePolicy.unitLimit(for: key.kind),
-            unitPriceMicroLamports: SolanaPriorityFeePolicy.unitPrice(recentFees: recentFees)
+            unitLimit: limit,
+            unitPriceMicroLamports: min(price, 200_000_000_000 / UInt64(limit))
         )
         budgetQuotes.save(budget, for: key)
         return budget
@@ -1624,6 +1772,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaTransferNotSent(reason)
         case let .unknown(signature):
             throw TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)
+        case let .expiryUnconfirmed(signature):
+            throw TransferServiceError.solanaExpiryUnconfirmed(signature: signature)
         case let .unverified(signature):
             throw TransferServiceError.solanaTransferUnverified(signature: signature)
         case let .recoveryUnavailable(signature):
@@ -1755,34 +1905,26 @@ final class SolanaTransferService: TransferServiceProtocol {
         return rawAmount
     }
 
-    /// The token account to send from: the sender's associated token account when it holds the
-    /// amount, otherwise the largest account that does. The balance shown is the sum over every
-    /// token account of the mint, so an amount no single account holds is refused with
-    /// `tokenBalanceSplit` rather than as a missing balance.
-    static func sourceTokenHolding(
+    static func sourceTokenPlan(
         among holdings: [UniversalWalletIndexedAssetBalance],
-        associatedTokenAccount: String?,
-        rawAmount: BigUInt
-    ) throws -> UniversalWalletIndexedAssetBalance? {
-        func amount(_ holding: UniversalWalletIndexedAssetBalance) -> BigUInt {
-            BigUInt(holding.amount) ?? .zero
+        associatedTokenAccount: String,
+        rawAmount: UInt64
+    ) throws -> SolanaTokenPlan {
+        let candidates = try holdings.map { balance -> SolanaTokenPlan.Amount in
+            guard let address = balance.tokenAccountId, let units = UInt64(balance.amount) else {
+                throw SolanaTransferRefusal.unsupportedTokenProgram
+            }
+            return .init(address: address, units: units)
         }
-
-        let associated = holdings.first { $0.tokenAccountId != nil && $0.tokenAccountId == associatedTokenAccount }
-        if let associated, amount(associated) >= rawAmount {
-            return associated
-        }
-        if let covering = holdings.filter({ amount($0) >= rawAmount }).max(by: { amount($0) < amount($1) }) {
-            return covering
-        }
-
-        let total = holdings.reduce(BigUInt.zero) { $0 + amount($1) }
-        if holdings.count > 1, total >= rawAmount {
+        do {
+            return try SolanaTokenPlan(holdings: candidates, associated: associatedTokenAccount, amount: rawAmount)
+        } catch SolanaTokenPlan.Failure.tooManyAccounts {
             throw SolanaTransferRefusal.tokenBalanceSplit
+        } catch SolanaTokenPlan.Failure.insufficientBalance {
+            throw SolanaTransferRefusal.insufficientTokenBalance
+        } catch {
+            throw SolanaTransferRefusal.unsupportedTokenProgram
         }
-
-        // Not enough in all accounts together: the balance check reports it.
-        return associated ?? holdings.max { amount($0) < amount($1) }
     }
 
     private func resolveTokenTransferContext(
@@ -1806,40 +1948,48 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw failure("Solana token balance is unavailable for \(transfer.chainAsset.asset.symbol)")
         }
 
-        let splHoldings = holdings.filter { $0.tokenProgram == Self.splTokenProgramName }
-        guard !splHoldings.isEmpty else {
+        guard let first = holdings.first,
+              let mint = first.contractAddress?.nonEmpty ?? first.assetId.nonEmpty,
+              mint == transfer.chainAsset.asset.id,
+              let program = [SolanaTokenProgram.splToken, .token2022].first(where: { $0.balanceProgram == first.tokenProgram }),
+              holdings.allSatisfy({
+                  ($0.contractAddress?.nonEmpty ?? $0.assetId) == mint && $0.tokenProgram == program.balanceProgram
+              }) else {
             throw SolanaTransferRefusal.unsupportedTokenProgram
         }
-
-        let associated = splHoldings.first.flatMap { holding -> String? in
-            guard let mint = holding.contractAddress?.nonEmpty ?? holding.assetId.nonEmpty else {
-                return nil
-            }
-            return try? SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-                walletAddress: context.sourceAddress,
-                mintAddress: mint,
-                tokenProgram: .splToken
-            )
-        }
-        let balance = try Self.sourceTokenHolding(
-            among: splHoldings,
-            associatedTokenAccount: associated,
-            rawAmount: BigUInt(rawAmount)
+        let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: context.sourceAddress, mintAddress: mint, tokenProgram: program
         )
-
-        guard let balance, let sourceTokenAccount = balance.tokenAccountId?.nonEmpty else {
-            throw failure("Solana token source account is unavailable for \(transfer.chainAsset.asset.symbol)")
-        }
-
-        guard let mintAddress = balance.contractAddress?.nonEmpty ?? balance.assetId.nonEmpty else {
-            throw failure("Solana token mint is unavailable for \(transfer.chainAsset.asset.symbol)")
-        }
-
+        let plan = try Self.sourceTokenPlan(
+            among: holdings.filter { !balances.frozenTokenAccounts.contains($0.tokenAccountId ?? "") },
+            associatedTokenAccount: associated, rawAmount: UInt64(rawAmount)
+        )
+        let sources = plan.debits.map(\.address)
+        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
+            transfer.receiver, purpose: .tokenTransfer, rpcClient: rpcClient, rpcURL: rpcURL
+        ).address
+        let destination = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: recipient, mintAddress: mint, tokenProgram: program
+        )
+        let accounts = try await rpcClient.tokenPaymentAccounts(
+            mint: mint, sources: sources, destination: destination, rpcURL: rpcURL
+        )
+        try accounts.validate(
+            program: program, mintAddress: mint, decimals: first.decimals,
+            sender: context.sourceAddress, recipient: recipient, plan: plan
+        )
+        let destinationExists = accounts.destination != nil
+        let budget = await computeBudget(
+            for: SolanaComputeBudgetQuoteKey(
+                kind: destinationExists ? .tokenTransfer : .tokenTransferOpeningAccount,
+                recipient: recipient, assetId: mint, sources: sources
+            ),
+            writableAccounts: [context.sourceAddress] + sources + [destination]
+        )
         return SolanaTokenTransferContext(
-            sourceTokenAccount: sourceTokenAccount,
-            mintAddress: mintAddress,
-            decimals: balance.decimals,
-            rawAmount: rawAmount
+            plan: plan, mintAddress: mint, decimals: first.decimals, rawAmount: rawAmount,
+            program: program, recipient: recipient, destination: destination,
+            destinationExists: destinationExists, budget: budget
         )
     }
 
@@ -1854,8 +2004,6 @@ final class SolanaTransferService: TransferServiceProtocol {
         let identifiers = [asset.id, asset.currencyId].compactMap { $0?.nonEmpty }
         return identifiers.contains { $0 == balance.assetId || $0 == balance.contractAddress }
     }
-
-    private static let splTokenProgramName = "spl-token"
 }
 
 /// How large a compute budget each kind of transfer asks for and what it bids per unit.
@@ -1903,6 +2051,7 @@ private struct SolanaComputeBudgetQuoteKey: Hashable {
     let kind: SolanaPriorityFeePolicy.TransferKind
     let recipient: String
     let assetId: String
+    var sources: [String] = []
 }
 
 private final class SolanaComputeBudgetQuoteStore {
@@ -1910,6 +2059,34 @@ private final class SolanaComputeBudgetQuoteStore {
 
     private let lock = NSLock()
     private var quotes: [SolanaComputeBudgetQuoteKey: (budget: SolanaComputeBudget, quotedAt: Date)] = [:]
+
+    private struct Review {
+        let token: SolanaTokenTransferContext
+        let costs: SolanaTokenCosts
+        let date: Date
+    }
+
+    private var review: Review?
+
+    func saveReview(_ token: SolanaTokenTransferContext, costs: SolanaTokenCosts) {
+        lock.lock()
+        defer { lock.unlock() }
+        review = Review(token: token, costs: costs, date: Date())
+    }
+
+    func reviewedCosts(for token: SolanaTokenTransferContext) throws -> SolanaTokenCosts? {
+        lock.lock()
+        defer { lock.unlock() }
+        // Existing single-account callers can send without a draft.
+        if review == nil, token.plan.debits.count == 1 { return nil }
+        guard let review, review.token == token,
+              (0 ..< Self.maxAge).contains(Date().timeIntervalSince(review.date)) else {
+            throw TransferServiceError.transferFailed(
+                reason: "The Solana payment changed. Review the amount and fee again."
+            )
+        }
+        return review.costs
+    }
 
     func budget(for key: SolanaComputeBudgetQuoteKey) -> SolanaComputeBudget? {
         lock.lock()
@@ -1928,11 +2105,17 @@ private final class SolanaComputeBudgetQuoteStore {
 }
 
 protocol IrohaTransferSigning {
-    func buildAndSignTransfer(_ request: IrohaTransferSigningRequest) async throws -> IrohaSignedTransfer
+    func buildAndSignTransfer(
+        _ request: IrohaTransferSigningRequest,
+        signDigest: (Data) throws -> Data
+    ) async throws -> IrohaSignedTransfer
 }
 
 struct UnavailableIrohaTransferSigner: IrohaTransferSigning {
-    func buildAndSignTransfer(_: IrohaTransferSigningRequest) async throws -> IrohaSignedTransfer {
+    func buildAndSignTransfer(
+        _: IrohaTransferSigningRequest,
+        signDigest _: (Data) throws -> Data
+    ) async throws -> IrohaSignedTransfer {
         throw TransferServiceError.transferFailed(reason: "Iroha transfer signing codec is unavailable")
     }
 }
@@ -2039,9 +2222,6 @@ struct IrohaTransferSigningRequest: Equatable {
     let derivationPath: String
     let destinationAccountId: String
     let metadata: IrohaTransactionMetadata
-    let mnemonicOrSeed: String
-    /// The wallet password when the Taira account is the one it protects.
-    var passphrase: String = ""
     let network: String
     let signingPublicKeyHex: String
     let sourceAccountId: String
@@ -2051,6 +2231,59 @@ struct IrohaTransferSigningRequest: Equatable {
 struct IrohaSignedTransfer: Equatable {
     let signedTransaction: Data
     let transactionHashHex: String?
+}
+
+/// Explicitly injected for a reviewed, bounded XOR payment. This adapter never
+/// selects a network from the destination or accepts additional instructions.
+struct ReviewedIrohaTransferSigner: IrohaTransferSigning {
+    let ledger: NativeXorTransfer.Ledger
+    let approvedFee: String
+    var clock: () -> UInt64 = { UInt64(Date().timeIntervalSince1970 * 1000) }
+
+    func buildAndSignTransfer(
+        _ request: IrohaTransferSigningRequest,
+        signDigest: (Data) throws -> Data
+    ) async throws -> IrohaSignedTransfer {
+        let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
+        let invalid = NativeXorTransfer.Failure.invalidPayment
+        guard request.network == (ledger == .taira ? "taira" : "nexus"),
+              request.chainId == network.protocolChainId,
+              request.assetDefinitionId == ledger.xor, request.metadata == .none,
+              request.authority == request.sourceAccountId,
+              request.sourceAssetId == ledger.xor + "#" + request.sourceAccountId,
+              request.derivationPath == UniversalWalletDerivationPaths.irohaDefault else { throw invalid }
+        let recipient = try IrohaAddressCodec.parse(request.destinationAccountId, expectedDiscriminant: ledger.prefix)
+        let source = try IrohaAddressCodec.parse(request.sourceAccountId, expectedDiscriminant: ledger.prefix)
+        guard source.i105 == request.authority, recipient.i105 == request.destinationAccountId,
+              IrohaAddressCodec.accountHasKey(
+                  source.i105, publicKeyHex: request.signingPublicKeyHex, chainDiscriminant: ledger.prefix
+              ),
+              let sender = Data(irohaConnectHex: request.signingPublicKeyHex) else { throw invalid }
+        let payment = try NativeXorTransfer(
+            ledger: ledger, sender: sender, recipient: recipient.accountID, amount: request.amount, fee: approvedFee, created: clock()
+        )
+        let checked = try IrohaConnectTransactionReviewer.review(
+            payment.payload, expectation: .init(
+                networkID: try IrohaConnectNetworkID.parse(ledger.genesis), networkPrefix: ledger.prefix,
+                authority: request.authority, signingPublicKey: sender
+            )
+        )
+        let review = checked.review
+        guard checked.payloadHash == payment.payloadHash, let transfer = review.transfer,
+              transfer.asset.definitionID == ledger.xor, transfer.scope == nil, transfer.quantity == request.amount,
+              transfer.destination == recipient.i105, review.metadata == nil, review.nonce == nil,
+              review.fee.payer == .authority, review.fee.gasLimit == nil, review.fee.chargeLimits.count == 1,
+              let limit = review.fee.chargeLimits.first, limit.kind == .nexus, limit.asset.definitionID == ledger.xor,
+              limit.maxAmount == approvedFee, review.ttlMs == String(NativeXorTransfer.ttl) else { throw invalid }
+        try Task.checkCancellation()
+        let signature = try signDigest(checked.payloadHash)
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: sender)
+        guard key.isValidSignature(signature, for: checked.payloadHash) else { throw invalid }
+        try Task.checkCancellation()
+        return try IrohaSignedTransfer(
+            signedTransaction: payment.finalize(signature: signature, now: clock()), transactionHashHex: payment.transactionHash
+        )
+    }
 }
 
 final class IrohaTransferService: TransferServiceProtocol {
@@ -2075,17 +2308,89 @@ final class IrohaTransferService: TransferServiceProtocol {
         self.mnemonicProvider = mnemonicProvider
     }
 
-    func estimateFee(for transfer: Transfer) async throws -> BigUInt {
-        _ = try resolveContext(
-            for: transfer,
-            failure: TransferServiceError.cannotEstimateFee(reason:)
-        )
+    /// The fee that the ledger charges the sender now. The caller approves it before a payment is signed.
+    private func verifiedFee(
+        _ context: IrohaTransferContext, signer reviewed: ReviewedIrohaTransferSigner
+    ) async throws -> NativeXorTransfer.Fee {
+        // Mainnet vectors may be checked offline. The service must never
+        // authorize a mainnet transaction with the testnet adapter.
+        guard reviewed.ledger == .taira,
+              context.toriiBaseURL == reviewed.ledger.origin,
+              context.signingRequest.assetDefinitionId == reviewed.ledger.xor else {
+            throw NativeXorTransfer.Failure.unavailableFee
+        }
+        try await toriiClient.verifyXorTerms(ledger: reviewed.ledger)
+        let sender = context.signingRequest.sourceAccountId
+        return try await toriiClient.paymentFee(ledger: reviewed.ledger, accountID: sender)
+    }
 
-        return .zero
+    private func verifySpendableXor(
+        _ request: IrohaTransferSigningRequest, amount: BigUInt, fee: NativeXorTransfer.Fee
+    ) async throws {
+        let ledger = NativeXorTransfer.Ledger.taira
+        var cursor: String?
+        var seen = Set<String>()
+        var balance: BigUInt?
+        repeat {
+            try Task.checkCancellation()
+            let page = try await toriiClient.accountAssets(
+                accountID: request.sourceAccountId, baseURL: ledger.origin, limit: IrohaToriiRoutes.maxLimit,
+                cursor: cursor, network: UniversalWalletRegistry.taira
+            )
+            guard page.items.count <= IrohaToriiRoutes.maxLimit else { throw IrohaToriiRouteError.invalidLimit }
+            for item in page.items where item.asset == ledger.xor && item.scope == "global" {
+                guard balance == nil, item.accountID == request.sourceAccountId, item.quantity.utf8.count <= 155,
+                      item.quantity == item.quantity.trimmingCharacters(in: .whitespacesAndNewlines),
+                      item.assetID == nil || item.assetID == ledger.xor || item.assetID == request.sourceAssetId
+                else { throw IrohaToriiRouteError.invalidAsset }
+                balance = try IrohaAccountInfoMapping.irohaPlanks(from: item.quantity, precision: 9)
+            }
+            cursor = page.nextCursor
+            if let next = cursor {
+                guard !next.isEmpty, seen.count < 999, seen.insert(next).inserted else {
+                    throw IrohaToriiRouteError.invalidCursor
+                }
+            }
+        } while cursor != nil
+        guard let balance, balance >= amount + BigUInt(fee.units) else {
+            throw TransferServiceError.transferFailed(reason: "Insufficient global XOR for the payment and fee.")
+        }
+    }
+
+    func estimateFee(for transfer: Transfer) async throws -> BigUInt {
+        let context = try resolveContext(for: transfer, failure: TransferServiceError.cannotEstimateFee(reason:))
+        // The disabled production adapter still has no authoritative fee quote.
+        guard let reviewed = signer as? ReviewedIrohaTransferSigner else {
+            throw TransferServiceError.cannotEstimateFee(reason: "Verified SORA fee unavailable")
+        }
+        guard transfer.chainAsset.asset.precision == 9, transfer.chainAsset.chain.chainId == chain.chainId else {
+            throw NativeXorTransfer.Failure.invalidPayment
+        }
+        return try await BigUInt(verifiedFee(context, signer: reviewed).units)
     }
 
     func submit(transfer: Transfer) async throws -> String {
-        try await submitValidated(transfer: transfer, metadata: .none)
+        if let reviewed = signer as? ReviewedIrohaTransferSigner {
+            guard transfer.chainAsset.asset.precision == 9, transfer.chainAsset.chain.chainId == chain.chainId else {
+                throw NativeXorTransfer.Failure.invalidPayment
+            }
+            let context = try resolveContext(for: transfer, failure: TransferServiceError.transferFailed(reason:))
+            guard reviewed.ledger == .taira, context.toriiBaseURL == reviewed.ledger.origin else {
+                throw NativeXorTransfer.Failure.unavailableFee
+            }
+            let identity = context.paymentIdentity
+            if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }
+            let fee = try await verifiedFee(context, signer: reviewed)
+            guard reviewed.approvedFee == fee.limit else { throw NativeXorTransfer.Failure.unavailableFee }
+            try await verifySpendableXor(context.signingRequest, amount: transfer.amount, fee: fee)
+            try Task.checkCancellation()
+            let payment = try await reviewed.buildAndSignTransfer(context.signingRequest) { digest in
+                let key = try self.signingKey(for: context.signingRequest)
+                return try key.signature(for: digest)
+            }
+            return try await toriiClient.submitAndConfirm(payment, identity: identity)
+        }
+        return try await submitValidated(transfer: transfer, metadata: .none)
     }
 
     /// Operator evidence hook only. This does not install a signer, enable Nexus,
@@ -2142,20 +2447,33 @@ final class IrohaTransferService: TransferServiceProtocol {
             }
         }
 
-        let signedTransfer = try await signer.buildAndSignTransfer(context.signingRequest)
+        let request = context.signingRequest
+        let ledger: NativeXorTransfer.Ledger = request.network == "taira" ? .taira : .minamoto
+        let network = ledger == .taira ? UniversalWalletRegistry.taira : UniversalWalletRegistry.nexus
+        guard chain.chainId == network.chainId, transfer.chainAsset.chain.chainId == network.chainId,
+              request.network == Self.networkKey(for: network), request.chainId == network.protocolChainId,
+              context.toriiBaseURL == ledger.origin else { throw IrohaToriiRouteError.invalidBaseURL }
+        let identity = IrohaPaymentIdentity(
+            ledger: ledger, asset: request.assetDefinitionId, sender: request.sourceAccountId,
+            recipient: request.destinationAccountId, amount: request.amount, metadata: metadata
+        )
+        // Do not contact the network for a production route that cannot sign.
+        if !(signer is UnavailableIrohaTransferSigner) {
+            try await toriiClient.verifyPaymentNetwork(ledger)
+            if let previous = try await toriiClient.reconcilePendingPayment(identity) { return previous }
+            guard !(signer is ReviewedIrohaTransferSigner) else { throw NativeXorTransfer.Failure.invalidPayment }
+            _ = try signingKey(for: request)
+        }
+        // The operator metadata seam has no access to a payment signature.
+        let payment = try await signer.buildAndSignTransfer(request) { _ in
+            throw NativeXorTransfer.Failure.invalidPayment
+        }
 
-        guard !signedTransfer.signedTransaction.isEmpty else {
+        guard !payment.signedTransaction.isEmpty else {
             throw TransferServiceError.transferFailed(reason: "Iroha transfer signer returned an empty transaction")
         }
 
-        let receipt = try await toriiClient.submitTransaction(
-            noritoBytes: signedTransfer.signedTransaction,
-            baseURL: context.toriiBaseURL
-        )
-
-        return signedTransfer.transactionHashHex
-            ?? receipt.payload.signedTransactionHash
-            ?? receipt.payload.txHash
+        return try await toriiClient.submitAndConfirm(payment, identity: identity)
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
@@ -2202,53 +2520,36 @@ final class IrohaTransferService: TransferServiceProtocol {
             failure: failure
         )
 
-        guard let sourceAddress = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) else {
+        // The key comes from the wallet's account. An address may be only a digest of it.
+        guard let account = wallet.fetch(for: chain.accountRequest()), let sourceAddress = account.toAddress() else {
             throw failure("Iroha account address is unavailable for \(chain.chainId)")
         }
-
-        let sourceDetails: IrohaAddressDetails
-        do {
-            sourceDetails = try IrohaAddressCodec.parse(
-                sourceAddress,
-                expectedDiscriminant: network.chainDiscriminant
-            )
-        } catch {
+        let signingPublicKeyHex = account.publicKey.map { String(format: "%02x", $0) }.joined()
+        guard IrohaAddressCodec.accountHasKey(
+            sourceAddress, publicKeyHex: signingPublicKeyHex, chainDiscriminant: network.chainDiscriminant
+        ) else {
             throw failure("Iroha source address is invalid")
         }
 
-        let destinationAddress: String
-        do {
-            destinationAddress = try IrohaAddressCodec.parse(
-                transfer.receiver,
-                expectedDiscriminant: network.chainDiscriminant
-            ).i105
-        } catch {
-            throw failure("Iroha recipient address is invalid")
+        if let problem = IrohaRecipientProblem.find(
+            in: transfer.receiver, chainDiscriminant: network.chainDiscriminant
+        ) {
+            throw failure(problem.reason)
         }
+        let destinationAddress = transfer.receiver
 
-        guard let secret = try mnemonicProvider.secret(for: wallet, chain: chain) else {
-            throw failure("Iroha mnemonic root material is unavailable")
+        let assetDefinitionId: String
+        if signer is ReviewedIrohaTransferSigner {
+            guard transfer.chainAsset.asset.id == network.nativeXorId else {
+                throw failure("Use the native XOR definition for this network")
+            }
+            assetDefinitionId = network.nativeXorId
+        } else {
+            assetDefinitionId = try Self.normalizeAssetDefinitionId(
+                transfer.chainAsset.asset.id,
+                failure: failure
+            )
         }
-
-        let derivedAddress: String
-        do {
-            derivedAddress = try IrohaKeyDerivation.deriveAddress(
-                mnemonic: secret.mnemonic,
-                passphrase: secret.passphrase,
-                chainDiscriminant: network.chainDiscriminant
-            ).i105
-        } catch {
-            throw failure("Iroha mnemonic root material is invalid")
-        }
-
-        guard derivedAddress == sourceDetails.i105 else {
-            throw failure("Iroha mnemonic does not match selected wallet")
-        }
-
-        let assetDefinitionId = try Self.normalizeAssetDefinitionId(
-            transfer.chainAsset.asset.id,
-            failure: failure
-        )
         let amount = try Self.normalizeAmount(
             rawAmount: transfer.amount,
             precision: Int(transfer.chainAsset.asset.precision),
@@ -2260,19 +2561,34 @@ final class IrohaTransferService: TransferServiceProtocol {
             signingRequest: IrohaTransferSigningRequest(
                 amount: amount,
                 assetDefinitionId: assetDefinitionId,
-                authority: sourceDetails.i105,
-                chainId: network.chainId,
+                authority: sourceAddress,
+                chainId: network.protocolChainId,
                 derivationPath: UniversalWalletDerivationPaths.irohaDefault,
                 destinationAccountId: destinationAddress,
                 metadata: metadata,
-                mnemonicOrSeed: secret.mnemonic,
-                passphrase: secret.passphrase,
                 network: Self.networkKey(for: network),
-                signingPublicKeyHex: sourceDetails.publicKeyHex,
-                sourceAccountId: sourceDetails.i105,
-                sourceAssetId: "\(assetDefinitionId)#\(sourceDetails.i105)"
+                signingPublicKeyHex: signingPublicKeyHex,
+                sourceAccountId: sourceAddress,
+                sourceAssetId: "\(assetDefinitionId)#\(sourceAddress)"
             )
         )
+    }
+
+    /// Resolve the selected wallet synchronously. No mnemonic, passphrase
+    /// or private key travels in a signing request or across a suspension.
+    private func signingKey(for request: IrohaTransferSigningRequest) throws -> Curve25519.Signing.PrivateKey {
+        try Task.checkCancellation()
+        guard let secret = try mnemonicProvider.secret(for: wallet, chain: chain) else {
+            throw TransferServiceError.transferFailed(reason: "Iroha mnemonic root material is unavailable")
+        }
+        var bytes = try IrohaKeyDerivation.deriveAccount(mnemonic: secret.mnemonic, passphrase: secret.passphrase).privateKey
+        defer { bytes.resetBytes(in: 0 ..< bytes.count) }
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: bytes)
+        guard key.publicKey.rawRepresentation == Data(irohaConnectHex: request.signingPublicKeyHex) else {
+            throw TransferServiceError.transferFailed(reason: "Iroha mnemonic does not match selected wallet")
+        }
+        try Task.checkCancellation()
+        return key
     }
 
     private static func irohaNetwork(
@@ -2280,7 +2596,7 @@ final class IrohaTransferService: TransferServiceProtocol {
         failure: (String) -> TransferServiceError
     ) throws -> UniversalWalletRegistry.IrohaNetwork {
         switch chain.chainId.lowercased() {
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return UniversalWalletRegistry.taira
         case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:
             return UniversalWalletRegistry.nexus
@@ -2370,6 +2686,11 @@ private struct BitcoinTransferContext {
     let sourceAddress: String
     let network: BitcoinIndexerNetwork
     let baseURL: String?
+
+    /// The account a submission is one at a time for.
+    var submission: BitcoinSubmissionRegistry.Account {
+        BitcoinSubmissionRegistry.Account(network: network, sourceAddress: sourceAddress)
+    }
 }
 
 private struct SolanaTransferContext {
@@ -2377,14 +2698,29 @@ private struct SolanaTransferContext {
     let network: UniversalWalletRegistry.SolanaNetwork
 }
 
-private struct SolanaTokenTransferContext {
-    let sourceTokenAccount: String
+private struct SolanaTokenTransferContext: Equatable {
+    let plan: SolanaTokenPlan
+    var sourceTokenAccount: String { plan.debits[0].address }
     let mintAddress: String
     let decimals: Int
     let rawAmount: Int64
+    let program: SolanaTokenProgram
+    let recipient: String
+    let destination: String
+    let destinationExists: Bool
+    let budget: SolanaComputeBudget
 }
 
 private struct IrohaTransferContext {
+    var paymentIdentity: IrohaPaymentIdentity {
+        IrohaPaymentIdentity(
+            ledger: signingRequest.network == "taira" ? .taira : .minamoto,
+            asset: signingRequest.assetDefinitionId, sender: signingRequest.sourceAccountId,
+            recipient: signingRequest.destinationAccountId, amount: signingRequest.amount,
+            metadata: signingRequest.metadata
+        )
+    }
+
     let toriiBaseURL: String
     let signingRequest: IrohaTransferSigningRequest
 }

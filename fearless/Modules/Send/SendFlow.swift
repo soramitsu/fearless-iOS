@@ -9,6 +9,8 @@ enum SendFlowType {
 
 enum SendFlowInitialData {
     case chainAsset(ChainAsset)
+    /// A coin and a recipient chosen together on the Send tab.
+    case transfer(ChainAsset, recipient: String)
     case address(String)
     case soraMainnet(qrInfo: SoraQRInfo)
 
@@ -23,7 +25,7 @@ enum SendFlowInitialData {
 
     var selectableAsset: Bool {
         switch self {
-        case .chainAsset, .address:
+        case .chainAsset, .transfer, .address:
             return true
         case .soraMainnet:
             return false

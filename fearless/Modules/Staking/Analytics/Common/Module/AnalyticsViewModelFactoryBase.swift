@@ -40,11 +40,11 @@ class AnalyticsViewModelFactoryBase<T: AnalyticsViewModelItem> {
     ) -> LocalizableResource<AnalyticsRewardsViewModel> {
         LocalizableResource { [self] locale in
             let allDates = data.map(\.date)
-            let (startDate, endDate) = (allDates.first ?? Date(), allDates.last ?? Date())
+            let (startDate, endDate) = (allDates.min() ?? Date(), allDates.max() ?? Date())
             let dateRange = period.dateRangeTillNow(startDate: startDate, endDate: endDate, calendar: calendar)
 
             let filteredHistoryItems = filterHistoryItems(data, byDateRange: dateRange)
-            let groupedByPeriodChartData = self.selectedChartData(filteredHistoryItems, by: period, locale: locale)
+            let groupedByPeriodChartData = selectedChartData(filteredHistoryItems, by: period, locale: locale)
 
             let chartData = createChartData(
                 yValues: groupedByPeriodChartData.map(\.yValue),
@@ -61,7 +61,7 @@ class AnalyticsViewModelFactoryBase<T: AnalyticsViewModelItem> {
             )
 
             let summaryViewModel: AnalyticsSummaryRewardViewModel = {
-                if let index = selectedChartIndex, index < groupedByPeriodChartData.count {
+                if let index = selectedChartIndex, groupedByPeriodChartData.indices.contains(index) {
                     return createSummary(
                         selectedChartData: groupedByPeriodChartData[index],
                         priceData: priceData,
@@ -79,7 +79,7 @@ class AnalyticsViewModelFactoryBase<T: AnalyticsViewModelItem> {
             }()
 
             let sections: [AnalyticsRewardSection] = {
-                if let index = selectedChartIndex, index < groupedByPeriodChartData.count {
+                if let index = selectedChartIndex, groupedByPeriodChartData.indices.contains(index) {
                     return groupedByPeriodChartData[index].sections
                 } else {
                     return createSections(historyItems: filteredHistoryItems, locale: locale)
@@ -115,7 +115,7 @@ class AnalyticsViewModelFactoryBase<T: AnalyticsViewModelItem> {
         let amounts = calculateChartAmounts(chartDoubles: chartDoubles)
 
         let bottomYValue = balanceViewModelFactory.amountFromValue(0.0, usageCase: .listCrypto).value(for: locale)
-        let averageAmount = chartDoubles.reduce(0.0, +) / Double(yValues.count)
+        let averageAmount = chartDoubles.isEmpty ? 0 : chartDoubles.reduce(0.0, +) / Double(chartDoubles.count)
         let averageAmountRawText = balanceViewModelFactory
             .amountFromValue(Decimal(averageAmount), usageCase: .listCrypto)
             .value(for: locale)
@@ -126,8 +126,8 @@ class AnalyticsViewModelFactoryBase<T: AnalyticsViewModelItem> {
         )
 
         let selectedChartAmounts: [ChartAmount] = {
-            guard let selectedIndex = selectedChartIndex else { return amounts }
-            return amounts.enumerated().map { (index, chartAmount) -> ChartAmount in
+            guard let selectedIndex = selectedChartIndex, amounts.indices.contains(selectedIndex) else { return amounts }
+            return amounts.enumerated().map { index, chartAmount -> ChartAmount in
                 if index == selectedIndex {
                     return ChartAmount(value: chartAmount.value, selected: true, filled: true)
                 }
@@ -298,13 +298,11 @@ protocol Dated {
 extension Array where Element: Dated {
     func groupedBy(dateComponents: Set<Calendar.Component>, calendar: Calendar) -> [Date: [Element]] {
         let initial: [Date: [Element]] = [:]
-        let groupedByDateComponents = reduce(into: initial) { accumulator, element in
+        return reduce(into: initial) { accumulator, element in
             let components = calendar.dateComponents(dateComponents, from: element.date)
             guard let date = calendar.date(from: components) else { return }
             let existing = accumulator[date] ?? []
             accumulator[date] = existing + [element]
         }
-
-        return groupedByDateComponents
     }
 }

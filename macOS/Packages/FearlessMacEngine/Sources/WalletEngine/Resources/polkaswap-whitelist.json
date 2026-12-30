@@ -1,0 +1,1646 @@
+{
+  "genesis": "0x7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+  "block": "0x3fb0c1b20e636bddd3cf4cd057ea5b7e2a67ec53b63cbe8b113bae8500d826be",
+  "height": 28554923,
+  "baseline": "aac95ad873dce1797ff018ffc537afcc08569cab",
+  "assets": [
+    {
+      "address": "0x0200050000000000000000000000000000000000000000000000000000000000",
+      "symbol": "PSWAP",
+      "name": "Polkaswap",
+      "decimals": 18
+    },
+    {
+      "address": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "symbol": "VAL",
+      "name": "SORA Validator",
+      "decimals": 18
+    },
+    {
+      "address": "0x0200000000000000000000000000000000000000000000000000000000000000",
+      "symbol": "XOR",
+      "name": "1M XOR",
+      "decimals": 18
+    },
+    {
+      "address": "0x0091bd8d8295b25cab5a7b8b0e44498e678cfc15d872ede3215f7d4c7635ba36",
+      "symbol": "AAVE",
+      "name": "Aave",
+      "decimals": 18
+    },
+    {
+      "address": "0x006aecf92e7653cad0add529644ea60c13493d8b3625f724173f63e97cada791",
+      "symbol": "ADX",
+      "name": "AdEx",
+      "decimals": 18
+    },
+    {
+      "address": "0x007348eb8f0f3cec730fbf5eec1b6a842c54d1df8bed75a9df084d5ee013e814",
+      "symbol": "AKRO",
+      "name": "Akropolis",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c21c6fe322d1f99436f8e16aefe8248fdd815639ee6312c40bf1e13cef4135",
+      "symbol": "ALCX",
+      "name": "Alchemix",
+      "decimals": 18
+    },
+    {
+      "address": "0x008aa7ae7f119c8154e56545c060f51eaaffbcb1fb7e1d80b0ee98e47594b0f3",
+      "symbol": "ALEPH",
+      "name": "Aleph im",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b10b1718ecc84aeee61f5133f55b5543861ae17ad3267c43c5cc9069aa5cc1",
+      "symbol": "ALPHA",
+      "name": "Alpha Finance",
+      "decimals": 18
+    },
+    {
+      "address": "0x00dacd8e104aee9161d3917e26f3828525cab4e203ac1472daa916e544458edf",
+      "symbol": "AMP",
+      "name": "Amp",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b493613a4ca5e113cf5e96641687af50a3762b0a236669486f4b712f764ef8",
+      "symbol": "ANKR",
+      "name": "Ankr",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e4af0d2aeafcdba14511f7747a49e24ca7e6d9f0d317776465051219341cc2",
+      "symbol": "ANT",
+      "name": "Aragon",
+      "decimals": 18
+    },
+    {
+      "address": "0x004765e0572e2d9de54963aef9caed1e9080925e7ca7b24b67a1c6b65e6b2862",
+      "symbol": "AUCTION",
+      "name": "Bounce",
+      "decimals": 18
+    },
+    {
+      "address": "0x004df6ecfbdc59839b084df6de0ce7bade2d283c251c1f5650a8d19583ba6c63",
+      "symbol": "AUDIO",
+      "name": "Audius",
+      "decimals": 18
+    },
+    {
+      "address": "0x002056aa68c440084b6dc6ad31cf157f6d0d76ea0667ac8483c3b2f2cea34089",
+      "symbol": "AXS",
+      "name": "Axie Infinity",
+      "decimals": 18
+    },
+    {
+      "address": "0x0098349d613371dc0ea58281231cf99ea1dc345d495ca9d75b668a4c0ce92351",
+      "symbol": "BADGER",
+      "name": "Badger DAO",
+      "decimals": 18
+    },
+    {
+      "address": "0x0021ac9975b31fcadf46bb1f3018e04bde1841a3ac14bb0db8d5e09f6cff25a1",
+      "symbol": "BAL",
+      "name": "Balancer",
+      "decimals": 18
+    },
+    {
+      "address": "0x00dd520ed40552ac5f7ee7d0811a7a3c746df90c94864cfae91eae774f878cef",
+      "symbol": "BAND",
+      "name": "Band Protocol",
+      "decimals": 18
+    },
+    {
+      "address": "0x00ab8779f02350fecb72a15844ea975de3a30e1e770115e77ccc2520735df27a",
+      "symbol": "BNT",
+      "name": "Bancor Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x00be92ad82167f86f6d1028ac8bf78927026655c0c969131f9def5f3016afbfc",
+      "symbol": "BONDLY",
+      "name": "Bondly",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c7c753ac1450a525d04e56ea9bf57fbfb006ccbdd238790a9b1a2bd5a43766",
+      "symbol": "BTM",
+      "name": "Bytom",
+      "decimals": 18
+    },
+    {
+      "address": "0x0073d03a03e1d5fc07b2b3b1ab08424a86e1a408c3a42daaf3055eb4d4660d25",
+      "symbol": "BTMX",
+      "name": "Bitmax",
+      "decimals": 18
+    },
+    {
+      "address": "0x00567d096a736f33bf78cad7b01e33463923b9c933ee13ab7e3fb7b23f5f953a",
+      "symbol": "BUSD",
+      "name": "Binance USD",
+      "decimals": 18
+    },
+    {
+      "address": "0x00078a84c8fd40b574fa673db8ae782818b47790627e22b1a496b9a6bd059ff4",
+      "symbol": "BZRX",
+      "name": "bZx Protocol",
+      "decimals": 18
+    },
+    {
+      "address": "0x0091f00c7dfdc00e8ed42414b45d839eb989e134aa823ccb182894b7fae622b3",
+      "symbol": "CDAI",
+      "name": "cDAI",
+      "decimals": 18
+    },
+    {
+      "address": "0x009e114047177344617fd5ea6befbe757d91e85fdd696e63abd72646feec69d1",
+      "symbol": "CEL",
+      "name": "Celsius Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x00d0dacf34519d400eb4ac69b15af86b366b509e80aaac29eeda9b267ceba849",
+      "symbol": "CELR",
+      "name": "Celer Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f6af15c0a83dde93b881d2ab1e9d2daa3c7ab43a1baff6b9bc4c8b6cae48cc",
+      "symbol": "CETH",
+      "name": "cETH",
+      "decimals": 18
+    },
+    {
+      "address": "0x001ed00f9520b68b98e8fd932822a81c46d1f83fd533406a0a4c1bd2256004fb",
+      "symbol": "CHZ",
+      "name": "Chiliz",
+      "decimals": 18
+    },
+    {
+      "address": "0x00dbd45af9f2ea406746f9025110297469e9d29efc60df8d88efb9b0179d6c2c",
+      "symbol": "COMP",
+      "name": "Compound",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f05d0bcc7d2c73226a94b107abf34d88972c2a64b0798b36a6c60ad913891a",
+      "symbol": "CRE",
+      "name": "Carry",
+      "decimals": 18
+    },
+    {
+      "address": "0x00521ad5caeadc2e3e04be4d4ebb0b7c8c9b71ba657c2362a3953490ebc81410",
+      "symbol": "CREAM",
+      "name": "Cream",
+      "decimals": 18
+    },
+    {
+      "address": "0x004d9058620eb7aa4ea243dc6cefc4b76c0cf7ad941246066142c871b376bb7e",
+      "symbol": "CRO",
+      "name": "Crypto com Coin",
+      "decimals": 18
+    },
+    {
+      "address": "0x008dad7d0b0928fdacc12509ea92a626b6895d5230667de9d829508cf778e8b5",
+      "symbol": "CRU",
+      "name": "Crust Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x002ead91a2de57b8855b53d4a62c25277073fd7f65f7e5e79f4936ed747fcad0",
+      "symbol": "CRV",
+      "name": "Curve DAO",
+      "decimals": 18
+    },
+    {
+      "address": "0x0018886a464d2c7505e71516d57594de4b23db081d11e2cb79fd3a6175b0180f",
+      "symbol": "CUNI",
+      "name": "cUNI",
+      "decimals": 18
+    },
+    {
+      "address": "0x001e33196c46c7f4b6f892c059e7f2a2a6f01f831eeb92b9d168229048af0aaf",
+      "symbol": "CUSDT",
+      "name": "cUSDT",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c1334ebcb7cfb41f42beb6d875fb0718599a9428a446fa9e754889a994ea1d",
+      "symbol": "CVC",
+      "name": "Civic",
+      "decimals": 18
+    },
+    {
+      "address": "0x0200060000000000000000000000000000000000000000000000000000000000",
+      "symbol": "DAI",
+      "name": "Dai",
+      "decimals": 18
+    },
+    {
+      "address": "0x004c3a657f4be32ac213a2f738b976a122def529302436c5be4f6ff4acfb29d7",
+      "symbol": "DENT",
+      "name": "Dent",
+      "decimals": 18
+    },
+    {
+      "address": "0x001f7a13792061236adfc93fa3aa8bad1dc8a8e8f889432b3d8d416b986f2c43",
+      "symbol": "DIA",
+      "name": "DIA",
+      "decimals": 18
+    },
+    {
+      "address": "0x0005fc0c409a8f2731d5e8ea028d3f9d64e0c697b9d36874dc6b6090b1ced6ed",
+      "symbol": "DODO",
+      "name": "DODO",
+      "decimals": 18
+    },
+    {
+      "address": "0x00d65a6fb0a71e3a8c5752a0a283e2484daa3cc816e50a6479193fbb067fde96",
+      "symbol": "ELF",
+      "name": "aelf",
+      "decimals": 18
+    },
+    {
+      "address": "0x005712f942dc421387d5b90f5f489f7f9ec4b4759379cf930660431a2aced902",
+      "symbol": "ENJ",
+      "name": "Enjin Coin",
+      "decimals": 18
+    },
+    {
+      "address": "0x00a360ea04e1cd04b26a6193f5e779284162f8b0f9ea4dd5f8c5cefbc67006e2",
+      "symbol": "ERN",
+      "name": "Ethernity Chain",
+      "decimals": 18
+    },
+    {
+      "address": "0x0200070000000000000000000000000000000000000000000000000000000000",
+      "symbol": "ETH",
+      "name": "Ether",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b0afb0e0762b24252dd7457dc6e3bfccfdc7bac35ad81abef31fa9944815f5",
+      "symbol": "FANS",
+      "name": "Unique Fans",
+      "decimals": 18
+    },
+    {
+      "address": "0x008a5c9b80efc901988db5e6b70c5f6de295713ff762bc8acb136acdaf0b1d80",
+      "symbol": "FARM",
+      "name": "Harvest Finance",
+      "decimals": 18
+    },
+    {
+      "address": "0x00212f5d373557dd1fe1722d9179bad60c97c8119081390186ceb3ba7ded50ab",
+      "symbol": "FEI",
+      "name": "Fei Protocol",
+      "decimals": 18
+    },
+    {
+      "address": "0x00bc34f1ea13ca95a875ea1b0e21b3b15cf809951572c17f2fa9115f3e7bd551",
+      "symbol": "FET",
+      "name": "Fetch ai",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e6df883c9844e34b354b840e3a527f5fc6bfc937138c67908b1c8f2931f3e9",
+      "symbol": "FIS",
+      "name": "Stafi",
+      "decimals": 18
+    },
+    {
+      "address": "0x008efe4328cba1012cb9ad97943f09cadfbeea5e692871cd2649f0bf4e718088",
+      "symbol": "FOTO",
+      "name": "Unique Photo",
+      "decimals": 18
+    },
+    {
+      "address": "0x0009330642c9125932372aa371d3e228639bc0017231d94dff0e70b9b71d7992",
+      "symbol": "FRONT",
+      "name": "Frontier",
+      "decimals": 18
+    },
+    {
+      "address": "0x00019977e20516b9f7112cd8cfef1a5be2e5344d2ef1aa5bc92bbb503e81146e",
+      "symbol": "FTT",
+      "name": "FTX",
+      "decimals": 18
+    },
+    {
+      "address": "0x0051f23324837de20e7bb503c0ae06854b2929cde1b9fac747b4850f45495272",
+      "symbol": "FUN",
+      "name": "FUN",
+      "decimals": 18
+    },
+    {
+      "address": "0x0087058649ee69350d450a20f3886795f0ec7cae33896a8d96ed80dff6656bb0",
+      "symbol": "FX",
+      "name": "Function X",
+      "decimals": 18
+    },
+    {
+      "address": "0x00019b95ac2c945d339e748857b1610e72ae33db52221a9b96e15965afd67b8c",
+      "symbol": "GLM",
+      "name": "Golem",
+      "decimals": 18
+    },
+    {
+      "address": "0x0028e1bca65a7e9b171d27f6ffccf17d6d30f1cf252f90731805385b6e45811e",
+      "symbol": "GNO",
+      "name": "Gnosis",
+      "decimals": 18
+    },
+    {
+      "address": "0x00a044f721c2ab95f3af73dbfa4a7ec599f608cd39eb877beb2dd5906bd9ef31",
+      "symbol": "GNY",
+      "name": "GNY",
+      "decimals": 18
+    },
+    {
+      "address": "0x00d1fb79bbd1005a678fbf2de9256b3afe260e8eead49bb07bd3a566f9fe8355",
+      "symbol": "GRT",
+      "name": "The Graph",
+      "decimals": 18
+    },
+    {
+      "address": "0x00bcd9a8b40b5e06379492c3e93b2cbbbd4230542b4c129a04f50d1f57b5006d",
+      "symbol": "GT",
+      "name": "Gate",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b9743e07b0542801c0e1f9294179e1154c121cc1a283e2534346126d0f508c",
+      "symbol": "HBTC",
+      "name": "Huobi BTC",
+      "decimals": 18
+    },
+    {
+      "address": "0x004baaeb9bf0d5210a51fab72d10c84a34f53bea4e0e102d794d531a45ec50f9",
+      "symbol": "HOT",
+      "name": "Holo",
+      "decimals": 18
+    },
+    {
+      "address": "0x008ba21aa988b21e86d5b25ed9ea690d28a6ba6c5ba9037424c215fd5b193c32",
+      "symbol": "HUSD",
+      "name": "HUSD",
+      "decimals": 18
+    },
+    {
+      "address": "0x006cfd2fb06c15cd2c464d1830c0d247e32f36f34233a6a266d6581ea5677582",
+      "symbol": "IDEX",
+      "name": "IDEX",
+      "decimals": 18
+    },
+    {
+      "address": "0x0060e68a298311047647c918d6255976de79f0345852abc0cd8ae2d3441d7ce7",
+      "symbol": "KAI",
+      "name": "KardiaChain",
+      "decimals": 18
+    },
+    {
+      "address": "0x0097e861c7c1cd4e6e97a02b7bc5c8c8f2bb0577bc894c48a43104663badce35",
+      "symbol": "KCS",
+      "name": "KuCoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x00794e9900a50cefde6cc7f0b411814af3c8e5c16e09e4444b10c2356d191caa",
+      "symbol": "KEEP",
+      "name": "Keep Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x001da2678bc8b0ff27d17eb4c11cc8e0def6c16a141d93253f3aa51276aa7b45",
+      "symbol": "KNC",
+      "name": "Kyber Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x008146909618facff9642fc591925ef91f10263c250cbae5db504b8b0955435a",
+      "symbol": "KOBE",
+      "name": "Shabu Shabu",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f95baab5df9d8dc78c1081d1ffe9ca8a7055a7bc719c61d59cb5957e14feb5",
+      "symbol": "KYL",
+      "name": "Kylin Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x009e199267a6a2c8ae075bb8d4c40ee8d05c1b769085ee59ce98e50c2b2d8756",
+      "symbol": "LEO",
+      "name": "LEO",
+      "decimals": 18
+    },
+    {
+      "address": "0x007b1c2e8dc0e7e5e09330c98da8bbacb23a9dfbe996c62b693d6655b926e843",
+      "symbol": "LINA",
+      "name": "Linear",
+      "decimals": 18
+    },
+    {
+      "address": "0x008484148dcf23d1b48908393e7a00d5fdc3bf81029a73eeca62a15ebfb1205a",
+      "symbol": "LINK",
+      "name": "Chainlink",
+      "decimals": 18
+    },
+    {
+      "address": "0x0064ecf5cce7f3001d6b499610540238d5d6d5823b17fc46a7a1185aa5a9f925",
+      "symbol": "LIT",
+      "name": "Litentry",
+      "decimals": 18
+    },
+    {
+      "address": "0x006f5956d1a8cf5bb655ca460b74324e6078832f1a84b86a6c20f9f81a91ff6b",
+      "symbol": "LPT",
+      "name": "Livepeer",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e557c3d322938f1976f6aae94a7fc000a090e09e1fe7d75a222010f5e31548",
+      "symbol": "LRC",
+      "name": "Loopring",
+      "decimals": 18
+    },
+    {
+      "address": "0x00d7584d7d3a472c70b56404a60724bc80c3de11411f1b0da126d88a3b36f092",
+      "symbol": "LUSD",
+      "name": "Liquity USD",
+      "decimals": 18
+    },
+    {
+      "address": "0x00449af28b82575d6ac0e8c6d20e095be0917e1b0eaa63962a1dc2c6b81c2b0d",
+      "symbol": "MANA",
+      "name": "Decentraland",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c05e502bf7809c3d7bbd384755dfd4d6f298f4ad129bef7bdfd04cbcd23744",
+      "symbol": "MATH",
+      "name": "MATH",
+      "decimals": 18
+    },
+    {
+      "address": "0x009134d5c7b7fda8863985531f456f89bef5fbd76684a8acdb737b3e451d0877",
+      "symbol": "MATIC",
+      "name": "Polygon",
+      "decimals": 18
+    },
+    {
+      "address": "0x005dcde1cfe35f81a0dd5bbd8782298e8eac3d640946a2fa2f4cf748773529d8",
+      "symbol": "MINT",
+      "name": "Public Mint",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e7270454ebaeb694d254ad931764a3bf63d9ad12132504b108895b113e02b5",
+      "symbol": "MIR",
+      "name": "Mirror Protocol",
+      "decimals": 18
+    },
+    {
+      "address": "0x00ec184ef0b4bd955db05eea5a8489ae72888ab6e63682a15beca1cd39344c8f",
+      "symbol": "MKR",
+      "name": "Maker",
+      "decimals": 18
+    },
+    {
+      "address": "0x0088c8ce4610278a787bced3b0507e770f2d14add2ab5a0aa36758ecae83b69c",
+      "symbol": "MTL",
+      "name": "Metal",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c48201ea77e0c0fe764dc2fd6c2538f8373767068102a7e7e104d0791886e2",
+      "symbol": "MUCN",
+      "name": "Music Coin",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c98a5c64bc99972fa35fec26b53ee0c01f461370b3604b1a6b2f8424390e82",
+      "symbol": "MXC",
+      "name": "MXC",
+      "decimals": 18
+    },
+    {
+      "address": "0x003005b2417b5046455e73f7fc39779a013f1a33b4518bcd83a790900dca49ff",
+      "symbol": "NEXO",
+      "name": "NEXO",
+      "decimals": 18
+    },
+    {
+      "address": "0x002f0c72393bbf7a1b80395493e4052a9521ed1767b4712c401c88f52aeec55d",
+      "symbol": "NKN",
+      "name": "NKN",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e4c906df1b288aaa02ce95764bdd428ff6bb65ec218535e13828b738c5849e",
+      "symbol": "NMR",
+      "name": "Numeraire",
+      "decimals": 18
+    },
+    {
+      "address": "0x000527e350ddcc7dc55284b688135a21c72f897d5c5bdb4deb478bf6ef31d872",
+      "symbol": "NOIA",
+      "name": "Syntropy",
+      "decimals": 18
+    },
+    {
+      "address": "0x00a0637305488d0b5970bbbf4b8f88585000971dfcd973d0cf27a47c6b7af5f8",
+      "symbol": "NXM",
+      "name": "Nexus Mutual",
+      "decimals": 18
+    },
+    {
+      "address": "0x002ca40397c794e25dba18cf807910eeb69eb8e81b3f07bb54f7c5d1d8ab76b9",
+      "symbol": "OCEAN",
+      "name": "Ocean Protocol",
+      "decimals": 18
+    },
+    {
+      "address": "0x0064c02f602195e298780323c79a0eb5b4fd0ffcad68d440a7ca7725bc79d912",
+      "symbol": "OGN",
+      "name": "Origin Protocol",
+      "decimals": 18
+    },
+    {
+      "address": "0x0080edc40a944d29562b2dea2de42ed27b9047d16eeea27c5bc1b2e02786abe9",
+      "symbol": "OKB",
+      "name": "OKB",
+      "decimals": 18
+    },
+    {
+      "address": "0x00ae6acf6bd90e201a8c9dbdbbd43688fc042c7374241f591f26a0aabc23c35e",
+      "symbol": "ORBS",
+      "name": "Orbs",
+      "decimals": 18
+    },
+    {
+      "address": "0x002f586ceb43d243527be1b8b17a6cafca011f5ffefd75ac399afd14f1eb47c1",
+      "symbol": "ORN",
+      "name": "Orion Protocol",
+      "decimals": 18
+    },
+    {
+      "address": "0x004249314d526b706a2e71e76a6d81911e4e6d7fb6480051d879fdb8ef1dccc9",
+      "symbol": "PAX",
+      "name": "Paxos Standard",
+      "decimals": 18
+    },
+    {
+      "address": "0x008a99c642c508f4f718598f32fa9ecbeea854e335312fecdbd298b92de26e21",
+      "symbol": "PDEX",
+      "name": "Polkadex",
+      "decimals": 18
+    },
+    {
+      "address": "0x0033271716eec64234a5324506c4558de27b7c23c42f3e3b74801f98bdfeebf7",
+      "symbol": "PHA",
+      "name": "Phala Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x0027cd1ddb1b8d68d69e8e7577443d9a7f935dff2bf76a617838ec73516df94f",
+      "symbol": "PNT",
+      "name": "pNetwork",
+      "decimals": 18
+    },
+    {
+      "address": "0x0021b650e4cc3b2887148f6c81e10879473a1d5e23fe177e6a4535c17ebc1218",
+      "symbol": "POLY",
+      "name": "Polymath Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x004305dbd4e0d32a88021cf4e93c1adbca079b3f25fbbdf69bab1f41092493b7",
+      "symbol": "PPT",
+      "name": "Populous",
+      "decimals": 18
+    },
+    {
+      "address": "0x005ff14cc15944d557689ec8d7cfcc1e67893a5bc4a3556f295dfe0daf4e356d",
+      "symbol": "QKC",
+      "name": "QuarkChain",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b29b2d5ed340471070a5121c72a9557efe9620313fa2a541534069fbf114b5",
+      "symbol": "QNT",
+      "name": "Quant",
+      "decimals": 18
+    },
+    {
+      "address": "0x0047e323378d23116261954e67836f350c45625124bbadb35404d9109026feb5",
+      "symbol": "RARE",
+      "name": "Unique One",
+      "decimals": 18
+    },
+    {
+      "address": "0x0004d3168f737e96b66b72fbb1949a2a23d4ef87182d1e8bf64096f1bb348e0b",
+      "symbol": "REEF",
+      "name": "Reef Finance",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e8a7823b8207e4cab2e46cd10b54d1be6b82c284037b6ee76afd52c0dceba6",
+      "symbol": "REN",
+      "name": "REN",
+      "decimals": 18
+    },
+    {
+      "address": "0x00438aac3a91cc6cee0c8d2f14e4bf7ec4512ca708b180cc0fda47b0eb1ad538",
+      "symbol": "RENBTC",
+      "name": "renBTC",
+      "decimals": 18
+    },
+    {
+      "address": "0x00aa10b69d584d9309489a755eb3db9099eb17368cf17354168a48274a2aa4eb",
+      "symbol": "REP",
+      "name": "Augur",
+      "decimals": 18
+    },
+    {
+      "address": "0x00a0728e92f65b6baabd0477ef8511257a98a989127ea299b5e46e7c7192f744",
+      "symbol": "RFOX",
+      "name": "RedFOX Labs",
+      "decimals": 18
+    },
+    {
+      "address": "0x008294f7b08f568a661de2b248c34fc574e7e0012a12ef7959eb1a5c6b349e09",
+      "symbol": "RLC",
+      "name": "iExec RLC",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f58df67a15fe6c45d122767251c8660f33a2c544b5e2b70084c465b7cf84e7",
+      "symbol": "ROOK",
+      "name": "KeeperDAO",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b979dffda61c790ddc7b442ce0be0c7af90d81af69d75923f9e440367936a6",
+      "symbol": "ROOM",
+      "name": "OptionRoom",
+      "decimals": 18
+    },
+    {
+      "address": "0x00d80f476cac0f6e8ef246f4d77a2cea6c6fe1b09fc5920d8fd99da1d412e6f0",
+      "symbol": "RPL",
+      "name": "Rocket Pool",
+      "decimals": 18
+    },
+    {
+      "address": "0x0009c08a87923ccab101868cd8a147ede9769f5511b2e8a2ccc2faeec53400c1",
+      "symbol": "RSR",
+      "name": "Reserve Rights",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e8ff59be4cc997bb86752ea9be705287483eee95ccdf88e02fa1986ba283ef",
+      "symbol": "RUNE",
+      "name": "THORChain",
+      "decimals": 18
+    },
+    {
+      "address": "0x0079f35d1a80fc27fc07a331186e7b31708a665344799e4461c9ac2ceafabd79",
+      "symbol": "RWS",
+      "name": "Robonomics Web Services",
+      "decimals": 18
+    },
+    {
+      "address": "0x0077153fc05cb710486cdd0d8188bb67b12807d5ba4398f34d62e63a40d07dc9",
+      "symbol": "SAND",
+      "name": "SAND",
+      "decimals": 18
+    },
+    {
+      "address": "0x002f7ee906ee5487f2eb6ddba33899543459b404922a861a21baf1a79df37f23",
+      "symbol": "SETH",
+      "name": "sETH",
+      "decimals": 18
+    },
+    {
+      "address": "0x001e5824bbaf972e67b25bcf2f373b9c23ac415f9f5b2460a3e0fb059ea94ca8",
+      "symbol": "SKL",
+      "name": "SKALE",
+      "decimals": 18
+    },
+    {
+      "address": "0x0004deb98789e1eccec1db09c3ca67b0fca7c676eeb5a9679058483e1751bfae",
+      "symbol": "SNT",
+      "name": "Status",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c15d255c29bbb0e99d24e6e01361ee91ea806b379f23e9440966ac7bdb95ba",
+      "symbol": "SNX",
+      "name": "Synthetix Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x005476064ff01a847b1c565ce577ad37105c3cd2a2e755da908b87f7eeb4423b",
+      "symbol": "STAKE",
+      "name": "xDAI Stake",
+      "decimals": 18
+    },
+    {
+      "address": "0x008278457a164dbb83a5491449bae99bc48718efbe1789e48e9b225ebccc51fe",
+      "symbol": "STETH",
+      "name": "Lido Staked Ether",
+      "decimals": 18
+    },
+    {
+      "address": "0x006773eb09f74896a33cfdc0fd4772d2ad4b8395989d11a50a73e278a186ce20",
+      "symbol": "STMX",
+      "name": "StormX",
+      "decimals": 18
+    },
+    {
+      "address": "0x0046212ec33c6fd84bc994ed57d150dbd73012381ed95adc5b2a6ef00f41e675",
+      "symbol": "STORJ",
+      "name": "Storj",
+      "decimals": 18
+    },
+    {
+      "address": "0x00743ba6f3d06c030d487534cc152b556e4dc8a29703caaa40a42b2545691958",
+      "symbol": "STPT",
+      "name": "STP Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x00af6393d4d14f9bf7c736e62542b0d3f8f9a3c1f62b3ab632422e79153c0c40",
+      "symbol": "SUPER",
+      "name": "SuperFarm",
+      "decimals": 18
+    },
+    {
+      "address": "0x00821aff0cb658b4561e6d8d770d317f09f7ef38f1452cc6fdcb3fb45700404b",
+      "symbol": "SUSD",
+      "name": "sUSD",
+      "decimals": 18
+    },
+    {
+      "address": "0x0078f4e6c5113b3d8c954dff62ece8fc36a8411f86f1cbb48a52527e22e73be2",
+      "symbol": "SUSHI",
+      "name": "Sushi",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b6bc8c69b493bcf470bbbbbbfcc2c8edab11ec2bde456e3e192191e50b29a1",
+      "symbol": "SWAP",
+      "name": "Trustswap",
+      "decimals": 18
+    },
+    {
+      "address": "0x0095432ee2bb410aee1db59448679864162bc5fbcbd49efe072684fd36433a44",
+      "symbol": "SXP",
+      "name": "Swipe",
+      "decimals": 18
+    },
+    {
+      "address": "0x00dca673e1f57dfffbb301fb6d2b5a37779a878dc21367b20161ca1462964a47",
+      "symbol": "TAMU",
+      "name": "Tradable Access Monetary Units",
+      "decimals": 18
+    },
+    {
+      "address": "0x008f925e3e422218604fac1cc2f06f3ef9c1e244e0d2a9a823e5bd8ce9778434",
+      "symbol": "TEL",
+      "name": "Telcoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x00638b912c30c07f9ba4a29216cadbc35f295513817d0fd004adb87e7cdca5b4",
+      "symbol": "TITAN",
+      "name": "TitanSwap",
+      "decimals": 18
+    },
+    {
+      "address": "0x00a99f39d40faab010fb4164ff617f2d0f10ba34d1ee37f1ae9acd537489c932",
+      "symbol": "TLM",
+      "name": "Alien Worlds",
+      "decimals": 18
+    },
+    {
+      "address": "0x00dc366b2c4a863476a0a0347e8c51c5dd66525699a516a8436332b1168b4605",
+      "symbol": "TRAC",
+      "name": "OriginTrail",
+      "decimals": 18
+    },
+    {
+      "address": "0x0047b09788a75ea46e94ca95c55f9f58469b750125ac56ab4d1ba2286a2ea787",
+      "symbol": "TRB",
+      "name": "Tellor",
+      "decimals": 18
+    },
+    {
+      "address": "0x00ca7eb5ab09d16f42db79f801ea973286e77403a434d3161ac3b11bf9d0aee1",
+      "symbol": "TRIBE",
+      "name": "Tribe",
+      "decimals": 18
+    },
+    {
+      "address": "0x006d336effe921106f7817e133686bbc4258a4e0d6fed3a9294d8a8b27312cee",
+      "symbol": "TUSD",
+      "name": "TrueUSD",
+      "decimals": 18
+    },
+    {
+      "address": "0x001f92023cd725db7f60124e33b02eb2857c93846c01b7869f54d4160bc65579",
+      "symbol": "TVK",
+      "name": "Terra Virtua Kolect",
+      "decimals": 18
+    },
+    {
+      "address": "0x003ed5ba48decae8e9f69030fb432c6ad1594e932a971945dc9c40fca4b6d17c",
+      "symbol": "UBT",
+      "name": "Unibright",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e40bcd6ee5363d3abbb4603273aa2f6bb89e29323729e884a8ef9c991fe73e",
+      "symbol": "UMA",
+      "name": "UMA",
+      "decimals": 18
+    },
+    {
+      "address": "0x009be848df92a400da2f217256c88d1a9b1a0304f9b3e90991a67418e1d3b08c",
+      "symbol": "UNI",
+      "name": "Uniswap",
+      "decimals": 18
+    },
+    {
+      "address": "0x002779e8024cb31ec2c52312823084e0cc0eac7488aac9cbbc60bc9bc449ce3e",
+      "symbol": "UOS",
+      "name": "Ultra",
+      "decimals": 18
+    },
+    {
+      "address": "0x002353dde90dea7f8441c81f8f042762a0f752fcfcc9db28d0dfad27a73b533a",
+      "symbol": "UQC",
+      "name": "Uquid Coin",
+      "decimals": 18
+    },
+    {
+      "address": "0x00ef6658f79d8b560f77b7b20a5d7822f5bc22539c7b4056128258e5829da517",
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "decimals": 18
+    },
+    {
+      "address": "0x000268050a977248b641719592e7a0247ce4741839c83ec6aac6a865d3d0ba2c",
+      "symbol": "USDN",
+      "name": "Neutrino USD",
+      "decimals": 18
+    },
+    {
+      "address": "0x0083a6b3fbc6edae06f115c8953ddd7cbfba0b74579d6ea190f96853073b76f4",
+      "symbol": "USDT",
+      "name": "Tether",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f8cfb462a824f37dcea67caae0d7e2f73ed8371e706ea8b1e1a7b0c357d5d4",
+      "symbol": "UST",
+      "name": "TerraUSD",
+      "decimals": 18
+    },
+    {
+      "address": "0x00a7243e8e01e4f503b06bc957d57e81edcfb362b44e42be1d09418989c017ba",
+      "symbol": "UTK",
+      "name": "UTRUST",
+      "decimals": 18
+    },
+    {
+      "address": "0x00bd5e500bf449cd516fa9b0a6f079bfa4301e37c67a66aa991af61c0aa26970",
+      "symbol": "VGX",
+      "name": "Voyager",
+      "decimals": 18
+    },
+    {
+      "address": "0x00aa40fec73f367a2fa7fca27d7ee22a9c5c1ca14fc9929ec0caeeb97b6bd299",
+      "symbol": "VRA",
+      "name": "Verasity",
+      "decimals": 18
+    },
+    {
+      "address": "0x002c48630dcb8c75cc36162cbdbc8ff27b843973b951ba9b6e260f869d45bcdc",
+      "symbol": "WBTC",
+      "name": "Wrapped Bitcoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x006f6b6757c5ac0679fe4e37c47dad76d6bb8a53eeb42546e89c0f5801e92af3",
+      "symbol": "WOO",
+      "name": "Wootrade Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x007e908e399cc73f3dad9f02f9c5c83a7adcd07e78dd91676ff3c002e245d8e9",
+      "symbol": "XFUND",
+      "name": "xFund",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b5b48ef1e29a6cb57cc10f1821f86f152a07668bf925d4cd87144c6d0adad8",
+      "symbol": "XHDX",
+      "name": "HydraDX",
+      "decimals": 18
+    },
+    {
+      "address": "0x0083d5cbb4b90163b6a003e8f771eb7c0e2b706892cd0cbadb03f55cb9e06919",
+      "symbol": "XRT",
+      "name": "Robonomics Network",
+      "decimals": 18
+    },
+    {
+      "address": "0x009b72ff44208336b7700dcf85dd4bcce06fe691d875e5d949870337d383b26a",
+      "symbol": "XSUSHI",
+      "name": "xSUSHI",
+      "decimals": 18
+    },
+    {
+      "address": "0x002676c3edea5b08bc0f9b6809a91aa313b7da35e28b190222e9dc032bf1e662",
+      "symbol": "YFI",
+      "name": "yearn finance",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f387e5df1da2c968a18e254e97306bd06991c9e4dab3b286feeb0e00e38418",
+      "symbol": "ZKS",
+      "name": "ZKSwap",
+      "decimals": 18
+    },
+    {
+      "address": "0x00870c271dcad964321c75da07e47d6fde18cce7f3b1f0965fc1b98483bd4f95",
+      "symbol": "ZMT",
+      "name": "Zipmex",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c2ab52291076bc97149e4186e7a4fe27f003e48b4c507f094bbadaf2d99633",
+      "symbol": "ZRX",
+      "name": "0x",
+      "decimals": 18
+    },
+    {
+      "address": "0x008a84b0293b9f010367fe0cbfb971d532404ea4cd16c58bfe83f9d2b3af445a",
+      "symbol": "BLIPPI",
+      "name": "BLiPPi MEME",
+      "decimals": 18
+    },
+    {
+      "address": "0x00374b2e4a72217a919dd1711500cd78f4c6178dc08c196e6c571d8320576c21",
+      "symbol": "COCO",
+      "name": "COCO",
+      "decimals": 18
+    },
+    {
+      "address": "0x005aa73d7a4a3fdbe830c7d0ee26c09ba7f1db119da86d5b4dcb6609dac5ceb5",
+      "symbol": "SOSHIBA",
+      "name": "SOSHIBA",
+      "decimals": 18
+    },
+    {
+      "address": "0x003252667a82d2dd70fa046eea663eaec1f2e37c20879f113b880b04c5ebd805",
+      "symbol": "UMI",
+      "name": "Umi",
+      "decimals": 18
+    },
+    {
+      "address": "0x008bcfd2387d3fc453333557eecb0efe59fcba128769b2feefdd306e98e66440",
+      "symbol": "CERES",
+      "name": "Ceres",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e7bab0de9dfedd129c40926511d5fef7d90b854b746ad282255e845a51aad4",
+      "symbol": "rFIS",
+      "name": "StaFi",
+      "decimals": 18
+    },
+    {
+      "address": "0x000af9328edc33cff0721c8c16a9757ca1df5de263498d9d6aa84039cb78ecf0",
+      "symbol": "rETH",
+      "name": "StaFi",
+      "decimals": 18
+    },
+    {
+      "address": "0x00831451fb09702ee64c2a69c051e15673d44f7c840eb006779e564bfadb39e1",
+      "symbol": "rDOT",
+      "name": "StaFi",
+      "decimals": 18
+    },
+    {
+      "address": "0x003031a0d3cd9a8690d616c1a8a368b58e50c1c29c69097222c9f0e97c209a59",
+      "symbol": "rATOM",
+      "name": "StaFi",
+      "decimals": 18
+    },
+    {
+      "address": "0x00219492bdce59ad20f72ae21df60d5b18246f433f52070de95ef82499ee3cb3",
+      "symbol": "rKSM",
+      "name": "StaFi",
+      "decimals": 18
+    },
+    {
+      "address": "0x00378f1c907c65cfacf46574ec5285e91fc3ef80276f730cffc8d6f66bf5229f",
+      "symbol": "MEOW",
+      "name": "BitMeow",
+      "decimals": 18
+    },
+    {
+      "address": "0x0033406b3b121dff08d2f285f1184d41a5d96eb6ca27b5171489aa797fbc860f",
+      "symbol": "COCK",
+      "name": "PolkaCock",
+      "decimals": 18
+    },
+    {
+      "address": "0x0200080000000000000000000000000000000000000000000000000000000000",
+      "symbol": "XSTUSD",
+      "name": "SORA Synthetic USD",
+      "decimals": 18
+    },
+    {
+      "address": "0x003ac691cc8f3af9b9e01411daabc21f40345862d780f68fbc0a5eab10a11bda",
+      "symbol": "BELLE",
+      "name": "Bellecoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x0044aee0776cfb826434af8ef0f8e2c7e9e6644cfda0ae0f02c471b1eebc2483",
+      "symbol": "NOIR",
+      "name": "NOIR",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f2f4fda40a4bf1fc3769d156fa695532eec31e265d75068524462c0b80f674",
+      "symbol": "DEO",
+      "name": "Demeter",
+      "decimals": 18
+    },
+    {
+      "address": "0x0200090000000000000000000000000000000000000000000000000000000000",
+      "symbol": "XST",
+      "name": "SORA Synthetics",
+      "decimals": 18
+    },
+    {
+      "address": "0x00523b7074668a478e597a334ce0bdfd88df24f085b4b742df999b823bc18d4e",
+      "symbol": "WCFG",
+      "name": "Wrapped Centrifuge",
+      "decimals": 18
+    },
+    {
+      "address": "0x0034b2a9fc0f80f9a552872d75ad4ec605d17dc068be80c310f8d12a89e7ca50",
+      "symbol": "KUSO",
+      "name": "KUSO",
+      "decimals": 18
+    },
+    {
+      "address": "0x002d4e9e03f192cc33b128319a049f353db98fbf4d98f717fd0b7f66a0462142",
+      "symbol": "HMX",
+      "name": "Hermes",
+      "decimals": 18
+    },
+    {
+      "address": "0x02000a0000000000000000000000000000000000000000000000000000000000",
+      "symbol": "TBCD",
+      "name": "100x SORA TBC Dollar",
+      "decimals": 18
+    },
+    {
+      "address": "0x0083587bd11500f3573ba4edcd3a7b68841472b4f0fdf74c2d58dbd974f9207e",
+      "symbol": "CHAD",
+      "name": "SORA Chad",
+      "decimals": 18
+    },
+    {
+      "address": "0x00d8704f17ffef6f1b1831a66a8f9b58d930f4d3deb9100f82571f6dab278f2a",
+      "symbol": "RMRK",
+      "name": "RMRK",
+      "decimals": 18
+    },
+    {
+      "address": "0x00c7d0e2d19856dfb154cc22906bd649aa3867faa35cc2e67205494512818d85",
+      "symbol": "FRAX",
+      "name": "Frax",
+      "decimals": 18
+    },
+    {
+      "address": "0x009d50e95840b7651d42127fe126ebe6e11910a4e267d0af5838b08cd555de79",
+      "symbol": "CAPS",
+      "name": "Ternoa Capsule Coin",
+      "decimals": 18
+    },
+    {
+      "address": "0x030072e67c91abb7932c679507f7e8e416450000000000000000000000000000",
+      "symbol": "XSTADA",
+      "name": "SORA Synthetic Cardano",
+      "decimals": 18
+    },
+    {
+      "address": "0x030089e3e201b65bea540e4fd1b6cdcb7b770000000000000000000000000000",
+      "symbol": "XSTAUD",
+      "name": "SORA Synthetic Australian Dollar",
+      "decimals": 18
+    },
+    {
+      "address": "0x03008adfbb342f5cac786539344a31e6eda80000000000000000000000000000",
+      "symbol": "XSTAVAX",
+      "name": "SORA Synthetic Avalanche",
+      "decimals": 18
+    },
+    {
+      "address": "0x030068b6928d61c0f1bb5f5e25f9e0dcd1930000000000000000000000000000",
+      "symbol": "XSTBRL",
+      "name": "SORA Synthetic Brazilian Real",
+      "decimals": 18
+    },
+    {
+      "address": "0x03000f34f3070881c8095a4122780400d7af0000000000000000000000000000",
+      "symbol": "XSTBTC",
+      "name": "SORA Synthetic Bitcoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x030017a51f46b4418e94b6bc4418af9697840000000000000000000000000000",
+      "symbol": "XSTCHF",
+      "name": "SORA Synthetic Swiss Franc",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300d5499936d22f6f0d9d05ae4f627296550000000000000000000000000000",
+      "symbol": "XSTCNY",
+      "name": "SORA Synthetic Chinese Yuan",
+      "decimals": 18
+    },
+    {
+      "address": "0x03000825282b16c917b37df83fe7ed3c8fba0000000000000000000000000000",
+      "symbol": "XSTCZK",
+      "name": "SORA Synthetic Czech Koruna",
+      "decimals": 18
+    },
+    {
+      "address": "0x030036b52e4cabeb8ba6dbec8906d3c4b0540000000000000000000000000000",
+      "symbol": "XSTDOGE",
+      "name": "SORA Synthetic Dogecoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x03007eb31d5417285130f176fc14d535094d0000000000000000000000000000",
+      "symbol": "XSTEUR",
+      "name": "SORA Synthetic Euro",
+      "decimals": 18
+    },
+    {
+      "address": "0x030026989e4ae75baed27d0a71bab3eb55290000000000000000000000000000",
+      "symbol": "XSTGBP",
+      "name": "SORA Synthetic British Pound Sterling",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300905b3e14caf19abdc5afcd9e4b9938bc0000000000000000000000000000",
+      "symbol": "XSTHKD",
+      "name": "SORA Synthetic Hong Kong Dollar",
+      "decimals": 18
+    },
+    {
+      "address": "0x03003634c1ac8a59c6369530b5d4ca0aec140000000000000000000000000000",
+      "symbol": "XSTINR",
+      "name": "SORA Synthetic Indian Rupee",
+      "decimals": 18
+    },
+    {
+      "address": "0x03001616533a1a2615b7969fb3eff9dc03d40000000000000000000000000000",
+      "symbol": "XSTJPY",
+      "name": "SORA Synthetic Japanese Yen",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300ef709426527496fdad4404806bc8fbf30000000000000000000000000000",
+      "symbol": "XSTLTC",
+      "name": "SORA Synthetic Litecoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x030084b0538a06b164fdb88b69f25825dd750000000000000000000000000000",
+      "symbol": "XSTMYR",
+      "name": "SORA Synthetic Malaysian Ringgit",
+      "decimals": 18
+    },
+    {
+      "address": "0x03001f60ca5b86d28ed2adf38a8bac9a7c110000000000000000000000000000",
+      "symbol": "XSTNZD",
+      "name": "SORA Synthetic New Zealand Dollar",
+      "decimals": 18
+    },
+    {
+      "address": "0x03007a5e22c501c7f6f961159940461cfab00000000000000000000000000000",
+      "symbol": "XSTPHP",
+      "name": "SORA Synthetic Philippine Peso",
+      "decimals": 18
+    },
+    {
+      "address": "0x03003f57d53bd5a6cad70b22ff70cd784fc90000000000000000000000000000",
+      "symbol": "XSTRUB",
+      "name": "SORA Synthetic Russian Ruble",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300f8cbc7628b628986fdb9847b9ffb12100000000000000000000000000000",
+      "symbol": "XSTSAR",
+      "name": "SORA Synthetic Saudi Riyal",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300fa36a0547e923c3922bc3237d0af2e780000000000000000000000000000",
+      "symbol": "XSTSHIB",
+      "name": "SORA Synthetic Shiba Inu",
+      "decimals": 18
+    },
+    {
+      "address": "0x03008f5d6a59be4bead22c0311d43dfa223b0000000000000000000000000000",
+      "symbol": "XSTTHB",
+      "name": "SORA Synthetic Thai Baht",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300b59c3a43a257cce8af1f687a061241be0000000000000000000000000000",
+      "symbol": "XSTTRX",
+      "name": "SORA Synthetic TRON",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300a11f34e322339fd6fbaa78cd69decb640000000000000000000000000000",
+      "symbol": "XSTTRY",
+      "name": "SORA Synthetic Turkish Lira",
+      "decimals": 18
+    },
+    {
+      "address": "0x030005b9d579d07d12746dde2694463030270000000000000000000000000000",
+      "symbol": "XSTTWD",
+      "name": "SORA Synthetic New Taiwan Dollar",
+      "decimals": 18
+    },
+    {
+      "address": "0x030029d608ae1fd6a2fb278d4b339633c8030000000000000000000000000000",
+      "symbol": "XSTXAG",
+      "name": "SORA Synthetic Silver",
+      "decimals": 18
+    },
+    {
+      "address": "0x0300458ad89700876ec191924c6f5a8d01e10000000000000000000000000000",
+      "symbol": "XSTXAU",
+      "name": "SORA Synthetic Gold",
+      "decimals": 18
+    },
+    {
+      "address": "0x03000d6b21fd110ca65e7f8bbecc42644e8f0000000000000000000000000000",
+      "symbol": "XSTXMR",
+      "name": "SORA Synthetic Monero",
+      "decimals": 18
+    },
+    {
+      "address": "0x00eacaea6599a04358fda986388ef0bb0c17a553ec819d5de2900c0af0862502",
+      "symbol": "BCSI",
+      "name": "Bokolo Cash",
+      "decimals": 18
+    },
+    {
+      "address": "0x00117b0fa73c4672e03a7d9d774e3b3f91beb893e93d9a8d0430295f44225db8",
+      "symbol": "KSM",
+      "name": "Kusama",
+      "decimals": 18
+    },
+    {
+      "address": "0x00d0290c4661fbe41526772d12daf68add6cc0679603584ed28c1e8c4e99ab04",
+      "symbol": "NVT",
+      "name": "NeuroVoyance",
+      "decimals": 18
+    },
+    {
+      "address": "0x0003b1dbee890acfb1b3bc12d1bb3b4295f52755423f84d1751b2545cebf000b",
+      "symbol": "DOT",
+      "name": "Polkadot",
+      "decimals": 18
+    },
+    {
+      "address": "0x00513be65493a7fc3e2128d4230061a530acf40478a4affa20bbba27a310673e",
+      "symbol": "LLD",
+      "name": "Liberland Dollar",
+      "decimals": 18
+    },
+    {
+      "address": "0x00073edd278e1bd6a7f9d0b27d4f3e93b73c8f0832b58a4df13c69611a99f156",
+      "symbol": "LLM",
+      "name": "Liberland Merit",
+      "decimals": 18
+    },
+    {
+      "address": "0x001ddbe1a880031da72f7ea421260bec635fa7d1aa72593d5412795408b6b2ba",
+      "symbol": "ACA",
+      "name": "Acala",
+      "decimals": 18
+    },
+    {
+      "address": "0x02000b0000000000000000000000000000000000000000000000000000000000",
+      "symbol": "KEN",
+      "name": "Kensetsu",
+      "decimals": 18
+    },
+    {
+      "address": "0x02000c0000000000000000000000000000000000000000000000000000000000",
+      "symbol": "KUSD",
+      "name": "Kensetsu Dollar",
+      "decimals": 18
+    },
+    {
+      "address": "0x00efe45135018136733be626b380a87ae663ccf6784a25fe9d9d2be64acecb9d",
+      "symbol": "APOLLO",
+      "name": "Apollo",
+      "decimals": 18
+    },
+    {
+      "address": "0x009dd037fcb32f4fe17c513abd4641a2ece844d106e30788124f0c0acc6e748e",
+      "symbol": "ASTR",
+      "name": "Astar",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e8c8923623335128807857dfa38f9212e9803394a2c976e97245d7063bbe10",
+      "symbol": "TON",
+      "name": "Toncoin",
+      "decimals": 18
+    },
+    {
+      "address": "0x02000d0000000000000000000000000000000000000000000000000000000000",
+      "symbol": "KGOLD",
+      "name": "Kensetsu Gold",
+      "decimals": 18
+    },
+    {
+      "address": "0x02000e0000000000000000000000000000000000000000000000000000000000",
+      "symbol": "KXOR",
+      "name": "Kensetsu XOR",
+      "decimals": 18
+    },
+    {
+      "address": "0x02000f0000000000000000000000000000000000000000000000000000000000",
+      "symbol": "KARMA",
+      "name": "Chameleon",
+      "decimals": 18
+    },
+    {
+      "address": "0x00f40bff02811ad7bd4f84bfa8dc3c79a61e2a17cd55c8418d553e7ffaf596ac",
+      "symbol": "PUSSY",
+      "name": "SORA Pussy",
+      "decimals": 18
+    },
+    {
+      "address": "0x0083bbd323f609dd9a7114a18e355b305fd312f3a65876ee7250188342bad464",
+      "symbol": "BBC",
+      "name": "BrigitteBigCockInu",
+      "decimals": 18
+    },
+    {
+      "address": "0x0018a4cc53f5c3c736556151ee20d5c248cff49e94ae1b155ee899da786eb9e7",
+      "symbol": "TAKA",
+      "name": "BKASH",
+      "decimals": 18
+    },
+    {
+      "address": "0x007f66067c940aeb968b19c8dbf9768447e80c52f73aa175aa8c3936c1bb7e5b",
+      "symbol": "SB",
+      "name": "SORA Builders",
+      "decimals": 18
+    },
+    {
+      "address": "0x0041d2cfebad173b18a06731253a13170c132774362073fdb3f5a7cecf740522",
+      "symbol": "CGT",
+      "name": "CGT",
+      "decimals": 18
+    },
+    {
+      "address": "0x006a271832f44c93bd8692584d85415f0f3dccef9748fecd129442c8edcb4361",
+      "symbol": "VXOR",
+      "name": "Vested XOR",
+      "decimals": 18
+    },
+    {
+      "address": "0x05009680255a101447f9c1fb4467c8193ae70000000000000000000000000000",
+      "symbol": "KBTC",
+      "name": "KBTC",
+      "decimals": 18
+    },
+    {
+      "address": "0x05000a7e90ffac7c98b3bca9bb1441679a300000000000000000000000000000",
+      "symbol": "KSILVER",
+      "name": "KXAG",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500cada8ab2a732b6d6d9f29dcfd61359850000000000000000000000000000",
+      "symbol": "KEUR",
+      "name": "KEUR",
+      "decimals": 18
+    },
+    {
+      "address": "0x050084db8e7ab6bec6069c571f5ba6dcc6da0000000000000000000000000000",
+      "symbol": "KJPY",
+      "name": "KJPY",
+      "decimals": 18
+    },
+    {
+      "address": "0x05000444fefd20fcd18a132a72605a08ef060000000000000000000000000000",
+      "symbol": "KPLN",
+      "name": "KPLN",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500b171a92ff89c9587cbf140f1ad0590dd0000000000000000000000000000",
+      "symbol": "KPHP",
+      "name": "KPHP",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500e5a2bbc2386268b1b82c8c49d05d76a20000000000000000000000000000",
+      "symbol": "KXRP",
+      "name": "KXRP",
+      "decimals": 18
+    },
+    {
+      "address": "0x05002f20675381e5a5ff46674df988a453530000000000000000000000000000",
+      "symbol": "KXMR",
+      "name": "KXMR",
+      "decimals": 18
+    },
+    {
+      "address": "0x05006184a5af19fb905102a893dba080e8800000000000000000000000000000",
+      "symbol": "KTWD",
+      "name": "KTWD",
+      "decimals": 18
+    },
+    {
+      "address": "0x05003cef306c9b7c846d6a6d3fdf2b63d77d0000000000000000000000000000",
+      "symbol": "KTRY",
+      "name": "KTRY",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500f3964b59c853b9f7065d92815185fc280000000000000000000000000000",
+      "symbol": "KTRX",
+      "name": "KTRX",
+      "decimals": 18
+    },
+    {
+      "address": "0x05004dca7b33ccad6ac6436304e41387d4480000000000000000000000000000",
+      "symbol": "KTHB",
+      "name": "KTHB",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500bbd8cd52ad914b85c50cd939a36a37330000000000000000000000000000",
+      "symbol": "KSHIB",
+      "name": "KSHIB",
+      "decimals": 18
+    },
+    {
+      "address": "0x05008f990382c2ee77a175cdabfd501968530000000000000000000000000000",
+      "symbol": "KSAR",
+      "name": "KSAR",
+      "decimals": 18
+    },
+    {
+      "address": "0x05008385fe401eecb7655cf0a1197a8ef7ad0000000000000000000000000000",
+      "symbol": "KRUB",
+      "name": "KRUB",
+      "decimals": 18
+    },
+    {
+      "address": "0x050084445bd7415cbf54c521afabe2255b700000000000000000000000000000",
+      "symbol": "KNZD",
+      "name": "KNZD",
+      "decimals": 18
+    },
+    {
+      "address": "0x05000912033dfb50a5bdac46eb3d20c7803f0000000000000000000000000000",
+      "symbol": "KMYR",
+      "name": "KMYR",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500ef326de4f95983e92cbaddd0809deeb30000000000000000000000000000",
+      "symbol": "KLTC",
+      "name": "KLTC",
+      "decimals": 18
+    },
+    {
+      "address": "0x05000fbe53982e3accce3f50ab8e06cbafd70000000000000000000000000000",
+      "symbol": "KINR",
+      "name": "KINR",
+      "decimals": 18
+    },
+    {
+      "address": "0x05001aec184de67529f0072ecf529c4b70170000000000000000000000000000",
+      "symbol": "KHKD",
+      "name": "KHKD",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500b7dc18e4d11a2c60892eb33a608712a30000000000000000000000000000",
+      "symbol": "KGBP",
+      "name": "KGBP",
+      "decimals": 18
+    },
+    {
+      "address": "0x05005f53bf3530998abdbd3c3a2be2a31d6b0000000000000000000000000000",
+      "symbol": "KDOGE",
+      "name": "KDOGE",
+      "decimals": 18
+    },
+    {
+      "address": "0x05002985a12a2e852f4b205b0e91720d6f1b0000000000000000000000000000",
+      "symbol": "KCZK",
+      "name": "KCZK",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500ed06084001e2d8a5674b9728d2da5ecb0000000000000000000000000000",
+      "symbol": "KCNY",
+      "name": "KCNY",
+      "decimals": 18
+    },
+    {
+      "address": "0x05004b24244a547355eb67013ac6c0f4ac150000000000000000000000000000",
+      "symbol": "KCHF",
+      "name": "KCHF",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500e21383e48b4652402188cb8d3b9c588c0000000000000000000000000000",
+      "symbol": "KBRL",
+      "name": "KBRL",
+      "decimals": 18
+    },
+    {
+      "address": "0x05003f68ebed067ed887784a4503d5c8432b0000000000000000000000000000",
+      "symbol": "KAVAX",
+      "name": "KAVAX",
+      "decimals": 18
+    },
+    {
+      "address": "0x05007795b6539bbe1988148a549ed7a836bf0000000000000000000000000000",
+      "symbol": "KAUD",
+      "name": "KAUD",
+      "decimals": 18
+    },
+    {
+      "address": "0x0500ac3d0f73edc433c7105409ce7bf631920000000000000000000000000000",
+      "symbol": "KADA",
+      "name": "KADA",
+      "decimals": 18
+    },
+    {
+      "address": "0x00b0b70a582577a8b49d9986451a25d9ebc82cb06620d3411fab3b3d00b1cc43",
+      "symbol": "YUAN",
+      "name": "YUAN",
+      "decimals": 18
+    },
+    {
+      "address": "0x004ea4bd98e62ae211c14441da443a43a6cde45319caf517da2aff9e811605c1",
+      "symbol": "DUMP",
+      "name": "DUMPLING",
+      "decimals": 18
+    },
+    {
+      "address": "0x00e08d0c152fcc59ddbb3b645fa2688502dc4760a9e06c03fc70fb07ff9a6b32",
+      "symbol": "LOTTERY",
+      "name": "LOTTERY",
+      "decimals": 18
+    },
+    {
+      "address": "0x00ab83f36ff0cbbdd12fd88a094818820eaf155c08c4159969f1fb21534c1eb0",
+      "symbol": "RLST",
+      "name": "Rapido Loyalty Store",
+      "decimals": 18
+    },
+    {
+      "address": "0x05007f4e72e86ce1e6389a6d3300ca06e0df0000000000000000000000000000",
+      "symbol": "KAU",
+      "name": "Kensetsu Gold",
+      "decimals": 18
+    },
+    {
+      "address": "0x00cfb2043cee731f6d6ab35d4d31dfb9966871292fb7d089b61fc15a5ecbc29c",
+      "symbol": "JLYFISH",
+      "name": "JELLY FISH",
+      "decimals": 18
+    }
+  ]
+}

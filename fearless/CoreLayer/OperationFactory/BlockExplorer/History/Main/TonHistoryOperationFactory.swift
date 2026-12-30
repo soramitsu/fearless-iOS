@@ -166,7 +166,7 @@ final class TonHistoryOperationFactory: HistoryOperationFactoryProtocol {
         resolvedMaster: TonSwift.Address?
     ) -> AssetTransactionData? {
         if let swap = action.JettonSwap {
-            return swapTransaction(
+            return swapTransaction(SwapContext(
                 event: event,
                 action: action,
                 swap: swap,
@@ -176,7 +176,7 @@ final class TonHistoryOperationFactory: HistoryOperationFactoryProtocol {
                 filters: filters,
                 includeFee: includeFee,
                 resolvedMaster: resolvedMaster
-            )
+            ))
         }
         guard filters.isEmpty || filters.contains(where: { $0.type == .transfer && $0.selected }),
               asset.precision <= UInt16(Int16.max) else { return nil }
@@ -230,12 +230,36 @@ final class TonHistoryOperationFactory: HistoryOperationFactoryProtocol {
         )
     }
 
-    private static func swapTransaction(
-        event: Components.Schemas.AccountEvent, action: Components.Schemas.Action,
-        swap: Components.Schemas.JettonSwapAction, owner: TonSwift.Address,
-        asset: AssetModel, chain: ChainModel, filters: [WalletTransactionHistoryFilter],
-        includeFee: Bool, resolvedMaster: TonSwift.Address?
-    ) -> AssetTransactionData? {
+    private struct SwapContext {
+        let event: Components.Schemas.AccountEvent
+        let action: Components.Schemas.Action
+        let swap: Components.Schemas.JettonSwapAction
+        let owner: TonSwift.Address
+        let asset: AssetModel
+        let chain: ChainModel
+        let filters: [WalletTransactionHistoryFilter]
+        let includeFee: Bool
+        let resolvedMaster: TonSwift.Address?
+    }
+
+    private struct SwapLeg {
+        let identifier: String
+        let symbol: String
+        let amount: Decimal
+        let native: Bool
+    }
+
+    private static func swapTransaction(_ context: SwapContext) -> AssetTransactionData? {
+        let event = context.event
+        let action = context.action
+        let swap = context.swap
+        let owner = context.owner
+        let asset = context.asset
+        let chain = context.chain
+        let filters = context.filters
+        let includeFee = context.includeFee
+        let resolvedMaster = context.resolvedMaster
+
         guard filters.isEmpty || filters.contains(where: { $0.type == .swap && $0.selected }),
               (try? TonSwift.Address.parse(swap.user_wallet.address)) == owner,
               let input = swapLeg(jetton: swap.jetton_master_in, units: swap.amount_in, ton: swap.ton_in, chain: chain),
@@ -263,16 +287,16 @@ final class TonHistoryOperationFactory: HistoryOperationFactoryProtocol {
 
     private static func swapLeg(
         jetton: Components.Schemas.JettonPreview?, units: String, ton: Int64?, chain: ChainModel
-    ) -> (identifier: String, symbol: String, amount: Decimal, native: Bool)? {
+    ) -> SwapLeg? {
         if let jetton {
             guard (0 ... 255).contains(jetton.decimals), units.utf8.count <= 78,
                   let address = try? TonSwift.Address.parse(jetton.address), let quantity = BigUInt(units),
                   let amount = Decimal.fromSubstrateAmount(quantity, precision: Int16(jetton.decimals)) else { return nil }
-            return (address.toRaw(), String(jetton.symbol.prefix(32)), amount, false)
+            return SwapLeg(identifier: address.toRaw(), symbol: String(jetton.symbol.prefix(32)), amount: amount, native: false)
         }
         guard let ton, ton >= 0, let native = chain.assets.first(where: { $0.isNative }),
               let amount = Decimal.fromSubstrateAmount(BigUInt(UInt64(ton)), precision: 9) else { return nil }
-        return (native.currencyId ?? native.id, native.symbol, amount, true)
+        return SwapLeg(identifier: native.currencyId ?? native.id, symbol: native.symbol, amount: amount, native: true)
     }
 
     private static func matches(asset: AssetModel, jetton: Components.Schemas.JettonTransferAction, owner: TonSwift.Address) -> Bool {

@@ -3,12 +3,14 @@ import Web3
 import Web3ContractABI
 
 class BaseEthereumService {
+    // Preserve the inherited name used by the NFT service; this repair keeps that API unchanged.
+    // swiftlint:disable:next identifier_name
     let ws: Web3.Eth
 
     init(
-        ws: Web3.Eth
+        ws connection: Web3.Eth
     ) {
-        self.ws = ws
+        ws = connection
     }
 
     func queryGasLimit(call: EthereumCall) async throws -> EthereumQuantity {
@@ -25,7 +27,11 @@ class BaseEthereumService {
         }
     }
 
-    func queryGasLimit(from: EthereumAddress?, amount: EthereumQuantity?, transfer: SolidityInvocation) async throws -> EthereumQuantity {
+    func queryGasLimit(
+        from: EthereumAddress?,
+        amount: EthereumQuantity?,
+        transfer: SolidityInvocation
+    ) async throws -> EthereumQuantity {
         try await withCheckedThrowingContinuation { continuation in
             transfer.estimateGas(from: from, value: amount) { quantity, error in
                 if let gas = quantity {
@@ -96,11 +102,19 @@ class BaseEthereumService {
     }
 
     func checkChainSupportEip1559() async -> Bool {
+        (try? await querySupportedPriorityFee()) != nil
+    }
+
+    func querySupportedPriorityFee() async throws -> EthereumQuantity? {
+        try Task.checkCancellation()
         do {
-            _ = try await queryMaxPriorityFeePerGas()
-            return true
+            let priorityFee = try await queryMaxPriorityFeePerGas()
+            try Task.checkCancellation()
+            return priorityFee
         } catch {
-            return false
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            return nil
         }
     }
 }

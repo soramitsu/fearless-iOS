@@ -9,7 +9,9 @@ enum PriceDataMapperError: Error {
 }
 
 extension PriceData: RobinHood.Identifiable {
-    public var identifier: String { "\(currencyId):\(priceId)" }
+    public var identifier: String {
+        "\(currencyId):\(priceId)"
+    }
 }
 
 final class PriceDataModelMapper: CoreDataMapperProtocol {
@@ -24,13 +26,15 @@ final class PriceDataModelMapper: CoreDataMapperProtocol {
             throw PriceDataMapperError.missedRequiredFields
         }
         let priceString: String? = {
-            if let d = entity.value(forKey: "price") as? Decimal {
-                return NSDecimalNumber(decimal: d).stringValue
+            if let decimalPrice = entity.value(forKey: "price") as? Decimal {
+                return NSDecimalNumber(decimal: decimalPrice).stringValue
             }
-            if let n = entity.value(forKey: "price") as? NSDecimalNumber {
-                return n.stringValue
+            if let numericPrice = entity.value(forKey: "price") as? NSDecimalNumber {
+                return numericPrice.stringValue
             }
-            if let s = entity.value(forKey: "price") as? String { return s }
+            if let stringPrice = entity.value(forKey: "price") as? String {
+                return stringPrice
+            }
             return nil
         }()
         guard let price = priceString else { throw PriceDataMapperError.missedRequiredFields }
@@ -55,5 +59,7 @@ final class PriceDataModelMapper: CoreDataMapperProtocol {
         entity.setValue(model.coingeckoPriceId, forKey: "coingeckoPriceId")
     }
 
-    var entityIdentifierFieldName: String { "priceId" }
+    var entityIdentifierFieldName: String {
+        "priceId"
+    }
 }

@@ -36,8 +36,13 @@ extension AnalyticsPeriod {
         case .year:
             return 12
         case .all:
-            let components = calendar.dateComponents([.month], from: startDate, to: endDate)
-            return (components.month ?? 0) + 1
+            guard startDate <= endDate,
+                  let startMonth = calendar.dateInterval(of: .month, for: startDate)?.start,
+                  let endMonth = calendar.dateInterval(of: .month, for: endDate)?.start else {
+                return 0
+            }
+            let components = calendar.dateComponents([.month], from: startMonth, to: endMonth)
+            return max(0, (components.month ?? 0) + 1)
         }
     }
 
@@ -70,35 +75,20 @@ extension AnalyticsPeriod {
 extension AnalyticsPeriod {
     func dateRangeTillNow(startDate: Date, endDate _: Date, calendar: Calendar) -> (Date, Date) {
         let now = Date()
-        let endDate: Date = {
-            switch self {
-            case .week, .month:
-                var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: now)
-                components.hour = 23
-                components.minute = 59
-                components.second = 59
-                return calendar.date(from: components)!
-            case .year, .all:
-                let startOfMonth = calendar.date(
-                    from: calendar.dateComponents([.year, .month], from: calendar.startOfDay(for: now))
-                )!
-                let endOfMonth = calendar.date(byAdding: DateComponents(month: 1, day: -1), to: startOfMonth)!
-                return endOfMonth
-            }
-        }()
-
-        let startDate: Date = {
-            switch self {
-            case .week:
-                return calendar.date(byAdding: DateComponents(day: -6, hour: -23, minute: -59), to: endDate)!
-            case .month:
-                return calendar.date(byAdding: DateComponents(day: -29, hour: -23, minute: -59), to: endDate)!
-            case .year:
-                return calendar.date(byAdding: DateComponents(year: -1, month: 1, day: 1), to: endDate)!
-            case .all:
-                return startDate
-            }
-        }()
-        return (startDate, endDate)
+        let startOfToday = calendar.startOfDay(for: now)
+        let currentMonth = calendar.dateInterval(of: .month, for: now)!
+        switch self {
+        case .week, .month:
+            let daysBack = self == .week ? 6 : 29
+            let firstDay = calendar.date(byAdding: .day, value: -daysBack, to: startOfToday)!
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: startOfToday)!
+            return (firstDay, nextDay.addingTimeInterval(-1))
+        case .year:
+            let firstMonth = calendar.date(byAdding: .month, value: -11, to: currentMonth.start)!
+            return (firstMonth, currentMonth.end.addingTimeInterval(-1))
+        case .all:
+            let firstMonth = calendar.dateInterval(of: .month, for: startDate)!.start
+            return (min(firstMonth, currentMonth.start), currentMonth.end.addingTimeInterval(-1))
+        }
     }
 }

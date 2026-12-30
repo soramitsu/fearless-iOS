@@ -47,6 +47,7 @@ protocol ValidatorSearchViewModelFactoryProtocol {
 
 protocol ValidatorSearchStrategy {
     func performValidatorSearch(accountId: AccountId)
+    func cancelSearch()
 }
 
 protocol ValidatorSearchUserInputHandler {

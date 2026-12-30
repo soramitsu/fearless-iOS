@@ -51,16 +51,6 @@ final class ExtrinsicServiceStub: ExtrinsicServiceProtocol {
     ) {
         completionClosure([self.dispatchInfo])
     }
-
-    func submit(
-        _ closure: @escaping ExtrinsicBuilderIndexedClosure,
-        signer: SigningWrapperProtocol,
-        runningIn queue: DispatchQueue,
-        numberOfExtrinsics: Int,
-        completion completionClosure: @escaping ExtrinsicSubmitIndexedClosure
-    ) {
-        completionClosure([self.txHash])
-    }
 }
 
 extension ExtrinsicServiceStub {

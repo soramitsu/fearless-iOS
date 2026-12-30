@@ -429,12 +429,16 @@ extension ChainAssetListBuilder {
         }
         let fiat = getPortfolioFiatBalance(for: chainAsset, accountInfo: accountInfo, priceData: priceData)
 
+        // The feed reports the percentage relative to yesterday's price.
+        let multiplier = 1 + (priceData?.fiatDayChange ?? .zero) / 100
+        let previous = multiplier > .zero ? fiat / multiplier : fiat
+
         return PortfolioHoldingValue(
             role: role,
             amount: amount,
             transferable: transferable,
             fiat: fiat,
-            dayChange: fiat * (priceData?.fiatDayChange ?? .zero) / 100
+            dayChange: fiat - previous
         )
     }
 
@@ -508,9 +512,7 @@ extension ChainAssetListBuilder {
         let priceWithChangeString = [priceString, changeString].joined(separator: " ")
         let priceWithChangeAttributed = NSMutableAttributedString(string: priceWithChangeString)
 
-        let color = (priceData.fiatDayChange ?? 0) > 0
-            ? R.color.colorGreen()
-            : R.color.colorRed()
+        let color = FWSunlit.Palette.change(priceData.fiatDayChange ?? 0)
 
         if let color = color {
             priceWithChangeAttributed.addAttributes(
@@ -651,10 +653,10 @@ extension ChainAssetListBuilder {
             switch issue {
             case let .network(chains):
                 let mutedIssuesChainIds = chainSettings.filter { $0.issueMuted }.map { $0.chainId }
-                hasNetworkIssues = chains.first(where: { !mutedIssuesChainIds.contains($0.chainId) && $0.chainId == chain.chainId }) != nil
+                hasNetworkIssues = hasNetworkIssues || chains.first(where: { !mutedIssuesChainIds.contains($0.chainId) && $0.chainId == chain.chainId }) != nil
             case let .missingAccount(chains):
                 let unusedChains = wallet.unusedChainIds ?? []
-                hasMissingAccount = chains.first(where: { !unusedChains.contains($0.chainId) && $0.chainId == chain.chainId }) != nil
+                hasMissingAccount = hasMissingAccount || chains.first(where: { !unusedChains.contains($0.chainId) && $0.chainId == chain.chainId }) != nil
             }
         }
 

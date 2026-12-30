@@ -168,8 +168,8 @@ import Foundation
             override public func populate(from decoder: Decoder, using _: NSManagedObjectContext) throws {
                 let stashItem = try StashItem(from: decoder)
 
-                stash = stashItem.stash
-                controller = stashItem.controller
+                stash = stashItem.storedStash
+                controller = stashItem.storedController
             }
 
             override public func encode(to encoder: Encoder) throws {
@@ -177,7 +177,7 @@ import Foundation
                     return
                 }
 
-                try StashItem(stash: stash, controller: controller).encode(to: encoder)
+                try StashItem(storedStash: stash, storedController: controller).encode(to: encoder)
             }
         }
 

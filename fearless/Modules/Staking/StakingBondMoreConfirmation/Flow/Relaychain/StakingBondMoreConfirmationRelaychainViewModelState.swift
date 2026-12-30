@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingBondMoreConfirmationRelaychainViewModelState: StakingBondMoreConfirmationViewModelState {
-    var stateListener: StakingBondMoreConfirmationModelStateListener?
+    weak var stateListener: StakingBondMoreConfirmationModelStateListener?
     var stashAccount: ChainAccountResponse?
     var balance: Decimal?
     var fee: Decimal?
@@ -114,6 +114,8 @@ extension StakingBondMoreConfirmationRelaychainViewModelState: StakingBondMoreCo
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }

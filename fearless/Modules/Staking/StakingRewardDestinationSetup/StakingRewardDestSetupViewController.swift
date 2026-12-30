@@ -40,11 +40,9 @@ final class StakingRewardDestSetupViewController: UIViewController, ViewHolder, 
 
         setupLocalization()
         setupView()
+        applyRewardDestinationViewModel()
 
         presenter.setup()
-
-        rootView.payoutOptionView.startLoadingIfNeeded()
-        rootView.restakeOptionView.startLoadingIfNeeded()
     }
 
     override func viewWillLayoutSubviews() {
@@ -132,6 +130,9 @@ final class StakingRewardDestSetupViewController: UIViewController, ViewHolder, 
             rootView.payoutOptionView.amountTitle = reward.payoutAmount
             rootView.payoutOptionView.priceTitle = reward.payoutPrice
             rootView.payoutOptionView.incomeTitle = reward.payoutPercentage
+        } else {
+            rootView.payoutOptionView.startLoadingIfNeeded()
+            rootView.restakeOptionView.startLoadingIfNeeded()
         }
     }
 
@@ -153,6 +154,13 @@ final class StakingRewardDestSetupViewController: UIViewController, ViewHolder, 
             let viewModel = rewardDestViewModel.selectionViewModel.value(for: selectedLocale)
             applyRewardDestinationType(from: viewModel)
             applyRewardDestinationContent(from: viewModel)
+        } else {
+            rootView.restakeOptionView.isSelected = false
+            rootView.payoutOptionView.isSelected = false
+            rootView.restakeOptionView.isHidden = true
+            rootView.accountView.isHidden = true
+            rootView.payoutOptionView.startLoadingIfNeeded()
+            rootView.restakeOptionView.startLoadingIfNeeded()
         }
 
         let isEnabled = rewardDestinationViewModel?.canApply ?? false
@@ -200,6 +208,8 @@ extension StakingRewardDestSetupViewController: Localizable {
     func applyLocalization() {
         if isViewLoaded {
             setupLocalization()
+            applyRewardDestinationViewModel()
+            applyFee()
         }
     }
 }

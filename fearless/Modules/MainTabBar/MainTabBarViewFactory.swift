@@ -207,7 +207,7 @@ final class MainTabBarViewFactory: MainTabBarViewFactoryProtocol {
         wallet: MetaAccountModel
     ) -> UIViewController {
         navigationController(
-            root: CrossChainRootViewController(wallet: wallet),
+            root: SendHomeAssembly.configureModule(wallet: wallet),
             destination: .crossChain
         )
     }

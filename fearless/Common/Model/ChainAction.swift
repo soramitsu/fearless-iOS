@@ -18,6 +18,7 @@ enum ChainAction {
     case useWalletAccount
     /// Replace the account the words alone open with the one the wallet password protects.
     case switchToPasswordAccount
+    case wrappedBitcoin(enabled: Bool)
 
     var icon: UIImage? {
         switch self {
@@ -29,7 +30,7 @@ enum ChainAction {
             return R.image.iconCopy()
         case .polkascan, .subscan, .etherscan, .reefscan, .oklink:
             return R.image.iconOpenWeb()
-        case .replace, .useStoredAccount, .useWalletAccount, .switchToPasswordAccount:
+        case .replace, .useStoredAccount, .useWalletAccount, .switchToPasswordAccount, .wrappedBitcoin:
             return R.image.iconReplace()
         case .claimCrowdloanRewards:
             return R.image.iconInfo()
@@ -72,6 +73,12 @@ enum ChainAction {
             )
         case .useWalletAccount:
             return R.string.localizable.walletChainAccountsUseWallet(preferredLanguages: locale.rLanguages)
+        case let .wrappedBitcoin(enabled):
+            return enabled
+                ? NSLocalizedString(
+                    "bitcoin.bip49.disable", value: "Stop including older Bitcoin addresses", comment: ""
+                )
+                : NSLocalizedString("bitcoin.bip49.enable", value: "Find older Bitcoin (BIP49)", comment: "")
         case .switchToPasswordAccount:
             return R.string.localizable.universalPasswordChainAction(preferredLanguages: locale.rLanguages)
         }

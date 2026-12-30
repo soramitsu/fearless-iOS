@@ -6,6 +6,17 @@
 #import "SNSigner.h"
 #import "SNSignatureVerifier.h"
 
+/// Carries bytes that SNPrivateKey refuses, to reach the checks behind it.
+@interface UncheckedPrivateKey : SNPrivateKey
+@property(copy, nonatomic) NSData *uncheckedData;
+@end
+
+@implementation UncheckedPrivateKey
+- (nonnull NSData*)rawData {
+    return self.uncheckedData;
+}
+@end
+
 int main(void) {
     @autoreleasepool {
         uint8_t seedBytes[32];
@@ -24,8 +35,22 @@ int main(void) {
                                   usingPublicKey:keypair.publicKey]) return 2;
 
         NSData *badSecretBytes = [NSData dataWithBytes:(uint8_t[64]){[0 ... 63] = 0xff} length:64];
-        SNPrivateKey *badSecret = [[SNPrivateKey alloc] initWithRawData:badSecretBytes error:&error];
-        if (!badSecret || error) return 3;
+        if ([[SNPrivateKey alloc] initWithRawData:badSecretBytes error:&error] ||
+            ![error.domain isEqualToString:@"SNPrivateKey"] ||
+            error.code != IRCryptoKeyErrorInvalidRawData) return 3;
+        error = nil;
+        if ([[SNPrivateKey alloc] initWithFromEd25519:badSecretBytes error:&error] ||
+            ![error.domain isEqualToString:@"SNPrivateKey"] ||
+            error.code != IRCryptoKeyErrorInvalidRawData) return 7;
+        error = nil;
+        SNPrivateKey *converted = [[SNPrivateKey alloc] initWithFromEd25519:[keypair.privateKey toEd25519Data]
+                                                                      error:&error];
+        if (!converted || error || ![converted.rawData isEqualToData:keypair.privateKey.rawData]) return 8;
+
+        UncheckedPrivateKey *badSecret = [[UncheckedPrivateKey alloc] initWithRawData:keypair.privateKey.rawData
+                                                                                error:&error];
+        if (!badSecret || error) return 9;
+        badSecret.uncheckedData = badSecretBytes;
         SNSigner *badSecretSigner = [[SNSigner alloc] initWithKeypair:
             [[SNKeypair alloc] initWithPrivateKey:badSecret publicKey:keypair.publicKey]];
         if ([badSecretSigner sign:message error:&error] ||
@@ -42,7 +67,31 @@ int main(void) {
             ![error.domain isEqualToString:@"SNSigner"] ||
             error.code != Sr25519SignInvalidPublic) return 6;
 
+        SNKeyFactory *factory = [SNKeyFactory new];
+        NSData *chaincode = [NSMutableData dataWithLength:SR25519_CHAINCODE_SIZE];
+        SNKeypair *badPublicParent = [[SNKeypair alloc] initWithPrivateKey:keypair.privateKey publicKey:badPublic];
+        SNKeypair *badSecretParent = [[SNKeypair alloc] initWithPrivateKey:badSecret publicKey:keypair.publicKey];
+        for (SNKeypair *parent in @[badPublicParent, badSecretParent]) {
+            error = nil;
+            if ([factory createKeypairHard:parent chaincode:chaincode error:&error] ||
+                ![error.domain isEqualToString:@"SNKeyFactory"] ||
+                error.code != SNKeyFactoryErrorInvalidKeypair) return 10;
+            error = nil;
+            if ([factory createKeypairSoft:parent chaincode:chaincode error:&error] ||
+                ![error.domain isEqualToString:@"SNKeyFactory"] ||
+                error.code != SNKeyFactoryErrorInvalidKeypair) return 11;
+        }
+        error = nil;
+        if ([factory createPublicKeySoft:badPublic chaincode:chaincode error:&error] ||
+            ![error.domain isEqualToString:@"SNKeyFactory"] ||
+            error.code != SNKeyFactoryErrorInvalidPublicKey) return 12;
+        error = nil;
+        SNPublicKey *childPublic = [factory createPublicKeySoft:keypair.publicKey chaincode:chaincode error:&error];
+        id<SNKeypairProtocol> child = [factory createKeypairSoft:keypair chaincode:chaincode error:&error];
+        if (!childPublic || !child || error || ![childPublic.rawData isEqualToData:child.publicKey.rawData]) return 13;
+
         puts("ObjC signer: valid signature verified; malformed secret/public returned errors");
+        puts("ObjC keys: malformed secrets, Ed25519 secrets and derivation parents returned errors");
         return 0;
     }
 }

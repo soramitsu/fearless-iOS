@@ -409,7 +409,13 @@ enum BitcoinKeyDerivation {
             privateKey: node.privateKey,
             chainCode: node.chainCode,
             publicKey: derivedPublicKey,
-            address: try address(fromPublicKey: derivedPublicKey, network: network)
+            address: try address(
+                fromPublicKey: derivedPublicKey,
+                network: network,
+                purpose: derivationPath.hasPrefix("m/49'")
+                    ? Purpose.spendingPath(derivationPath, network: network).purpose
+                    : .native
+            )
         )
     }
 
@@ -489,19 +495,72 @@ enum BitcoinKeyDerivation {
         return output
     }
 
-    static func address(fromPublicKey publicKey: Data, network: Network = .mainnet) throws -> String {
+    struct Recovery: Equatable {
+        let publicKey: Data
+        let chainCode: Data
+    }
+
+    struct ChildPath {
+        let purpose: Purpose
+        let change: UInt32
+        let index: UInt32
+    }
+
+    enum Purpose: UInt32, Hashable, Sendable {
+        case native = 84
+        case wrapped = 49
+
+        func accountPath(_ network: Network) -> String {
+            self == .native ? network.accountPath : "m/49'/\(network == .mainnet ? 0 : 1)'/0'"
+        }
+
+        /// Only account zero and canonical, non-hardened receive/change children are spendable.
+        static func spendingPath(_ path: String, network: Network) throws -> ChildPath {
+            let purpose: Purpose = path.hasPrefix("m/49'") ? .wrapped : .native
+            let components = path.split(separator: "/", omittingEmptySubsequences: false)
+            guard components.count == 6, let change = UInt32(components[4]), let index = UInt32(components[5]),
+                  try getReceivePath(network: network, index: index, change: change, purpose: purpose) == path else {
+                throw DerivationError.invalidDerivationPath
+            }
+            return ChildPath(purpose: purpose, change: change, index: index)
+        }
+    }
+
+    static func address(
+        fromPublicKey publicKey: Data,
+        network: Network = .mainnet,
+        purpose: Purpose = .native
+    ) throws -> String {
         guard publicKey.count == publicKeyLength else {
             throw DerivationError.invalidPublicKeyLength
         }
 
         let witnessProgram = hash160(publicKey)
+        if purpose == .wrapped {
+            // BIP49 wraps a v0 key hash in P2SH. Both version bytes are nonzero.
+            let script = Data([0, 20]) + witnessProgram
+            let payload = Data([network == .mainnet ? 0x05 : 0xC4]) + hash160(script)
+            var value = BigUInt(payload + sha256(sha256(payload)).prefix(4))
+            let alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
+            var digits: [Character] = []
+            while value > 0 {
+                digits.append(alphabet[Int(value % 58)])
+                value /= 58
+            }
+            return String(digits.reversed())
+        }
         return try bech32Encode(
             hrp: network.hrp,
             values: [0] + convertBits(Array(witnessProgram), fromBits: 8, toBits: 5, pad: true)
         )
     }
 
-    static func getReceivePath(network: Network = .mainnet, index: UInt32 = 0, change: UInt32 = 0) throws -> String {
+    static func getReceivePath(
+        network: Network = .mainnet,
+        index: UInt32 = 0,
+        change: UInt32 = 0,
+        purpose: Purpose = .native
+    ) throws -> String {
         guard index <= maxChildIndex else {
             throw DerivationError.invalidDerivationIndex
         }
@@ -510,8 +569,7 @@ enum BitcoinKeyDerivation {
             throw DerivationError.invalidDerivationIndex
         }
 
-        let coinType: UInt32 = network == .mainnet ? 0 : 1
-        return "m/84'/\(coinType)'/0'/\(change)/\(index)"
+        return "\(purpose.accountPath(network))/\(change)/\(index)"
     }
 
     private static func deriveChild(parent: ExtendedPrivateKey, component: PathComponent) throws -> ExtendedPrivateKey {
@@ -963,6 +1021,192 @@ enum BitcoinKeyDerivation {
         15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8,
         8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11
     ]
+}
+
+// MARK: - Public account descriptor
+
+extension BitcoinKeyDerivation {
+    /// The public half of a BIP84 account node (`m/84'/coin'/0'`): its compressed public key and
+    /// chain code. It derives every receive and change address of the account and nothing that can
+    /// spend, so balance and fee reads use it instead of the recovery phrase.
+    struct AccountDescriptor: Equatable {
+        var recovery: Recovery?
+
+        var wrappedDescriptor: AccountDescriptor? {
+            guard purpose == .native, let recovery else { return nil }
+            return try? AccountDescriptor(
+                network: network, publicKey: recovery.publicKey, chainCode: recovery.chainCode, purpose: .wrapped
+            )
+        }
+
+        func cacheAccount(_ nativeAddress: String) -> String {
+            guard let recovery else { return nativeAddress }
+            return nativeAddress + "|49|" + recovery.publicKey.toHex() + recovery.chainCode.toHex()
+        }
+
+        let network: Network
+        let publicKey: Data
+        let chainCode: Data
+
+        let purpose: Purpose
+
+        init(network: Network, publicKey: Data, chainCode: Data, purpose: Purpose = .native) throws {
+            self.purpose = purpose
+            guard publicKey.count == BitcoinKeyDerivation.publicKeyLength else {
+                throw DerivationError.invalidPublicKeyLength
+            }
+            guard chainCode.count == BitcoinKeyDerivation.chainCodeLength else {
+                throw DerivationError.invalidDerivationPath
+            }
+            // Rejects bytes that are not a point on the curve.
+            _ = try BitcoinKeyDerivation.normalizedPublicKey(publicKey)
+            self.network = network
+            self.publicKey = publicKey
+            self.chainCode = chainCode
+        }
+
+        /// The requested non-hardened child of this account.
+        func publicKey(change: UInt32, index: UInt32) throws -> Data {
+            guard change == 0 || change == 1, index <= BitcoinKeyDerivation.maxChildIndex else {
+                throw DerivationError.invalidDerivationIndex
+            }
+            let branch = try BitcoinKeyDerivation.publicChild(
+                publicKey: publicKey,
+                chainCode: chainCode,
+                index: change
+            )
+            return try BitcoinKeyDerivation.publicChild(
+                publicKey: branch.publicKey,
+                chainCode: branch.chainCode,
+                index: index
+            ).publicKey
+        }
+
+        func address(change: UInt32, index: UInt32) throws -> String {
+            try BitcoinKeyDerivation.address(
+                fromPublicKey: publicKey(change: change, index: index),
+                network: network,
+                purpose: purpose
+            )
+        }
+
+        /// The key the wallet stores as its Bitcoin account (`.../0/0`), which binds the
+        /// descriptor to that account.
+        func firstReceivePublicKey() throws -> Data {
+            try publicKey(change: 0, index: 0)
+        }
+    }
+
+    /// Reads the recovery phrase once to make the account's public descriptor.
+    static func deriveAccountDescriptor(
+        mnemonic: String,
+        passphrase: String = "",
+        network: Network = .mainnet,
+        purpose: Purpose = .native
+    ) throws -> AccountDescriptor {
+        let normalizedMnemonic = try normalizeMnemonic(mnemonic)
+        let seed = try bip39Seed(mnemonic: normalizedMnemonic, passphrase: passphrase)
+        let accountNode = try derivePrivateKey(seed: seed, derivationPath: purpose.accountPath(network))
+        return try AccountDescriptor(
+            network: network,
+            publicKey: publicKey(fromPrivateKey: accountNode.privateKey),
+            chainCode: accountNode.chainCode,
+            purpose: purpose
+        )
+    }
+
+    /// Building the tables of a context takes longer than hundreds of derivations, and a search derives thousands of
+    /// keys: they share this one. Nothing changes it after it was made, so every thread may use it.
+    private static let publicKeyContext = secp256k1_context_create(UInt32(SECP256K1_CONTEXT_VERIFY))
+
+    /// BIP32 CKDpub for a non-hardened `index`: `point(IL) + K`, chain code `IR`.
+    static func publicChild(
+        publicKey parentPublicKey: Data,
+        chainCode parentChainCode: Data,
+        index: UInt32
+    ) throws -> (publicKey: Data, chainCode: Data) {
+        guard index <= maxChildIndex else {
+            // Hardened children need the private key.
+            throw DerivationError.invalidDerivationIndex
+        }
+        guard parentPublicKey.count == publicKeyLength else {
+            throw DerivationError.invalidPublicKeyLength
+        }
+        guard parentChainCode.count == chainCodeLength else {
+            throw DerivationError.invalidDerivationPath
+        }
+
+        var data = Data(parentPublicKey)
+        appendUInt32(index, to: &data)
+        let digest = hmacSha512(key: parentChainCode, data: data)
+        let tweak = Data(digest.prefix(privateKeyLength))
+        guard BigUInt(tweak) < curveOrder else {
+            throw DerivationError.childPrivateKeyTweakOutOfRange
+        }
+
+        guard let context = publicKeyContext else {
+            throw DerivationError.secp256k1ContextUnavailable
+        }
+
+        var point = try parsePublicKey(parentPublicKey, context: context)
+        let tweaked = tweak.withUnsafeBytes { tweakBytes -> Int32 in
+            guard let tweakPointer = tweakBytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
+                return 0
+            }
+            return secp256k1_ec_pubkey_tweak_add(context, &point, tweakPointer)
+        }
+        guard tweaked != 0 else {
+            // IL >= n or the sum is the point at infinity: BIP32 skips such an index.
+            throw DerivationError.childPrivateKeyIsZero
+        }
+
+        return (try serializeCompressed(point, context: context), Data(digest.suffix(chainCodeLength)))
+    }
+
+    /// The compressed encoding of `publicKey`, which must be a point on the curve.
+    static func normalizedPublicKey(_ publicKey: Data) throws -> Data {
+        guard let context = secp256k1_context_create(UInt32(SECP256K1_CONTEXT_VERIFY)) else {
+            throw DerivationError.secp256k1ContextUnavailable
+        }
+        defer { secp256k1_context_destroy(context) }
+        return try serializeCompressed(parsePublicKey(publicKey, context: context), context: context)
+    }
+
+    private static func parsePublicKey(_ publicKey: Data, context: OpaquePointer) throws -> secp256k1_pubkey {
+        var point = secp256k1_pubkey()
+        let parsed = publicKey.withUnsafeBytes { keyBytes -> Int32 in
+            guard let keyPointer = keyBytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
+                return 0
+            }
+            return secp256k1_ec_pubkey_parse(context, &point, keyPointer, publicKey.count)
+        }
+        guard parsed != 0 else {
+            throw DerivationError.invalidPublicKeyLength
+        }
+        return point
+    }
+
+    private static func serializeCompressed(_ point: secp256k1_pubkey, context: OpaquePointer) throws -> Data {
+        var point = point
+        var outputLength = publicKeyLength
+        var output = Data(repeating: 0, count: outputLength)
+        let serialized = output.withUnsafeMutableBytes { outputBytes -> Int32 in
+            guard let outputPointer = outputBytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
+                return 0
+            }
+            return secp256k1_ec_pubkey_serialize(
+                context,
+                outputPointer,
+                &outputLength,
+                &point,
+                UInt32(SECP256K1_EC_COMPRESSED)
+            )
+        }
+        guard serialized != 0, outputLength == publicKeyLength else {
+            throw DerivationError.publicKeyCannotBeSerialized
+        }
+        return output
+    }
 }
 
 private extension BigUInt {

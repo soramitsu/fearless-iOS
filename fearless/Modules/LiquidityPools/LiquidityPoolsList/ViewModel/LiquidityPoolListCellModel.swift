@@ -12,3 +12,11 @@ struct LiquidityPoolListCellModel {
     let sortValue: Decimal
     let liquidityPair: LiquidityPair?
 }
+
+extension LiquidityPoolListCellModel {
+    /// Finds "XOR / VAL" by "xor", "val", "xor val", "xor-val" and "xor/val".
+    func matches(_ searchText: String) -> Bool {
+        let name = tokenPairNameLabelText?.lowercased() ?? ""
+        return searchText.lowercased().split { !$0.isLetter && !$0.isNumber }.allSatisfy { name.contains($0) }
+    }
+}

@@ -5,6 +5,187 @@ import XCTest
 @testable import Starscream
 
 final class TCPGenerationTests: XCTestCase {
+    func testUpgradeHostOmitsImplicitAndExplicitDefaultPorts() throws {
+        for address in ["wss://rpc.example", "wss://rpc.example:443", "ws://rpc.example", "ws://rpc.example:80"] {
+            try assertUpgradeHost(address, expected: "rpc.example")
+        }
+    }
+
+    func testUpgradeHostRetainsNondefaultPortForEachScheme() throws {
+        try assertUpgradeHost("ws://rpc.example:443", expected: "rpc.example:443")
+        try assertUpgradeHost("wss://rpc.example:80", expected: "rpc.example:80")
+        try assertUpgradeHost("wss://rpc.example:8443", expected: "rpc.example:8443")
+        try assertUpgradeHost("ws://rpc.example:9944", expected: "rpc.example:9944")
+    }
+
+    func testUpgradeHostPreservesExplicitOverrideIncludingItsPort() throws {
+        try assertUpgradeHost("wss://rpc.example:8443", override: "gateway.example:443", expected: "gateway.example:443")
+    }
+
+    private func assertUpgradeHost(_ address: String, override: String? = nil, expected: String) throws {
+        let url = try XCTUnwrap(URL(string: address + "/rpc?network=test"))
+        var request = URLRequest(url: url)
+        if let value = override { request.setValue(value, forHTTPHeaderField: "Host") }
+        let upgrade = HTTPWSHeader.createUpgrade(request: request, supportsCompression: false,
+                                                 secKeyValue: HTTPWSHeader.generateWebSocketKey())
+        XCTAssertEqual(upgrade.url, url)
+        XCTAssertEqual(upgrade.value(forHTTPHeaderField: "Host"), expected, address)
+        for handler: HTTPHandler in [FoundationHTTPHandler(), StringHTTPHandler()] {
+            let bytes = handler.convert(request: upgrade)
+            let lines = String(decoding: bytes, as: UTF8.self).components(separatedBy: "\r\n")
+            let hosts = lines.filter { $0.lowercased().hasPrefix("host:") }.map {
+                $0.dropFirst("Host:".count).trimmingCharacters(in: .whitespaces)
+            }
+            XCTAssertEqual(hosts, [expected], "\(type(of: handler)) \(address)")
+        }
+    }
+
+    func testSilentPeerTimesOutEvenAfterTCPConnects() throws {
+        let h = try TCPGenerationHarness(test: self, mockReads: false)
+        defer { h.close() }
+        let socket = Starscream.WebSocket(request: URLRequest(url: h.url, timeoutInterval: 1),
+                                          engine: WSEngine(transport: h.transport))
+        defer { socket.forceDisconnect() }
+        let expired = expectation(description: "HTTP upgrade timed out")
+        socket.onEvent = { event in
+            if case .error(let error) = event {
+                XCTAssertEqual((error as? URLError)?.code, .timedOut)
+                expired.fulfill()
+            }
+        }
+        socket.connect()
+        guard h.accepted.wait(timeout: .now() + 3) == .success else { return XCTFail("Peer never connected") }
+        let upgrade = expectation(description: "peer received the HTTP upgrade request")
+        h.peer.receive(minimumIncompleteLength: 3, maximumLength: 4096) { data, _, _, error in
+            XCTAssertNil(error)
+            XCTAssertEqual(data?.prefix(3), Data("GET".utf8))
+            upgrade.fulfill()
+        }
+        wait(for: [upgrade, expired], timeout: 4, enforceOrder: true)
+        XCTAssertNil(h.transport.captureEventContext())
+    }
+
+    func testTCPPeerClosingBeforeUpgradeReportsConnectionLossWithoutWaitingForDeadline() throws {
+        let h = try TCPGenerationHarness(test: self, mockReads: false)
+        defer { h.close() }
+        let socket = Starscream.WebSocket(request: URLRequest(url: h.url, timeoutInterval: 30),
+                                          engine: WSEngine(transport: h.transport))
+        defer { socket.forceDisconnect() }
+        let closed = expectation(description: "peer closed the HTTP upgrade connection")
+        socket.onEvent = { event in
+            if case .error(let error) = event {
+                XCTAssertEqual((error as? URLError)?.code, .networkConnectionLost)
+                closed.fulfill()
+            }
+        }
+        socket.connect()
+        guard h.accepted.wait(timeout: .now() + 3) == .success else { return XCTFail("Peer never connected") }
+        let peer = h.peer
+        peer.receive(minimumIncompleteLength: 3, maximumLength: 4096) { _, _, _, error in
+            XCTAssertNil(error)
+            peer.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed {
+                XCTAssertNil($0)
+            })
+        }
+        wait(for: [closed], timeout: 3)
+        XCTAssertNil(h.transport.captureEventContext())
+    }
+
+    func testEarlyTransportFailurePreventsLateUpgradeOrWriteFailure() throws {
+        for failure: ConnectionState in [.waiting(error: URLError(.notConnectedToInternet)), .timeout, .cancelled] {
+            let h = EngineGenerationHarness()
+            h.start()
+            h.engine.connectionChanged(state: .connected)
+            let write = try XCTUnwrap(h.transport.completion)
+            let http = try XCTUnwrap(h.http.delegate)
+            h.engine.connectionChanged(state: failure)
+            http.didReceiveHTTP(event: .success([:]))
+            write(URLError(.networkConnectionLost))
+            XCTAssertTrue(h.events.errors.isEmpty)
+            XCTAssertEqual(h.events.connected, 0)
+            XCTAssertEqual(h.transport.disconnects, 1)
+        }
+    }
+
+    func testUpgradeWriteFailureEndsOnlyItsOwnAttempt() throws {
+        let h = EngineGenerationHarness()
+        h.start()
+        h.engine.connectionChanged(state: .connected)
+        let failedWrite = try XCTUnwrap(h.transport.completion)
+        let http = try XCTUnwrap(h.http.delegate)
+        failedWrite(URLError(.cannotWriteToFile))
+        http.didReceiveHTTP(event: .success([:]))
+        failedWrite(URLError(.networkConnectionLost))
+        h.engine.connectionChanged(state: .failed(nil))
+        XCTAssertEqual(h.events.errors, [.cannotWriteToFile])
+        XCTAssertEqual(h.events.connected, 0)
+        XCTAssertEqual(h.transport.disconnects, 1)
+
+        h.start()
+        h.engine.connectionChanged(state: .connected)
+        failedWrite(URLError(.networkConnectionLost))
+        h.http.delegate?.didReceiveHTTP(event: .success([:]))
+        h.transport.completion?(URLError(.networkConnectionLost))
+        XCTAssertEqual(h.events.connected, 1)
+        XCTAssertEqual(h.events.errors, [.cannotWriteToFile])
+        XCTAssertEqual(h.transport.disconnects, 1)
+    }
+
+    func testPriorAndCompletedHandshakeDeadlinesCannotCloseReplacement() throws {
+        let h = EngineGenerationHarness()
+        let request = URLRequest(url: try XCTUnwrap(URL(string: "ws://fixture.invalid")), timeoutInterval: 0.1)
+        let socket = Starscream.WebSocket(request: request, engine: h.engine)
+        defer { socket.forceDisconnect() }
+        let connected = expectation(description: "replacement upgraded")
+        let expired = expectation(description: "neither deadline can close the replacement")
+        expired.isInverted = true
+        socket.onEvent = { event in
+            if case .connected = event { connected.fulfill() }
+            if case .error = event { expired.fulfill() }
+        }
+        socket.connect()
+        socket.forceDisconnect()
+        socket.connect()
+        h.http.delegate?.didReceiveHTTP(event: .success([:]))
+        wait(for: [connected, expired], timeout: 0.4)
+        XCTAssertNotNil(h.transport.captureWriteContext())
+    }
+
+    func testReadFailureAndBareEOFRetireOnlyTheCurrentSocketOnce() throws {
+        let h = try TCPGenerationHarness(test: self)
+        defer { h.close() }
+        for error: NWError? in [nil, .posix(.ECONNRESET)] {
+            let old = try h.connect()
+            let read = try XCTUnwrap(h.reads.last)
+            let failures = h.sink.failures
+            read(nil, error == nil, error)
+            XCTAssertEqual(h.sink.failures, failures + 1)
+            XCTAssertNil(h.transport.captureWriteContext())
+            XCTAssertNil(h.transport.captureEventContext())
+            let current = try h.connect()
+            read(nil, true, nil)
+            h.transport.handleState(.failed(.posix(.ECONNRESET)), context: old)
+            XCTAssertTrue(h.transport.captureWriteContext() === current)
+            XCTAssertEqual(h.sink.failures, failures + 1)
+        }
+    }
+
+    func testFinalBytesCannotCloseSocketReplacedByReceiveCallback() throws {
+        let h = try TCPGenerationHarness(test: self)
+        defer { h.close() }
+        let old = try h.connect()
+        let read = try XCTUnwrap(h.reads.last)
+        h.sink.onRead = { h.transport.connect(url: h.url) }
+        defer { h.sink.onRead = nil }
+        read(Data([1, 2]), true, nil)
+        XCTAssertEqual(h.sink.connected.wait(timeout: .now() + 3), .success)
+        XCTAssertEqual(h.sink.failures, 0)
+        XCTAssertEqual(h.sink.data, [Data([1, 2])])
+        let replacement = try XCTUnwrap(h.transport.captureEventContext())
+        XCTAssertFalse(replacement === old)
+        XCTAssertTrue(h.transport.captureWriteContext() === replacement)
+    }
+
     func testActualTCPReceiveLoopReconnectsOnSameTransport() throws {
         let h = try TCPGenerationHarness(test: self, mockReads: false)
         defer { h.close() }
@@ -501,9 +682,11 @@ private final class GenerationHeaders: HeaderValidator {
 }
 private final class EngineEvents: EngineDelegate {
     var text = [String](), connected = 0
+    var errors = [URLError.Code?]()
     func didReceive(event: WebSocketEvent) {
         if case .text(let value) = event { text.append(value) }
         if case .connected = event { connected += 1 }
+        if case .error(let error) = event { errors.append((error as? URLError)?.code) }
     }
 }
 private final class SerializedGenerationTransport: AuthorizedTransport, ConnectionEventSerializing, ConnectionBoundTransport {

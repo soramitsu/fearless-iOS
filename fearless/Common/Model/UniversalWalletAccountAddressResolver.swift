@@ -3,9 +3,16 @@ import SSFModels
 
 enum UniversalWalletAccountAddressResolver {
     static func address(for chain: ChainModel, wallet: MetaAccountModel) -> AccountAddress? {
+        if chain.chainId == TonChainSelection.testnetChainId {
+            return wallet.fetch(for: chain.accountRequest())?.toAddress()
+        }
         if UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: TonChainSelection.mainnetChainId),
            let legacyTonAccount = wallet.legacyTonAccount {
             return legacyTonAccount.address
+        }
+        guard !UniversalWalletChainAccountSupport.isNonCanonicalIrohaIdentity(chain.chainId) else { return nil }
+        if UniversalWalletChainAccountSupport.exactIrohaNetwork(for: chain.chainId) != nil {
+            return wallet.fetch(for: chain.accountRequest())?.toAddress()
         }
         if UniversalWalletChainAccountSupport.isUniversalWalletChain(chain.chainId) {
             guard let account = wallet.chainAccounts.first(where: {
@@ -14,12 +21,6 @@ enum UniversalWalletAccountAddressResolver {
                     matches: chain.chainId
                 ) else {
                     return false
-                }
-                if UniversalWalletChainAccountSupport.chainId(
-                    chain.chainId,
-                    matches: UniversalWalletRegistry.taira.chainId
-                ) {
-                    return UniversalWalletChainAccountSupport.isValidTairaAccount($0)
                 }
 
                 if UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil {
@@ -52,20 +53,46 @@ enum UniversalWalletAccountAddressResolver {
 }
 
 enum UniversalWalletChainAccountSupport {
+    // Keep the exact storage and protocol identifiers used by existing wallets.
+    // An untrusted spelling must not fall through to another account or ecosystem.
+    static func exactIrohaNetwork(for chainId: String) -> UniversalWalletRegistry.IrohaNetwork? {
+        for network in [UniversalWalletRegistry.taira, UniversalWalletRegistry.nexus] {
+            if chainId == network.chainId || chainId == network.protocolChainId || chainId == network.id {
+                return network
+            }
+        }
+        return nil
+    }
+
+    static func isNonCanonicalIrohaIdentity(_ chainId: String) -> Bool {
+        exactIrohaNetwork(for: chainId) == nil && irohaNetworkForRejection(chainId) != nil
+    }
+
+    // Used only to refuse conflicting spellings, never to choose a wallet key.
+    static func irohaNetworkForRejection(_ chainId: String) -> UniversalWalletRegistry.IrohaNetwork? {
+        exactIrohaNetwork(for: chainId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
     static func hasValidDedicatedAccount(
         in wallet: MetaAccountModel,
         for chainId: ChainModel.Id
     ) -> Bool {
+        guard !isNonCanonicalIrohaIdentity(chainId) else { return false }
+        if chainId == TonChainSelection.testnetChainId {
+            return wallet.fetch(for: UniversalWalletRegistry.tonTestnetChainModel.accountRequest()) != nil
+        }
         if self.chainId(chainId, matches: TonChainSelection.mainnetChainId), wallet.legacyTonAccount != nil {
             return true
+        }
+        if self.chainId(chainId, matches: UniversalWalletRegistry.nexus.chainId) {
+            return wallet.fetch(for: UniversalWalletRegistry.minamotoChainModel.accountRequest()) != nil
+        }
+        if self.chainId(chainId, matches: UniversalWalletRegistry.taira.chainId) {
+            return UniversalWalletSlot.taira.storedAccount(in: wallet) != nil
         }
         return wallet.chainAccounts.contains { account in
             guard self.chainId(account.chainId, matches: chainId) else {
                 return false
-            }
-
-            if self.chainId(chainId, matches: UniversalWalletRegistry.taira.chainId) {
-                return isValidTairaAccount(account)
             }
 
             if UniversalWalletRegistry.bitcoinNetwork(for: chainId) != nil {
@@ -144,7 +171,7 @@ enum UniversalWalletChainAccountSupport {
              UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
              UniversalWalletRegistry.tonMainnetRegistryEntry.id:
             return UniversalWalletRegistry.tonMainnetRegistryEntry.chainId
-        case UniversalWalletRegistry.taira.chainId,
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId,
              UniversalWalletRegistry.taira.id:
             return UniversalWalletRegistry.taira.chainId
         case UniversalWalletRegistry.nexus.chainId,
@@ -156,6 +183,10 @@ enum UniversalWalletChainAccountSupport {
     }
 
     static func chainId(_ storedChainId: String, matches requestedChainId: String) -> Bool {
+        if let network = exactIrohaNetwork(for: requestedChainId) {
+            return exactIrohaNetwork(for: storedChainId) == network
+        }
+        if isNonCanonicalIrohaIdentity(requestedChainId) { return false }
         guard let equivalentIds = equivalentChainIds(for: requestedChainId) else {
             return storedChainId == requestedChainId
         }
@@ -164,6 +195,7 @@ enum UniversalWalletChainAccountSupport {
     }
 
     static func address(for chainId: String, publicKey: Data) -> AccountAddress? {
+        guard !isNonCanonicalIrohaIdentity(chainId) else { return nil }
         switch chainId.lowercased() {
         case UniversalWalletRegistry.bitcoinMainnet.chainId, UniversalWalletRegistry.bitcoinMainnet.id:
             return bitcoinAddress(fromPublicKey: publicKey, network: .mainnet)
@@ -176,7 +208,9 @@ enum UniversalWalletChainAccountSupport {
              UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
              UniversalWalletRegistry.tonMainnetRegistryEntry.id:
             return tonAddress(fromPublicKey: publicKey)
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case TonChainSelection.testnetChainId, "ton:testnet", "ton-testnet":
+            return try? TonAddressCodec.v4R2Addresses(publicKey: publicKey).testnetNonBounceable
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return irohaAddress(
                 fromPublicKey: publicKey,
                 chainDiscriminant: UniversalWalletRegistry.taira.chainDiscriminant
@@ -193,6 +227,8 @@ enum UniversalWalletChainAccountSupport {
 
     private static func equivalentChainIds(for chainId: String) -> Set<String>? {
         switch chainId.lowercased() {
+        case TonChainSelection.testnetChainId, "ton:testnet", "ton-testnet":
+            return [TonChainSelection.testnetChainId, "ton:testnet", "ton-testnet"]
         case UniversalWalletRegistry.bitcoinMainnet.chainId, UniversalWalletRegistry.bitcoinMainnet.id:
             return [
                 UniversalWalletRegistry.bitcoinMainnet.chainId,
@@ -221,9 +257,10 @@ enum UniversalWalletChainAccountSupport {
                 UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
                 UniversalWalletRegistry.tonMainnetRegistryEntry.id
             ]
-        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.id:
+        case UniversalWalletRegistry.taira.chainId, UniversalWalletRegistry.taira.protocolChainId, UniversalWalletRegistry.taira.id:
             return [
                 UniversalWalletRegistry.taira.chainId,
+                UniversalWalletRegistry.taira.protocolChainId,
                 UniversalWalletRegistry.taira.id
             ]
         case UniversalWalletRegistry.nexus.chainId, UniversalWalletRegistry.nexus.id:

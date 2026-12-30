@@ -42,6 +42,7 @@ final class ValidatorListFilterViewController: UIViewController, ViewHolder {
         setupApplyButton()
         setupTableView()
         setupLocalization()
+        updateActionButtons()
 
         presenter.setup()
     }

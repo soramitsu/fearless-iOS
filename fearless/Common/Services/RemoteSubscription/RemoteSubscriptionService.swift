@@ -241,7 +241,7 @@ class RemoteSubscriptionService<T: StorageWrapper> {
             )
         }
 
-        let container = StorageSubscriptionContainer(
+        let container = try StorageSubscriptionContainer(
             engine: connection,
             children: subscriptions,
             logger: logger

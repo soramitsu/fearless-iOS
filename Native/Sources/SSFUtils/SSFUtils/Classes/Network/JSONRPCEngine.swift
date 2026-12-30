@@ -24,14 +24,23 @@ public struct JSONRPCRequest: Equatable {
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.requestId == rhs.requestId }
 }
 
-struct JSONRPCResponseHandler<T: Decodable>: JSONRPCResponseHandling {
+protocol JSONRPCResponseConfirming: JSONRPCResponseHandling {
+    func handle(data: Data, onSuccess: (String) -> Void)
+}
+
+struct JSONRPCResponseHandler<T: Decodable>: JSONRPCResponseConfirming {
     public let completionClosure: (Result<T, Error>) -> Void
 
     public func handle(data: Data) {
+        handle(data: data, onSuccess: { _ in })
+    }
+
+    func handle(data: Data, onSuccess: (String) -> Void) {
         do {
             let decoder = JSONDecoder()
             let response = try decoder.decode(JSONRPCData<T>.self, from: data)
 
+            onSuccess(response.jsonrpc)
             completionClosure(.success(response.result))
 
         } catch {
@@ -52,6 +61,8 @@ public protocol JSONRPCWriteAuthorizing: AnyObject {
 }
 
 public struct JSONRPCOptions {
+    /// Whether a request the socket already took is written again on the next socket. Never true for an `author_*`
+    /// method (`WebSocketEngine`): the answer to a second copy of an extrinsic says nothing about the first.
     public let resendOnReconnect: Bool
     public let writeAuthorization: JSONRPCWriteAuthorizing?
 
@@ -139,17 +150,27 @@ public protocol JSONRPCEngine: AnyObject {
     /// the operation-owned final authorizer has been cancelled.
     func cancelForIdentifier(_ identifier: UInt16, writeAuthorization: JSONRPCWriteAuthorizing)
 
+    /// Takes back a request that is never re-sent and still waits for a connection. True means its bytes never left
+    /// and never will, and its handler is not called. False when they may have left or the engine cannot tell.
+    func cancelQueuedRequest(_ identifier: UInt16) -> Bool
+
     func generateRequestId() -> UInt16
     func addSubscription(_ subscription: JSONRPCSubscribing)
     func reconnect(url: URL)
 
     func connectIfNeeded()
+    /// A user-initiated retry can advance a scheduled attempt immediately.
+    func retryNow()
     func disconnectIfNeeded()
     func unsubsribe(_ identifier: UInt16) throws
 }
 
 public extension JSONRPCEngine {
+    func retryNow() { connectIfNeeded() }
+
     func cancelForIdentifier(_ identifier: UInt16, writeAuthorization: JSONRPCWriteAuthorizing) {}
+
+    func cancelQueuedRequest(_: UInt16) -> Bool { false }
 
     func callMethod<P: Codable, T: Decodable>(
         _ method: String,

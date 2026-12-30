@@ -19,7 +19,8 @@ final class SelectNetworkPresenter {
     private var viewModels: [SelectableIconDetailsListViewModel] = []
     private var fullViewModels: [SelectableIconDetailsListViewModel] = []
     private var networkItems: [SelectNetworkItem] = []
-    private var selectedNetwork: ChainModel?
+    private var query = ""
+    private var didComplete = false
 
     // MARK: - Constructors
 
@@ -48,15 +49,25 @@ final class SelectNetworkPresenter {
     // MARK: - Private methods
 
     private func provideViewModel() {
-        viewModels = viewModelFactory.buildViewModel(
+        guard !didComplete else { return }
+        fullViewModels = viewModelFactory.buildViewModel(
             items: networkItems,
             selectedMetaAccount: selectedMetaAccount,
             selectedChainId: selectedChainId,
             locale: selectedLocale
         )
-        fullViewModels = viewModels
+        applySearch()
+    }
 
+    private func applySearch() {
+        viewModels = query.isEmpty ? fullViewModels : fullViewModels.filter { $0.title.lowercased().contains(query) }
         view?.didReload()
+    }
+
+    private func complete(with chain: ChainModel?) {
+        guard let view = view, !didComplete else { return }
+        didComplete = true
+        router.complete(on: view, selecting: chain, contextTag: contextTag)
     }
 }
 
@@ -72,32 +83,21 @@ extension SelectNetworkPresenter: SelectNetworkViewOutput {
     }
 
     func selectItem(at index: Int) {
-        guard let view = view else { return }
-        guard
-            let selectedViewModel = viewModels[safe: index],
-            let selectedNetworkItem = networkItems.first(where: { networkItem in
-                guard case let .chain(chain) = networkItem else {
-                    return false
-                }
-                return chain.chainId == selectedViewModel.identifier
-            })
-        else {
-            router.complete(on: view, selecting: nil, contextTag: contextTag)
+        guard !didComplete, let row = viewModels[safe: index] else { return }
+        guard let id = row.identifier else {
+            if includingAllNetworks {
+                complete(with: nil)
+            }
             return
         }
-        selectedNetwork = selectedNetworkItem.chain
-        router.complete(on: view, selecting: selectedNetworkItem.chain, contextTag: contextTag)
+        guard let chain = networkItems.first(where: { $0.chain?.chainId == id })?.chain else { return }
+        complete(with: chain)
     }
 
     func searchItem(with text: String?) {
-        guard let text = text, text.isNotEmpty else {
-            viewModels = fullViewModels
-            view?.didReload()
-            return
-        }
-
-        viewModels = fullViewModels.filter { $0.title.lowercased().contains(text.lowercased()) }
-        view?.didReload()
+        guard !didComplete else { return }
+        query = text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        applySearch()
     }
 
     func didLoad(view: SelectNetworkViewInput) {
@@ -107,8 +107,7 @@ extension SelectNetworkPresenter: SelectNetworkViewOutput {
     }
 
     func willDisappear() {
-        guard let view = view, selectedNetwork == nil else { return }
-        router.complete(on: view, selecting: selectedNetwork, contextTag: contextTag)
+        complete(with: nil)
     }
 }
 
@@ -116,6 +115,7 @@ extension SelectNetworkPresenter: SelectNetworkViewOutput {
 
 extension SelectNetworkPresenter: SelectNetworkInteractorOutput {
     func didReceiveChains(result: Result<[ChainModel], Error>) {
+        guard !didComplete else { return }
         switch result {
         case let .success(chains):
             var items: [SelectNetworkItem] = []

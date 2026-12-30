@@ -1,4 +1,5 @@
 import UIKit
+import Kingfisher
 import SoraUI
 
 protocol NftCellDelegate: AnyObject {
@@ -61,6 +62,22 @@ class NftCell: UICollectionViewCell {
         contentView.layer.borderColor = R.color.colorWhite8()?.cgColor
     }
 
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        retireImage()
+        nameLabel.text = nil
+        descriptionLabel.text = nil
+    }
+
+    private func retireImage() {
+        cellModel?.imageViewModel?.cancel(on: imageView)
+        cellModel = nil
+        imageView.kf.cancelDownloadTask()
+        // Clearing the source invalidates callbacks already queued for the main thread.
+        imageView.kf.setImage(with: nil as Source?)
+        imageView.image = nil
+    }
+
     private func setupSubviews() {
         contentView.addSubview(imageView)
         addSubview(infoStackView)
@@ -94,6 +111,7 @@ class NftCell: UICollectionViewCell {
     }
 
     func bind(cellModel: NftCellViewModel) {
+        retireImage()
         self.cellModel = cellModel
         if let imageViewModel = cellModel.imageViewModel {
             imageViewModel.loadImage(on: imageView, targetSize: CGSize(width: LayoutConstants.imageSize, height: LayoutConstants.imageSize), animated: true, cornerRadius: 0)

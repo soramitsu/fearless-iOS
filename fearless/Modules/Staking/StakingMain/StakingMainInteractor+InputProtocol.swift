@@ -25,7 +25,10 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
     }
 
     func setup() {
+        guard !hasSetup else { return }
         setupSelectedAccountAndChainAsset()
+        guard selectedAccount != nil, selectedChainAsset != nil else { return }
+        hasSetup = true
 
         setupChainRemoteSubscription()
         setupAccountRemoteSubscription()
@@ -58,8 +61,6 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
         provideEraStakersInfo(from: sharedState.eraValidatorService)
 
         provideNetworkStakingInfo()
-
-        eventCenter.add(observer: self, dispatchIn: .main)
 
         applicationHandler.delegate = self
 

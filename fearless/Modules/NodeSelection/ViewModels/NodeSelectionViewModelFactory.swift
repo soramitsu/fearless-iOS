@@ -20,9 +20,8 @@ class NodeSelectionViewModelFactory: NodeSelectionViewModelFactoryProtocol {
         locale: Locale,
         cellsDelegate: NodeSelectionTableCellViewModelDelegate?
     ) -> NodeSelectionViewModel {
-        let defaultNodeCellViewModels: [NodeSelectionTableCellViewModel] = chain.nodes.sorted(by: { node1, node2 in
-            node1.name < node2.name
-        }).filter { $0.url.absoluteString.contains("wss") }.compactMap { node in
+        let defaults = NodeEndpointPolicy.orderedNodes(for: chain).filter(NodeEndpointPolicy.isSelectable)
+        let defaultNodeCellViewModels = defaults.sorted { $0.name < $1.name }.map { node in
             NodeSelectionTableCellViewModel(
                 node: node,
                 selected: node.url == chain.selectedNode?.url,
@@ -32,7 +31,7 @@ class NodeSelectionViewModelFactory: NodeSelectionViewModelFactoryProtocol {
             )
         }
 
-        let customNodeCellViewModels: [NodeSelectionTableCellViewModel] = chain.customNodes?.filter { $0.url.absoluteString.contains("wss") }.compactMap { node in
+        let customNodeCellViewModels = chain.customNodes?.filter(NodeEndpointPolicy.isSelectable).map { node in
             NodeSelectionTableCellViewModel(
                 node: node,
                 selected: node.url == chain.selectedNode?.url,
