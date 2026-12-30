@@ -112,10 +112,31 @@ final class WCProposalOwnershipTests: WCProposalTestCase {
         defer { fixture.transport.close() }
         fixture.presenter.mainActionButtonDidTapped()
         let actions = try XCTUnwrap(fixture.router.warnings.first)
-        await start(fixture) { actions[0].handler?() }
-        await noSubmission(fixture) { actions[1].handler?() }
+        await start(fixture) { actions[1].handler?() }
+        await noSubmission(fixture) {
+            actions[0].handler?()
+            actions[1].handler?()
+        }
         XCTAssertEqual(fixture.transport.submitted.count, 1)
-        _ = try approved(fixture)
+        guard case .reject = try XCTUnwrap(fixture.transport.submitted.first) else { return XCTFail("Expected reject") }
+    }
+
+    func testWarningApprovalIsRefusedAndCannotBeAnsweredAgain() async throws {
+        let fixture = try await ready(unsupported: true)
+        defer { fixture.transport.close() }
+        fixture.presenter.mainActionButtonDidTapped()
+        let actions = try XCTUnwrap(fixture.router.warnings.first)
+        let refused = expectation(description: "the unsupported method is refused")
+        fixture.router.onAlert = { refused.fulfill() }
+        await noSubmission(fixture) { actions[0].handler?() }
+        await fulfillment(of: [refused], timeout: 2)
+        fixture.router.onAlert = nil
+        await noSubmission(fixture) {
+            actions[0].handler?()
+            actions[1].handler?()
+        }
+        XCTAssertTrue(fixture.transport.submitted.isEmpty)
+        XCTAssertEqual(fixture.router.alerts.count, 1)
     }
 
     func testLateFailureAfterBackCannotPresentAnError() async throws {

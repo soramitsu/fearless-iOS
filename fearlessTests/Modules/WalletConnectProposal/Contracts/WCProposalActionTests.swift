@@ -8,13 +8,17 @@ final class WCProposalActionTests: WCProposalTestCase {
         let fixture = try await ready()
         defer { fixture.transport.close() }
         await start(fixture) { fixture.presenter.mainActionButtonDidTapped() }
-        let namespace = try XCTUnwrap(approved(fixture)["polkadot"])
-        XCTAssertEqual(Set(namespace.accounts.map(\.address)), [try fixture.data.address(0)])
-        XCTAssertEqual(
-            Set(namespace.accounts.map { $0.blockchain.absoluteString }),
-            [fixture.data.caip(0), fixture.data.caip(1)]
-        )
-        XCTAssertEqual(namespace.methods, ["polkadot_signMessage", "polkadot_signTransaction"])
+        // The two chains ask for different methods, so each one is granted only its own.
+        let namespaces = try approved(fixture)
+        XCTAssertEqual(Set(namespaces.keys), [fixture.data.caip(0), fixture.data.caip(1)])
+        for (chain, method) in ["polkadot_signMessage", "polkadot_signTransaction"].enumerated() {
+            let namespace = try XCTUnwrap(namespaces[fixture.data.caip(chain)])
+            XCTAssertEqual(
+                namespace.accounts.map(\.absoluteString),
+                [fixture.data.caip(chain) + ":" + (try fixture.data.address(0, chain: chain))]
+            )
+            XCTAssertEqual(namespace.methods, [method])
+        }
         await succeed(fixture)
         XCTAssertEqual(fixture.view.stops, 1)
         XCTAssertEqual(fixture.router.dismissals, 0)
@@ -47,8 +51,12 @@ final class WCProposalActionTests: WCProposalTestCase {
                     .row { if case let .wallet(row) = $0 { return row.metaId == "bob" }; return false }
             )
         await start(fixture) { fixture.presenter.mainActionButtonDidTapped() }
-        let namespace = try XCTUnwrap(approved(fixture)["polkadot"])
-        XCTAssertEqual(Set(namespace.accounts.map(\.address)), [try fixture.data.address(1)])
+        let namespaces = try approved(fixture)
+        XCTAssertEqual(Set(namespaces.keys), [fixture.data.caip(0), fixture.data.caip(1)])
+        XCTAssertEqual(
+            Set(namespaces.values.flatMap(\.accounts).map(\.address)),
+            [try fixture.data.address(1), try fixture.data.address(1, chain: 1)]
+        )
     }
 
     func testNoSelectedWalletFailsBeforeSubmitting() async throws {
@@ -126,8 +134,16 @@ final class WCProposalActionTests: WCProposalTestCase {
         XCTAssertTrue(fixture.transport.submitted.isEmpty)
         let actions = try XCTUnwrap(fixture.router.warnings.first)
         XCTAssertEqual(actions.count, 2)
-        await start(fixture) { actions[0].handler?() }
-        XCTAssertEqual(try approved(fixture)["polkadot"]?.methods.contains("unsupported_method"), true)
+        let shown = expectation(description: "the refusal is presented")
+        fixture.router.onAlert = { shown.fulfill() }
+        await noSubmission(fixture) { actions[0].handler?() }
+        await fulfillment(of: [shown], timeout: 2)
+        XCTAssertEqual(
+            fixture.router.alerts.first?.message,
+            AutoNamespacesError.requiredMethodsNotSatisfied.localizedDescription
+        )
+        XCTAssertTrue(fixture.transport.submitted.isEmpty, "Approving past the warning must not grant an unsupported method")
+        XCTAssertTrue(fixture.router.completions.isEmpty)
     }
 
     func testUnsupportedMethodWarningCanRejectWithoutApproval() async throws {

@@ -11,16 +11,16 @@ final class WCProposalNamespaceTests: XCTestCase {
             from: data.proposal(), wallets: data.wallets, chains: data.chains,
             optionalChainIds: [data.chains[1].chainId]
         )
-        let namespace = try XCTUnwrap(namespaces["polkadot"])
-        let expected = try Set([0, 1].flatMap { wallet in
-            try [0, 1].map { chain in
-                let address = try data.address(wallet, chain: chain)
-                return data.caip(chain) + ":" + address
-            }
-        })
-        XCTAssertEqual(Set(namespace.accounts.map(\.absoluteString)), expected)
-        XCTAssertEqual(namespace.methods, ["polkadot_signMessage", "polkadot_signTransaction"])
-        XCTAssertEqual(namespace.events, ["accountsChanged", "chainChanged"])
+        XCTAssertEqual(Set(namespaces.keys), [data.caip(0), data.caip(1)], "Different grants never share one entry")
+        let grants = [("polkadot_signMessage", "accountsChanged"), ("polkadot_signTransaction", "chainChanged")]
+        for (chain, grant) in grants.enumerated() {
+            let namespace = try XCTUnwrap(namespaces[data.caip(chain)])
+            let expected = try [0, 1].map { data.caip(chain) + ":" + (try data.address($0, chain: chain)) }
+            XCTAssertEqual(Set(namespace.accounts.map(\.absoluteString)), Set(expected))
+            XCTAssertEqual(namespace.accounts.count, expected.count)
+            XCTAssertEqual(namespace.methods, [grant.0])
+            XCTAssertEqual(namespace.events, [grant.1])
+        }
     }
 
     func testNilOptionalSelectionExcludesItsAccountsMethodsAndEvents() throws {
