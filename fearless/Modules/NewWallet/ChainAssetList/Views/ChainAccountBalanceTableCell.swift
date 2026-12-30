@@ -340,7 +340,8 @@ extension ChainAccountBalanceTableCell: DeactivatableView {
 
 extension ChainAccountBalanceTableCell {
     private func controlSkeleton(for viewModel: ChainAccountBalanceCellViewModel) {
-        let trustSuffix: String
+        // Verified is the normal case and carries no label; only a token the app found by itself does.
+        let trustSuffix: String?
         func trustText(_ key: String, fallback: String) -> String {
             FWAppearance.portfolioListRestyled
                 ? PortfolioStrings.text(key, locale: viewModel.locale)
@@ -348,14 +349,16 @@ extension ChainAccountBalanceTableCell {
         }
         switch viewModel.metadataTrust.trust {
         case .verified:
-            trustSuffix = trustText("portfolio.asset.verified", fallback: "Verified")
+            trustSuffix = nil
         case .unverified:
             trustSuffix = trustText("portfolio.asset.detected", fallback: "Detected")
         case .missing:
             trustSuffix = trustText("portfolio.asset.metadata_missing", fallback: "Metadata missing")
         }
-        let subtitle = showsNetwork ? viewModel.chainAsset.chain.name : viewModel.assetName?.uppercased()
-        let chainName = [subtitle, trustSuffix.uppercased()]
+        let networkName = viewModel.chainAsset.chain.name
+        // A token without a name still needs a caption, so it falls back to its network.
+        let subtitle = showsNetwork ? networkName : viewModel.assetName?.uppercased() ?? networkName
+        let chainName = [subtitle, trustSuffix?.uppercased()]
             .compactMap { $0 }
             .joined(separator: " · ")
         let chainSymbol = viewModel.chainAsset.asset.symbolUppercased

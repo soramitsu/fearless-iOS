@@ -7,7 +7,7 @@ import SoraUI
 
 final class TokenLensViewControllerTests: XCTestCase {
     @MainActor
-    func testSingletonStaysFlatAndKeepsNetworkAndTrustLabel() throws {
+    func testSingletonStaysFlatAndShowsItsNetworkWithoutATrustLabel() throws {
         let (model, _) = try fixture(single: true)
         let output = TokenLensOutputSpy()
         let controller = ChainAssetListViewController(
@@ -32,7 +32,7 @@ final class TokenLensViewControllerTests: XCTestCase {
             pending += next.subviews
         }
         let member = try XCTUnwrap(model.tokenRows.first?.model.children.first)
-        XCTAssertTrue(labels.contains { $0.contains(member.networkName) && $0.contains("VERIFIED") })
+        XCTAssertTrue(labels.contains(member.networkName), "\(labels)")
         controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
         XCTAssertEqual(output.selectedAssets, [member.chainAsset.assetKey])
         XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), 1)
@@ -802,11 +802,11 @@ final class PortfolioListPresentationTests: XCTestCase {
                             table
                                 .cellForRow(at: IndexPath(row: 1, section: 0)) as? ChainAccountBalanceTableCell
                         )
-                        assertAsset(child, language: language)
-                        let expected = try XCTUnwrap(
+                        let childAsset = try XCTUnwrap(
                             fixture.model.tokenRows.first?.model.children.first?.chainAsset
-                                .assetKey
                         )
+                        assertAsset(child, caption: childAsset.chain.name, language: language)
+                        let expected = childAsset.assetKey
                         fixture.controller.tableView(table, didSelectRowAt: IndexPath(row: 1, section: 0))
                         fixture.controller.swipeCellDidTap(on: .receive, with: IndexPath(row: 1, section: 0))
                         XCTAssertEqual(fixture.output.selectedAssets, [expected])
@@ -820,7 +820,9 @@ final class PortfolioListPresentationTests: XCTestCase {
                             table
                                 .cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell
                         )
-                        assertAsset(child, language: language)
+                        // The section header names the network, so the row names the token.
+                        let name = try XCTUnwrap(fixture.model.networkSections.first?.rows.first?.assetName)
+                        assertAsset(child, caption: name.uppercased(), language: language)
                         let count = fixture.controller.tableView(table, numberOfRowsInSection: 0)
                         XCTAssertTrue(header.accessibilityActivate())
                         await settle(fixture.window)
@@ -918,7 +920,8 @@ final class PortfolioListPresentationTests: XCTestCase {
             R.string.localizable.walletManageAssets(preferredLanguages: ["ru"])
         )
         let cell = try XCTUnwrap(table.cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
-        assertAsset(cell, language: "ru")
+        let name = try XCTUnwrap(sections.first?.rows.first?.assetName)
+        assertAsset(cell, caption: name.uppercased(), language: "ru")
         let amount = try XCTUnwrap(labels(cell.cloudView).first { $0.text == "1,250.40" })
         XCTAssertGreaterThan(amount.font.pointSize, originalSize)
         fixture.controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
@@ -947,6 +950,28 @@ final class PortfolioListPresentationTests: XCTestCase {
             )
             cell.prepareForReuse()
         }
+    }
+
+    func testOnlyTokensTheAppFoundByItselfCarryATrustLabel() throws {
+        let cell = ChainAccountBalanceTableCell(style: .default, reuseIdentifier: nil)
+        let source = try XCTUnwrap(makeModel(language: "en", lens: .network).networkSections.first?.rows.first)
+        let network = source.chainAsset.chain.name
+        let captions: [(AssetMetadataTrust, String)] = [
+            (.verified, network),
+            (.unverified, "\(network) · DETECTED"),
+            (.missing, "\(network) · METADATA MISSING"),
+            (.verified, network)
+        ]
+        for (trust, caption) in captions {
+            cell.bind(to: offlineCell(source, language: "en", trust: trust), showsNetwork: true)
+            XCTAssertTrue(labels(cell.cloudView).contains { $0.text == caption }, "\(trust): \(caption)")
+            cell.prepareForReuse()
+        }
+        let named = offlineCell(source, language: "en", trust: .verified, assetName: "Example token")
+        cell.bind(to: named)
+        XCTAssertTrue(labels(cell.cloudView).contains { $0.text == "EXAMPLE TOKEN" })
+        cell.bind(to: offlineCell(source, language: "en", trust: .verified, assetName: .some(nil)))
+        XCTAssertTrue(labels(cell.cloudView).contains { $0.text == network }, "No name falls back to the network")
     }
 
     func testNetworkChipsHitTestingSelectionAndBoldText() async throws {
@@ -1406,14 +1431,15 @@ final class PortfolioListPresentationTests: XCTestCase {
     private func offlineCell(
         _ row: ChainAccountBalanceCellViewModel,
         language: String,
-        trust: AssetMetadataTrust? = nil
+        trust: AssetMetadataTrust? = nil,
+        assetName: String?? = nil
     ) -> ChainAccountBalanceCellViewModel {
         ChainAccountBalanceCellViewModel(
             assetContainsChainAssets: row.assetContainsChainAssets,
             chainIconViewViewModel: .init(maxImagesCount: 0, chainImages: []),
             chainAsset: row.chainAsset,
             metadataTrust: trust.map { AssetMetadataTrustInfo(trust: $0, provenance: .indexer) } ?? row.metadataTrust,
-            assetName: row.assetName,
+            assetName: assetName ?? row.assetName,
             assetInfo: row.assetInfo,
             imageViewModel: nil,
             balanceString: .normal("1,250.40"),
@@ -1428,7 +1454,7 @@ final class PortfolioListPresentationTests: XCTestCase {
         )
     }
 
-    private func assertAsset(_ cell: ChainAccountBalanceTableCell, language: String) {
+    private func assertAsset(_ cell: ChainAccountBalanceTableCell, caption: String, language: String) {
         assertLabelsFit(cell.cloudView)
         if FWAppearance.portfolioListRestyled,
            let amount = labels(cell.cloudView).first(where: { $0.text == "1,250.40" }) {
@@ -1439,10 +1465,9 @@ final class PortfolioListPresentationTests: XCTestCase {
             )
             XCTAssertFalse(amount.font.fontName.contains("Sora"))
         }
-        let expectedTrust = text("portfolio.asset.verified", language).uppercased()
         XCTAssertTrue(
-            labels(cell.cloudView).contains { $0.text?.contains(expectedTrust) == true },
-            "Missing selected-locale trust label: \(language)"
+            labels(cell.cloudView).contains { $0.text == caption },
+            "A verified token carries no trust label: \(language)"
         )
         XCTAssertEqual(
             cell.leftMenuButtons.first { $0.type == .receive }?.currentTitle,

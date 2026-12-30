@@ -1514,7 +1514,6 @@
 "recovery.startup_keep_open" = "Fearlessを開いたままにしてください。";
 
 /* Portfolio list trust and disclosure state */
-"portfolio.asset.verified" = "確認済み";
 "portfolio.asset.detected" = "検出済み";
 "portfolio.asset.metadata_missing" = "メタデータなし";
 "portfolio.asset.detected_count" = "検出された資産（%d）";

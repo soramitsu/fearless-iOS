@@ -1496,7 +1496,6 @@ pertence à rede certa";
 "ux.scan_qr" = "Ler código QR";
 
 /* Portfolio list trust and disclosure state */
-"portfolio.asset.verified" = "Verificado";
 "portfolio.asset.detected" = "Detectado";
 "portfolio.asset.metadata_missing" = "Metadados ausentes";
 "portfolio.asset.detected_count" = "Ativos detectados (%d)";
