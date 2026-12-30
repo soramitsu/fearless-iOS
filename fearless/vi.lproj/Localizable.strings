@@ -1489,7 +1489,6 @@ thuộc đúng mạng";
 "ux.scan_qr" = "Quét mã QR";
 
 /* Portfolio list trust and disclosure state */
-"portfolio.asset.verified" = "Đã xác minh";
 "portfolio.asset.detected" = "Đã phát hiện";
 "portfolio.asset.metadata_missing" = "Thiếu siêu dữ liệu";
 "portfolio.asset.detected_count" = "Tài sản được phát hiện (%d)";

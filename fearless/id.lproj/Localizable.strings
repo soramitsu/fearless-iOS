@@ -1475,7 +1475,6 @@ akan muncul di sini";
 "ux.scan_qr" = "Pindai kode QR";
 
 /* Portfolio list trust and disclosure state */
-"portfolio.asset.verified" = "Terverifikasi";
 "portfolio.asset.detected" = "Terdeteksi";
 "portfolio.asset.metadata_missing" = "Metadata tidak tersedia";
 "portfolio.asset.detected_count" = "Aset terdeteksi (%d)";

@@ -1521,7 +1521,6 @@ Euro cash";
 "recovery.startup_keep_open" = "Не закрывайте Fearless.";
 
 /* Portfolio list trust and disclosure state */
-"portfolio.asset.verified" = "Проверено";
 "portfolio.asset.detected" = "Обнаружено";
 "portfolio.asset.metadata_missing" = "Нет метаданных";
 "portfolio.asset.detected_count" = "Обнаруженные активы (%d)";
