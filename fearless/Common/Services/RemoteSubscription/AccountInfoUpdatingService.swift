@@ -23,6 +23,9 @@ final class AccountInfoUpdatingService {
     }
 
     private let stateLock = NSRecursiveLock()
+    /// Chain changes wait for `stateLock` and the registry. On the global queue every waiting change
+    /// held one of the shared threads, until none was left for the registry to answer with.
+    private let chainChangesQueue = DispatchQueue(label: "co.jp.soramitsu.accountInfo.chainChanges")
     private var selectedAccount: MetaAccountModel
     var selectedMetaAccount: MetaAccountModel {
         withStateLock { selectedAccount }
@@ -201,7 +204,7 @@ extension AccountInfoUpdatingService: AccountInfoUpdatingServiceProtocol {
             isActive = true
             lifecycleToken = UUID()
             let lifecycle = lifecycleToken
-            chainRegistry.chainsSubscribe(self, runningInQueue: .global()) { [weak self] changes in
+            chainRegistry.chainsSubscribe(self, runningInQueue: chainChangesQueue) { [weak self] changes in
                 self?.handle(changes: changes, lifecycle: lifecycle)
             }
             eventCenter.add(observer: self)

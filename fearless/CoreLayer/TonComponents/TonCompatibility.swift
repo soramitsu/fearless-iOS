@@ -39,6 +39,25 @@ extension Optional where Wrapped == SubstrateAssetType {
     }
 }
 
+extension ChainModel {
+    /// Ethereum and TON balances are written to the local account storage as JSON. Every other network
+    /// there keeps Substrate storage bytes, which need that network's runtime to be read.
+    var storesAccountInfoAsJSON: Bool {
+        isEthereum || isTonCompatibilityChain
+    }
+}
+
+extension ChainAsset {
+    /// Releases up to 4.2.7 stored the TON coin without a type. Such a row keeps working until the
+    /// next network list download replaces it.
+    var tonAssetType: TonAssetType {
+        if chainAssetType == nil, asset.isUtility {
+            return .normal
+        }
+        return chainAssetType.tonAssetType
+    }
+}
+
 extension Data {
     func tail(_ length: Int) -> Data {
         guard count > length else {

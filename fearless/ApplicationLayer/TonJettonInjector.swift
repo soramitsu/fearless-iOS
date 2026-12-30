@@ -82,12 +82,15 @@ actor TonJettonInjectorImpl: TonJettonInjector {
 
             let assetModels = Set(mergedById.values)
 
-            let updatedChainModel = tonChain
-            updatedChainModel.assets = assetModels
-            await chainModelRepository.save(models: [updatedChainModel])
+            // Saving the row starts another balance scan, which ends here again. Save only a real
+            // change, or the scans never stop. Asset equality leaves the price out.
+            if assetModels != tonChain.assets {
+                let updatedChainModel = tonChain
+                updatedChainModel.assets = assetModels
+                await chainModelRepository.save(models: [updatedChainModel])
+                logger.info("The Open Network has been updated with new assets: \(assetModels.map { $0.name })")
+            }
             eventCenter.notify(with: PricesUpdated())
-
-            logger.info("The Open Network has been updated with new assets: \(assetModels.map { $0.name })")
         } catch {
             logger.customError(error)
         }
@@ -106,18 +109,13 @@ actor TonJettonInjectorImpl: TonJettonInjector {
             let exactPrices = tonPriceData.compactMap {
                 exactPrice($0, for: tonAsset.asset)
             }
-            guard let tonPrice = exactPrices.first else {
+            guard exactPrices.isNotEmpty else {
                 return
             }
 
+            // Prices are read from this cache only. The network row stays as it is: saving it would
+            // start another balance scan, and could undo a jetton update made at the same time.
             ExactAssetPriceCache.shared.upsert(exactPrices)
-
-            let updatedTonAsset = tonAsset.asset.replacingPrice(tonPrice)
-            var jettons = Array(tonChain.assets.filter { !$0.isUtility })
-            jettons.append(updatedTonAsset)
-            let updatedChain = tonChain
-            updatedChain.assets = Set(jettons)
-            await chainModelRepository.save(models: [updatedChain])
             eventCenter.notify(with: PricesUpdated())
         } catch {
             logger.customError(error)

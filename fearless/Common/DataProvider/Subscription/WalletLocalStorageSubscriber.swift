@@ -77,8 +77,8 @@ extension WalletLocalStorageSubscriber {
             return
         }
 
-        if chainAsset.chain.isEthereum {
-            handleEthereumAccountInfo(for: accountId, chainAsset: chainAsset, item: item)
+        if chainAsset.chain.storesAccountInfoAsJSON {
+            handleJSONAccountInfo(for: accountId, chainAsset: chainAsset, item: item)
             return
         }
 
@@ -127,7 +127,7 @@ extension WalletLocalStorageSubscriber {
         )
     }
 
-    private func handleEthereumAccountInfo(
+    private func handleJSONAccountInfo(
         for accountId: AccountId,
         chainAsset: ChainAsset,
         item: AccountInfoStorageWrapper

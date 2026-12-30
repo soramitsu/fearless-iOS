@@ -61,6 +61,7 @@ enum ChainAccountViewFactory {
             chainRegistry: chainRegistry
         )
         let accountInfoRemoteService = AccountInfoRemoteServiceDefault(
+            tonRemoteBalanceFetching: TonRemoteBalanceFetchingImpl.forDetailsPage(chainRegistry: chainRegistry),
             bitcoinBalanceSync: BitcoinBalanceSync(
                 discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())
             ),

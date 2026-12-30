@@ -1,6 +1,7 @@
 import Foundation
 import TonAPI
 import BigInt
+import RobinHood
 import SSFModels
 import TonSwift
 
@@ -39,7 +40,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         let address = try Self.rawAddress(accountId, chain: chain, wallet: wallet)
 
         let chainAssets = chain.chainAssets.divide { chainAsset in
-            chainAsset.chainAssetType.tonAssetType == .normal
+            chainAsset.tonAssetType == .normal
         }
 
         guard let normal = chainAssets.slice.first else {
@@ -84,7 +85,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         let address = try Self.rawAddress(accountId, chain: chainAsset.chain, wallet: wallet)
 
         let accountInfo: AccountInfo?
-        switch chainAsset.chainAssetType.tonAssetType {
+        switch chainAsset.tonAssetType {
         case .normal:
             accountInfo = try await getAccountInfo(address: address, currency: wallet.selectedCurrency, chain: chainAsset.chain)
         case .jetton:
@@ -123,7 +124,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         wallet: MetaAccountModel
     ) async throws -> [ChainAssetKey: AccountInfo?] {
         let chainAssets = chainAssets.divide { chainAsset in
-            chainAsset.chainAssetType.tonAssetType == .normal
+            chainAsset.tonAssetType == .normal
         }
 
         guard let normal = chainAssets.slice.first else {
@@ -410,5 +411,26 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         }
         let map = Dictionary(uniqueKeysWithValues: transform)
         try repositoryWrapper.save(map: map)
+    }
+}
+
+extension TonRemoteBalanceFetchingImpl {
+    /// The reader for the token details page, which asks the network for one asset.
+    static func forDetailsPage(chainRegistry: ChainRegistryProtocol) -> TonRemoteBalanceFetchingImpl {
+        let accountInfoRepository = SubstrateRepositoryFactory(storageFacade: UserDataStorageFacade.shared)
+            .createAccountInfoStorageItemRepository()
+        return TonRemoteBalanceFetchingImpl(
+            chainRegistry: chainRegistry,
+            repositoryWrapper: BalanceRepositoryCacheWrapper(
+                logger: Logger.shared,
+                repository: accountInfoRepository,
+                operationManager: OperationManagerFacade.sharedManager
+            ),
+            jettonInjector: TonJettonInjectorImpl(
+                chainModelRepository: AsyncAnyRepository(ChainRepositoryFactory().createAsyncRepository()),
+                eventCenter: EventCenter.shared,
+                logger: Logger.shared
+            )
+        )
     }
 }
