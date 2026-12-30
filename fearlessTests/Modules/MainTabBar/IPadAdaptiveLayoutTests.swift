@@ -1398,7 +1398,7 @@ final class LargePhoneTabBarTests: XCTestCase {
             }
             XCTAssertEqual(window.traitCollection.isLargePhoneWindow, size.width == 951, "\(size)")
             let systemViews = bar.subviews.filter {
-                !($0 is TabBarBackgroundView || $0 is FWTabWellView || $0 is TabBarMiddleButton) && !$0.isHidden
+                !TabBarBackgroundView.isDrawnByApp($0) && !$0.isHidden
             }
             for view in systemViews where view.frame.width < bar.bounds.width {
                 // Older UIKit gives the first and last buttons full-width hit regions.
@@ -1418,6 +1418,83 @@ final class LargePhoneTabBarTests: XCTestCase {
             let drawn = describe(bar, in: bar)
             print("large-phone tab bar", size, window.traitCollection.isLargePhoneWindow, drawn)
         }
+    }
+
+    /// From iOS 26 the selected tab's glow lies on the item the system drew and its gold dot shows under the title, in
+    /// front of the glass; at first layout, after every tab change and in either layout direction. Large phone windows
+    /// give assistive technologies the same item frames.
+    func testEveryTabShowsItsGlowAndAClearDotOnTheSystemItem() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("The system draws its own selection from iOS 26") }
+        for (width, direction) in [
+            (CGFloat(402), UISemanticContentAttribute.forceLeftToRight), (402, .forceRightToLeft), (951, .forceLeftToRight)
+        ] {
+            let controllers = MainTabBarDestination.allCases.map { destination -> UIViewController in
+                let controller = UINavigationController(rootViewController: UIViewController())
+                controller.tabBarItem = MainTabBarViewFactory.createTabBarItem(for: destination)
+                return controller
+            }
+            let tabs = MainTabBarViewController(
+                viewControllers: controllers, presenter: AdaptiveTabsPresenterStub(),
+                localizationManager: LocalizationManager.shared, idiom: .phone
+            )
+            let window = try FearlessWindow(windowScene: liveWindowScene())
+            window.frame = CGRect(x: 0, y: 0, width: width, height: 874)
+            tabs.tabBar.semanticContentAttribute = direction
+            window.rootViewController = tabs
+            window.makeKeyAndVisible()
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+            window.layoutIfNeeded()
+            let bar = tabs.tabBar
+            let well = try XCTUnwrap(bar.subviews.compactMap { $0 as? FWTabWellView }.first)
+            for destination in [MainTabBarDestination.portfolio, .settings, .crossChain, .defi, .polkaswap, .portfolio] {
+                let name = "\(destination) \(width) \(direction.rawValue)"
+                if tabs.selectedDestination != destination { tabs.select(destination: destination) }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                XCTAssertEqual(well.alpha, destination == .polkaswap ? 0 : 1, name)
+                XCTAssertEqual(well.dotView.alpha, well.alpha, name)
+                guard destination != .polkaswap else { continue }
+                let item = try XCTUnwrap(
+                    TabBarSunlitWell.systemItemFrame(in: bar, index: destination.rawValue), name
+                )
+                XCTAssertEqual(well.center.x, item.midX, accuracy: 0.5, name)
+                XCTAssertEqual(well.center.y, item.midY, accuracy: 0.5, name)
+                let front = try XCTUnwrap(bar.subviews.firstIndex(of: well.dotView), name)
+                for (index, view) in bar.subviews.enumerated() where !TabBarBackgroundView.isDrawnByApp(view) {
+                    XCTAssertLessThan(index, front, name)
+                }
+                let dot = well.dot.convert(well.dot.bounds, to: bar)
+                XCTAssertTrue(item.contains(dot), "\(name): \(dot) outside \(item)")
+                for artwork in artwork(in: bar) where artwork.width > 2 {
+                    XCTAssertFalse(artwork.intersects(dot), "\(name): \(dot) on \(artwork)")
+                }
+                let mirrored = direction == .forceRightToLeft
+                XCTAssertEqual(item.midX < bar.bounds.midX, (destination.rawValue < 2) != mirrored, name)
+                if window.traitCollection.isLargePhoneWindow {
+                    tabs.view.setNeedsLayout()
+                    tabs.view.layoutIfNeeded()
+                    let element = try XCTUnwrap(
+                        bar.accessibilityElements?[safe: destination.rawValue] as? TabBarAccessibilityElement, name
+                    )
+                    let spoken = element.accessibilityFrameInContainerSpace
+                    XCTAssertEqual(spoken.midX, item.midX, accuracy: 0.5, name)
+                    XCTAssertEqual(spoken.width, item.width, accuracy: 0.5, name)
+                }
+            }
+        }
+    }
+
+    /// The frames of the titles and icons the system draws in the bar.
+    private func artwork(in bar: UITabBar) -> [CGRect] {
+        func visit(_ view: UIView) -> [CGRect] {
+            view.subviews.filter { !$0.isHidden && !TabBarBackgroundView.isDrawnByApp($0) }.flatMap { subview -> [CGRect] in
+                subview is UILabel || subview is UIImageView
+                    ? [subview.convert(subview.bounds, to: bar)] : visit(subview)
+            }
+        }
+        return visit(bar)
     }
 
     func testRaisedTabAndItsTouchTargetAvoidTheHingeAndRecenterWhenOpened() throws {
