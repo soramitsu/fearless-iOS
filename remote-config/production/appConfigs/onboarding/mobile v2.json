@@ -8,34 +8,34 @@
                     {
                         "title": {"text": "Take Control with a Tap", "color": ""},
                         "description": "Discover and manage your assets effortlessly from the main dashboard",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/1.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/1.png"
                     },
                     {
                         "title": {"text": "Customize Your View", "color": ""},
                         "description": "Easily hide or showcase your assets, tailoring the wallet interface to your preferences",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/2.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/2.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/3.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/3.png"
                     }
                 ],
                 "regular":[
                     {
                         "title": {"text": "Take Control with a Tap", "color": ""},
                         "description": "Discover and manage your assets effortlessly from the main dashboard",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/1.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/1.png"
                     },
                     {
                         "title": {"text": "Customize Your View", "color": ""},
                         "description": "Easily hide or showcase your assets, tailoring the wallet interface to your preferences",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/2.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/2.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/3.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/3.png"
                     }
                 ]
             }
@@ -46,46 +46,46 @@
             "en-EN": {
                 "new":[
                     {
-                        "title": {"text": "Unlock Rewards with Liquidity Pools", "color": ""},
-                        "description": "Dive into liquidity pools and unleash the potential of your assets. Earn rewards effortlessly and grow your portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/1.png"
+                        "title": {"text": "Explore Liquidity Pools", "color": ""},
+                        "description": "Open Polkaswap from the Swap button and tap Show details to see the available pools.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Effortless Liquidity Provision", "color": ""},
-                        "description": "Select your assets and input amounts with a few taps. Instantly access APY details and contribute to the pool with confidence.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/2.png"
+                        "title": {"text": "Compare Pools at a Glance", "color": ""},
+                        "description": "See each pool’s size, its current APY and the token it pays rewards in before you choose.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Monitor and Adjust Your Liquidity", "color": ""},
-                        "description": "Stay informed about your pool allocations and benefits. Seamlessly supply more or withdraw to maintain peak performance.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/3.png"
+                        "title": {"text": "Supply on Your Terms", "color": ""},
+                        "description": "Check a pool’s details, then choose how much to supply. You can add more or withdraw later.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/4.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/4.png"
                     }
                 ],
                 "regular":[
                     {
-                        "title": {"text": "Unlock Rewards with Liquidity Pools", "color": ""},
-                        "description": "Dive into liquidity pools and unleash the potential of your assets. Earn rewards effortlessly and grow your portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/1.png"
+                        "title": {"text": "Explore Liquidity Pools", "color": ""},
+                        "description": "Open Polkaswap from the Swap button and tap Show details to see the available pools.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Effortless Liquidity Provision", "color": ""},
-                        "description": "Select your assets and input amounts with a few taps. Instantly access APY details and contribute to the pool with confidence.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/2.png"
+                        "title": {"text": "Compare Pools at a Glance", "color": ""},
+                        "description": "See each pool’s size, its current APY and the token it pays rewards in before you choose.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Monitor and Adjust Your Liquidity", "color": ""},
-                        "description": "Stay informed about your pool allocations and benefits. Seamlessly supply more or withdraw to maintain peak performance.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/3.png"
+                        "title": {"text": "Supply on Your Terms", "color": ""},
+                        "description": "Check a pool’s details, then choose how much to supply. You can add more or withdraw later.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/4.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/4.png"
                     }
                 ]
             }
@@ -97,55 +97,55 @@
                 "new":[
                     {
                         "title": {"text": "Step into the World of TON", "color": ""},
-                        "description": "The Fearless Wallet now supports TON! Seamlessly manage your TON assets alongside your multi-chain portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/1.png"
+                        "description": "Manage your TON assets alongside the rest of your multi-chain portfolio.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Connect and Explore TON dApps", "color": ""},
-                        "description": "With TON Connect, effortlessly link to the growing TON ecosystem. Discover endless dApps and decentralized possibilities, right at your fingertips.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/2.png"
+                        "title": {"text": "Connect to TON dApps", "color": ""},
+                        "description": "Use TON Connect to link your wallet to apps on TON. You see which site is asking, and you approve every request.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Seamless dApp Browsing", "color": ""},
-                        "description": "Experience decentralized apps smoothly within Fearless Wallet’s integrated dApp browser—your gateway to all things DeFi on TON.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/3.png"
+                        "title": {"text": "Swap Inside Your Wallet", "color": ""},
+                        "description": "Trade tokens on Polkaswap without leaving Fearless. Check the rate, the route and the minimum you receive before you confirm.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "Full Control at Your Fingertips", "color": ""},
-                        "description": "Keep tabs on every detail with updated balances, transfers, and transaction histories for TON and JETTON. Security and transparency, all in one place.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/4.png"
+                        "description": "Keep tabs on balances, transfers and transaction history for TON, jettons and your other tokens, all in one place.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/4.png"
                     },
                     {
                         "title": {"text": "Power Up Your DeFi Journey", "color": ""},
-                        "description": "The new Fearless Wallet update is packed with essential tools and security, helping you explore DeFi securely and confidently.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/5.png"
+                        "description": "Send, receive, swap and stake across many networks. You hold your own keys, and you approve every transaction.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/5.png"
                     }
                 ],
                 "regular":[
                     {
                         "title": {"text": "Step into the World of TON", "color": ""},
-                        "description": "The Fearless Wallet now supports TON! Seamlessly manage your TON assets alongside your multi-chain portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/1.png"
+                        "description": "Manage your TON assets alongside the rest of your multi-chain portfolio.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Connect and Explore TON dApps", "color": ""},
-                        "description": "With TON Connect, effortlessly link to the growing TON ecosystem. Discover endless dApps and decentralized possibilities, right at your fingertips.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/2.png"
+                        "title": {"text": "Connect to TON dApps", "color": ""},
+                        "description": "Use TON Connect to link your wallet to apps on TON. You see which site is asking, and you approve every request.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Seamless dApp Browsing", "color": ""},
-                        "description": "Experience decentralized apps smoothly within Fearless Wallet’s integrated dApp browser—your gateway to all things DeFi on TON.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/3.png"
+                        "title": {"text": "Swap Inside Your Wallet", "color": ""},
+                        "description": "Trade tokens on Polkaswap without leaving Fearless. Check the rate, the route and the minimum you receive before you confirm.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "Full Control at Your Fingertips", "color": ""},
-                        "description": "Keep tabs on every detail with updated balances, transfers, and transaction histories for TON and JETTON. Security and transparency, all in one place.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/4.png"
+                        "description": "Keep tabs on balances, transfers and transaction history for TON, jettons and your other tokens, all in one place.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/4.png"
                     },
                     {
                         "title": {"text": "Power Up Your DeFi Journey", "color": ""},
-                        "description": "The new Fearless Wallet update is packed with essential tools and security, helping you explore DeFi securely and confidently.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/5.png"
+                        "description": "Send, receive, swap and stake across many networks. You hold your own keys, and you approve every transaction.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/5.png"
                     }
                 ]
             }
@@ -160,34 +160,34 @@
                     {
                         "title": {"text": "Take Control with a Tap", "color": ""},
                         "description": "Discover and manage your assets effortlessly from the main dashboard",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/1.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/1.png"
                     },
                     {
                         "title": {"text": "Customize Your View", "color": ""},
                         "description": "Easily hide or showcase your assets, tailoring the wallet interface to your preferences",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/2.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/2.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/3.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/3.png"
                     }
                 ],
                 "regular":[
                     {
                         "title": {"text": "Take Control with a Tap", "color": ""},
                         "description": "Discover and manage your assets effortlessly from the main dashboard",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/1.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/1.png"
                     },
                     {
                         "title": {"text": "Customize Your View", "color": ""},
                         "description": "Easily hide or showcase your assets, tailoring the wallet interface to your preferences",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/2.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/2.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2/3.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/3.png"
                     }
                 ]
             }
@@ -198,46 +198,46 @@
             "en-EN": {
                 "new":[
                     {
-                        "title": {"text": "Unlock Rewards with Liquidity Pools", "color": ""},
-                        "description": "Dive into liquidity pools and unleash the potential of your assets. Earn rewards effortlessly and grow your portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/1.png"
+                        "title": {"text": "Explore Liquidity Pools", "color": ""},
+                        "description": "Open Polkaswap from the Swap button and tap Show details to see the available pools.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Effortless Liquidity Provision", "color": ""},
-                        "description": "Select your assets and input amounts with a few taps. Instantly access APY details and contribute to the pool with confidence.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/2.png"
+                        "title": {"text": "Compare Pools at a Glance", "color": ""},
+                        "description": "See each pool’s size, its current APY and the token it pays rewards in before you choose.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Monitor and Adjust Your Liquidity", "color": ""},
-                        "description": "Stay informed about your pool allocations and benefits. Seamlessly supply more or withdraw to maintain peak performance.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/3.png"
+                        "title": {"text": "Supply on Your Terms", "color": ""},
+                        "description": "Check a pool’s details, then choose how much to supply. You can add more or withdraw later.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/4.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/4.png"
                     }
                 ],
                 "regular":[
                     {
-                        "title": {"text": "Unlock Rewards with Liquidity Pools", "color": ""},
-                        "description": "Dive into liquidity pools and unleash the potential of your assets. Earn rewards effortlessly and grow your portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/1.png"
+                        "title": {"text": "Explore Liquidity Pools", "color": ""},
+                        "description": "Open Polkaswap from the Swap button and tap Show details to see the available pools.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Effortless Liquidity Provision", "color": ""},
-                        "description": "Select your assets and input amounts with a few taps. Instantly access APY details and contribute to the pool with confidence.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/2.png"
+                        "title": {"text": "Compare Pools at a Glance", "color": ""},
+                        "description": "See each pool’s size, its current APY and the token it pays rewards in before you choose.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Monitor and Adjust Your Liquidity", "color": ""},
-                        "description": "Stay informed about your pool allocations and benefits. Seamlessly supply more or withdraw to maintain peak performance.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/3.png"
+                        "title": {"text": "Supply on Your Terms", "color": ""},
+                        "description": "Check a pool’s details, then choose how much to supply. You can add more or withdraw later.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "#StayFearless", "color": "#EE0077"},
                         "description": "With our DeFi Wallet anywhere you go",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371/4.png"
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/4.png"
                     }
                 ]
             }
@@ -249,55 +249,55 @@
                 "new":[
                     {
                         "title": {"text": "Step into the World of TON", "color": ""},
-                        "description": "The Fearless Wallet now supports TON! Seamlessly manage your TON assets alongside your multi-chain portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/1.png"
+                        "description": "Manage your TON assets alongside the rest of your multi-chain portfolio.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Connect and Explore TON dApps", "color": ""},
-                        "description": "With TON Connect, effortlessly link to the growing TON ecosystem. Discover endless dApps and decentralized possibilities, right at your fingertips.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/2.png"
+                        "title": {"text": "Connect to TON dApps", "color": ""},
+                        "description": "Use TON Connect to link your wallet to apps on TON. You see which site is asking, and you approve every request.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Seamless dApp Browsing", "color": ""},
-                        "description": "Experience decentralized apps smoothly within Fearless Wallet’s integrated dApp browser—your gateway to all things DeFi on TON.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/3.png"
+                        "title": {"text": "Swap Inside Your Wallet", "color": ""},
+                        "description": "Trade tokens on Polkaswap without leaving Fearless. Check the rate, the route and the minimum you receive before you confirm.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "Full Control at Your Fingertips", "color": ""},
-                        "description": "Keep tabs on every detail with updated balances, transfers, and transaction histories for TON and JETTON. Security and transparency, all in one place.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/4.png"
+                        "description": "Keep tabs on balances, transfers and transaction history for TON, jettons and your other tokens, all in one place.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/4.png"
                     },
                     {
                         "title": {"text": "Power Up Your DeFi Journey", "color": ""},
-                        "description": "The new Fearless Wallet update is packed with essential tools and security, helping you explore DeFi securely and confidently.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/5.png"
+                        "description": "Send, receive, swap and stake across many networks. You hold your own keys, and you approve every transaction.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/5.png"
                     }
                 ],
                 "regular":[
                     {
                         "title": {"text": "Step into the World of TON", "color": ""},
-                        "description": "The Fearless Wallet now supports TON! Seamlessly manage your TON assets alongside your multi-chain portfolio.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/1.png"
+                        "description": "Manage your TON assets alongside the rest of your multi-chain portfolio.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/1.png"
                     },
                     {
-                        "title": {"text": "Connect and Explore TON dApps", "color": ""},
-                        "description": "With TON Connect, effortlessly link to the growing TON ecosystem. Discover endless dApps and decentralized possibilities, right at your fingertips.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/2.png"
+                        "title": {"text": "Connect to TON dApps", "color": ""},
+                        "description": "Use TON Connect to link your wallet to apps on TON. You see which site is asking, and you approve every request.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/2.png"
                     },
                     {
-                        "title": {"text": "Seamless dApp Browsing", "color": ""},
-                        "description": "Experience decentralized apps smoothly within Fearless Wallet’s integrated dApp browser—your gateway to all things DeFi on TON.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/3.png"
+                        "title": {"text": "Swap Inside Your Wallet", "color": ""},
+                        "description": "Trade tokens on Polkaswap without leaving Fearless. Check the rate, the route and the minimum you receive before you confirm.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/3.png"
                     },
                     {
                         "title": {"text": "Full Control at Your Fingertips", "color": ""},
-                        "description": "Keep tabs on every detail with updated balances, transfers, and transaction histories for TON and JETTON. Security and transparency, all in one place.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/4.png"
+                        "description": "Keep tabs on balances, transfers and transaction history for TON, jettons and your other tokens, all in one place.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/4.png"
                     },
                     {
                         "title": {"text": "Power Up Your DeFi Journey", "color": ""},
-                        "description": "The new Fearless Wallet update is packed with essential tools and security, helping you explore DeFi securely and confidently.",
-                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401/5.png"
+                        "description": "Send, receive, swap and stake across many networks. You hold your own keys, and you approve every transaction.",
+                        "image": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/5.png"
                     }
                 ]
             }
