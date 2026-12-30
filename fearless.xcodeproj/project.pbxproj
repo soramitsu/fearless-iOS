@@ -814,6 +814,7 @@
 		43934291C8C22A60F5B40F15 /* HistoricalUserStoreUpgradeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A881644318C61C00C42FE5D /* HistoricalUserStoreUpgradeTests.swift */; };
 		43A0C234FD4448A9270F7467 /* PoolDepositorFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BD9125348D5848BF2274276 /* PoolDepositorFixture.swift */; };
 		43A638EDAA83403D52E037F6 /* AccountInfoSubscriptionOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51E7D0F7455EB09288D95314 /* AccountInfoSubscriptionOwnershipTests.swift */; };
+		612830B80660665CFC6ECA59 /* AccountInfoSubscriptionQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B1D8B3C0451F6F921A6257 /* AccountInfoSubscriptionQueueTests.swift */; };
 		43ABFE018D33B9B15AB11981 /* AssetHubBuilderBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0CEC840CF13F884A86772A /* AssetHubBuilderBoundaryTests.swift */; };
 		43BA6F647AE934FEB22FE7E3 /* CovDPoolInteractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84483A5B01491405B5D9430E /* CovDPoolInteractorTests.swift */; };
 		43F38318B7902CE7246A82E8 /* EraPagingMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9599BB701C1F4B83BF940151 /* EraPagingMappingTests.swift */; };
@@ -3367,6 +3368,10 @@
 		F36B3DAE71CDF56DC81AC308 /* ValidatorInfoControllerRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7177C1B2C1E501E2FF30F5A6 /* ValidatorInfoControllerRenderingTests.swift */; };
 		F38273DB7A8B139B9FD8FBE2 /* MainNftContainerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFC9C09ABBCEB6E581134E84 /* MainNftContainerViewController.swift */; };
 		F389933AA0B99692AD15A117 /* TonBalancePortfolioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDEF40093CD36B197E630630 /* TonBalancePortfolioTests.swift */; };
+		F9ACC5D7073F229EA9B39A84 /* TonBalanceScreensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B090E59B8EF22F6D05B88DA /* TonBalanceScreensTests.swift */; };
+		84B835CCB7104E6BF7CB64B6 /* TonBalanceRequestLoopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C111E75DB321647B971E2F27 /* TonBalanceRequestLoopTests.swift */; };
+		3EB750BD4ECEA292D5E782AB /* TonBalanceCatalogSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C488202924EDC940AD2847F9 /* TonBalanceCatalogSaveTests.swift */; };
+		66EDEA0DA6B355BC73FF587B /* TonBalancePublishedCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C1991DE92759EC55BD21A4C /* TonBalancePublishedCatalogTests.swift */; };
 		F3AE1D0E794D97747DF06C95 /* DiscoveryRemoteFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A90D1B49351B81687C621B1 /* DiscoveryRemoteFixture.swift */; };
 		F3D4A09C4E663DAA64AB41D1 /* asset-hub-westend-signing-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = C7FA7C979F8EE3E9F1F16A0B /* asset-hub-westend-signing-vectors.json */; };
 		F3E88A15A597C7B9B92C097B /* NetworkIssuesNotificationProtocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02C3AF74DE2F2CDBD165803 /* NetworkIssuesNotificationProtocols.swift */; };
@@ -5675,6 +5680,7 @@
 		51B95D156304694531E9C70C /* AlchemyNftTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlchemyNftTransport.swift; sourceTree = "<group>"; };
 		51D1B8C4D5697F8622269A97 /* ChainAccountIdentityContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChainAccountIdentityContractTests.swift; sourceTree = "<group>"; };
 		51E7D0F7455EB09288D95314 /* AccountInfoSubscriptionOwnershipTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountInfoSubscriptionOwnershipTests.swift; sourceTree = "<group>"; };
+		03B1D8B3C0451F6F921A6257 /* AccountInfoSubscriptionQueueTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountInfoSubscriptionQueueTests.swift; sourceTree = "<group>"; };
 		51ED303394FAC8D6A072399A /* ValidatorPresenterProbes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ValidatorPresenterProbes.swift; sourceTree = "<group>"; };
 		523339F3ED67EDEB8C5D2110 /* ClaimCrowdloanRewardsPresenter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClaimCrowdloanRewardsPresenter.swift; sourceTree = "<group>"; };
 		523DC64A5D1F7DD3449BAF03 /* AlchemyNftRepository.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlchemyNftRepository.swift; sourceTree = "<group>"; };
@@ -7562,6 +7568,10 @@
 		BD5DE50D6F6CDA1D3DC60FCD /* TonPendingIntentCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonPendingIntentCoordinator.swift; sourceTree = "<group>"; };
 		BDBA18F9930549D3530205EB /* SendPresenterStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SendPresenterStateTests.swift; sourceTree = "<group>"; };
 		BDEF40093CD36B197E630630 /* TonBalancePortfolioTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonBalancePortfolioTests.swift; sourceTree = "<group>"; };
+		6B090E59B8EF22F6D05B88DA /* TonBalanceScreensTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonBalanceScreensTests.swift; sourceTree = "<group>"; };
+		C111E75DB321647B971E2F27 /* TonBalanceRequestLoopTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonBalanceRequestLoopTests.swift; sourceTree = "<group>"; };
+		C488202924EDC940AD2847F9 /* TonBalanceCatalogSaveTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonBalanceCatalogSaveTests.swift; sourceTree = "<group>"; };
+		4C1991DE92759EC55BD21A4C /* TonBalancePublishedCatalogTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonBalancePublishedCatalogTests.swift; sourceTree = "<group>"; };
 		BE037C39DA5740B7971493AA /* PortfolioGroupHideViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/PortfolioGroupHideViewController.swift; sourceTree = SOURCE_ROOT; };
 		BE1C481BA006A194FC8A3EEF /* DemeterSnapshotRuntime.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DemeterSnapshotRuntime.swift; sourceTree = "<group>"; };
 		BE30EAC7E5996F8E615A8CC3 /* CovCABStakingFlowServicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovCABStakingFlowServicesTests.swift; sourceTree = "<group>"; };
@@ -10507,6 +10517,7 @@
 			isa = PBXGroup;
 			children = (
 				51E7D0F7455EB09288D95314 /* AccountInfoSubscriptionOwnershipTests.swift */,
+				03B1D8B3C0451F6F921A6257 /* AccountInfoSubscriptionQueueTests.swift */,
 				5D328784CC08FD5A1651E846 /* AccountInfoSubscriptionLifecycleTests.swift */,
 				43C9AF28F65428F36F343626 /* AccountInfoSubscriptionFixture.swift */,
 				A76C1C64DAE6CA4408C3EA67 /* AccountInfoSubscriptionChangeTests.swift */,
@@ -17903,6 +17914,10 @@
 				74B941787AE76CF6087AF891 /* TonBalanceModels.swift */,
 				4D7A00126662F47DAC7B6B0F /* TonBalanceNativeTests.swift */,
 				BDEF40093CD36B197E630630 /* TonBalancePortfolioTests.swift */,
+				6B090E59B8EF22F6D05B88DA /* TonBalanceScreensTests.swift */,
+				C111E75DB321647B971E2F27 /* TonBalanceRequestLoopTests.swift */,
+				C488202924EDC940AD2847F9 /* TonBalanceCatalogSaveTests.swift */,
+				4C1991DE92759EC55BD21A4C /* TonBalancePublishedCatalogTests.swift */,
 				07CCAE4F54A8FDC03ECC919B /* TonBalanceRegistry.swift */,
 				BC0DAD926CDF72350D174ACE /* TonBalanceTestCase.swift */,
 				F3FA7CC133544F4D0696E6A8 /* TonBalanceURLProtocol.swift */,
@@ -26456,6 +26471,7 @@
 				50151696AA7BF73E9AF533D2 /* SubstrateTransferServiceTests.swift in Sources */,
 				6BA222ABD097B92928895854 /* SubstrateTransferFixture.swift in Sources */,
 				43A638EDAA83403D52E037F6 /* AccountInfoSubscriptionOwnershipTests.swift in Sources */,
+				612830B80660665CFC6ECA59 /* AccountInfoSubscriptionQueueTests.swift in Sources */,
 				63CC66AD156D85C516676BC8 /* AccountInfoSubscriptionLifecycleTests.swift in Sources */,
 				1F7CF15D7621C90DBB68A08B /* AccountInfoSubscriptionFixture.swift in Sources */,
 				96019CD138179D115E04BA86 /* AccountInfoSubscriptionChangeTests.swift in Sources */,
@@ -26776,6 +26792,10 @@
 				1220CFE5A8A72F46C8BE2758 /* TonBalanceModels.swift in Sources */,
 				56F7D4875922A0E853C2AFEA /* TonBalanceNativeTests.swift in Sources */,
 				F389933AA0B99692AD15A117 /* TonBalancePortfolioTests.swift in Sources */,
+				F9ACC5D7073F229EA9B39A84 /* TonBalanceScreensTests.swift in Sources */,
+				84B835CCB7104E6BF7CB64B6 /* TonBalanceRequestLoopTests.swift in Sources */,
+				3EB750BD4ECEA292D5E782AB /* TonBalanceCatalogSaveTests.swift in Sources */,
+				66EDEA0DA6B355BC73FF587B /* TonBalancePublishedCatalogTests.swift in Sources */,
 				90FCE0B2E2ADBA011971C6B0 /* TonBalanceRegistry.swift in Sources */,
 				7370013863137FBDBD971745 /* TonBalanceTestCase.swift in Sources */,
 				9F3FE7A209DE9EE32466C0D4 /* TonBalanceURLProtocol.swift in Sources */,

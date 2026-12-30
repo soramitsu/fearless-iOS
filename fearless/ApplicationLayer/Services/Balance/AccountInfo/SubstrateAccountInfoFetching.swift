@@ -131,8 +131,8 @@ final class AccountInfoFetching: AccountInfoFetchingProtocol {
                     completionBlock(chainAsset, nil)
                     return
                 }
-                if chainAsset.chain.isEthereum {
-                    self?.handleEthereumAccountInfo(
+                if chainAsset.chain.storesAccountInfoAsJSON {
+                    self?.handleJSONAccountInfo(
                         chainAsset: chainAsset,
                         item: item, completionBlock:
                         completionBlock
@@ -270,7 +270,7 @@ private extension AccountInfoFetching {
             return ClosureOperation { [:] }
         }
 
-        if chainAsset.chain.isEthereum {
+        if chainAsset.chain.storesAccountInfoAsJSON {
             return ClosureOperation {
                 let accountInfo = try JSONDecoder().decode(AccountInfo?.self, from: accountInfoStorageWrapper.data)
 
@@ -691,7 +691,7 @@ private extension AccountInfoFetching {
         }
     }
 
-    private func handleEthereumAccountInfo(
+    private func handleJSONAccountInfo(
         chainAsset: ChainAsset,
         item: AccountInfoStorageWrapper,
         completionBlock: @escaping (ChainAsset, AccountInfo?) -> Void

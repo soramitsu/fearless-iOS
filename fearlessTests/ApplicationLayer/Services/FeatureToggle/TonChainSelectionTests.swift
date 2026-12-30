@@ -5604,25 +5604,27 @@ final class LegacyTonJettonCatalogTests: XCTestCase {
     }
 
     func testNativePriceInjectionUsesExplicitOriginalNetwork() async throws {
-        let ton = AssetModel(
-            id: "ton",
-            name: "TON",
-            symbol: "TON",
-            precision: 9,
-            isUtility: true,
-            isNative: true,
-            coingeckoPriceId: "legacy-ton-" + UUID().uuidString
-        )
-        let mainnet = makeChain(id: "-239", assets: [ton])
-        let testnet = makeChain(id: "-3", assets: [ton])
+        func ton(priceId: String) -> AssetModel {
+            AssetModel(
+                id: "ton",
+                name: "TON",
+                symbol: "TON",
+                precision: 9,
+                isUtility: true,
+                isNative: true,
+                coingeckoPriceId: priceId
+            )
+        }
+        let mainnetPriceId = "legacy-ton-" + UUID().uuidString
+        let testnetPriceId = "legacy-ton-" + UUID().uuidString
+        let mainnet = makeChain(id: "-239", assets: [ton(priceId: mainnetPriceId)])
+        let testnet = makeChain(id: "-3", assets: [ton(priceId: testnetPriceId)])
         let repository = LegacyTonCatalogRepository(models: [mainnet, testnet])
         let injector = TonJettonInjectorImpl(chainModelRepository: AsyncAnyRepository(repository), eventCenter: EventCenterProtocolStub(), logger: Logger.shared)
         let rate = PriceData(currencyId: "usd", priceId: "", price: "2.5", fiatDayChange: 1, coingeckoPriceId: nil)
         await injector.inject(tonPriceData: [rate], chainId: testnet.chainId)
-        let originalMainnet = try await repository.fetch(by: mainnet.chainId, options: RepositoryFetchOptions())
-        let updatedTestnet = try await repository.fetch(by: testnet.chainId, options: RepositoryFetchOptions())
-        XCTAssertNil(originalMainnet?.assets.first?.price)
-        XCTAssertEqual(updatedTestnet?.assets.first?.price, Decimal(string: "2.5"))
+        XCTAssertNil(ExactAssetPriceCache.shared.price(priceId: mainnetPriceId, currencyId: "usd"))
+        XCTAssertEqual(ExactAssetPriceCache.shared.price(priceId: testnetPriceId, currencyId: "usd")?.price, "2.5")
     }
 
     private func makeChain(id: String, assets: Set<AssetModel>) -> ChainModel {
