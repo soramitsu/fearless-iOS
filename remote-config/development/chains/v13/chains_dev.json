@@ -1687,6 +1687,10 @@
       "ecosystem": "substrate",
       "nodes": [
         {
+          "url": "wss://api-basilisk.n.dwellir.com",
+          "name": "Dwellir node"
+        },
+        {
           "url": "wss://rpc.basilisk.cloud",
           "name": "Basilisk node"
         }
@@ -1963,6 +1967,10 @@
       ],
       "ecosystem": "substrate",
       "nodes": [
+        {
+          "url": "wss://api-unique.n.dwellir.com",
+          "name": "Dwellir node"
+        },
         {
           "url": "wss://ws.unique.network",
           "name": "Geo Load Balancer node"
