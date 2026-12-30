@@ -74,7 +74,9 @@ Run `bash scripts/check-iroha-mobile-sdk-release-assets.sh --release-dir <dir>`
 on the complete download. The checker reads the ZIP without loading the bridge
 and reports the archive and library hashes. A mismatch with either set of
 reviewed identities fails the command. For other tags the command only checks
-distribution integrity. Use `--self-test` to exercise the checker offline.
+distribution integrity. CI adds `--unlinked`: it accepts exactly the replacement
+archive recorded in `artifact.unapprovedReplacement`, only while linkage is
+disabled, and says that it is not approved. Any other archive still fails. Use `--self-test` to exercise the checker offline.
 
 ## Package, platform, and binary-identity blockers
 

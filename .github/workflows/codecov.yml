@@ -15,8 +15,8 @@ permissions:
 
 jobs:
   build:
-    # The app uses iOS 27.1 classes, and macOS-latest still builds with Xcode 26. The suite passed 14,000 tests in
-    # December 2026: at the November rate, building and running it takes about 165 minutes.
+    # The app uses iOS 27.1 classes, and macOS-latest still builds with Xcode 26. The suite grew to 14,400 tests
+    # by December 2026: at the November rate, building and running it takes about 165 minutes.
     runs-on: xcode-27
     timeout-minutes: 240
     env:
@@ -85,7 +85,7 @@ jobs:
           bash ./scripts/audit-iroha-production-send-readiness.sh
           bash ./scripts/check-iroha-mobile-sdk-release-assets.sh --self-test
           if [[ -n "${IROHA_MOBILE_SDK_RELEASE_TAG:-}" ]]; then
-            bash ./scripts/check-iroha-mobile-sdk-release-assets.sh --download --tag "$IROHA_MOBILE_SDK_RELEASE_TAG"
+            bash ./scripts/check-iroha-mobile-sdk-release-assets.sh --download --unlinked --tag "$IROHA_MOBILE_SDK_RELEASE_TAG"
           else
             echo "IROHA_MOBILE_SDK_RELEASE_TAG is not configured; real release asset validation skipped."
           fi

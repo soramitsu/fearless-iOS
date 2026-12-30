@@ -5,7 +5,7 @@ usage() {
   cat <<'USAGE'
 Usage:
   scripts/check-iroha-mobile-sdk-release-assets.sh --release-dir <dir> [--version <version>]
-  scripts/check-iroha-mobile-sdk-release-assets.sh --download --tag <tag> [--repo <owner/repo>]
+  scripts/check-iroha-mobile-sdk-release-assets.sh --download --tag <tag> [--repo <owner/repo>] [--unlinked]
   scripts/check-iroha-mobile-sdk-release-assets.sh --self-test
 
 Validates the Apple Iroha mobile SDK release assets produced by ../iroha:
@@ -17,6 +17,9 @@ Validates the Apple Iroha mobile SDK release assets produced by ../iroha:
 The XCFramework zip must contain iOS device, iOS simulator, and macOS slices
 with libNoritoBridge.a, headers, and module maps. The reviewed tag must also
 match the pinned archive, slice digests, and tagged Swift loader identities.
+
+--unlinked also accepts the one replacement archive recorded as unapproved, and
+only while the config keeps the SDK unlinked. Any other archive still fails.
 USAGE
 }
 
@@ -25,6 +28,7 @@ RELEASE_DIR=""
 VERSION=""
 DOWNLOAD=0
 SELF_TEST=0
+UNLINKED=()
 REPO="${IROHA_MOBILE_SDK_RELEASE_REPO:-hyperledger/iroha}"
 TAG="${IROHA_MOBILE_SDK_RELEASE_TAG:-}"
 
@@ -60,6 +64,9 @@ while [[ $# -gt 0 ]]; do
       ;;
     --repo=*)
       REPO="${1#*=}"
+      ;;
+    --unlinked)
+      UNLINKED=(--unlinked)
       ;;
     --self-test)
       SELF_TEST=1
@@ -126,7 +133,7 @@ validate_release_dir() {
     VERSION="$(infer_version "$RELEASE_DIR")"
   fi
 
-  python3 -IB "$SCRIPT_DIR/verify-iroha-mobile-sdk-assets.py" "$RELEASE_DIR" "$VERSION"
+  python3 -IB "$SCRIPT_DIR/verify-iroha-mobile-sdk-assets.py" "$RELEASE_DIR" "$VERSION" ${UNLINKED[@]+"${UNLINKED[@]}"}
 }
 
 run_self_test() {

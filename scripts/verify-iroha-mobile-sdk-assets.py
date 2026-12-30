@@ -156,10 +156,26 @@ def review(directory, version, config):
             "identityMismatches": mismatches}
 
 
+def is_recorded_replacement(result, size, config):
+    """Whether this is exactly the replaced archive on record, while the app may not link any of it."""
+    record = config["artifact"].get("unapprovedReplacement")
+    return bool(record and result["matchesReviewedTag"]
+                and config["releaseEnabled"] is False
+                and config["integrationAssessment"]["sdkLinkageApproved"] is False
+                and (record["sha256"], record["bytes"]) == (result["archiveSHA256"], size)
+                and record["publishedSliceSha256"] == result["libraries"])
+
+
 def main():
     try:
+        require(sys.argv[3:] in ([], ["--unlinked"]), "unexpected option")
         result = review(Path(sys.argv[1]), sys.argv[2], load(CONFIG))
         print(json.dumps(result, sort_keys=True))
+        size = (Path(sys.argv[1]) / f"NoritoBridge-{sys.argv[2]}.xcframework.zip").stat().st_size
+        if sys.argv[3:] and result["identityMismatches"] and is_recorded_replacement(result, size, load(CONFIG)):
+            print("[iroha-sdk-assets] NOT APPROVED: the release still serves the recorded replacement archive. "
+                  "The app does not link it, and it must not be linked.")
+            return
         require(not result["identityMismatches"], "reviewed release identity mismatch: " +
                 ", ".join(result["identityMismatches"]))
         print("[iroha-sdk-assets] Package integrity verified. SDK linkage requires independent review.")
