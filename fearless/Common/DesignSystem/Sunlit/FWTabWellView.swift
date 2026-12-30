@@ -4,13 +4,25 @@ import UIKit
 /// spring). An inset rounded well in a soft pink glow, with a small gold dot (kit v3 design pass); touches pass
 /// through to the tab. Where the system draws its own selection the well hides and the glow and dot remain.
 final class FWTabWellView: UIView {
+    /// Holds the dot on the well's centre. The system's glass blurs what lies beneath it, so there the tab bar puts
+    /// this view in front of the glass, and it moves with the well.
+    final class DotView: UIView {}
+
     static let size = CGSize(width: 56, height: 46)
     let well: FWNeuView
+    let dotView = DotView()
     let dot = UIView()
     let glow = CAGradientLayer()
     private let effects: FWEffects
 
-    /// The system draws the selection (iOS 26 and later): the dot sits inside the top of its pill.
+    /// The height of the system's own selection, which shares this view's centre (iOS 26 and later).
+    var systemSelectionHeight: CGFloat = 54 {
+        didSet {
+            if systemSelectionHeight != oldValue { setNeedsLayout() }
+        }
+    }
+
+    /// The system draws the selection (iOS 26 and later): the dot sits inside the bottom of its pill, under the title.
     var systemDrawsSelection = false {
         didSet {
             well.isHidden = systemDrawsSelection
@@ -41,7 +53,11 @@ final class FWTabWellView: UIView {
         dot.layer.shadowRadius = 4
         dot.layer.shadowOffset = .zero
         dot.isUserInteractionEnabled = false
-        addSubview(dot)
+        dotView.isUserInteractionEnabled = false
+        dotView.isAccessibilityElement = false
+        dotView.addSubview(dot)
+        dotView.frame = bounds
+        addSubview(dotView)
     }
 
     @available(*, unavailable)
@@ -57,7 +73,7 @@ final class FWTabWellView: UIView {
         glow.frame = bounds.insetBy(dx: -bounds.width * 0.45, dy: -bounds.height * 0.55)
         CATransaction.commit()
         let dotSide: CGFloat = 5
-        let dotY = systemDrawsSelection ? bounds.minY + 3 : bounds.maxY + 2
+        let dotY = systemDrawsSelection ? bounds.midY + systemSelectionHeight / 2 - dotSide - 1 : bounds.maxY + 2
         dot.frame = CGRect(x: bounds.midX - dotSide / 2, y: dotY, width: dotSide, height: dotSide)
         dot.layer.cornerRadius = dotSide / 2
         dot.layer.shadowPath = UIBezierPath(ovalIn: dot.bounds).cgPath
@@ -68,8 +84,7 @@ final class FWTabWellView: UIView {
         let style = FWMotionPolicy.current(effects: effects).style(for: .tabChange)
         let alpha: CGFloat = visible ? 1 : 0
         guard animated, style.animates, self.alpha > 0 || visible else {
-            self.center = center
-            self.alpha = alpha
+            place(at: center, alpha: alpha)
             return
         }
         switch style {
@@ -78,19 +93,33 @@ final class FWTabWellView: UIView {
                 withDuration: duration, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.4,
                 options: [.beginFromCurrentState, .allowUserInteraction]
             ) {
-                self.center = center
-                self.alpha = alpha
+                self.place(at: center, alpha: alpha)
             }
         case let .crossfade(duration):
             UIView.animate(withDuration: duration / 2, delay: 0, options: [.beginFromCurrentState]) {
-                self.alpha = 0
+                self.place(at: self.center, alpha: 0)
             } completion: { _ in
-                self.center = center
-                UIView.animate(withDuration: duration / 2) { self.alpha = alpha }
+                self.place(at: center, alpha: 0)
+                UIView.animate(withDuration: duration / 2) { self.place(at: center, alpha: alpha) }
             }
         case .none:
-            self.center = center
-            self.alpha = alpha
+            place(at: center, alpha: alpha)
+        }
+    }
+
+    /// Puts the dot in front of everything in `container`, the view this well is in.
+    func raiseDot(in container: UIView) {
+        container.addSubview(dotView)
+        dotView.center = center
+        dotView.alpha = alpha
+    }
+
+    private func place(at center: CGPoint, alpha: CGFloat) {
+        self.center = center
+        self.alpha = alpha
+        if dotView.superview !== self {
+            dotView.center = center
+            dotView.alpha = alpha
         }
     }
 }

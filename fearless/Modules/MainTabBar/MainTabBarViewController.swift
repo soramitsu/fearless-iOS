@@ -308,7 +308,7 @@ final class MainTabBarViewController: UITabBarController {
             element.accessibilityLabel = destination.title
             element.accessibilityTraits = selectedIndex == destination.rawValue ? [.button, .selected] : .button
             if view.traitCollection.isLargePhoneWindow,
-               let frame = TabBarSunlitWell.systemItemFrame(in: tabBar, title: destination.title) {
+               let frame = TabBarSunlitWell.systemItemFrame(in: tabBar, index: destination.rawValue) {
                 element.accessibilityFrameInContainerSpace = frame
                 continue
             }
