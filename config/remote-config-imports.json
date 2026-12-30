@@ -160,7 +160,7 @@
       "commit": "f2ed4ccf1d3a6376b60ebd69d823a3f7748ddc4b",
       "sourcePath": "chains/v13/chains_dev.json",
       "upstreamSha256": "5726b01a5364d955e250939c71082c03f97da0dc9512ac9d120c6a2085173d05",
-      "ownedSha256": "8b347bb9344e546965acbb1f8d046f36f6f6e132399353320b605c53eafb9a33"
+      "ownedSha256": "ed386f5692c632f4b3fb45edf3450adaf846be71c7c0b9648fe126e8143a4874"
     },
     {
       "path": "development/chains/v9/chains_dev.json",
@@ -3424,7 +3424,7 @@
       "commit": "ca1c2655ff541ae5942d820423962d34fd29d7f9",
       "sourcePath": "chains/v13/chains.json",
       "upstreamSha256": "79a583f08f71139a31e00c825c746891cef50c04aa81318aaa492807757b9cec",
-      "ownedSha256": "d51e2aa1d4bebb6f3bf90b8b93935a293784614fee8ff34e1fcb0d3c7964f640"
+      "ownedSha256": "a66b22e9042541a3831f6baba9e2da6161cce8eec7abc628bf65e034f0515651"
     },
     {
       "path": "production/chains/v2/chains.json",
@@ -7763,6 +7763,15 @@
       ],
       "changes": [
         "Add verified public WebSocket backups for Aleph Zero, Enjin Matrixchain, Canary Matrixchain, Avail Turing and AvN, plus Analog Timechain in production. On 2026-12-12 each returned the correct genesis, metadata and recent finalized blocks and accepted a finalized-head subscription. Remove the blocked SORA ws.mof.sora.org entry. Prefer Acala Foundation 3 and Karura Dwellir after repeated live tests found that other nodes sometimes acknowledged but did not deliver finalized heads."
+      ]
+    },
+    {
+      "files": [
+        "remote-config/production/chains/v13/chains.json",
+        "remote-config/development/chains/v13/chains_dev.json"
+      ],
+      "changes": [
+        "Put Dwellir's keyed hosts first for Basilisk (wss://api-basilisk.n.dwellir.com) and UNIQUE (wss://api-unique.n.dwellir.com), and keep the projects' own nodes as fallbacks. On 2026-12-30 every public node of both networks was down (HTTP 502 and 521) while both chains kept producing blocks. Both Dwellir hosts returned the network's genesis hash, metadata and a finalized block less than 20 seconds old, and accepted a finalized-head subscription. The 2026-11-19 check removed these hosts by mistake: it requested //<key> instead of /<key> and got HTTP 403. Unique Network has announced that its chain shuts down on 2027-01-26; disable UNIQUE after that date."
       ]
     }
   ]
