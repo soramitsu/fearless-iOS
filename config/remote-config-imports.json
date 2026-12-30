@@ -51,6 +51,38 @@
       "ownedSha256": "8baa3c0827335e824b2412c60bc937dfbe0ad593b2908071f31909eece7df2b0"
     },
     {
+      "path": "development/appConfigs/onboarding/mob_v371_yatagarasu/1.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/1.png",
+      "upstreamSha256": "52fa088f50aa37c458a9f1e09bf802f6b048316631762e54966ff473be0ba4f9",
+      "ownedSha256": "52fa088f50aa37c458a9f1e09bf802f6b048316631762e54966ff473be0ba4f9"
+    },
+    {
+      "path": "development/appConfigs/onboarding/mob_v371_yatagarasu/2.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/2.png",
+      "upstreamSha256": "677badbf9e3a647e2b75f44620308fa48d237b49a6b06a02321df4b874393b63",
+      "ownedSha256": "677badbf9e3a647e2b75f44620308fa48d237b49a6b06a02321df4b874393b63"
+    },
+    {
+      "path": "development/appConfigs/onboarding/mob_v371_yatagarasu/3.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/3.png",
+      "upstreamSha256": "9550ef4772a3f3b8b7c39fb4f760b49dae96e371e9d5d6fb32b58269d8f33e20",
+      "ownedSha256": "9550ef4772a3f3b8b7c39fb4f760b49dae96e371e9d5d6fb32b58269d8f33e20"
+    },
+    {
+      "path": "development/appConfigs/onboarding/mob_v371_yatagarasu/4.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v371_yatagarasu/4.png",
+      "upstreamSha256": "8aaa7bea12cae594d60733fc7b43f14cce529024e41e7f873225a4f3d04b84fc",
+      "ownedSha256": "8aaa7bea12cae594d60733fc7b43f14cce529024e41e7f873225a4f3d04b84fc"
+    },
+    {
       "path": "development/appConfigs/onboarding/mob_v401/1.png",
       "repository": "soramitsu/shared-features-utils",
       "commit": "f2ed4ccf1d3a6376b60ebd69d823a3f7748ddc4b",
@@ -91,12 +123,52 @@
       "ownedSha256": "705821b4d83f20c886f7852ebfde0c222be36b92425d71705544f9ba854d2c72"
     },
     {
+      "path": "development/appConfigs/onboarding/mob_v401_yatagarasu/1.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v401_yatagarasu/1.png",
+      "upstreamSha256": "f1218dd19d95d07bef476044591695076ae780a2a9761e9b348ee10846fadecd",
+      "ownedSha256": "f1218dd19d95d07bef476044591695076ae780a2a9761e9b348ee10846fadecd"
+    },
+    {
+      "path": "development/appConfigs/onboarding/mob_v401_yatagarasu/2.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v401_yatagarasu/2.png",
+      "upstreamSha256": "295e330b146346f9dd47a8f404444324f68e65e37be51425146118ce30c6cfce",
+      "ownedSha256": "295e330b146346f9dd47a8f404444324f68e65e37be51425146118ce30c6cfce"
+    },
+    {
+      "path": "development/appConfigs/onboarding/mob_v401_yatagarasu/3.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v401_yatagarasu/3.png",
+      "upstreamSha256": "e58d16b9be0b0a0f8a799a8e327a4fdb98c2809c4ae5825934b56608c2b796ef",
+      "ownedSha256": "e58d16b9be0b0a0f8a799a8e327a4fdb98c2809c4ae5825934b56608c2b796ef"
+    },
+    {
+      "path": "development/appConfigs/onboarding/mob_v401_yatagarasu/4.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v401_yatagarasu/4.png",
+      "upstreamSha256": "2a083646e35f009bba7ab8b94c79006a6dd8576030cf61246499fd6bad6ade1b",
+      "ownedSha256": "2a083646e35f009bba7ab8b94c79006a6dd8576030cf61246499fd6bad6ade1b"
+    },
+    {
+      "path": "development/appConfigs/onboarding/mob_v401_yatagarasu/5.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/mob_v401_yatagarasu/5.png",
+      "upstreamSha256": "b0c5665d8764872b98195c0aaa19a096b6a1e90374016b6d5324d9b559bd69ac",
+      "ownedSha256": "b0c5665d8764872b98195c0aaa19a096b6a1e90374016b6d5324d9b559bd69ac"
+    },
+    {
       "path": "development/appConfigs/onboarding/mobile v2.json",
       "repository": "soramitsu/shared-features-utils",
       "commit": "f2ed4ccf1d3a6376b60ebd69d823a3f7748ddc4b",
       "sourcePath": "appConfigs/onboarding/mobile v2.json",
       "upstreamSha256": "7d32455fa8106c9727fef27f4c47f84bbc43b8b72cc313676303a9368fbec7db",
-      "ownedSha256": "46f4abeb1ed271758c8ee6dc9ffdb4b8a23508d49c4e07040d6492763f343727"
+      "ownedSha256": "02a450cf3182176bdf2a6a77fb1792893c886aa947fb8cfd960105b1bc0ad870"
     },
     {
       "path": "development/appConfigs/onboarding/screensMobile_v2/1.png",
@@ -129,6 +201,30 @@
       "sourcePath": "appConfigs/onboarding/screensMobile_v2/background.png",
       "upstreamSha256": "8baa3c0827335e824b2412c60bc937dfbe0ad593b2908071f31909eece7df2b0",
       "ownedSha256": "8baa3c0827335e824b2412c60bc937dfbe0ad593b2908071f31909eece7df2b0"
+    },
+    {
+      "path": "development/appConfigs/onboarding/screensMobile_v2_yatagarasu/1.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/1.png",
+      "upstreamSha256": "9c225b34e54b78fd4259788e8119dfa1cb9c662c25d2a1115c7c23f036f01182",
+      "ownedSha256": "9c225b34e54b78fd4259788e8119dfa1cb9c662c25d2a1115c7c23f036f01182"
+    },
+    {
+      "path": "development/appConfigs/onboarding/screensMobile_v2_yatagarasu/2.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/2.png",
+      "upstreamSha256": "2a7ff3abb55463ef707c714a11e9f748e499a2528f80383aa84d472777af83f9",
+      "ownedSha256": "2a7ff3abb55463ef707c714a11e9f748e499a2528f80383aa84d472777af83f9"
+    },
+    {
+      "path": "development/appConfigs/onboarding/screensMobile_v2_yatagarasu/3.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/development/appConfigs/onboarding/screensMobile_v2_yatagarasu/3.png",
+      "upstreamSha256": "8aaa7bea12cae594d60733fc7b43f14cce529024e41e7f873225a4f3d04b84fc",
+      "ownedSha256": "8aaa7bea12cae594d60733fc7b43f14cce529024e41e7f873225a4f3d04b84fc"
     },
     {
       "path": "development/appVersionSupport/ios_app_support.json",
@@ -3387,12 +3483,52 @@
       "ownedSha256": "705821b4d83f20c886f7852ebfde0c222be36b92425d71705544f9ba854d2c72"
     },
     {
+      "path": "production/appConfigs/onboarding/mob_v401_yatagarasu/1.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/1.png",
+      "upstreamSha256": "f1218dd19d95d07bef476044591695076ae780a2a9761e9b348ee10846fadecd",
+      "ownedSha256": "f1218dd19d95d07bef476044591695076ae780a2a9761e9b348ee10846fadecd"
+    },
+    {
+      "path": "production/appConfigs/onboarding/mob_v401_yatagarasu/2.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/2.png",
+      "upstreamSha256": "295e330b146346f9dd47a8f404444324f68e65e37be51425146118ce30c6cfce",
+      "ownedSha256": "295e330b146346f9dd47a8f404444324f68e65e37be51425146118ce30c6cfce"
+    },
+    {
+      "path": "production/appConfigs/onboarding/mob_v401_yatagarasu/3.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/3.png",
+      "upstreamSha256": "e58d16b9be0b0a0f8a799a8e327a4fdb98c2809c4ae5825934b56608c2b796ef",
+      "ownedSha256": "e58d16b9be0b0a0f8a799a8e327a4fdb98c2809c4ae5825934b56608c2b796ef"
+    },
+    {
+      "path": "production/appConfigs/onboarding/mob_v401_yatagarasu/4.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/4.png",
+      "upstreamSha256": "2a083646e35f009bba7ab8b94c79006a6dd8576030cf61246499fd6bad6ade1b",
+      "ownedSha256": "2a083646e35f009bba7ab8b94c79006a6dd8576030cf61246499fd6bad6ade1b"
+    },
+    {
+      "path": "production/appConfigs/onboarding/mob_v401_yatagarasu/5.png",
+      "repository": "soramitsu/fearless-iOS",
+      "commit": "c60ce551b8382c1f7c4101d470660b0c947ebf66",
+      "sourcePath": "remote-config/production/appConfigs/onboarding/mob_v401_yatagarasu/5.png",
+      "upstreamSha256": "b0c5665d8764872b98195c0aaa19a096b6a1e90374016b6d5324d9b559bd69ac",
+      "ownedSha256": "b0c5665d8764872b98195c0aaa19a096b6a1e90374016b6d5324d9b559bd69ac"
+    },
+    {
       "path": "production/appConfigs/onboarding/mobile v2.json",
       "repository": "soramitsu/shared-features-utils",
       "commit": "ca1c2655ff541ae5942d820423962d34fd29d7f9",
       "sourcePath": "appConfigs/onboarding/mobile v2.json",
       "upstreamSha256": "494c40667ff487c2e2dc1611870152b205eca1c5fc81826f26217b4e11a92604",
-      "ownedSha256": "c40b075b2b3ea6dca61403db33f5c058d34921f90fefdf58a1d9c78326df9603"
+      "ownedSha256": "95c06f566461ab0674eb1677c85999762ae5a33dfef4d1d6192dcc97f424e00e"
     },
     {
       "path": "production/appVersionSupport/ios_app_support.json",
@@ -7719,6 +7855,15 @@
       ],
       "changes": [
         "Use the SORA v2 Hashi ERC-20 contract 0x1D03EbBd6bE00B805702dDe42313dcF44aC1a6Eb for Ethereum mainnet XOR. SORA announced the contract at https://t.me/sora_announcements/1452. The bridge registered it in Ethereum transaction 0xe6f241e0ef2355c5c6906e54d6e71f6e0215bbb0d6115d8b223f71ad94ebe2fd."
+      ]
+    },
+    {
+      "files": [
+        "remote-config/development/appConfigs/onboarding/mobile v2.json",
+        "remote-config/production/appConfigs/onboarding/mobile v2.json"
+      ],
+      "changes": [
+        "Show the onboarding stories in the Yatagarasu brand: numbered pictures move to the new *_yatagarasu folders and the stale texts are reworded; minVersion values, page order and the old pictures stay as they were"
       ]
     }
   ]
