@@ -234,21 +234,52 @@ final class SolanaBalanceSync {
     }
 }
 
-/// Reads SOL and SPL token balances straight from Solana JSON-RPC (`getBalance` and
-/// `getTokenAccountsByOwner` for the SPL Token and Token-2022 programs) through the failover
-/// node list. Mainnet balances never depend on the SORA indexer, which serves testnet.
+/// Reads SOL and SPL token balances straight from Solana JSON-RPC (`getBalance`, and the token
+/// accounts that `SolanaTokenListing` finds) through the failover node list. Mainnet balances
+/// never depend on the SORA indexer, which serves testnet.
 final class SolanaRpcBalanceSync {
     /// Solana mainnet over the public nodes (and the build's provider, if it has one).
     static let mainnet: SolanaRpcBalanceSync? = SolanaFailoverRpcClient.mainnet.map {
-        SolanaRpcBalanceSync(rpcClient: $0)
+        SolanaRpcBalanceSync(rpcClient: $0, listing: .mainnet)
     }
 
     private let rpcClient: SolanaRpcClientProtocol
+    private let listing: SolanaTokenListing
     private let now: () -> Date
 
-    init(rpcClient: SolanaRpcClientProtocol, now: @escaping () -> Date = Date.init) {
+    /// By default the nodes alone list the token accounts.
+    init(
+        rpcClient: SolanaRpcClientProtocol,
+        listing: SolanaTokenListing = SolanaTokenListing(),
+        now: @escaping () -> Date = Date.init
+    ) {
         self.rpcClient = rpcClient
+        self.listing = listing
         self.now = now
+    }
+
+    /// SOL alone, which needs nothing from the token accounts.
+    func nativeBalance(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork
+    ) async throws -> UniversalWalletIndexedAssetBalance {
+        guard try SolanaRpcRoutes.normalizePublicKey(wallet) == wallet else {
+            throw SolanaBalanceSyncError.walletMismatch
+        }
+        let rpcClient = try rpcClient.bound(toGenesisHash: network.genesisHash)
+        let lamports = try await rpcClient.balance(address: wallet, commitment: .confirmed, rpcURL: nil)
+        return try Self.native(lamports, network: network, syncedAtMillis: Int64(now().timeIntervalSince1970 * 1000))
+    }
+
+    /// What a payment of `mint` can spend. While nobody lists the wallet's accounts, the accounts of that token whose
+    /// addresses are known still are read, so a token the wallet holds can be sent; the result then says that others
+    /// may exist (`tokenBalancesUnavailable`).
+    func balances(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork,
+        mint: String
+    ) async throws -> SolanaBalanceSyncResult {
+        try await read(wallet: wallet, network: network, rpcURL: nil, purpose: .payment(mint: mint))
     }
 
     /// `rpcURL` names the node to start with; nil starts at the top of the client's list.
@@ -258,26 +289,33 @@ final class SolanaRpcBalanceSync {
         network: UniversalWalletRegistry.SolanaNetwork,
         rpcURL: String? = nil
     ) async throws -> SolanaBalanceSyncResult {
-        try await read(wallet: wallet, network: network, rpcURL: rpcURL, tokensRequired: true)
+        try await read(wallet: wallet, network: network, rpcURL: rpcURL, purpose: .everything)
     }
 
     /// The portfolio's read. SOL does not wait on the token accounts: some public nodes serve
-    /// `getBalance` but refuse `getTokenAccountsByOwner`. When the token accounts cannot be
-    /// read, the result carries SOL only and says so (`tokenBalancesUnavailable`); it never
-    /// reports "no tokens", so the caller keeps the token balances it last knew.
+    /// `getBalance` but refuse `getTokenAccountsByOwner`. When nobody lists the token accounts,
+    /// the result says so (`tokenBalancesUnavailable`) and carries SOL and the amounts found in
+    /// accounts whose addresses are known. It never reports "no tokens", so the caller keeps the
+    /// other token balances it last knew.
     func portfolioBalances(
         wallet: String,
         network: UniversalWalletRegistry.SolanaNetwork,
         rpcURL: String?
     ) async throws -> SolanaBalanceSyncResult {
-        try await read(wallet: wallet, network: network, rpcURL: rpcURL, tokensRequired: false)
+        try await read(wallet: wallet, network: network, rpcURL: rpcURL, purpose: .portfolio)
+    }
+
+    private enum Purpose: Equatable {
+        case everything
+        case portfolio
+        case payment(mint: String)
     }
 
     private func read(
         wallet: String,
         network: UniversalWalletRegistry.SolanaNetwork,
         rpcURL: String?,
-        tokensRequired: Bool
+        purpose: Purpose
     ) async throws -> SolanaBalanceSyncResult {
         let normalizedWallet = try SolanaRpcRoutes.normalizePublicKey(wallet)
         guard normalizedWallet == wallet else {
@@ -287,41 +325,44 @@ final class SolanaRpcBalanceSync {
         let rpcClient = try rpcClient.bound(toGenesisHash: network.genesisHash)
         let lamports = try await rpcClient.balance(address: wallet, commitment: .confirmed, rpcURL: rpcURL)
         var tokenAccounts: [SolanaParsedTokenAccount] = []
+        var readMints: Set<String>?
         var tokenBalancesUnavailable = false
         do {
-            for program in Self.tokenPrograms {
-                tokenAccounts += try await rpcClient.tokenAccountsByOwner(
-                    owner: wallet,
-                    programId: program.programAddress,
-                    commitment: .confirmed,
-                    rpcURL: rpcURL
-                )
+            let holdings = try await listing.holdings(
+                owner: wallet, network: network, client: rpcClient, rpcURL: rpcURL
+            )
+            tokenAccounts = holdings.accounts
+            readMints = holdings.readMints
+            if case let .payment(mint) = purpose, let read = holdings.readMints, !read.contains(mint) {
+                // The list may leave this token out: look where the wallet would hold it.
+                let found = try await listing.knownHoldings(
+                    owner: wallet, network: network, mint: mint, client: rpcClient, rpcURL: rpcURL
+                ).filter { $0.amount != "0" }
+                tokenAccounts += found
+                tokenBalancesUnavailable = found.isEmpty
             }
         } catch {
-            // A partial list would read as zero for the program that failed: all or nothing.
-            if tokensRequired || error is CancellationError {
+            if purpose == .everything || error is CancellationError {
                 throw error
             }
-            tokenAccounts = []
+            var mint: String?
+            if case let .payment(paid) = purpose { mint = paid }
+            do {
+                // Only what was found counts: an account that is missing or empty says nothing about the token's others.
+                tokenAccounts = try await listing.knownHoldings(
+                    owner: wallet, network: network, mint: mint, client: rpcClient, rpcURL: rpcURL
+                ).filter { $0.amount != "0" }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                tokenAccounts = []
+            }
+            if mint != nil, tokenAccounts.isEmpty { throw error }
             tokenBalancesUnavailable = true
         }
 
         let syncedAtMillis = Int64(now().timeIntervalSince1970 * 1000)
-        let native = UniversalWalletIndexedAssetBalance(
-            accountId: network.id,
-            ecosystem: .solana,
-            chainId: network.chainId,
-            assetId: network.nativeAsset.id,
-            amount: String(lamports),
-            decimals: network.nativeAsset.decimals,
-            isNative: true,
-            symbol: network.nativeAsset.symbol,
-            name: network.name,
-            syncedAtMillis: syncedAtMillis
-        )
-        guard native.validationErrors().isEmpty else {
-            throw SolanaBalanceSyncError.invalidNativeBalance
-        }
+        let native = try Self.native(lamports, network: network, syncedAtMillis: syncedAtMillis)
 
         let tokens = tokenAccounts.compactMap { account -> UniversalWalletIndexedAssetBalance? in
             // Wrapped SOL is SOL the wallet already counts natively once unwrapped; an account
@@ -359,11 +400,33 @@ final class SolanaRpcBalanceSync {
             tokenBalances: tokens,
             balances: [native] + tokens,
             tokenBalancesUnavailable: tokenBalancesUnavailable,
+            readTokenMints: readMints,
             frozenTokenAccounts: Set(tokenAccounts.filter { $0.state == "frozen" }.map(\.address))
         )
     }
 
-    private static let tokenPrograms: [SolanaTokenProgram] = [.splToken, .token2022]
+    private static func native(
+        _ lamports: Int64,
+        network: UniversalWalletRegistry.SolanaNetwork,
+        syncedAtMillis: Int64
+    ) throws -> UniversalWalletIndexedAssetBalance {
+        let native = UniversalWalletIndexedAssetBalance(
+            accountId: network.id,
+            ecosystem: .solana,
+            chainId: network.chainId,
+            assetId: network.nativeAsset.id,
+            amount: String(lamports),
+            decimals: network.nativeAsset.decimals,
+            isNative: true,
+            symbol: network.nativeAsset.symbol,
+            name: network.name,
+            syncedAtMillis: syncedAtMillis
+        )
+        guard native.validationErrors().isEmpty else {
+            throw SolanaBalanceSyncError.invalidNativeBalance
+        }
+        return native
+    }
 
     /// The names the SORA indexer contract used, which the rest of the wallet already checks.
     private static func programName(_ programId: String) -> String? {
@@ -394,9 +457,13 @@ struct SolanaBalanceSyncResult: Equatable {
     let nativeBalance: UniversalWalletIndexedAssetBalance
     let tokenBalances: [UniversalWalletIndexedAssetBalance]
     let balances: [UniversalWalletIndexedAssetBalance]
-    /// The token accounts could not be read: `tokenBalances` is empty because nothing is
-    /// known, not because the wallet holds no tokens.
+    /// Nobody listed the token accounts: `tokenBalances` holds at most the tokens found in
+    /// accounts whose addresses are known. The wallet may hold others.
     var tokenBalancesUnavailable = false
+    /// The mints that were read, when the list of token accounts may leave others out; nil when
+    /// it leaves none out. A token that is neither here nor in `tokenBalances` keeps its last
+    /// known balance.
+    var readTokenMints: Set<String>?
     var frozenTokenAccounts: Set<String> = []
 }
 

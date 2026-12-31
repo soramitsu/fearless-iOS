@@ -1360,6 +1360,8 @@ akan muncul di sini";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Saldo tersimpan di beberapa akun token";
 "solana.transfer.token_balance_split.message" = "Pembayaran ini memerlukan lebih dari 16 akun token. Coba jumlah yang lebih kecil. Tidak ada yang dikirim.";
+"solana.transfer.token_accounts_unreadable.title" = "Akun token belum bisa diperiksa";
+"solana.transfer.token_accounts_unreadable.message" = "Jumlah ini tersebar di banyak akun token, dan tidak ada node yang bisa membacanya sekaligus yang sedang merespons. Coba jumlah yang lebih kecil atau coba lagi nanti. Tidak ada yang dikirim.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Akses data tersimpan";
@@ -1538,6 +1540,24 @@ akan muncul di sini";
 "solana.transfer.insufficient_token.message" = "Dompet ini tidak menyimpan token ini sebanyak itu dalam satu akun. Kurangi jumlahnya lalu coba lagi. Tidak ada yang dikirim.";
 "solana.transfer.token_program_unsupported.title" = "Token ini belum bisa dikirim";
 "solana.transfer.token_program_unsupported.message" = "Kami tidak dapat memverifikasi transfer SPL standar atau Token-2022 tanpa ekstensi. Tidak ada token yang dikirim.";
+"solana.transfer.token_fee.title" = "Token ini mengenakan biaya transfer";
+"solana.transfer.token_fee.message" = "Penerima akan mendapat lebih sedikit dari yang Anda kirim. Versi ini tidak dapat mengirimnya. Tidak ada yang dikirim.";
+"solana.transfer.token_hook.title" = "Token ini menjalankan program lain";
+"solana.transfer.token_hook.message" = "Program lain menentukan setiap transfer token ini. Versi ini tidak dapat mengirimnya. Tidak ada yang dikirim.";
+"solana.transfer.token_paused.title" = "Token ini sedang dijeda";
+"solana.transfer.token_paused.message" = "Penerbitnya menjeda semua transfer. Tidak ada yang dikirim.";
+"solana.transfer.token_locked.title" = "Token ini tidak dapat ditransfer";
+"solana.transfer.token_locked.message" = "Penerbitnya tidak mengizinkan transfer. Tidak ada yang dikirim.";
+"solana.transfer.token_scaled.title" = "Jumlah token ini berubah seiring waktu";
+"solana.transfer.token_scaled.message" = "Jumlah yang ditampilkan dapat berbeda dari jumlah yang dikirim. Versi ini tidak dapat mengirimnya. Tidak ada yang dikirim.";
+"solana.transfer.token_frozen.title" = "Penerima belum disetujui";
+"solana.transfer.token_frozen.message" = "Penerbit harus menyetujui setiap pemegang baru token ini. Tidak ada yang dikirim.";
+"solana.transfer.token_extension.title" = "Token ini memiliki aturan yang tidak kami kenal";
+"solana.transfer.token_extension.message" = "Versi ini tidak dapat memastikan akibat transfer token ini. Tidak ada yang dikirim.";
+"solana.transfer.recipient_memo.title" = "Penerima memerlukan memo";
+"solana.transfer.recipient_memo.message" = "Akun ini hanya menerima transfer dengan memo, yang tidak dapat ditambahkan versi ini. Tidak ada yang dikirim.";
+"solana.transfer.recipient_confidential.title" = "Penerima hanya menerima transfer rahasia";
+"solana.transfer.recipient_confidential.message" = "Versi ini tidak dapat mengirim transfer rahasia. Tidak ada yang dikirim.";
 "solana.transfer.copy_signature" = "Salin ID transaksi";
 "solana.transfer.unknown.title" = "Status transfer tidak diketahui";
 "solana.transfer.unknown.message" = "Jaringan Solana mungkin telah menerima transfer ini. Jangan kirim ulang dari dompet atau aplikasi lain. Fearless menyimpan transaksi yang sudah ditandatangani: mencoba lagi akan mengirim transaksi yang sama, sehingga tidak bisa membayar dua kali. Transfer Solana selesai atau kedaluwarsa dalam sekitar dua menit.\n%@";

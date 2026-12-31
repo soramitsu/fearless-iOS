@@ -74,8 +74,9 @@ therefore keeps 650 ms between its requests to that node (`SolanaRpcEndpoints.re
 shared by every client in the app and counting the cluster check that precedes each request),
 reads the two token programs one after the other, and after a 429 from it waits 1 s and asks
 it once more before the read fails. A token read through it takes about 2.6 s.
-**Release recommendation:** set `FL_SOLANA_RPC_URL` to a keyed mainnet provider for the
-release build; without it token balances depend on one free public node and its rate limit.
+
+Checked on 2026-12-31: of the nodes above only api.mainnet-beta.solana.com still answered
+`getTokenAccountsByOwner`. "Who names the wallet's token accounts" below says what stands in for it.
 
 The failover client:
 
@@ -117,26 +118,60 @@ Tests: `SolanaRpcClientTests` (`testFailover*`, `testBroadcast*`,
 and on the local validator `testRateLimitingFirstNode_thenReadsAndTheBroadcastUseTheSecond`,
 `testNodeThatBlocksTokenLookups_thenBalancesComeFromTheNextNode`.
 
+## Who names the wallet's token accounts
+
+`SolanaTokenListing` asks, in this order:
+
+1. the nodes above, with `getTokenAccountsByOwner` for both token programs;
+2. MoltNode, `https://moltnode.ag/solana`: no key, 2,000 requests a day for each address;
+3. Jupiter, `https://api.jup.ag/ultra/v1/holdings/<owner>`: no key, one request every two
+   seconds. It leaves out NFT-style tokens.
+
+The two services supply **account addresses only**. Owner, mint, program and amount come from
+a node that proved the mainnet genesis hash (`getMultipleAccounts`), and nothing is simulated,
+signed for or broadcast through a service. A listed address that the node does not confirm as
+this wallet's token account makes the whole list fail. A service that refuses is asked last
+for a while and never dropped; one that names a pause (`Retry-After`) gets it. A list is used
+for two minutes, and the amounts are read from a node each time.
+
+publicnode answers HTTP 403 to a `getMultipleAccounts` that names more than ten accounts
+(checked on 2026-12-31; mainnet-beta takes the protocol's 100). `SolanaRpcEndpoints.accountsPerRequest`
+holds that limit. A wallet's accounts are read in parts of that size, all of them from the
+same node: when it stops halfway, the next node is asked for everything. The mint, sources
+and destination of a payment must come from one answer, so publicnode is not asked about a
+payment from more than eight token accounts. If no other node answers, the send screen says
+so and proposes a smaller amount; nothing is signed.
+
+What Jupiter leaves out is not taken for zero: a token that the wallet held is read directly
+before its amount changes, and an empty answer counts as "not read". When nobody lists the
+accounts, the wallet reads the ones it held before and the associated accounts for USDC and
+USDT. An amount found that way is shown; a missing one never turns a held token into zero.
+Token payments work the same way, so they don't depend on a list.
+
+Both services learn the wallet's address, as every node does.
+
+Tests: `SolanaTokenListingTests`. `testLiveServicesNameTheAccountsThatANodeConfirms` asks the
+real services and runs only with `SOLANA_LIVE_CHECK=1`.
+
 ## Balances
 
-`SolanaRpcBalanceSync` reads `getBalance` and `getTokenAccountsByOwner` for the SPL Token and
-Token-2022 programs. Wrapped SOL is not counted twice and an account another owner holds is
+`SolanaRpcBalanceSync` reads `getBalance` and the wallet's SPL Token and Token-2022 accounts. Wrapped SOL is not counted twice and an account another owner holds is
 not this wallet's balance. A failed SOL read throws, so the portfolio keeps the last known
 balance (`RemoteLastKnownBalanceStore`) and never shows zero for an outage. SOL does not wait
-on the token accounts: when no node serves `getTokenAccountsByOwner` (publicnode refuses it),
-the portfolio read (`portfolioBalances`) still returns the new SOL balance and says the token
-accounts were not read (`tokenBalancesUnavailable`). A partial list (one token program read,
+on the token accounts: when nobody lists them, the portfolio read (`portfolioBalances`) still
+returns the new SOL balance with the amounts found in known accounts, and says that the list
+was not read (`tokenBalancesUnavailable`). A partial list (one token program read,
 the other not) is not used. What each screen does with that:
 
-- The wallet overview writes only the new SOL balance to the balances last known and fails
-  the network's scan. It then shows the fresh SOL and every token balance it last knew (never
+- The wallet overview writes only the balances that were read to the ones last known and fails
+  the network's scan. It then shows the fresh amounts and every other token balance it last knew (never
   zero, never written over), the network shows "Balance update failed", and its staleness
   keeps counting from the last complete scan.
 - Send and Confirm read the one balance they may spend. For SOL only the SOL read must
-  succeed. For a token the token accounts must be read now; if no node returns them the read
-  fails: Send shows no amount for the token, neither an older one nor zero, and Max offers
-  nothing; Confirm keeps its button loading. Transfers read the token accounts strictly as
-  well and stop if they cannot. The asset screen reads the same way and shows the overview's
+  succeed. For a token the accounts it is paid from must be read now, from the list or, when
+  nobody lists them, from their known addresses. If neither works the read fails: Send shows
+  no amount for the token, neither an older one nor zero, and Max offers nothing; Confirm
+  keeps its button loading. Transfers read the accounts in the same way and stop if they cannot. The asset screen reads the same way and shows the overview's
   balance when it has one.
 
 SPL tokens are detected assets: unverified, so hidden until reviewed, as on the other
@@ -262,19 +297,35 @@ and on the local validator `testSolSend_paysTheQuotedFeeWithItsPriorityFeeAndThe
 
 ## Tokens
 
-The wallet sends SOL, classic SPL tokens and plain Token-2022 tokens. Both the quote and
-the send check the mint, all sources and associated destination in one confirmed RPC snapshot.
-The mint must be initialized, exactly 82 bytes long and match the selected program and
-precision. Accounts must be initialized and match the mint and owner. Token-2022 also
-allows the 170-byte account with just ImmutableOwner. Mints with fees, hooks or other
-extensions remain unavailable.
+The wallet sends SOL, classic SPL tokens and the Token-2022 tokens in the table below. Both
+the quote and the send check the mint, all sources and associated destination in one confirmed RPC snapshot.
+The mint must be initialized and match the selected program and precision; without extensions
+it is exactly 82 bytes long. Accounts must be initialized and match the mint and owner. The
+extensions are read from the mint's own bytes before every payment (`SolanaToken2022Policy`):
+
+| Extension of the mint | Payment |
+|---|---|
+| `metadataPointer`, `tokenMetadata`, `groupPointer`, `tokenGroup`, `groupMemberPointer`, `tokenGroupMember`, `mintCloseAuthority`, `permanentDelegate`, `confidentialTransferMint` | sent |
+| `transferFeeConfig` | sent while the older and the newer fee are both 0 |
+| `confidentialTransferFeeConfig` | sent next to a transfer fee of 0 |
+| `transferHook` | sent while no program is set |
+| `pausableConfig` | sent while the token is not paused |
+| `defaultAccountState` | sent if new accounts start initialized, or the recipient's account exists and is not frozen |
+| `nonTransferable`, `interestBearingConfig`, `scaledUiAmountConfig`, a hook with a program, anything else | refused, with the reason |
+
+An account may carry `immutableOwner`, `transferFeeAmount`, `transferHookAccount`,
+`pausableAccount`, `cpiGuard`, `confidentialTransferAccount` and `memoTransfer`. A recipient
+account that requires memos, or that takes no ordinary payments
+(`allowNonConfidentialCredits` false), is refused. The sender's own memo setting doesn't
+matter. Bytes that don't add up are refused. Tests: `SolanaToken2022PolicyTests`.
 
 The wallet prefers the associated token account if it covers the payment. Otherwise it
 uses the largest eligible balances first, up to 16 accounts for one mint. Frozen balances
 remain visible. A single transaction includes one checked transfer per source and at most
 one idempotent instruction to open the recipient’s account. The recipient receives one
 payment and the sender pays one network fee. Rent is quoted for 165 bytes on classic SPL
-or 170 bytes on plain Token-2022 when an account needs to be opened.
+or 170 bytes on Token-2022 when an account needs to be opened, plus 12 bytes for a transfer
+fee, 5 for a hook and 4 for a pausable token.
 
 A payment using several accounts needs a current quote. Changing a source, amount,
 recipient, network fee or rent requires another review. The wallet checks the

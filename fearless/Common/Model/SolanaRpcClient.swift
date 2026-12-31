@@ -27,6 +27,12 @@ protocol SolanaRpcClientProtocol {
         commitment: SolanaRpcCommitment,
         rpcURL: String?
     ) async throws -> [SolanaParsedTokenAccount]
+    /// What a node holds at each address, in the same order.
+    func tokenAccounts(
+        addresses: [String],
+        commitment: SolanaRpcCommitment,
+        rpcURL: String?
+    ) async throws -> [SolanaTokenAccountReading]
     /// One entry per signature, nil when the cluster has never seen it.
     func signatureStatuses(
         _ signatures: [String],
@@ -63,6 +69,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
     /// mainnet balance reader are shared), so ids are handed out under a lock.
     private var nextId: Int64 = 1
     private let idLock = NSLock()
+    static let readTimeout: TimeInterval = 15
 
     init(
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
@@ -157,8 +164,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
                 addresses,
                 [
                     "commitment": SolanaRpcCommitment.confirmed.rawValue,
-                    "encoding": "base64",
-                    "dataSlice": ["offset": 0, "length": SolanaTokenProgram.token2022.associatedAccountSize]
+                    // Whole accounts: the extensions of a Token-2022 mint decide whether it can be sent.
+                    "encoding": "base64"
                 ]
             ],
             rpcURL: rpcURL,
@@ -300,7 +307,50 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             ],
             rpcURL: rpcURL
         ) { value in
-            try Self.normalizeTokenAccounts(value, programId: programId)
+            try Self.normalizeTokenAccounts(value, owner: normalizedOwner, programId: programId)
+        }
+    }
+
+    func tokenAccounts(
+        addresses: [String],
+        commitment: SolanaRpcCommitment = .confirmed,
+        rpcURL: String? = nil
+    ) async throws -> [SolanaTokenAccountReading] {
+        guard !addresses.isEmpty else { throw SolanaRpcClientError.invalidAccountAddress }
+        // This client asks one node, so every part of the answer comes from that node.
+        let size = SolanaRpcEndpoints.accountsPerRequest(for: rpcURL ?? defaultRPCURL)
+        var readings: [SolanaTokenAccountReading] = []
+        for start in stride(from: 0, to: addresses.count, by: size) {
+            readings += try await tokenAccountsPart(
+                addresses[start ..< min(start + size, addresses.count)], commitment: commitment, rpcURL: rpcURL
+            )
+        }
+        return readings
+    }
+
+    private func tokenAccountsPart(
+        _ addresses: ArraySlice<String>, commitment: SolanaRpcCommitment, rpcURL: String?
+    ) async throws -> [SolanaTokenAccountReading] {
+        let normalized = try addresses.map(SolanaRpcRoutes.normalizePublicKey)
+        return try await request(
+            method: "getMultipleAccounts",
+            params: [normalized, ["commitment": commitment.rawValue, "encoding": "jsonParsed"]],
+            rpcURL: rpcURL
+        ) { value in
+            guard let object = value as? [String: Any], let rows = object["value"] as? [Any],
+                  rows.count == normalized.count else {
+                throw SolanaRpcClientError.invalidTokenAccountsResponse
+            }
+            _ = try Self.normalizeContext(object["context"], error: .invalidTokenAccountsResponse)
+            return try zip(normalized, rows).map { address, row in
+                if Self.isJSONNull(row) { return .none }
+                guard let account = row as? [String: Any], let program = account["owner"] as? String else {
+                    throw SolanaRpcClientError.invalidTokenAccountsResponse
+                }
+                guard SolanaRecipientValidator.tokenProgramOwners.contains(program) else { return .none }
+                return Self.parsedTokenAccount(account, address: address, programId: program)
+                    .map(SolanaTokenAccountReading.token) ?? .unreadable
+            }
         }
     }
 
@@ -457,6 +507,10 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        if method != "sendTransaction" {
+            // Another node can answer a read. A broadcast that ends early leaves its outcome open, so it keeps its time.
+            request.timeoutInterval = Self.readTimeout
+        }
 
         // Requests to a node that allows only a few a second wait their turn, whichever client
         // or screen sends them; the cluster check counts as a request.
@@ -594,8 +648,11 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         )
     }
 
-    /// The mint and all token accounts must come from one bank. Require the unsliced size
-    /// to match the decoded bytes so an extension cannot hide after the bounded data slice.
+    /// More than any mint or token account needs, names stored on the mint included.
+    private static let maximumTokenAccountBytes = 16384
+
+    /// The mint and all token accounts must come from one bank. The size the node states must
+    /// match the bytes it sent, so an extension cannot hide behind a shortened answer.
     private static func normalizeTokenPaymentAccounts(_ value: Any, count: Int) throws -> SolanaTokenPaymentAccounts {
         guard let result = value as? [String: Any], let rows = result["value"] as? [Any], rows.count == count else {
             throw SolanaRpcClientError.invalidAccountInfoResponse
@@ -608,10 +665,10 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
                   let executable = account["executable"] as? NSNumber,
                   CFGetTypeID(executable) == CFBooleanGetTypeID(), !executable.boolValue,
                   let data = account["data"] as? [String], data.count == 2, data[1] == "base64",
-                  data[0].utf8.count <= 228, let bytes = Data(base64Encoded: data[0]),
+                  data[0].utf8.count <= (maximumTokenAccountBytes + 2) / 3 * 4, let bytes = Data(base64Encoded: data[0]),
                   bytes.base64EncodedString() == data[0],
                   try requireUnsignedInt64(account["space"], error: .invalidAccountInfoResponse) == bytes.count,
-                  bytes.count <= SolanaTokenProgram.token2022.associatedAccountSize else {
+                  bytes.count <= maximumTokenAccountBytes else {
                 throw SolanaTransferRefusal.unsupportedTokenProgram
             }
             return .init(program: owner, bytes: bytes)
@@ -666,7 +723,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         )
     }
 
-    private static func normalizeTokenAccounts(_ value: Any, programId: String) throws -> [SolanaParsedTokenAccount] {
+    private static func normalizeTokenAccounts(
+        _ value: Any, owner: String, programId: String
+    ) throws -> [SolanaParsedTokenAccount] {
         guard let object = value as? [String: Any],
               let entries = object["value"] as? [Any] else {
             throw SolanaRpcClientError.invalidTokenAccountsResponse
@@ -675,40 +734,54 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
 
         // An entry the node cannot parse (an unknown extension layout) is skipped rather than
         // failing the whole wallet: the other token balances are still true.
-        return entries.compactMap { entry in
+        let accounts = entries.compactMap { entry -> SolanaParsedTokenAccount? in
             guard let entry = entry as? [String: Any],
                   let pubkey = entry["pubkey"] as? String,
                   matches(pubkey, #"^[1-9A-HJ-NP-Za-km-z]{32,44}$"#),
                   let account = entry["account"] as? [String: Any],
-                  account["owner"] as? String == programId,
-                  let data = account["data"] as? [String: Any],
-                  let parsed = data["parsed"] as? [String: Any],
-                  parsed["type"] as? String == "account",
-                  let info = parsed["info"] as? [String: Any],
-                  let mint = info["mint"] as? String,
-                  matches(mint, #"^[1-9A-HJ-NP-Za-km-z]{32,44}$"#),
-                  let owner = info["owner"] as? String,
-                  let tokenAmount = info["tokenAmount"] as? [String: Any],
-                  let amount = tokenAmount["amount"] as? String,
-                  matches(amount, #"^(0|[1-9][0-9]*)$"#),
-                  let decimals = int64(tokenAmount["decimals"]),
-                  (0 ... 255).contains(decimals) else {
+                  account["owner"] as? String == programId else {
                 return nil
             }
-
-            return SolanaParsedTokenAccount(
-                address: pubkey,
-                mint: mint,
-                owner: owner,
-                amount: amount,
-                decimals: Int(decimals),
-                uiAmountString: tokenAmount["uiAmountString"] as? String,
-                programId: programId,
-                program: data["program"] as? String,
-                state: info["state"] as? String,
-                isNative: info["isNative"] as? Bool ?? false
-            )
+            return parsedTokenAccount(account, address: pubkey, programId: programId)
         }
+        // A list with somebody else's account in it is wrong, whatever else it says: another node is asked.
+        guard accounts.allSatisfy({ $0.owner == owner }) else {
+            throw SolanaRpcClientError.invalidTokenAccountsResponse
+        }
+        return accounts
+    }
+
+    /// A token account in `jsonParsed` encoding; nil when the node could not parse it.
+    private static func parsedTokenAccount(
+        _ account: [String: Any], address: String, programId: String
+    ) -> SolanaParsedTokenAccount? {
+        guard let data = account["data"] as? [String: Any],
+              let parsed = data["parsed"] as? [String: Any],
+              parsed["type"] as? String == "account",
+              let info = parsed["info"] as? [String: Any],
+              let mint = info["mint"] as? String,
+              matches(mint, #"^[1-9A-HJ-NP-Za-km-z]{32,44}$"#),
+              let owner = info["owner"] as? String,
+              let tokenAmount = info["tokenAmount"] as? [String: Any],
+              let amount = tokenAmount["amount"] as? String,
+              matches(amount, #"^(0|[1-9][0-9]*)$"#),
+              let decimals = int64(tokenAmount["decimals"]),
+              (0 ... 255).contains(decimals) else {
+            return nil
+        }
+
+        return SolanaParsedTokenAccount(
+            address: address,
+            mint: mint,
+            owner: owner,
+            amount: amount,
+            decimals: Int(decimals),
+            uiAmountString: tokenAmount["uiAmountString"] as? String,
+            programId: programId,
+            program: data["program"] as? String,
+            state: info["state"] as? String,
+            isNative: info["isNative"] as? Bool ?? false
+        )
     }
 
     private static func normalizeSignatureStatuses(_ value: Any, count: Int) throws -> [SolanaSignatureStatus?] {
@@ -1032,6 +1105,15 @@ struct SolanaParsedTokenAccount: Equatable {
     let isNative: Bool
 }
 
+/// What a node holds at one address.
+enum SolanaTokenAccountReading: Equatable {
+    case token(SolanaParsedTokenAccount)
+    /// No account, or one that no token program owns: it holds no tokens.
+    case none
+    /// A token program owns it, and the node can't parse it. The nodes' own lists skip it too.
+    case unreadable
+}
+
 struct SolanaSignatureStatus: Equatable {
     let slot: Int64
     /// nil while the transaction has only been processed by the answering node.
@@ -1109,6 +1191,12 @@ extension SolanaRpcClientProtocol {
     }
 
     func verifyCluster(rpcURL _: String?) async throws {
+        throw SolanaRpcClientError.unboundCluster
+    }
+
+    func tokenAccounts(
+        addresses _: [String], commitment _: SolanaRpcCommitment, rpcURL _: String?
+    ) async throws -> [SolanaTokenAccountReading] {
         throw SolanaRpcClientError.unboundCluster
     }
 }
@@ -1228,11 +1316,14 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
 
     private let client: SolanaRpcClient
     private let health: UniversalWalletEndpointHealth
+    /// The nodes that refuse to list token accounts, kept apart: most of them serve everything else.
+    private let listingHealth: UniversalWalletEndpointHealth
 
     init(
         endpoints: [String],
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
         health: UniversalWalletEndpointHealth = .solanaRpc,
+        listingHealth: UniversalWalletEndpointHealth? = nil,
         expectedGenesisHash: String = UniversalWalletRegistry.solanaMainnet.genesisHash,
         pacer: SolanaRpcRequestPacer = .shared
     ) throws {
@@ -1252,6 +1343,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
             pacer: pacer
         )
         self.health = health
+        self.listingHealth = listingHealth ?? (health === UniversalWalletEndpointHealth.solanaRpc ? .solanaTokenListing : health.separate())
         self.transport = transport
         self.pacer = pacer
     }
@@ -1262,6 +1354,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
             endpoints: endpoints,
             transport: transport,
             health: health,
+            listingHealth: listingHealth,
             expectedGenesisHash: genesisHash,
             pacer: pacer
         )
@@ -1296,10 +1389,17 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     func tokenPaymentAccounts(
         mint: String, sources: [String], destination: String, rpcURL: String?
     ) async throws -> SolanaTokenPaymentAccounts {
-        try await read(rpcURL) {
-            try await self.client.tokenPaymentAccounts(
-                mint: mint, sources: sources, destination: destination, rpcURL: $0
-            )
+        // One answer must show the mint, the sources and the destination as they are at the same moment. A node that can't
+        // read that many accounts at once is not asked, and its record stays clean.
+        let count = sources.count + 2
+        let suits: (String) -> Bool = { SolanaRpcEndpoints.accountsPerRequest(for: $0) >= count }
+        do {
+            return try await read(rpcURL, where: suits) {
+                try await self.client.tokenPaymentAccounts(mint: mint, sources: sources, destination: destination, rpcURL: $0)
+            }
+        } catch where !candidates(rpcURL).allSatisfy(suits) && !Self.isRequestProblem(error)
+            && !(error is CancellationError || error is SolanaTransferRefusal) {
+            throw SolanaTransferRefusal.tokenAccountsUnreadable
         }
     }
 
@@ -1331,7 +1431,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         var attempts: [SolanaBroadcastAttemptOutcome] = []
         var attemptOptions = options
 
-        for endpoint in healthOrdered(candidates(rpcURL)) {
+        for endpoint in healthOrdered(candidates(rpcURL), by: health) {
             do {
                 let signature = try await client.sendRawTransaction(transactionBase64, options: attemptOptions, rpcURL: endpoint)
                 health.markSuccess(endpoint)
@@ -1374,8 +1474,18 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         commitment: SolanaRpcCommitment,
         rpcURL: String?
     ) async throws -> [SolanaParsedTokenAccount] {
-        try await read(rpcURL) {
+        try await read(rpcURL, health: listingHealth) {
             try await self.client.tokenAccountsByOwner(owner: owner, programId: programId, commitment: commitment, rpcURL: $0)
+        }
+    }
+
+    func tokenAccounts(
+        addresses: [String],
+        commitment: SolanaRpcCommitment,
+        rpcURL: String?
+    ) async throws -> [SolanaTokenAccountReading] {
+        try await read(rpcURL) {
+            try await self.client.tokenAccounts(addresses: addresses, commitment: commitment, rpcURL: $0)
         }
     }
 
@@ -1487,15 +1597,21 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
 
     /// Nodes that are not backing off come first. The others are still asked, last, rather
     /// than leave the user with nothing: the backoff is a courtesy, not a contract.
-    private func healthOrdered(_ candidates: [String]) -> [String] {
+    private func healthOrdered(_ candidates: [String], by health: UniversalWalletEndpointHealth) -> [String] {
         let available = health.available(candidates)
         return available + candidates.filter { !available.contains($0) }
     }
 
-    private func read<T>(_ rpcURL: String?, _ request: (String) async throws -> T) async throws -> T {
+    private func read<T>(
+        _ rpcURL: String?,
+        health otherHealth: UniversalWalletEndpointHealth? = nil,
+        where suits: (String) -> Bool = { _ in true },
+        _ request: (String) async throws -> T
+    ) async throws -> T {
+        let health = otherHealth ?? self.health
         var lastError: Error?
         var askedToPause: [String] = []
-        for endpoint in healthOrdered(candidates(rpcURL)) {
+        for endpoint in healthOrdered(candidates(rpcURL).filter(suits), by: health) {
             do {
                 let value = try await request(endpoint)
                 health.markSuccess(endpoint)
@@ -1567,6 +1683,11 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
             // -32005 node behind, -32603 internal error, and the -32000...-32099 server
             // range providers use for rate limits; -32602/-32601 are a node refusing a method.
             return payload.code <= -32000 || payload.code == -32601
+        case let error as URLError:
+            // A node that never answers would otherwise hold up every request for its whole timeout.
+            return [
+                .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed
+            ].contains(error.code)
         default:
             return false
         }
@@ -1682,6 +1803,17 @@ enum SolanaRpcEndpoints {
     static let requestSpacingByHost: [String: TimeInterval] = [
         "public.rpc.solanavibestation.com": 0.65
     ]
+
+    /// The most accounts that one `getMultipleAccounts` may name. The protocol allows 100; publicnode answers HTTP 403 to
+    /// more than 10 (checked 2026-12-31). The others keep 100, because they limit how often a method is called.
+    static let accountsPerRequestByHost: [String: Int] = [
+        "solana-rpc.publicnode.com": 10,
+        "solana.publicnode.com": 10
+    ]
+
+    static func accountsPerRequest(for endpoint: String) -> Int {
+        URLComponents(string: endpoint)?.host.flatMap { accountsPerRequestByHost[$0.lowercased()] } ?? 100
+    }
 
     /// The host an expiry proof from `endpoint` counts for: lowercased and without a trailing
     /// dot, port or path, so two spellings of one host, or two paths on it, count once. A

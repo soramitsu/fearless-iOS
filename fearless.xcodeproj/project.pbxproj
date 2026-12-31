@@ -4570,7 +4570,11 @@
 		FAE601922ECA700100000001 /* SolanaTransactionHistorySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601932ECA700100000001 /* SolanaTransactionHistorySync.swift */; };
 		B1202E5C064D4D4A8964A764 /* SolanaTokenMovement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 422317648A3240248D0C782B /* SolanaTokenMovement.swift */; };
 		70D41E4002C0459AA647E63B /* SolanaTokenPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C95C8B5D67449419D2C663F /* SolanaTokenPlan.swift */; };
+		116796BAAC9A38A109EB5FC2 /* SolanaToken2022Policy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */; };
+		775BC2E2F3003F64487586EC /* SolanaTokenListing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */; };
 		FAE601942ECA700100000001 /* SolanaTransactionHistorySyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601952ECA700100000001 /* SolanaTransactionHistorySyncTests.swift */; };
+		699DBD7A8578CCC31D599813 /* SolanaToken2022PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */; };
+		DD87493454B4D58AAADA3253 /* SolanaTokenListingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */; };
 		FAE601962ECA700100000001 /* SolanaRpcClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601972ECA700100000001 /* SolanaRpcClient.swift */; };
 		FAE601982ECA700100000001 /* SolanaRpcClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601992ECA700100000001 /* SolanaRpcClientTests.swift */; };
 		FAE6019A2ECA700100000001 /* SolanaTransferTransactionBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6019B2ECA700100000001 /* SolanaTransferTransactionBuilder.swift */; };
@@ -9361,7 +9365,11 @@
 		FAE6019D2ECA700100000001 /* SolanaSendService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendService.swift; sourceTree = "<group>"; };
 		FAE6019F2ECA700100000001 /* SolanaTransferTransactionBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransferTransactionBuilderTests.swift; sourceTree = "<group>"; };
 		FAE601A12ECA700100000001 /* SolanaSendServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendServiceTests.swift; sourceTree = "<group>"; };
+		F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaToken2022Policy.swift; sourceTree = "<group>"; };
+		0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTokenListing.swift; sourceTree = "<group>"; };
 		FAE601A32ECA700100000001 /* BitcoinHistoryOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinHistoryOperationFactory.swift; sourceTree = "<group>"; };
+		6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaToken2022PolicyTests.swift; sourceTree = "<group>"; };
+		2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTokenListingTests.swift; sourceTree = "<group>"; };
 		FAE601A52ECA700100000001 /* BitcoinHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinHistoryOperationFactoryTests.swift; sourceTree = "<group>"; };
 		FAE601A72ECA700100000001 /* UniversalWalletAccountAddressResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletAccountAddressResolver.swift; sourceTree = "<group>"; };
 		FAE601A92ECA700100000001 /* UniversalWalletAccountAddressResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletAccountAddressResolverTests.swift; sourceTree = "<group>"; };
@@ -14136,6 +14144,8 @@
 				FAE6017D2ECA700100000001 /* BitcoinSendPlannerTests.swift */,
 				FAE601812ECA700100000001 /* BitcoinTransactionBuilderTests.swift */,
 				FAE601852ECA700100000001 /* BitcoinTransactionBroadcasterTests.swift */,
+				6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */,
+				2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */,
 				FAE601892ECA700100000001 /* BitcoinTransactionHistorySyncTests.swift */,
 				FAE601A52ECA700100000001 /* BitcoinHistoryOperationFactoryTests.swift */,
 				FAE601A92ECA700100000001 /* UniversalWalletAccountAddressResolverTests.swift */,
@@ -14491,6 +14501,8 @@
 				8E4C73DEB7BAB7DBF32A7C42 /* ProtectedKeychainPolicy.swift */,
 				397267BB9E4B2AFE5A554872 /* BitcoinAccountDescriptorStore.swift */,
 				FAE601732ECA700100000001 /* BitcoinFeeEstimator.swift */,
+				F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */,
+				0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */,
 				FAE601772ECA700100000001 /* BitcoinUtxoSelector.swift */,
 				FAE6017B2ECA700100000001 /* BitcoinSendPlanner.swift */,
 				FAE6017F2ECA700100000001 /* BitcoinTransactionBuilder.swift */,
@@ -23665,6 +23677,8 @@
 				FAE601762ECA700100000001 /* BitcoinUtxoSelector.swift in Sources */,
 				FAE6017A2ECA700100000001 /* BitcoinSendPlanner.swift in Sources */,
 				FAE6017E2ECA700100000001 /* BitcoinTransactionBuilder.swift in Sources */,
+				116796BAAC9A38A109EB5FC2 /* SolanaToken2022Policy.swift in Sources */,
+				775BC2E2F3003F64487586EC /* SolanaTokenListing.swift in Sources */,
 				FAE601822ECA700100000001 /* BitcoinTransactionBroadcaster.swift in Sources */,
 				FAE601862ECA700100000001 /* BitcoinTransactionHistorySync.swift in Sources */,
 				FAE6018A2ECA700100000001 /* BitcoinSendService.swift in Sources */,
@@ -26002,6 +26016,8 @@
 				FAE6018C2ECA700100000001 /* BitcoinSendServiceTests.swift in Sources */,
 				FAE601482ECA700100000001 /* UniversalWalletIndexerClientFactoryTests.swift in Sources */,
 				FAE6014C2ECA700100000001 /* UniversalWalletIdentityTests.swift in Sources */,
+				699DBD7A8578CCC31D599813 /* SolanaToken2022PolicyTests.swift in Sources */,
+				DD87493454B4D58AAADA3253 /* SolanaTokenListingTests.swift in Sources */,
 				FAE601502ECA700100000001 /* UniversalWalletIndexerContractTests.swift in Sources */,
 				FAE601542ECA700100000001 /* UniversalWalletSigningContractTests.swift in Sources */,
 				FAE601582ECA700100000001 /* UniversalWalletMigrationContractTests.swift in Sources */,

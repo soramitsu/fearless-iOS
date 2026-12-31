@@ -1374,6 +1374,8 @@ thuộc đúng mạng";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Số dư nằm ở nhiều tài khoản token";
 "solana.transfer.token_balance_split.message" = "Khoản thanh toán này cần hơn 16 tài khoản token. Hãy thử số tiền nhỏ hơn. Chưa có token nào được gửi.";
+"solana.transfer.token_accounts_unreadable.title" = "Hiện chưa kiểm tra được các tài khoản token";
+"solana.transfer.token_accounts_unreadable.message" = "Số tiền này nằm ở nhiều tài khoản token và không có nút nào đọc được tất cả cùng lúc đang phản hồi. Hãy thử số tiền nhỏ hơn hoặc thử lại sau. Chưa có token nào được gửi.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Truy cập dữ liệu đã lưu";
@@ -1552,6 +1554,24 @@ thuộc đúng mạng";
 "solana.transfer.insufficient_token.message" = "Ví này không có đủ token này trong một tài khoản. Hãy giảm số tiền và thử lại. Chưa có gì được gửi.";
 "solana.transfer.token_program_unsupported.title" = "Chưa thể gửi token này";
 "solana.transfer.token_program_unsupported.message" = "Không thể xác minh giao dịch chuyển SPL tiêu chuẩn hoặc Token-2022 không có phần mở rộng. Chưa có token nào được gửi.";
+"solana.transfer.token_fee.title" = "Token này thu phí chuyển";
+"solana.transfer.token_fee.message" = "Người nhận sẽ nhận ít hơn số bạn gửi. Phiên bản này không thể gửi token này. Chưa có gì được gửi.";
+"solana.transfer.token_hook.title" = "Token này chạy một chương trình khác";
+"solana.transfer.token_hook.message" = "Một chương trình khác quyết định mọi lần chuyển token này. Phiên bản này không thể gửi token này. Chưa có gì được gửi.";
+"solana.transfer.token_paused.title" = "Token này đang tạm dừng";
+"solana.transfer.token_paused.message" = "Bên phát hành đã tạm dừng mọi giao dịch chuyển. Chưa có gì được gửi.";
+"solana.transfer.token_locked.title" = "Không thể chuyển token này";
+"solana.transfer.token_locked.message" = "Bên phát hành không cho phép chuyển. Chưa có gì được gửi.";
+"solana.transfer.token_scaled.title" = "Số lượng token này thay đổi theo thời gian";
+"solana.transfer.token_scaled.message" = "Số lượng hiển thị có thể khác số lượng được gửi. Phiên bản này không thể gửi token này. Chưa có gì được gửi.";
+"solana.transfer.token_frozen.title" = "Người nhận chưa được phê duyệt";
+"solana.transfer.token_frozen.message" = "Bên phát hành phải phê duyệt từng người nắm giữ mới của token này. Chưa có gì được gửi.";
+"solana.transfer.token_extension.title" = "Token này có quy tắc mà chúng tôi không biết";
+"solana.transfer.token_extension.message" = "Phiên bản này không xác định được việc chuyển token này sẽ gây ra điều gì. Chưa có gì được gửi.";
+"solana.transfer.recipient_memo.title" = "Người nhận cần ghi chú";
+"solana.transfer.recipient_memo.message" = "Tài khoản này chỉ nhận giao dịch có ghi chú (memo), mà phiên bản này không thể thêm. Chưa có gì được gửi.";
+"solana.transfer.recipient_confidential.title" = "Người nhận chỉ nhận chuyển khoản bí mật";
+"solana.transfer.recipient_confidential.message" = "Phiên bản này không thể gửi chuyển khoản bí mật. Chưa có gì được gửi.";
 "solana.transfer.copy_signature" = "Sao chép ID giao dịch";
 "solana.transfer.unknown.title" = "Không xác định được trạng thái chuyển tiền";
 "solana.transfer.unknown.message" = "Mạng Solana có thể đã chấp nhận giao dịch này. Đừng gửi lại từ ví hoặc ứng dụng khác. Fearless đã giữ giao dịch đã ký: thử lại sẽ gửi đúng giao dịch đó, nên không thể thanh toán hai lần. Một giao dịch Solana sẽ hoàn tất hoặc hết hạn trong khoảng hai phút.\n%@";

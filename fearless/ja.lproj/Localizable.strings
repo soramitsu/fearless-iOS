@@ -1407,6 +1407,8 @@
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "残高が複数のトークンアカウントに分かれています";
 "solana.transfer.token_balance_split.message" = "この送金には17個以上のトークンアカウントが必要です。金額を減らしてお試しください。送金は行われていません。";
+"solana.transfer.token_accounts_unreadable.title" = "トークンアカウントを今は確認できません";
+"solana.transfer.token_accounts_unreadable.message" = "この金額は多くのトークンアカウントに分かれており、まとめて確認できるノードが応答していません。金額を減らすか、時間をおいてお試しください。送金は行われていません。";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "保存済みデータへのアクセス";
@@ -1571,6 +1573,24 @@
 "solana.transfer.insufficient_token.message" = "このウォレットには、1 つのアカウントにそれだけのこのトークンがありません。金額を減らして、もう一度お試しください。何も送信されていません。";
 "solana.transfer.token_program_unsupported.title" = "このトークンはまだ送金できません";
 "solana.transfer.token_program_unsupported.message" = "標準の SPL または拡張機能のない Token-2022 の送金を確認できませんでした。送金は行われていません。";
+"solana.transfer.token_fee.title" = "このトークンは送金手数料がかかります";
+"solana.transfer.token_fee.message" = "受取人に届く数量が送金額より少なくなります。このバージョンでは送れません。何も送信されていません。";
+"solana.transfer.token_hook.title" = "このトークンは別のプログラムを使います";
+"solana.transfer.token_hook.message" = "別のプログラムが送金のたびに可否を決めます。このバージョンでは送れません。何も送信されていません。";
+"solana.transfer.token_paused.title" = "このトークンは停止中です";
+"solana.transfer.token_paused.message" = "発行者がすべての送金を停止しています。何も送信されていません。";
+"solana.transfer.token_locked.title" = "このトークンは送金できません";
+"solana.transfer.token_locked.message" = "発行者が送金を認めていません。何も送信されていません。";
+"solana.transfer.token_scaled.title" = "このトークンの数量は時間とともに変わります";
+"solana.transfer.token_scaled.message" = "表示される数量と送られる数量が異なる場合があります。このバージョンでは送れません。何も送信されていません。";
+"solana.transfer.token_frozen.title" = "受取人はまだ承認されていません";
+"solana.transfer.token_frozen.message" = "発行者が新しい保有者を一人ずつ承認する必要があります。何も送信されていません。";
+"solana.transfer.token_extension.title" = "このトークンには未対応の規則があります";
+"solana.transfer.token_extension.message" = "このバージョンでは送金の結果を確認できません。何も送信されていません。";
+"solana.transfer.recipient_memo.title" = "受取人にはメモが必要です";
+"solana.transfer.recipient_memo.message" = "このアカウントはメモ付きの送金だけを受け取ります。このバージョンではメモを付けられません。何も送信されていません。";
+"solana.transfer.recipient_confidential.title" = "受取人は秘匿送金だけを受け取ります";
+"solana.transfer.recipient_confidential.message" = "このバージョンでは秘匿送金に対応していません。何も送信されていません。";
 "solana.transfer.copy_signature" = "トランザクション ID をコピー";
 "solana.transfer.unknown.title" = "送金ステータスを確認できません";
 "solana.transfer.unknown.message" = "Solana ネットワークがこの送金を受け付けた可能性があります。別のウォレットやアプリから再送しないでください。Fearless は署名済みのトランザクションを保持しています。再試行すると同じトランザクションが送信されるため、二重に支払われることはありません。Solana の送金は約 2 分以内に完了するか期限切れになります。\n%@";

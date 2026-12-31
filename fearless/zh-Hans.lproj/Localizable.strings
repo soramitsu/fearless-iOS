@@ -1371,6 +1371,8 @@
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "余额分散在多个代币账户中";
 "solana.transfer.token_balance_split.message" = "这笔转账需要超过 16 个代币账户。请尝试减小转账金额。未发送任何代币。";
+"solana.transfer.token_accounts_unreadable.title" = "目前无法核对代币账户";
+"solana.transfer.token_accounts_unreadable.message" = "这笔金额分散在许多代币账户中，而能够一次读取这些账户的节点均无响应。请减小转账金额或稍后再试。未发送任何代币。";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "访问已保存的数据";
@@ -1549,6 +1551,24 @@
 "solana.transfer.insufficient_token.message" = "此钱包的单个账户中没有这么多此代币。请减少金额后重试。未发送任何内容。";
 "solana.transfer.token_program_unsupported.title" = "暂时无法发送此代币";
 "solana.transfer.token_program_unsupported.message" = "无法验证标准 SPL 或不含扩展的 Token-2022 转账。未发送任何代币。";
+"solana.transfer.token_fee.title" = "此代币收取转账费";
+"solana.transfer.token_fee.message" = "收款人收到的数量会少于您发送的数量。此版本无法发送。未发送任何资产。";
+"solana.transfer.token_hook.title" = "此代币会运行其他程序";
+"solana.transfer.token_hook.message" = "该代币的每笔转账都由另一个程序决定。此版本无法发送。未发送任何资产。";
+"solana.transfer.token_paused.title" = "此代币已暂停";
+"solana.transfer.token_paused.message" = "发行方已暂停所有转账。未发送任何资产。";
+"solana.transfer.token_locked.title" = "此代币无法转账";
+"solana.transfer.token_locked.message" = "发行方不允许转账。未发送任何资产。";
+"solana.transfer.token_scaled.title" = "此代币的数量会随时间变化";
+"solana.transfer.token_scaled.message" = "显示的数量可能与发送的数量不同。此版本无法发送。未发送任何资产。";
+"solana.transfer.token_frozen.title" = "收款人尚未获批准";
+"solana.transfer.token_frozen.message" = "发行方必须批准该代币的每位新持有人。未发送任何资产。";
+"solana.transfer.token_extension.title" = "此代币含有我们不了解的规则";
+"solana.transfer.token_extension.message" = "此版本无法判断该代币的转账会产生什么结果。未发送任何资产。";
+"solana.transfer.recipient_memo.title" = "收款人需要备注";
+"solana.transfer.recipient_memo.message" = "此账户只接受带备注（memo）的转账，而此版本无法添加备注。未发送任何资产。";
+"solana.transfer.recipient_confidential.title" = "收款人只接受保密转账";
+"solana.transfer.recipient_confidential.message" = "此版本无法发送保密转账。未发送任何资产。";
 "solana.transfer.copy_signature" = "复制交易 ID";
 "solana.transfer.unknown.title" = "转账状态未知";
 "solana.transfer.unknown.message" = "Solana 网络可能已经接受了此转账。请勿从其他钱包或应用再次发送。Fearless 已保存已签名的交易：重试会发送同一笔交易，因此不会重复付款。Solana 转账会在约两分钟内完成或过期。\n%@";

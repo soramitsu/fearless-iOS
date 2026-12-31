@@ -1342,6 +1342,8 @@ pertence à rede certa";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Saldo dividido por várias contas de token";
 "solana.transfer.token_balance_split.message" = "Este pagamento requer mais de 16 contas de tokens. Tente um montante inferior. Nada foi enviado.";
+"solana.transfer.token_accounts_unreadable.title" = "Não é possível verificar as contas de token agora";
+"solana.transfer.token_accounts_unreadable.message" = "Este montante está dividido por muitas contas de token e nenhum nó capaz de as ler em conjunto está a responder. Tente um montante inferior ou tente mais tarde. Nada foi enviado.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Aceder aos dados guardados";
@@ -1522,6 +1524,24 @@ pertence à rede certa";
 "solana.transfer.insufficient_token.message" = "Esta carteira não tem tantos tokens deste tipo numa só conta. Reduza o montante e tente novamente. Nada foi enviado.";
 "solana.transfer.token_program_unsupported.title" = "Este token ainda não pode ser enviado";
 "solana.transfer.token_program_unsupported.message" = "Não foi possível verificar uma transferência SPL padrão ou Token-2022 sem extensões. Não foram enviados tokens.";
+"solana.transfer.token_fee.title" = "Este token cobra uma taxa de transferência";
+"solana.transfer.token_fee.message" = "O destinatário receberia menos do que envia. Esta versão não o pode enviar. Nada foi enviado.";
+"solana.transfer.token_hook.title" = "Este token executa outro programa";
+"solana.transfer.token_hook.message" = "Outro programa decide cada transferência deste token. Esta versão não o pode enviar. Nada foi enviado.";
+"solana.transfer.token_paused.title" = "Este token está em pausa";
+"solana.transfer.token_paused.message" = "O emissor suspendeu todas as transferências. Nada foi enviado.";
+"solana.transfer.token_locked.title" = "Este token não pode ser transferido";
+"solana.transfer.token_locked.message" = "O emissor não permite transferências. Nada foi enviado.";
+"solana.transfer.token_scaled.title" = "A quantidade deste token muda com o tempo";
+"solana.transfer.token_scaled.message" = "A quantidade apresentada pode ser diferente da enviada. Esta versão não o pode enviar. Nada foi enviado.";
+"solana.transfer.token_frozen.title" = "O destinatário ainda não foi aprovado";
+"solana.transfer.token_frozen.message" = "O emissor tem de aprovar cada novo titular deste token. Nada foi enviado.";
+"solana.transfer.token_extension.title" = "Este token tem uma regra que não conhecemos";
+"solana.transfer.token_extension.message" = "Esta versão não consegue determinar o efeito de uma transferência deste token. Nada foi enviado.";
+"solana.transfer.recipient_memo.title" = "O destinatário precisa de um memo";
+"solana.transfer.recipient_memo.message" = "Esta conta só aceita transferências com memo, que esta versão não pode adicionar. Nada foi enviado.";
+"solana.transfer.recipient_confidential.title" = "O destinatário só aceita transferências confidenciais";
+"solana.transfer.recipient_confidential.message" = "Esta versão não pode enviar transferências confidenciais. Nada foi enviado.";
 "solana.transfer.copy_signature" = "Copiar ID da transação";
 "solana.transfer.unknown.title" = "O estado da transferência é desconhecido";
 "solana.transfer.unknown.message" = "A rede Solana pode ter aceite esta transferência. Não a envie novamente a partir de outra carteira ou aplicação. A Fearless guardou a transação assinada: tentar novamente envia essa mesma transação, por isso não pode pagar duas vezes. Uma transferência Solana conclui-se ou expira em cerca de dois minutos.\n%@";

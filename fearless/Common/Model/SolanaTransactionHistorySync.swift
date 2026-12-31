@@ -348,6 +348,7 @@ struct SolanaRpcHistory {
     let wallet: String
     let mint: String?
     let precision: UInt16
+    var knownAccounts: SolanaTokenAccountBook = .shared
 
     func page(_ pagination: Pagination) async throws -> Page {
         guard client.expectedGenesisHash == network.genesisHash,
@@ -383,7 +384,9 @@ struct SolanaRpcHistory {
                     && $0.programId == owner.programAddress && $0.address != associated && $0.address != wallet
                     && (try? Builder.normalizeRecipientAddress($0.address)) == $0.address
             }.map(\.address))
-            for address in extra.sorted().prefix(6) {
+            // While no node lists the accounts, the ones the wallet held before still have their history.
+            let known = holdings == nil ? knownAccounts.accounts(owner: wallet).filter { $0.value == mint }.map(\.key) : []
+            for address in extra.union(known.filter { $0 != associated }).sorted().prefix(6) {
                 feeds["tokenBefore:" + address] = address
             }
         }

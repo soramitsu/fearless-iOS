@@ -731,6 +731,41 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(recovered[usdcId] ?? nil).data.free, BigUInt(7_000_000))
     }
 
+    /// A list that may leave tokens out (Jupiter's) says nothing about a token it does not name: a held one keeps its
+    /// amount and the scan is incomplete; one last seen at zero, or read directly, is settled.
+    func testFetchAccountInfos_whenTheTokenListMayLeaveTokensOut_thenAHeldTokenKeepsItsAmount() async throws {
+        let chain = makeSolanaChain()
+        let wallet = try walletWithSolanaAccount(chainId: chain.chainId)
+        let solId = Self.solAsset.chainAssetId(chainId: chain.chainId)
+        let usdcId = Self.usdcAsset.chainAssetId(chainId: chain.chainId)
+        func service(_ result: SolanaBalanceSyncResult) -> AccountInfoRemoteServiceDefault {
+            makeAccountInfoRemoteService(solanaBalanceSync: SolanaBalanceSyncStub(result: result))
+        }
+        func partial(readMints: Set<String>) -> SolanaBalanceSyncResult {
+            var result = tokensUnreadResult()
+            result.tokenBalancesUnavailable = false
+            result.readTokenMints = readMints
+            return result
+        }
+        _ = try await service(solanaBalanceResult()).fetchAccountInfos(for: chain, wallet: wallet)
+
+        let unnamed = service(partial(readMints: []))
+        do {
+            _ = try await unnamed.fetchAccountInfos(for: chain, wallet: wallet)
+            XCTFail("A held token was not read")
+        } catch {
+            XCTAssertEqual(error as? SolanaBalanceSyncError, .tokenBalancesUnavailable)
+        }
+        let kept = unnamed.lastKnownAccountInfos(for: chain, wallet: wallet)
+        XCTAssertEqual(kept[solId]??.data.free, BigUInt(2_000_000_000), "SOL is fresh")
+        XCTAssertEqual(kept[usdcId]??.data.free, BigUInt(42_000_000), "The token keeps its last amount")
+
+        let spent = try await service(partial(readMints: [Self.usdcMint])).fetchAccountInfos(for: chain, wallet: wallet)
+        XCTAssertEqual(spent[usdcId]??.data.free, 0, "The token's own account was read and is empty")
+        let settled = try await service(partial(readMints: [])).fetchAccountInfos(for: chain, wallet: wallet)
+        XCTAssertEqual(settled[usdcId]??.data.free, 0, "A token last known to be absent does not fail the scan")
+    }
+
     /// The overview's scan of that network reports a failure, keeps showing the balances last
     /// known (fresh SOL, the token's last amount) and does not restart the staleness clock, so
     /// "Balance update failed" and later "Balances may be outdated" still apply to the tokens.

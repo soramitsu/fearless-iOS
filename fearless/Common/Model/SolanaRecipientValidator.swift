@@ -56,39 +56,49 @@ enum SolanaRecipientValidator {
 }
 
 extension SolanaTokenPaymentAccounts {
-    /// Admit plain mints only. A parsed balance alone cannot rule out fees, transfer
-    /// hooks, a frozen account or a classic associated account whose owner changed.
+    /// Admits a mint and accounts that a plain transfer moves in full: a parsed balance alone cannot
+    /// rule out fees, transfer hooks, a frozen account or a classic associated account whose owner
+    /// changed. Token-2022 extensions are judged by `SolanaToken2022Policy`.
+    /// - Returns: The size of the account that the transfer opens when the recipient has none.
+    @discardableResult
     func validate(
         program: SolanaTokenProgram, mintAddress: String, decimals: Int,
         sender: String, recipient: String, plan: SolanaTokenPlan
-    ) throws {
-        guard mint.program == program.programAddress,
-              mint.bytes.count == 82, mint.bytes[44] == decimals, mint.bytes[45] == 1 else {
+    ) throws -> Int {
+        guard mint.program == program.programAddress, mint.bytes.count >= SolanaToken2022Policy.mintSize,
+              mint.bytes[44] == decimals, mint.bytes[45] == 1,
+              program == .token2022 || mint.bytes.count == SolanaToken2022Policy.mintSize else {
             throw SolanaTransferRefusal.unsupportedTokenProgram
         }
+        let newAccountSize = program == .token2022
+            ? try SolanaToken2022Policy.checkMint(mint.bytes, recipientHasAccount: destination != nil)
+            : program.associatedAccountSize
 
         let mintKey = try SolanaTransferTransactionBuilder.decodePublicKey(mintAddress, error: .invalidMint)
-        func validateAccount(_ account: Account, wallet: String) throws {
+        func validateAccount(_ account: Account, wallet: String, side: SolanaToken2022Policy.Side) throws {
             let owner = try SolanaTransferTransactionBuilder.decodePublicKey(wallet, error: .invalidWallet)
             let bytes = account.bytes
-            let immutableOwner = program == .token2022 && bytes.count == 170 &&
-                bytes.suffix(5).elementsEqual([2, 7, 0, 0, 0])
-            guard account.program == program.programAddress, bytes.count == 165 || immutableOwner,
+            guard account.program == program.programAddress, bytes.count >= SolanaToken2022Policy.accountSize,
+                  program == .token2022 || bytes.count == SolanaToken2022Policy.accountSize,
                   bytes.prefix(32) == mintKey, bytes[32 ..< 64] == owner,
                   bytes[108] == 1, bytes[109 ..< 113].allSatisfy({ $0 == 0 }) else {
                 throw SolanaTransferRefusal.unsupportedTokenProgram
+            }
+            if program == .token2022 {
+                try SolanaToken2022Policy.checkAccount(bytes, side: side)
             }
         }
 
         guard sources.count == plan.debits.count else { throw SolanaTransferRefusal.unsupportedTokenProgram }
         for (source, debit) in zip(sources, plan.debits) {
-            try validateAccount(source, wallet: sender)
+            try validateAccount(source, wallet: sender, side: .sender)
             let available = source.bytes[64 ..< 72].reversed().reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
             guard available >= debit.units else { throw SolanaTransferRefusal.insufficientTokenBalance }
         }
         if let destination {
-            try validateAccount(destination, wallet: recipient)
+            try validateAccount(destination, wallet: recipient, side: .recipient)
         }
+        return newAccountSize
     }
 }
 
@@ -117,8 +127,24 @@ enum SolanaTransferRefusal: Error, Equatable {
     case insufficientTokenBalance
     /// The amount needs more token accounts than one payment supports.
     case tokenBalanceSplit
+    /// The payment's accounts must be read in one answer, and no node that takes so many at once answered.
+    case tokenAccountsUnreadable
     /// The mint or the token accounts could not be verified for a plain transfer.
     case unsupportedTokenProgram
+    /// The recipient would get less than the amount shown.
+    case tokenChargesTransferFee
+    /// Another program decides about every transfer.
+    case tokenUsesTransferHook
+    case tokenIsPaused
+    case tokenNotTransferable
+    /// The amount shown differs from the amount a transfer moves.
+    case tokenAmountIsScaled
+    /// The issuer must unfreeze each new account, and the recipient has none.
+    case tokenAccountsStartFrozen
+    /// An extension that the wallet doesn't know, or does not send with.
+    case unsupportedTokenExtension
+    case recipientRequiresMemo
+    case recipientTakesConfidentialOnly
 }
 
 extension SolanaTransferRefusal: ErrorContentConvertible {
@@ -256,6 +282,22 @@ extension SolanaTransferRefusal: ErrorContentConvertible {
                     comment: ""
                 )
             )
+        case .tokenAccountsUnreadable:
+            return ErrorContent(
+                title: NSLocalizedString(
+                    "solana.transfer.token_accounts_unreadable.title",
+                    bundle: bundle,
+                    value: "Token accounts can't be checked now",
+                    comment: ""
+                ),
+                message: NSLocalizedString(
+                    "solana.transfer.token_accounts_unreadable.message",
+                    bundle: bundle,
+                    value: "This amount is spread over many token accounts, and no node that can read them together is " +
+                        "answering. Try a smaller amount, or try again later. Nothing was sent.",
+                    comment: ""
+                )
+            )
         case .unsupportedTokenProgram:
             return ErrorContent(
                 title: NSLocalizedString(
@@ -270,6 +312,63 @@ extension SolanaTransferRefusal: ErrorContentConvertible {
                     value: "We couldn't verify a standard SPL or plain Token-2022 transfer. Nothing was sent.",
                     comment: ""
                 )
+            )
+        case .tokenChargesTransferFee, .tokenUsesTransferHook, .tokenIsPaused, .tokenNotTransferable,
+             .tokenAmountIsScaled, .tokenAccountsStartFrozen, .unsupportedTokenExtension, .recipientRequiresMemo,
+             .recipientTakesConfidentialOnly:
+            let text = tokenRuleText
+            return ErrorContent(
+                title: NSLocalizedString(
+                    "solana.transfer.\(text.key).title", bundle: bundle, value: text.title, comment: ""
+                ),
+                message: NSLocalizedString(
+                    "solana.transfer.\(text.key).message", bundle: bundle, value: text.message, comment: ""
+                )
+            )
+        }
+    }
+
+    /// The English text of a refusal that a token's own rules or the recipient's settings cause.
+    private var tokenRuleText: (key: String, title: String, message: String) {
+        switch self {
+        case .tokenChargesTransferFee:
+            return (
+                "token_fee", "This token charges a transfer fee",
+                "The recipient would get less than you send. This version can't send it. Nothing was sent."
+            )
+        case .tokenUsesTransferHook:
+            return (
+                "token_hook", "This token runs another program",
+                "Another program decides about every transfer of this token. This version can't send it. Nothing was sent."
+            )
+        case .tokenIsPaused:
+            return ("token_paused", "This token is paused", "Its issuer has paused all transfers. Nothing was sent.")
+        case .tokenNotTransferable:
+            return ("token_locked", "This token can't be transferred", "Its issuer doesn't allow transfers. Nothing was sent.")
+        case .tokenAmountIsScaled:
+            return (
+                "token_scaled", "This token's amount changes over time",
+                "The amount shown may differ from the amount sent. This version can't send it. Nothing was sent."
+            )
+        case .tokenAccountsStartFrozen:
+            return (
+                "token_frozen", "The recipient isn't approved yet",
+                "The issuer must approve each new holder of this token. Nothing was sent."
+            )
+        case .recipientRequiresMemo:
+            return (
+                "recipient_memo", "The recipient needs a memo",
+                "This account only takes transfers with a memo, which this version can't add. Nothing was sent."
+            )
+        case .recipientTakesConfidentialOnly:
+            return (
+                "recipient_confidential", "The recipient takes confidential transfers only",
+                "This version can't send confidential transfers. Nothing was sent."
+            )
+        default:
+            return (
+                "token_extension", "This token has a rule we don't know",
+                "This version can't tell what a transfer of this token would do. Nothing was sent."
             )
         }
     }

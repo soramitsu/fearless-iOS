@@ -1401,7 +1401,10 @@ final class SolanaTransferService: TransferServiceProtocol {
         self.rpcClient = client
         // Balances come from the same nodes as everything else; the SORA indexer serves
         // Solana testnet only.
-        let balances = balanceSync ?? SolanaRpcBalanceSync(rpcClient: client)
+        // The listing services stand in for the app's own nodes only, never for a client given here.
+        let balances = balanceSync ?? SolanaRpcBalanceSync(
+            rpcClient: client, listing: rpcClient == nil ? .mainnet : SolanaTokenListing()
+        )
         self.balanceSync = balances
         self.mnemonicProvider = mnemonicProvider
         sendService = SolanaSendService(
@@ -1510,7 +1513,7 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.cannotEstimateFee(reason: "Solana token transfer fee is unavailable")
         }
         let deposit = token.destinationExists ? 0 : try await rpcClient.minimumBalanceForRentExemption(
-            dataLength: token.program.associatedAccountSize,
+            dataLength: token.newAccountSize,
             commitment: .confirmed,
             rpcURL: rpcURL
         )
@@ -1722,7 +1725,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             ),
             expectedDestinationExists: token.destinationExists,
             sourcePlan: token.plan,
-            reviewedCosts: costs
+            reviewedCosts: costs,
+            newAccountSize: token.newAccountSize
         )
 
         return PreparedBroadcast(
@@ -1940,8 +1944,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         let balances = try await balanceSync.balances(
             wallet: context.sourceAddress,
             network: context.network,
-            baseURL: nil,
-            includeTokenMetadata: false
+            mint: transfer.chainAsset.asset.id
         )
         let holdings = balances.tokenBalances.filter { matchesTokenBalance($0, asset: transfer.chainAsset.asset) }
         guard !holdings.isEmpty else {
@@ -1960,10 +1963,16 @@ final class SolanaTransferService: TransferServiceProtocol {
         let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
             walletAddress: context.sourceAddress, mintAddress: mint, tokenProgram: program
         )
-        let plan = try Self.sourceTokenPlan(
-            among: holdings.filter { !balances.frozenTokenAccounts.contains($0.tokenAccountId ?? "") },
-            associatedTokenAccount: associated, rawAmount: UInt64(rawAmount)
-        )
+        let plan: SolanaTokenPlan
+        do {
+            plan = try Self.sourceTokenPlan(
+                among: holdings.filter { !balances.frozenTokenAccounts.contains($0.tokenAccountId ?? "") },
+                associatedTokenAccount: associated, rawAmount: UInt64(rawAmount)
+            )
+        } catch SolanaTransferRefusal.insufficientTokenBalance where balances.tokenBalancesUnavailable {
+            // The rest may be in an account that nobody listed: "not enough" could be false.
+            throw failure("Not every Solana token account could be read. Nothing was sent.")
+        }
         let sources = plan.debits.map(\.address)
         let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
             transfer.receiver, purpose: .tokenTransfer, rpcClient: rpcClient, rpcURL: rpcURL
@@ -1974,7 +1983,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         let accounts = try await rpcClient.tokenPaymentAccounts(
             mint: mint, sources: sources, destination: destination, rpcURL: rpcURL
         )
-        try accounts.validate(
+        let newAccountSize = try accounts.validate(
             program: program, mintAddress: mint, decimals: first.decimals,
             sender: context.sourceAddress, recipient: recipient, plan: plan
         )
@@ -1989,7 +1998,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         return SolanaTokenTransferContext(
             plan: plan, mintAddress: mint, decimals: first.decimals, rawAmount: rawAmount,
             program: program, recipient: recipient, destination: destination,
-            destinationExists: destinationExists, budget: budget
+            destinationExists: destinationExists, newAccountSize: newAccountSize, budget: budget
         )
     }
 
@@ -2725,6 +2734,8 @@ private struct IrohaTransferContext {
     let signingRequest: IrohaTransferSigningRequest
 }
 
+    /// The size of the account that the transfer opens when the recipient has none.
+    let newAccountSize: Int
 private final class SolanaTransferBalanceProvider: SolanaSendBalanceProvider {
     private let balanceSync: SolanaBalanceSyncing
     private let network: UniversalWalletRegistry.SolanaNetwork
@@ -2756,3 +2767,11 @@ private extension String {
         return normalized.isEmpty ? nil : normalized
     }
 }
+
+    func balances(wallet: String, mint: String) async throws -> SolanaBalanceSyncResult {
+        try await balanceSync.balances(wallet: wallet, network: network, mint: mint)
+    }
+
+    func nativeBalance(wallet: String) async throws -> UniversalWalletIndexedAssetBalance {
+        try await balanceSync.nativeBalance(wallet: wallet, network: network)
+    }

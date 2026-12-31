@@ -1372,6 +1372,8 @@ ait olduğundan emin olun.";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Bakiye birden fazla token hesabında";
 "solana.transfer.token_balance_split.message" = "Bu ödeme için 16’dan fazla token hesabı gerekiyor. Daha küçük bir tutar deneyin. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_accounts_unreadable.title" = "Token hesapları şu anda doğrulanamıyor";
+"solana.transfer.token_accounts_unreadable.message" = "Bu tutar çok sayıda token hesabına dağılmış ve hepsini birlikte okuyabilen hiçbir düğüm yanıt vermiyor. Daha küçük bir tutar deneyin veya daha sonra tekrar deneyin. Hiçbir şey gönderilmedi.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Kayıtlı verilere erişin";
@@ -1550,6 +1552,24 @@ ait olduğundan emin olun.";
 "solana.transfer.insufficient_token.message" = "Bu cüzdanın tek bir hesabında bu tokenden o kadar yok. Tutarı düşürüp tekrar deneyin. Hiçbir şey gönderilmedi.";
 "solana.transfer.token_program_unsupported.title" = "Bu token henüz gönderilemiyor";
 "solana.transfer.token_program_unsupported.message" = "Standart SPL veya uzantısız Token-2022 transferi doğrulanamadı. Hiçbir token gönderilmedi.";
+"solana.transfer.token_fee.title" = "Bu token transfer ücreti alıyor";
+"solana.transfer.token_fee.message" = "Alıcı, gönderdiğinizden daha azını alır. Bu sürüm onu gönderemez. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_hook.title" = "Bu token başka bir program çalıştırıyor";
+"solana.transfer.token_hook.message" = "Bu tokenın her transferine başka bir program karar verir. Bu sürüm onu gönderemez. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_paused.title" = "Bu token duraklatıldı";
+"solana.transfer.token_paused.message" = "İhraççı tüm transferleri duraklattı. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_locked.title" = "Bu token transfer edilemez";
+"solana.transfer.token_locked.message" = "İhraççı transferlere izin vermiyor. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_scaled.title" = "Bu tokenın miktarı zamanla değişiyor";
+"solana.transfer.token_scaled.message" = "Gösterilen miktar gönderilenden farklı olabilir. Bu sürüm onu gönderemez. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_frozen.title" = "Alıcı henüz onaylanmadı";
+"solana.transfer.token_frozen.message" = "İhraççı bu tokenın her yeni sahibini onaylamalıdır. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_extension.title" = "Bu tokenın bilmediğimiz bir kuralı var";
+"solana.transfer.token_extension.message" = "Bu sürüm, bu tokenın transferinin ne yapacağını belirleyemiyor. Hiçbir şey gönderilmedi.";
+"solana.transfer.recipient_memo.title" = "Alıcı bir not istiyor";
+"solana.transfer.recipient_memo.message" = "Bu hesap yalnızca notlu (memo) transferleri kabul eder; bu sürüm not ekleyemez. Hiçbir şey gönderilmedi.";
+"solana.transfer.recipient_confidential.title" = "Alıcı yalnızca gizli transferleri kabul ediyor";
+"solana.transfer.recipient_confidential.message" = "Bu sürüm gizli transfer gönderemez. Hiçbir şey gönderilmedi.";
 "solana.transfer.copy_signature" = "İşlem kimliğini kopyala";
 "solana.transfer.unknown.title" = "Transfer durumu bilinmiyor";
 "solana.transfer.unknown.message" = "Solana ağı bu transferi kabul etmiş olabilir. Başka bir cüzdandan veya uygulamadan tekrar göndermeyin. Fearless imzalı işlemi sakladı: yeniden denemek aynı işlemi gönderir, bu yüzden iki kez ödeme yapılamaz. Bir Solana transferi yaklaşık iki dakika içinde tamamlanır veya süresi dolar.\n%@";

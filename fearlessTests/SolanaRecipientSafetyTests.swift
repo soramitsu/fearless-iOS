@@ -1998,7 +1998,10 @@ final class SolanaLocalizationCoverageTests: XCTestCase {
         let refusals: [SolanaTransferRefusal] = [
             .invalidRecipient, .recipientNotWallet, .recipientIsTokenAccount, .recipientIsProgram,
             .amountBelowNewAccountMinimum(minimumLamports: 890_880), .remainderBelowAccountMinimum(minimumLamports: 890_880),
-            .insufficientSol, .insufficientTokenBalance, .tokenBalanceSplit, .unsupportedTokenProgram
+            .insufficientSol, .insufficientTokenBalance, .tokenBalanceSplit, .tokenAccountsUnreadable,
+            .unsupportedTokenProgram,
+            .tokenChargesTransferFee, .tokenUsesTransferHook, .tokenIsPaused, .tokenNotTransferable, .tokenAmountIsScaled,
+            .tokenAccountsStartFrozen, .unsupportedTokenExtension, .recipientRequiresMemo, .recipientTakesConfidentialOnly
         ]
         let english = refusals.map { $0.toErrorContent(for: Locale(identifier: "en")).title }
         for language in Self.shippedLanguages {

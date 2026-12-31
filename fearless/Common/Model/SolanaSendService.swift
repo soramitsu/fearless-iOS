@@ -119,7 +119,8 @@ final class SolanaSendService {
         _ request: SolanaTokenSendRequest,
         expectedDestinationExists: Bool? = nil,
         sourcePlan: SolanaTokenPlan? = nil,
-        reviewedCosts: SolanaTokenCosts? = nil
+        reviewedCosts: SolanaTokenCosts? = nil,
+        newAccountSize: Int? = nil
     ) async throws -> SolanaPreparedTokenTransferTransaction {
         let account: SolanaAccount
         do {
@@ -177,7 +178,7 @@ final class SolanaSendService {
             let rentLamports: Int64
             if unsigned.createsDestinationAssociatedTokenAccount, balanceProvider != nil {
                 rentLamports = try await rpcClient.minimumBalanceForRentExemption(
-                    dataLength: request.tokenProgram.associatedAccountSize,
+                    dataLength: newAccountSize ?? request.tokenProgram.associatedAccountSize,
                     commitment: request.commitment,
                     rpcURL: request.rpcURL
                 )
@@ -288,12 +289,12 @@ final class SolanaSendService {
             return nil
         }
 
-        let balances = try await balanceProvider.balances(wallet: wallet)
-        guard Self.compareUnsignedDecimal(balances.nativeBalance.amount, requiredLamports) != .orderedAscending else {
+        let balance = try await balanceProvider.nativeBalance(wallet: wallet)
+        guard Self.compareUnsignedDecimal(balance.amount, requiredLamports) != .orderedAscending else {
             throw SolanaSendServiceError.insufficientSolBalance
         }
 
-        return Int64(balances.nativeBalance.amount)
+        return Int64(balance.amount)
     }
 
     /// Solana refuses a transfer that opens an account with less than the rent-exempt minimum
@@ -333,7 +334,7 @@ final class SolanaSendService {
             return
         }
 
-        let balances = try await balanceProvider.balances(wallet: wallet)
+        let balances = try await balanceProvider.balances(wallet: wallet, mint: request.mintAddress)
         guard Self.compareUnsignedDecimal(balances.nativeBalance.amount, requiredNativeLamports) != .orderedAscending else {
             throw SolanaSendServiceError.insufficientSolBalance
         }
@@ -620,6 +621,20 @@ enum SolanaSendServiceError: Error, Equatable {
 
 protocol SolanaSendBalanceProvider {
     func balances(wallet: String) async throws -> SolanaBalanceSyncResult
+    /// What a payment of `mint` can spend, also while nobody lists the wallet's token accounts.
+    func balances(wallet: String, mint: String) async throws -> SolanaBalanceSyncResult
+    /// SOL alone: a payment of SOL doesn't wait on the token accounts.
+    func nativeBalance(wallet: String) async throws -> UniversalWalletIndexedAssetBalance
+}
+
+extension SolanaSendBalanceProvider {
+    func balances(wallet: String, mint _: String) async throws -> SolanaBalanceSyncResult {
+        try await balances(wallet: wallet)
+    }
+
+    func nativeBalance(wallet: String) async throws -> UniversalWalletIndexedAssetBalance {
+        try await balances(wallet: wallet).nativeBalance
+    }
 }
 
 final class SolanaBalanceSyncSendBalanceProvider: SolanaSendBalanceProvider {

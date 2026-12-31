@@ -1414,6 +1414,8 @@ Euro cash";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Баланс хранится на нескольких токен-счетах";
 "solana.transfer.token_balance_split.message" = "Для перевода требуется более 16 токен-счетов. Попробуйте уменьшить сумму. Перевод не выполнен.";
+"solana.transfer.token_accounts_unreadable.title" = "Сейчас не удаётся проверить токен-счета";
+"solana.transfer.token_accounts_unreadable.message" = "Эта сумма распределена по многим токен-счетам, а узлы, способные прочитать их вместе, не отвечают. Уменьшите сумму или повторите попытку позже. Перевод не выполнен.";
 
 /* Retained data and authenticated emergency recovery */
 "recovery.title" = "Доступ к сохранённым данным";
@@ -1578,6 +1580,24 @@ Euro cash";
 "solana.transfer.insufficient_token.message" = "Ни на одном счёте этого кошелька нет такого количества этого токена. Уменьшите сумму и повторите попытку. Ничего не отправлено.";
 "solana.transfer.token_program_unsupported.title" = "Этот токен пока нельзя отправить";
 "solana.transfer.token_program_unsupported.message" = "Не удалось проверить перевод стандартного токена SPL или Token-2022 без расширений. Токены не отправлены.";
+"solana.transfer.token_fee.title" = "Этот токен взимает комиссию за перевод";
+"solana.transfer.token_fee.message" = "Получатель получит меньше, чем вы отправите. Эта версия не может его отправить. Ничего не отправлено.";
+"solana.transfer.token_hook.title" = "Этот токен использует другую программу";
+"solana.transfer.token_hook.message" = "Другая программа решает судьбу каждого перевода этого токена. Эта версия не может его отправить. Ничего не отправлено.";
+"solana.transfer.token_paused.title" = "Этот токен приостановлен";
+"solana.transfer.token_paused.message" = "Эмитент приостановил все переводы. Ничего не отправлено.";
+"solana.transfer.token_locked.title" = "Этот токен нельзя перевести";
+"solana.transfer.token_locked.message" = "Эмитент не разрешает переводы. Ничего не отправлено.";
+"solana.transfer.token_scaled.title" = "Количество этого токена меняется со временем";
+"solana.transfer.token_scaled.message" = "Показанное количество может отличаться от отправленного. Эта версия не может его отправить. Ничего не отправлено.";
+"solana.transfer.token_frozen.title" = "Получатель ещё не одобрен";
+"solana.transfer.token_frozen.message" = "Эмитент должен одобрить каждого нового держателя этого токена. Ничего не отправлено.";
+"solana.transfer.token_extension.title" = "У этого токена есть неизвестное нам правило";
+"solana.transfer.token_extension.message" = "Эта версия не может определить, что сделает перевод этого токена. Ничего не отправлено.";
+"solana.transfer.recipient_memo.title" = "Получателю нужен комментарий";
+"solana.transfer.recipient_memo.message" = "Этот счёт принимает только переводы с комментарием (memo), который эта версия не может добавить. Ничего не отправлено.";
+"solana.transfer.recipient_confidential.title" = "Получатель принимает только конфиденциальные переводы";
+"solana.transfer.recipient_confidential.message" = "Эта версия не может отправлять конфиденциальные переводы. Ничего не отправлено.";
 "solana.transfer.copy_signature" = "Скопировать ID транзакции";
 "solana.transfer.unknown.title" = "Статус перевода неизвестен";
 "solana.transfer.unknown.message" = "Сеть Solana могла принять этот перевод. Не отправляйте его повторно из другого кошелька или приложения. Fearless сохранил подписанную транзакцию: повторная отправка передаёт ту же транзакцию, поэтому двойной оплаты не будет. Перевод в Solana завершается или истекает примерно за две минуты.\n%@";

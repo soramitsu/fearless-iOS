@@ -72,7 +72,7 @@ final class SolanaRpcClientTests: XCTestCase {
             let params = try XCTUnwrap(body["params"] as? [Any])
             XCTAssertEqual(params.first as? [String], [Self.accountAddress, Self.splTokenAccount, Self.token2022Account])
             let options = try XCTUnwrap(params.last as? [String: Any])
-            XCTAssertEqual(options["dataSlice"] as? [String: Int], ["offset": 0, "length": 170])
+            XCTAssertNil(options["dataSlice"], "An extension of a Token-2022 mint must not be cut off")
             XCTAssertEqual(options["commitment"] as? String, "confirmed")
             return result
         }
@@ -83,6 +83,8 @@ final class SolanaRpcClientTests: XCTestCase {
         XCTAssertNil(missing.destination)
         var truncated = row(170)
         truncated["space"] = 192
+        let largest = try await read([row(16384), row(165), NSNull()])
+        XCTAssertEqual(largest.mint.bytes.count, 16384)
         var executable = row(82)
         executable["executable"] = true
         var wrongEncoding = row(165)
@@ -90,7 +92,7 @@ final class SolanaRpcClientTests: XCTestCase {
         let invalid: [[Any]] = [
             [], [row(82), row(165)], [NSNull(), row(165), NSNull()], [row(82), NSNull(), NSNull()],
             [row(82), row(165), truncated], [executable, row(165), NSNull()], [row(82), wrongEncoding, NSNull()],
-            [row(82), row(171), NSNull()], [row(82), row(165), row(170), NSNull()]
+            [row(16385), row(165), NSNull()], [row(82), row(165), row(170), NSNull()]
         ]
         for rows in invalid {
             do {
