@@ -38,7 +38,7 @@ final class RawDataPresenter {
 
     private func providePrettyPrintedJson() {
         if case let .stringValue(value) = json {
-            view?.didReceive(text: value)
+            view?.didReceive(text: siteText(value, keepsLines: true))
         } else {
             do {
                 let encoder = JSONEncoder()
@@ -47,7 +47,7 @@ final class RawDataPresenter {
                 guard let displayString = String(data: data, encoding: .utf8) else {
                     return
                 }
-                view?.didReceive(text: displayString)
+                view?.didReceive(text: siteText(displayString, keepsLines: true))
             } catch {
                 router.present(error: error, from: view, locale: selectedLocale)
             }

@@ -61,12 +61,9 @@ final class WalletConnectSessionViewModelFactoryImpl: WalletConnectSessionViewMo
         case let .ethereumMessage(message), let .polkadotMessage(message):
             return message.displayText
         case let .ethereumTypedData(typedData):
-            return [typedData.domainName, typedData.primaryType]
-                .compactMap { $0 }
-                .filter { !$0.isEmpty }
-                .joined(separator: " · ")
+            return typedData.summary
         case .ethereumTransaction, .polkadotTransaction:
-            return signingRequest.preview
+            return siteText(signingRequest.preview)
         }
     }
 

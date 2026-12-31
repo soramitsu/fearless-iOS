@@ -449,7 +449,7 @@ enum WalletConnectTypedDataFields {
         guard fields.count < limit else {
             throw Problem.tooLarge
         }
-        fields.append(WalletConnectTypedDataField(path: path, value: text(of: value)))
+        fields.append(WalletConnectTypedDataField(path: siteText(path), value: siteText(text(of: value))))
     }
 
     private static func collectUndeclared(

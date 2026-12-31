@@ -568,7 +568,8 @@ struct WalletConnectSubstrateCallText {
         !text.isEmpty && text.allSatisfy { ("0" ... "9").contains($0) }
     }
 
-    private static func capped(_ text: String) -> String {
+    private static func capped(_ value: String) -> String {
+        let text = siteText(value)
         guard text.count > maxValueLength else {
             return text
         }

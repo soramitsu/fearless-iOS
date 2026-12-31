@@ -692,7 +692,7 @@ struct TonConnectExecutionEffects: Equatable, Sendable {
         else { return [] }
         return actions.map { action in
             let preview = action.simple_preview
-            return [preview.name, preview.value, preview.description].compactMap { $0 }.joined(separator: " · ")
+            return siteText([preview.name, preview.value, preview.description].compactMap { $0 }.joined(separator: " · "))
         }
     }
 }

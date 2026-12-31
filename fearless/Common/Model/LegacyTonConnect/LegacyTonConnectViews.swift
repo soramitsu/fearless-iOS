@@ -181,7 +181,7 @@ enum LegacyTonConnectReconnectOffer {
     ) -> UIAlertController {
         var hosts: [String] = []
         for session in sessions {
-            let host = session.appUrl.host ?? session.appUrl.absoluteString
+            let host = session.appUrl.shownHost ?? session.appUrl.absoluteString
             if !hosts.contains(host) {
                 hosts.append(host)
             }
@@ -454,7 +454,7 @@ final class LegacyTonConnectSessionsViewController: UITableViewController {
             return cell
         }
         let session = sessions[indexPath.row]
-        cell.textLabel?.text = session.name
+        cell.textLabel?.text = siteText(session.name)
         cell.detailTextLabel?.text = session.appUrl.absoluteString
         cell.detailTextLabel?.numberOfLines = 0
         cell.accessoryType = .disclosureIndicator

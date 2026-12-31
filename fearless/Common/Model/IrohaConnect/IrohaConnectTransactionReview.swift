@@ -131,19 +131,7 @@ struct IrohaConnectTransactionExpectation: Equatable {
 /// Escape control, format (including bidi) and line-separator characters, then bound the text (UTF-16 units,
 /// as the web wallet counts them).
 func irohaConnectSanitizedReviewText(_ value: String, maximum: Int = 512) -> String {
-    var escaped = ""
-    for scalar in value.unicodeScalars {
-        switch scalar.properties.generalCategory {
-        case .control, .format:
-            escaped += "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
-        default:
-            if scalar.value == 0x2028 || scalar.value == 0x2029 {
-                escaped += "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
-            } else {
-                escaped.unicodeScalars.append(scalar)
-            }
-        }
-    }
+    let escaped = siteText(value)
     guard escaped.utf16.count > maximum else {
         return escaped
     }

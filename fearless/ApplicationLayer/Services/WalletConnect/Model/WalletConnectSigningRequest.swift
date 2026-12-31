@@ -48,7 +48,7 @@ struct WalletConnectMessage: Equatable {
     }
 
     var displayText: String {
-        text ?? bytes.toHex(includePrefix: true)
+        text.map { siteText($0, keepsLines: true) } ?? bytes.toHex(includePrefix: true)
     }
 
     /// dApps send either `0x`-prefixed hex or plain text.
@@ -81,9 +81,14 @@ struct WalletConnectTypedData {
     /// Keys the typed data carries that its types do not declare ("message.note"): they are not signed, so they are
     /// not shown, and the confirmation says so.
     var unsignedKeys: [String] = []
+
+    /// The domain name and the type, as they are shown.
+    var summary: String {
+        [domainName, primaryType].compactMap { $0 }.filter { !$0.isEmpty }.map { siteText($0) }.joined(separator: " · ")
+    }
 }
 
-/// One signed typed-data field: its path ("domain.name", "message.to.wallet") and its value as text.
+/// One signed typed-data field as it is shown: its path ("domain.name", "message.to.wallet") and its value as text.
 struct WalletConnectTypedDataField: Equatable {
     let path: String
     let value: String

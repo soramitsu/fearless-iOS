@@ -272,6 +272,36 @@ final class CovJWalletConnectProposalTests: XCTestCase {
         XCTAssertEqual(empty.warning, "Select a wallet to see its accounts.")
     }
 
+    func testConnectionPagesShowTheAppInOneLineEach() throws {
+        let chain = WalletConnectTestFixtures.ethereumChain(), blockchain = try XCTUnwrap(Blockchain("eip155:1"))
+        let app = AppMetadata(name: "Shop\u{202E}\nVerified", description: "", url: "https://app.example%0AVerified", icons: [])
+        let host = "app.example%0AVerified", name = #"Shop\u{202E}\u{A}Verified"#
+        let proposal = Session.Proposal(
+            id: 1, pairingTopic: "pairing", proposer: app,
+            requiredNamespaces: ["eip155": ProposalNamespace(chains: [blockchain], methods: ["a\u{202E}\nb"], events: ["c\u{2028}"])],
+            optionalNamespaces: nil, sessionProperties: nil, expiryDate: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        let locale = Locale(identifier: "en"), factory = WalletConnectProposalViewModelFactoryImpl(
+            status: .proposal(proposal), walletConnectModelFactory: WalletConnectModelFactoryImpl()
+        )
+        let model = try factory.buildProposalSessionViewModel(proposal: proposal, chains: [chain], wallets: [], locale: locale)
+        guard case let .dAppInfo(shown) = model.cells[0] else { return XCTFail("Missing app") }
+        XCTAssertEqual(shown.title, name)
+        XCTAssertEqual(shown.subtitle, host)
+        let details = try XCTUnwrap(model.cells.lazy.compactMap { cell -> WalletConnectProposalCellModel.ExpandableViewModel? in
+            if case let .requiredExpandable(details) = cell { return details }
+            return nil
+        }.first)
+        XCTAssertEqual(details.methods, #"a\u{202E}\u{A}b"#)
+        XCTAssertEqual(details.events, #"c\u{2028}"#)
+        XCTAssertFalse(details.scope?.unicodeScalars.contains { ["\u{202E}", "\u{2028}"].contains($0) } ?? true)
+
+        let review = WalletConnectPermissionReview.make(
+            status: .proposal(proposal), verification: .unverified, wallets: [], chains: [chain], optionalChainIds: nil, locale: locale
+        )
+        XCTAssertEqual(review.site, host + " · " + WalletConnectVerification.unverified.title(for: locale))
+    }
+
     func testSavedScopeUsesOnlyGrantedAccountsAndReportsUnknownPermissions() throws {
         let chain = WalletConnectTestFixtures.ethereumChain(chainId: "137", name: "Polygon")
         let wallet = AccountGenerator.generateMetaAccount()

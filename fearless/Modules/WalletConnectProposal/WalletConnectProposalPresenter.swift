@@ -199,7 +199,7 @@ private extension WalletConnectProposalPresenter {
                     try await strongSelf.interactor.submit(
                         proposalDecision: .approve(proposal: proposal, namespaces: namespaces)
                     )
-                    let dApp = proposal.proposer.name
+                    let dApp = proposal.proposer.shownName
                     let description = R.string.localizable
                         .walletConnectConnectionComplete(dApp, preferredLanguages: strongSelf.selectedLocale.rLanguages)
                     await strongSelf.showAllDone(description: description, id: id)
@@ -334,7 +334,7 @@ extension WalletConnectProposalPresenter: WalletConnectProposalViewOutput {
         case .proposal:
             submitApprove()
         case let .active(session):
-            submitDisconnect(topic: session.topic, name: session.peer.name)
+            submitDisconnect(topic: session.topic, name: session.peer.shownName)
         }
     }
 

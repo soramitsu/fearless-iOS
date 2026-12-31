@@ -318,7 +318,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             session = LegacyTonConnectSession(
                 identifier: walletId + "-" + appURL.absoluteString + "-" + UUID().uuidString,
                 walletId: walletId, clientId: connectionType == "js" ? UUID().uuidString : clientId.lowercased(), appUrl: appURL,
-                name: isVouched ? manifest.name : (appURL.host ?? manifest.name),
+                name: isVouched ? manifest.name : (appURL.shownHost ?? manifest.name),
                 iconUrl: isVouched ? manifest.iconUrl : nil, publicKey: pair.publicKey, privateKey: pair.secretKey, connectionType: connectionType
             )
         }
@@ -344,7 +344,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             if connectionType == "http" {
                 try? await transport.send(refused, session: session, bridge: context.bridgeURL, topic: "connect")
             }
-            throw LegacyTonConnectError.unverifiedApplication(claimedHost: manifest.url.host ?? "", sourceHost: voucher.host ?? "")
+            throw LegacyTonConnectError.unverifiedApplication(claimedHost: manifest.url.shownHost ?? "", sourceHost: voucher.shownHost ?? "")
         }
         let headline: String
         if isVouched {

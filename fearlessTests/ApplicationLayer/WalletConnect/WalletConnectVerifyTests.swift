@@ -171,6 +171,32 @@ final class WalletConnectVerifyTests: XCTestCase {
         XCTAssertEqual(WalletConnectVerification.mismatch(origin: "").website(claimed: claimed), "app.uniswap.org")
     }
 
+    func testWebsite_isOnePlainHost() {
+        func shown(_ claimed: String) -> String? { WalletConnectVerification.unverified.website(claimed: claimed) }
+        XCTAssertEqual(shown("https://app.example.org:8443/path?query=1"), "app.example.org")
+        XCTAssertEqual(shown("https://xn--bcher-kva.example"), "xn--bcher-kva.example")
+        XCTAssertEqual(shown("http://127.0.0.1:3000"), "127.0.0.1")
+        XCTAssertEqual(shown("https://[::1]:3000"), "[::1]")
+        XCTAssertEqual(shown("https://app.example%0AVerified"), "app.example%0AVerified")
+        XCTAssertEqual(shown("https://app.example%20%C2%B7%20Verified"), "app.example%20%C2%B7%20Verified")
+        XCTAssertEqual(shown("https://app.example%E2%80%AEmoc"), "app.example%E2%80%AEmoc")
+        XCTAssertEqual(
+            WalletConnectVerification.mismatch(origin: "https://app.example%E2%80%A8Verified").website(claimed: "https://app.example"),
+            "app.example%E2%80%A8Verified"
+        )
+        XCTAssertNil(shown("ftp://app.example"))
+        XCTAssertNil(shown(""))
+    }
+
+    func testSiteText_writesOutWhatCannotBeSeen() {
+        XCTAssertEqual(siteText("Café 🦊 日本 · 5%"), "Café 🦊 日本 · 5%")
+        XCTAssertEqual(
+            siteText("a\nb\r\tc\u{85}\u{AD}\u{200B}\u{202E}\u{2028}\u{2029}\u{2066}\u{FEFF}\u{E0041}"),
+            #"a\u{A}b\u{D}\u{9}c\u{85}\u{AD}\u{200B}\u{202E}\u{2028}\u{2029}\u{2066}\u{FEFF}\u{E0041}"#
+        )
+        XCTAssertEqual(siteText("a\r\nb\tc\u{2028}\u{202E}", keepsLines: true), "a\r\nb\tc" + #"\u{2028}\u{202E}"#)
+    }
+
     // MARK: - Helpers
 
     static func makeProposal() throws -> Session.Proposal {

@@ -13,8 +13,8 @@ final class WalletConnectActiveSessionsViewModelFactoryImpl: WalletConnectActive
     ) -> [WalletConnectActiveSessionsViewModel] {
         sessions.map {
             WalletConnectActiveSessionsViewModel(
-                name: $0.peer.name,
-                host: URL(string: $0.peer.url)?.host,
+                name: $0.peer.shownName,
+                host: URL(string: $0.peer.url)?.shownHost,
                 icon: RemoteImageViewModel(string: $0.peer.icons.first),
                 requiresReconnect: $0.requiresReconnect
             )

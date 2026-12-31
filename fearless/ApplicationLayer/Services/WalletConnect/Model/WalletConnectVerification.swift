@@ -81,8 +81,12 @@ enum WalletConnectVerification: Equatable {
     /// The host Verify saw the request come from, for messages about it.
     static func host(of origin: String) -> String? {
         guard let url = URLComponents(string: origin),
-              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-              let host = url.host, !host.isEmpty else { return nil }
-        return host
+              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme) else { return nil }
+        return url.url?.shownHost
     }
+}
+
+extension AppMetadata {
+    /// The app's name as it is shown.
+    var shownName: String { siteText(name) }
 }

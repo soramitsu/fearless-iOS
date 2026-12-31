@@ -119,7 +119,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         locale: Locale
     ) throws -> WalletConnectProposalViewModel {
         let dApp = WalletConnectProposalCellModel.DetailsViewModel(
-            title: session.peer.name,
+            title: session.peer.shownName,
             subtitle: WalletConnectVerification.host(of: session.peer.url)
                 ?? R.string.localizable.commonNotAvailableShort(preferredLanguages: locale.rLanguages),
             icon: RemoteImageViewModel(string: session.peer.url)
@@ -203,7 +203,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         from proposal: Session.Proposal, locale: Locale
     ) -> WalletConnectProposalCellModel.DetailsViewModel {
         WalletConnectProposalCellModel.DetailsViewModel(
-            title: proposal.proposer.name,
+            title: proposal.proposer.shownName,
             subtitle: (verification ?? .unverified).website(claimed: proposal.proposer.url)
                 ?? R.string.localizable.commonNotAvailableShort(preferredLanguages: locale.rLanguages),
             icon: RemoteImageViewModel(string: proposal.proposer.icons.first)
@@ -272,8 +272,8 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         return WalletConnectProposalCellModel.ExpandableViewModel(
             cellTitle: cellTitle,
             chain: resolvedChains.map { $0.name }.joined(separator: ", "),
-            methods: methods,
-            events: events,
+            methods: siteText(methods),
+            events: siteText(events),
             isExpanded: false,
             scope: namespaces.keys.sorted().compactMap { key in
                 guard let namespace = namespaces[key] else { return nil }
@@ -317,8 +317,8 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         return WalletConnectProposalCellModel.ExpandableViewModel(
             cellTitle: cellTitle,
             chain: resolvedChains.map { $0.name }.joined(separator: ", "),
-            methods: methods,
-            events: events,
+            methods: siteText(methods),
+            events: siteText(events),
             isExpanded: false,
             scope: namespaces.keys.sorted().compactMap { key in
                 guard let namespace = namespaces[key] else { return nil }
@@ -359,9 +359,9 @@ struct WalletConnectPermissionReview {
         signingBlocked: Bool = false
     ) -> String {
         let networkIDs = Set(chains.map(\.absoluteString)).sorted()
-        let header = ([key] + networkIDs).joined(separator: " · ")
+        let header = siteText(([key] + networkIDs).joined(separator: " · "))
         let explanation = capabilities(methods: signingBlocked ? [] : methods, events: events, locale: locale)
-        let technical = methods.union(events).sorted().map(\.debugDescription).joined(separator: ", ")
+        let technical = siteText(methods.union(events).sorted().map(\.debugDescription).joined(separator: ", "))
         return ([header] + explanation + [technical]).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
@@ -447,7 +447,7 @@ struct WalletConnectPermissionReview {
         }
         if groups.isEmpty, warnings.isEmpty { warnings.append(text("no.account")) }
         if !unknown.isEmpty {
-            warnings.append(text("unknown") + "\n" + unknown.sorted().map(\.debugDescription).joined(separator: ", "))
+            warnings.append(text("unknown") + "\n" + siteText(unknown.sorted().map(\.debugDescription).joined(separator: ", ")))
         }
         return .init(
             title: title, boundary: boundary, site: site, groups: groups,

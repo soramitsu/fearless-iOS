@@ -231,14 +231,10 @@ final class WalletConnectConfirmationViewModelFactoryImpl: WalletConnectConfirma
             rows += typedData.fields.map { Row(kind: .field, title: $0.path, value: $0.value) }
         }
 
-        let summary = [typedData.domainName, typedData.primaryType]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
         rows.append(Row(
             kind: .message,
             title: R.string.localizable.commonMessage(preferredLanguages: languages),
-            value: summary
+            value: typedData.summary
         ))
         return rows
     }
@@ -309,7 +305,7 @@ final class WalletConnectConfirmationViewModelFactoryImpl: WalletConnectConfirma
             Row(
                 kind: .app,
                 title: R.string.localizable.walletConnectConfirmationApp(preferredLanguages: languages),
-                value: session.peer.name
+                value: session.peer.shownName
             ),
             Row(
                 kind: .website,

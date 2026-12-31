@@ -411,6 +411,10 @@ final class CovJWcSessionViewModelFactoryTests: XCTestCase {
         }
         XCTAssertEqual(try preview(.polkadotMessage(WalletConnectMessage(bytes: Data([0x00, 0xFF])))), "0x00ff")
         XCTAssertEqual(try preview(.polkadotMessage(WalletConnectMessage(bytes: Data("line one\nline two".utf8)))), "line one\nline two")
+        let hidden = WalletConnectTypedData(
+            signingInput: Data(), primaryType: "Order\nTo", domainName: "Shop\u{202E}", verifyingContract: nil, allowance: nil
+        )
+        XCTAssertEqual(try preview(.ethereumTypedData(hidden)), #"Shop\u{202E} · Order\u{A}To"#)
         let permit = WalletConnectTypedData(
             signingInput: Data([0x19, 0x01]), primaryType: "PermitSingle", domainName: "Permit2", verifyingContract: nil, allowance: nil
         )

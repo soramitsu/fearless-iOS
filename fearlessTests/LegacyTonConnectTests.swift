@@ -3562,6 +3562,24 @@ final class LegacyTonConnectReconnectCoordinatorTests: XCTestCase {
     }
 }
 
+final class TonConnectEffectTextTests: XCTestCase {
+    func testEachExpectedEffectStaysInOneLine() throws {
+        let account: [String: Any] = ["address": "0:" + String(repeating: "1", count: 64), "is_scam": false, "is_wallet": true]
+        let actions = try JSONSerialization.data(withJSONObject: [[
+            "type": "TonTransfer", "status": "ok",
+            "TonTransfer": ["sender": account, "recipient": account, "amount": 1],
+            "simple_preview": [
+                "name": "Transfer", "description": "Sending COIN\n\nNetwork fee: 0 TON", "value": "1 CO\u{202E}IN", "accounts": [Any]()
+            ]
+        ]])
+        let effects = try TonConnectExecutionEffects(actionsData: actions)
+        XCTAssertEqual(
+            effects.descriptions,
+            [#"Transfer · 1 CO\u{202E}IN · Sending COIN\u{A}\u{A}Network fee: 0 TON"#]
+        )
+    }
+}
+
 final class LegacyTonConnectReconnectOfferViewTests: XCTestCase {
     /// The languages the app bundle ships (`pt.lproj` is kept in the tree but not in the target).
     private static let locales = ["en", "id", "ja", "pt-PT", "ru", "tr", "vi", "zh-Hans"]
@@ -3663,6 +3681,27 @@ final class LegacyTonConnectReconnectOfferViewTests: XCTestCase {
     @MainActor
     private func cellText(_ controller: UITableViewController, row: Int = 0) -> String? {
         controller.tableView(controller.tableView, cellForRowAt: IndexPath(row: row, section: 0)).textLabel?.text
+    }
+
+    func testTheOfferShowsEachHostInOneLine() throws {
+        let session = try tonConnectTestSession(id: "a", walletId: "legacy-wallet", host: "app.example%0Aother.example")
+        let alert = LegacyTonConnectReconnectOffer.alert(for: [session], languages: ["en"], disconnect: {}, keep: {})
+        XCTAssertTrue(alert.message?.hasSuffix("\n\napp.example%0Aother.example") == true)
+    }
+
+    @MainActor
+    func testTheListShowsEachNameInOneLine() async throws {
+        let value = try tonConnectTestSession(id: "a", walletId: "legacy-wallet", host: "app.example.org")
+        let session = LegacyTonConnectSession(
+            identifier: value.identifier, walletId: value.walletId, clientId: value.clientId, appUrl: value.appUrl,
+            name: "Shop\u{202E}\nVerified", iconUrl: nil, publicKey: value.publicKey, privateKey: value.privateKey, connectionType: "http"
+        )
+        let coordinator = try makeCoordinator(TonConnectFakeSessionStore(values: [session]), transport: TonConnectFakeTransport())
+        let controller = LegacyTonConnectSessionsViewController(coordinator: coordinator)
+        let (_, close) = try host(controller)
+        defer { close() }
+        try await waitUntil { cellText(controller) == #"Shop\u{202E}\u{A}Verified"# }
+        XCTAssertEqual(cellText(controller), #"Shop\u{202E}\u{A}Verified"#)
     }
 
     @MainActor

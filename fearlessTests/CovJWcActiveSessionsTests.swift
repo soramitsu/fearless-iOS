@@ -183,6 +183,14 @@ final class CovJWcActiveSessionsModuleTests: XCTestCase {
         XCTAssertTrue(WalletConnectActiveSessionsViewModelFactoryImpl().createViewModel(from: []).isEmpty)
     }
 
+    func testSessionsShowNameAndHostInOneLineEach() {
+        let models = WalletConnectActiveSessionsViewModelFactoryImpl().createViewModel(from: [
+            CovJWcFixture.session(name: "Shop\u{202E}\nVerified", url: "https://app.example%0AVerified")
+        ])
+        XCTAssertEqual(models[0].name, #"Shop\u{202E}\u{A}Verified"#)
+        XCTAssertEqual(models[0].host, "app.example%0AVerified")
+    }
+
     func testControllerShowsSessionsAndForwardsActions() throws {
         let output = CovJWcActiveSessionsOutputSpy()
         let controller = WalletConnectActiveSessionsViewController(output: output, localizationManager: try CovJWcFixture.localization())

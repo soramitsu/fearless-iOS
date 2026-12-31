@@ -37,6 +37,15 @@ final class CovJMxRawDataTests: XCTestCase {
         XCTAssertTrue(router.errors.isEmpty)
     }
 
+    func testHiddenCharactersAreWrittenOutAndLinesAreKept() throws {
+        let (plain, plainView, _, _) = try makeModule(json: .stringValue("one\ntwo\u{202E}"))
+        plain.didLoad(view: plainView)
+        XCTAssertEqual(plainView.texts, ["one\ntwo" + #"\u{202E}"#])
+        let (nested, nestedView, _, _) = try makeModule(json: .dictionaryValue(["note": .stringValue("a\u{2066}b")]))
+        nested.didLoad(view: nestedView)
+        XCTAssertTrue(nestedView.texts.first?.contains(#"a\u{2066}b"#) == true)
+    }
+
     func testStructuredPayloadIsPrettyPrinted() throws {
         let json = JSON.dictionaryValue([
             "amount": .unsignedIntValue(5),

@@ -766,6 +766,41 @@ final class WalletConnectConfirmationTests: XCTestCase {
         }
     }
 
+    func testTypedData_showsEachFieldInOneLine() throws {
+        let fields = try WalletConnectTypedDataFields.flatten(
+            domain: ["name": "Shop\nNetwork"], message: ["note\nTo": "a\u{202E}b\nc"],
+            types: [
+                "EIP712Domain": [MessageTypeProperty(name: "name", type: "string")],
+                "Order": [MessageTypeProperty(name: "note\nTo", type: "string")]
+            ],
+            primaryType: "Order"
+        )
+        XCTAssertEqual(fields, [
+            WalletConnectTypedDataField(path: "domain.name", value: #"Shop\u{A}Network"#),
+            WalletConnectTypedDataField(path: #"message.note\u{A}To"#, value: #"a\u{202E}b\u{A}c"#)
+        ])
+        let typedData = WalletConnectTypedData(
+            signingInput: Data(count: 66), primaryType: "Order\u{2028}", domainName: "Shop\nNetwork",
+            verifyingContract: nil, allowance: nil, fields: fields
+        )
+        let rows = try viewModel(for: .ethereumTypedData(typedData), chain: Fixtures.ethereumChain()).rows
+        XCTAssertEqual(rows.first { $0.kind == .message }?.value, #"Shop\u{A}Network · Order\u{2028}"#)
+    }
+
+    func testMessage_keepsItsLinesAndShowsOtherSeparators() {
+        XCTAssertEqual(WalletConnectMessage(bytes: Data("one\r\n\ttwo".utf8)).displayText, "one\r\n\ttwo")
+        XCTAssertEqual(WalletConnectMessage(bytes: Data("one\u{2028}two\u{2029}".utf8)).displayText, #"one\u{2028}two\u{2029}"#)
+    }
+
+    func testPolkadotCallText_showsEachValueInOneLine() {
+        let text = WalletConnectSubstrateCallText(address: { _ in nil }, nativeAmount: { "\($0) NATIVE" })
+        let remark = text.text(forArgumentsOf: RuntimeCall(
+            moduleName: "System", callName: "remark",
+            args: JSON.dictionaryValue(["remark": .stringValue("a\nvalue: 0\u{202E}")])
+        ))
+        XCTAssertEqual(remark, #"remark: a\u{A}value: 0\u{202E}"#)
+    }
+
     // MARK: - Helpers
 
     private func makeQuote(
