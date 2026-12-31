@@ -1022,9 +1022,10 @@ final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
     var readsWallet: ((TonLaggingServer, Int) -> Void)?
     private var walletReads = 0
 
-    /// Every waiting message lands if its sequence number is still free.
+    /// Every waiting message lands if its sequence number is still free and its time is not over, as the wallet's
+    /// contract has it.
     func execute() {
-        for message in waiting where message.sequenceNumber == sequenceNumber {
+        for message in waiting where message.sequenceNumber == sequenceNumber && (blockTime ?? 0) < message.validUntil {
             executed.append(message.messageHashHex)
             sequenceNumber += 1
         }

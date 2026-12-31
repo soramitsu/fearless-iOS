@@ -20,7 +20,7 @@ final class TonLiveAnswerTests: XCTestCase {
             let message = try TonTransferTransactionBuilder.buildForFeeEstimation(
                 request: request(answer), publicKey: XCTUnwrap(Data(hex: answer.publicKey)), now: answer.validUntil - 120
             )
-            XCTAssertEqual(message.walletAddress, answer.wallet, name)
+            XCTAssertEqual(try TonSwift.Address.parse(message.walletAddress).toRaw(), answer.wallet, name)
             XCTAssertEqual(message.signingPayloadHashHex, answer.payloadHash, name)
             XCTAssertEqual(message.includesStateInit, answer.sequenceNumber == 0, name)
         }

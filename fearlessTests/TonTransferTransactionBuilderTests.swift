@@ -1002,7 +1002,7 @@ final class TonSendServiceTests: XCTestCase {
         let remote = FakeRemote()
         remote.memoRequired = true
 
-        let error = await sendError(service: makeService(remote: remote), request: makeRequest())
+        let error = await sendError(service: makeService(remote: remote), request: makeRequest(comment: nil))
 
         XCTAssertEqual(error as? TonSendServiceError, .recipientMemoRequired)
         XCTAssertEqual(remote.recipientInspectionAddresses, [Self.recipient])
@@ -1016,7 +1016,7 @@ final class TonSendServiceTests: XCTestCase {
         remote.memoRequired = true
         let service = makeService(remote: remote)
         do {
-            _ = try await service.quote(makeEstimateRequest())
+            _ = try await service.quote(makeEstimateRequest(comment: nil))
             XCTFail("Without its memo an exchange can't credit the payment")
         } catch {
             XCTAssertEqual(error as? TonSendServiceError, .recipientMemoRequired)
