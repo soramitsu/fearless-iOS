@@ -100,12 +100,16 @@ final class TonBalanceNativeTests: TonBalanceTestCase {
         XCTAssertEqual(fixture.repository.rows.count, 1)
     }
 
-    func testRateHTTPFailureDoesNotCacheANativeResponseAsSuccessful() async throws {
-        let fixture = try fixture()
-        try fixture.http.set("rates", json: ["error": "synthetic unavailable"], status: 503)
-        await expectFailure { _ = try await fixture.native() }
-        let rows = try await fixture.persisted()
-        XCTAssertTrue(rows.isEmpty)
+    func testFailedPriceRequestKeepsTheBalanceAndDeliversNoPrice() async throws {
+        for status in [429, 503] {
+            let fixture = try fixture()
+            try fixture.http.set("rates", json: ["error": "synthetic unavailable"], status: status)
+            let info = try await fixture.native()
+            XCTAssertEqual(info?.data.sendAvailable, 100)
+            try await assertCached(100, id: "TON", native: true, fixture: fixture)
+            let deliveries = await fixture.injector.native
+            XCTAssertTrue(deliveries.isEmpty)
+        }
     }
 
     func testEquivalentNativeFetchDoesNotWriteDuplicateCacheRows() async throws {

@@ -41,6 +41,97 @@ final class TonBalancePortfolioTests: TonBalanceTestCase {
         XCTAssertNil(rows[try fixture.key(TonBalanceModels.ownerWallet)])
     }
 
+    func testAJettonLabelTheAppDoesNotKnowHidesNoBalance() async throws {
+        // tonapi.io added "graylist" after the app's client was generated. One such jetton made the whole
+        // answer unreadable, so the wallet showed no TON at all.
+        for label in ["graylist", "a label added later"] {
+            let fixture = try fixture(assets: [TonBalanceModels.native()])
+            try fixture.http.set("jettons", json: ["balances": [
+                TonBalanceModels.jettonJSON(verification: label),
+                TonBalanceModels.jettonJSON(
+                    tokenRoot: TonBalanceModels.otherTokenRoot, wallet: TonBalanceModels.otherWallet, balance: "77"
+                )
+            ]])
+            let values = try await fixture.all()
+            XCTAssertEqual(values.count, 3)
+            try await assertCached(100, id: "TON", native: true, fixture: fixture)
+            try await assertCached(42, id: TonBalanceModels.tokenRoot, fixture: fixture)
+            try await assertCached(77, id: TonBalanceModels.otherTokenRoot, fixture: fixture)
+            let labelled = ChainAsset(chain: fixture.chain, asset: TonBalanceModels.jetton())
+            XCTAssertEqual(AssetTrustResolver.metadataTrust(for: labelled).trust, .unverified)
+        }
+    }
+
+    func testAFailedJettonListKeepsTheFreshTonBalanceAndTheEarlierJettonBalance() async throws {
+        let replies: [(Any, Int)] = [
+            (["error": "rate limit: synthetic"], 429),
+            (["balances": [TonBalanceModels.jettonJSON(tokenRoot: "invalid")]], 200)
+        ]
+        for (json, status) in replies {
+            let fixture = try fixture()
+            _ = try await fixture.all()
+            await fixture.operations.drain()
+            try fixture.http.set("account", json: TonBalanceModels.accountJSON(balance: 250))
+            try fixture.http.set("jettons", json: json, status: status)
+            let ton = try fixture.asset().chainAssetId
+            do {
+                _ = try await fixture.subject.fetchAccountInfos(for: fixture.chain, wallet: fixture.wallet)
+                XCTFail("A scan that could not read the jettons has failed")
+            } catch let error as IncompleteAccountInfosError {
+                XCTAssertEqual(Set(error.accountInfos.keys), [ton])
+                XCTAssertEqual((error.accountInfos[ton] ?? nil)?.data.sendAvailable, 250)
+                XCTAssertEqual(
+                    error.unreadChainAssetIds, [try fixture.asset(TonBalanceModels.tokenRoot).chainAssetId]
+                )
+            }
+            try await assertCached(250, id: "TON", native: true, fixture: fixture)
+            try await assertCached(42, id: TonBalanceModels.tokenRoot, fixture: fixture)
+        }
+    }
+
+    func testRefusedAccountAndJettonRequestsAreSentAgainUntilTheBalancesArrive() async throws {
+        let fixture = try fixture()
+        fixture.http.refuse("account", count: 2)
+        fixture.http.refuse("jettons", count: 1)
+        let values = try await fixture.all()
+        XCTAssertEqual((values[try fixture.asset().chainAssetId] ?? nil)?.data.sendAvailable, 100)
+        try await assertCached(100, id: "TON", native: true, fixture: fixture)
+        try await assertCached(42, id: TonBalanceModels.tokenRoot, fixture: fixture)
+        XCTAssertEqual(fixture.http.requestCount("account"), 3)
+        XCTAssertEqual(fixture.http.requestCount("jettons"), 2)
+    }
+
+    func testTheTonBalanceIsStoredWhileTheJettonListIsStillOnItsWay() async throws {
+        let fixture = try fixture()
+        let started = expectation(description: "Jetton request started")
+        let stopped = expectation(description: "Jetton request stopped")
+        fixture.http.set("jettons", reply: .held(started, stopped))
+        let scan = Task { try await fixture.subject.fetchAccountInfos(for: fixture.chain, wallet: fixture.wallet) }
+        await fulfillment(of: [started], timeout: 10)
+        let key = try fixture.key("TON", native: true)
+        let deadline = Date().addingTimeInterval(10)
+        while try await fixture.persisted()[key] == nil, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await assertCached(100, id: "TON", native: true, fixture: fixture)
+        scan.cancel()
+        await expectFailure { _ = try await scan.value }
+        await fulfillment(of: [stopped], timeout: 10)
+    }
+
+    func testAFailedTonBalanceIsNeverReportedAsReadWhenOnlyTheJettonsArrived() async throws {
+        let fixture = try fixture()
+        try fixture.http.set("account", json: ["error": "rate limit: synthetic"], status: 429)
+        do {
+            _ = try await fixture.subject.fetchAccountInfos(for: fixture.chain, wallet: fixture.wallet)
+            XCTFail("The coin's balance was not read")
+        } catch {
+            XCTAssertFalse(error is IncompleteAccountInfosError)
+        }
+        let rows = try await fixture.persisted()
+        XCTAssertNil(rows[try fixture.key("TON", native: true)])
+    }
+
     func testVerifiedDiscoveryIsExplicitlyIndexerVerified() async throws {
         let fixture = try fixture(assets: [TonBalanceModels.native()])
         _ = try await fixture.all()

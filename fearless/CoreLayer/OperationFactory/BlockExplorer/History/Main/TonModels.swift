@@ -253,7 +253,7 @@ public struct TonJettonInfo: Codable {
         symbol = jettonPreview.symbol.isEmpty ? nil : jettonPreview.symbol
         imageURL = URL(string: jettonPreview.image)
         description = nil
-        verification = jettonPreview.verification.rawValue
+        verification = jettonPreview.verification
         capabilities = nil
         fractionDigits = jettonPreview.decimals
     }

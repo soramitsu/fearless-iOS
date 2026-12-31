@@ -4617,10 +4617,6 @@ components:
             $ref: '#/components/schemas/DomainBid'
     JettonVerificationType:
       type: string
-      enum:
-        - whitelist
-        - blacklist
-        - none
     JettonPreview:
       type: object
       required:

@@ -37,7 +37,7 @@ enum TonEventModelFixture {
             symbol: "JET",
             decimals: 9,
             image: "https://example.org/token.png",
-            verification: .whitelist
+            verification: "whitelist"
         )
     }
 

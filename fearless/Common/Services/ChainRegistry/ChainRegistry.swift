@@ -333,7 +333,10 @@ final class TonAPIClientFactory {
     }
 
     func tonAPIClient(configuration: URLSessionConfiguration? = nil) -> Client {
-        let transport = TonAPIURLSessionTransport(configuration: configuration)
+        tonAPIClient(transport: TonAPIURLSessionTransport(configuration: configuration))
+    }
+
+    func tonAPIClient(transport: any ClientTransport) -> Client {
         let middlewares: [any ClientMiddleware] = token.isEmpty ? [] : [TonAPIAuthorizationMiddleware(token: token)]
 
         return Client(

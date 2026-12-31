@@ -1,4 +1,6 @@
 import Foundation
+import HTTPTypes
+import OpenAPIRuntime
 import TonAPI
 import BigInt
 import RobinHood
@@ -12,22 +14,160 @@ enum TonRemoteBalanceFetchingError: Error {
     case utilityNotFound
 }
 
+/// TON balance requests on their way to the service.
+///
+/// Four parts of the app read the same wallet's TON balances right after an unlock. tonapi.io refuses such a burst
+/// (429), and a refused account request left the wallet without its TON balance. So callers that ask the same
+/// question at the same time share one request, and a refused one is sent again after a pause.
+final class TonBalanceReads: @unchecked Sendable {
+    typealias Reply = (response: HTTPResponse, data: Data?)
+
+    static let shared = TonBalanceReads()
+
+    private struct Read {
+        let id: UUID
+        let task: Task<Void, Never>
+        var callers: [UUID: CheckedContinuation<Reply, Error>] = [:]
+    }
+
+    private let pauses: [TimeInterval]
+    private let lock = NSLock()
+    private var reads: [String: Read] = [:]
+
+    /// - Parameter pauses: Seconds to wait before each further try of a refused request.
+    init(pauses: [TimeInterval] = [2, 4, 8]) {
+        self.pauses = pauses
+    }
+
+    func callerCount(for key: String) -> Int {
+        lock.withLock { reads[key]?.callers.count ?? 0 }
+    }
+
+    /// A cancelled caller leaves at once. The request itself stops when its last caller has left.
+    func reply(
+        for key: String,
+        retriesRefused: Bool,
+        request: @escaping @Sendable() async throws -> Reply
+    ) async throws -> Reply {
+        let caller = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let joined: Bool = lock.withLock {
+                    guard !Task.isCancelled else { return false }
+                    var read = reads[key] ?? start(key, pauses: retriesRefused ? pauses : [], request: request)
+                    read.callers[caller] = continuation
+                    reads[key] = read
+                    return true
+                }
+                if !joined { continuation.resume(throwing: CancellationError()) }
+            }
+        } onCancel: {
+            leave(key, caller: caller)
+        }
+    }
+
+    /// Called with the lock held, which `finish` waits for.
+    private func start(
+        _ key: String,
+        pauses: [TimeInterval],
+        request: @escaping @Sendable() async throws -> Reply
+    ) -> Read {
+        let id = UUID()
+        let task = Task {
+            let result: Result<Reply, Error>
+            do {
+                result = try await .success(Self.send(request, pauses: pauses))
+            } catch {
+                result = .failure(error)
+            }
+            finish(key, id: id, result: result)
+        }
+        return Read(id: id, task: task)
+    }
+
+    private func finish(_ key: String, id: UUID, result: Result<Reply, Error>) {
+        let callers = lock.withLock { () -> [CheckedContinuation<Reply, Error>] in
+            guard let read = reads[key], read.id == id else { return [] }
+            reads[key] = nil
+            return Array(read.callers.values)
+        }
+        callers.forEach { $0.resume(with: result) }
+    }
+
+    private func leave(_ key: String, caller: UUID) {
+        let continuation = lock.withLock { () -> CheckedContinuation<Reply, Error>? in
+            guard let continuation = reads[key]?.callers.removeValue(forKey: caller) else { return nil }
+            if reads[key]?.callers.isEmpty == true {
+                reads.removeValue(forKey: key)?.task.cancel()
+            }
+            return continuation
+        }
+        continuation?.resume(throwing: CancellationError())
+    }
+
+    private static func send(
+        _ request: @Sendable() async throws -> Reply,
+        pauses: [TimeInterval]
+    ) async throws -> Reply {
+        for pause in pauses {
+            let reply = try await request()
+            guard reply.response.status.code == 429 else { return reply }
+            // Phones share the app's allowance, so they must not all come back at the same moment.
+            try await Task.sleep(nanoseconds: UInt64(pause * Double.random(in: 1 ... 1.25) * 1_000_000_000))
+        }
+        return try await request()
+    }
+}
+
+/// Sends the balance requests of a TON client through `TonBalanceReads`.
+struct TonBalanceReadTransport: ClientTransport {
+    let network: TonAPIURLSessionTransport
+    let reads: TonBalanceReads
+    let retriesRefused: Bool
+
+    func send(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        guard request.method == .get, body == nil, let path = request.path else {
+            return try await network.send(request, body: body, baseURL: baseURL, operationID: operationID)
+        }
+        let reply = try await reads.reply(
+            for: baseURL.absoluteString + " " + path,
+            retriesRefused: retriesRefused
+        ) { [network] in
+            let (response, body) = try await network.send(
+                request, body: nil, baseURL: baseURL, operationID: operationID
+            )
+            guard let body else { return (response, nil) }
+            let data = try await Data(collecting: body, upTo: TonAPITransportPolicy.maximumResponseBytes)
+            return (response, data)
+        }
+        return (reply.response, reply.data.map { HTTPBody($0) })
+    }
+}
+
 final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
     private let chainRegistry: ChainRegistryProtocol
     private let repositoryWrapper: BalanceRepositoryCacheWrapper
     private let jettonInjector: TonJettonInjector
     private let sessionConfiguration: URLSessionConfiguration?
+    private let reads: TonBalanceReads
 
     init(
         chainRegistry: ChainRegistryProtocol,
         repositoryWrapper: BalanceRepositoryCacheWrapper,
         jettonInjector: TonJettonInjector,
-        sessionConfiguration: URLSessionConfiguration? = nil
+        sessionConfiguration: URLSessionConfiguration? = nil,
+        reads: TonBalanceReads = .shared
     ) {
         self.chainRegistry = chainRegistry
         self.repositoryWrapper = repositoryWrapper
         self.jettonInjector = jettonInjector
         self.sessionConfiguration = sessionConfiguration
+        self.reads = reads
     }
 
     func fetchAccountInfos(
@@ -48,12 +188,20 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         }
 
         let chainAccountInfos = try await getChainAccountInfos(
+            normal: normal,
+            accountId: accountId,
             address: address,
-            currency: wallet.selectedCurrency,
-            chain: chain
+            currency: wallet.selectedCurrency
         )
         let normalBalance = chainAccountInfos.normal
-        let jettonBalances = chainAccountInfos.jettons
+        guard case let .success(jettonBalances) = chainAccountInfos.jettons else {
+            // The coin's balance is fresh even when the jetton list could not be read. Leave the jettons out
+            // instead of reporting them as zero.
+            throw IncompleteAccountInfosError(
+                accountInfos: [normal.chainAssetId: Optional(normalBalance)],
+                unreadChainAssetIds: Set(chainAssets.remainder.map(\.chainAssetId))
+            )
+        }
 
         let fetchedJettonsAccountInfos = createJettonsAccountInfos(
             jettonBalances: jettonBalances,
@@ -138,12 +286,18 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         let owner = try Self.rawAddress(accountId, chain: normal.chain, wallet: wallet)
         let address = try TonSwift.Address.parse(raw: owner).toString(testOnly: Self.isTestnet(normal.chain), bounceable: false)
         let chainAccountInfos = try await getChainAccountInfos(
+            normal: normal,
+            accountId: accountId,
             address: address,
-            currency: wallet.selectedCurrency,
-            chain: normal.chain
+            currency: wallet.selectedCurrency
         )
         let normalBalance = chainAccountInfos.normal
-        let jettonBalances = chainAccountInfos.jettons
+        guard case let .success(jettonBalances) = chainAccountInfos.jettons else {
+            throw IncompleteAccountInfosError(
+                accountInfos: [normal.chainAssetId: Optional(normalBalance)],
+                unreadChainAssetIds: Set(chainAssets.remainder.map(\.chainAssetId))
+            )
+        }
         let requestedAssetKeys = Set(chainAssets.remainder.map(\.assetKey))
 
         let fetchedJettonsAccountInfos = createJettonsAccountInfos(
@@ -186,8 +340,8 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         chain: ChainModel
     ) async throws -> [String: Components.Schemas.TokenRates] {
         guard !Self.isTestnet(chain) else { return [:] }
-        let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
+        // The balance waits for this answer, so a refused price is left to the next scan.
+        let tonAPIClient = try client(for: chain, retriesRefused: false)
 
         let response = try await tonAPIClient.getRates(
             query: .init(tokens: "TON", currencies: currency.id.uppercased())
@@ -243,16 +397,27 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         return jettonsAccountInfo
     }
 
+    /// The coin and the jettons are separate requests. The coin's balance is cached as soon as it arrives, because
+    /// a refused jetton list can take many seconds. A failed jetton list is returned as a failure, so that the
+    /// caller can still use the coin's balance.
     private func getChainAccountInfos(
+        normal: ChainAsset,
+        accountId: AccountId,
         address: String,
-        currency: Currency,
-        chain: ChainModel
-    ) async throws -> (normal: AccountInfo, jettons: [TonJettonBalance]) {
+        currency: Currency
+    ) async throws -> (normal: AccountInfo, jettons: Result<[TonJettonBalance], Error>) {
+        let chain = normal.chain
         async let normalBalanceTask = getAccountInfo(address: address, currency: currency, chain: chain)
         async let jettonBalancesTask = getAccountJettonsBalances(address: address, currency: currency, chain: chain)
         let normalBalance = try await normalBalanceTask
-        let jettonBalances = try await jettonBalancesTask
-        return (normalBalance, jettonBalances)
+        try? cache([(normal, normalBalance)], accountId: accountId)
+        do {
+            let jettonBalances = try await jettonBalancesTask
+            return (normalBalance, .success(jettonBalances))
+        } catch {
+            try Task.checkCancellation()
+            return (normalBalance, .failure(error))
+        }
     }
 
     private func getAccountInfo(
@@ -260,8 +425,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         currency: Currency,
         chain: ChainModel
     ) async throws -> AccountInfo {
-        let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
+        let tonAPIClient = try client(for: chain, retriesRefused: true)
 
         async let response = try tonAPIClient.getAccount(.init(path: .init(account_id: address)))
         async let rates = try getTonRates(currency: currency, chain: chain)
@@ -275,7 +439,10 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
             throw TonRemoteBalanceFetchingError.balanceError
         }
 
-        let ratesValue = try await rates
+        // The price is only shown beside the balance. A refused or failed price request must not hide a
+        // balance the service did return.
+        let ratesValue = (try? await rates) ?? [:]
+        try Task.checkCancellation()
 
         if let tonRates = ratesValue["TON"] {
             let tonPriceData = mapJettonRates(rates: tonRates, currency: currency)
@@ -291,8 +458,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         currency: Currency,
         chain: ChainModel
     ) async throws -> [TonJettonBalance] {
-        let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
+        let tonAPIClient = try client(for: chain, retriesRefused: true)
 
         let response = try await tonAPIClient.getAccountJettonsBalances(
             path: .init(account_id: address),
@@ -325,14 +491,6 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         }
 
         return jettons
-    }
-
-    private func clientFactory(for chain: ChainModel) throws -> TonAPIClientFactory {
-        let baseURL = try ChainRegistry.tonAPIBaseURL(for: chain)
-        if let configured = try? chainRegistry.getTonApiClientFactory(), configured.serverURL == baseURL {
-            return configured
-        }
-        return TonAPIClientFactory(tonAPIURL: baseURL, token: "")
     }
 
     /// The released catalog used the owner's Jetton-wallet address. Keep that
@@ -385,13 +543,6 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         return [priceData]
     }
 
-    static func parseFiatDayChangePercent(_ rawValue: String?) -> Decimal {
-        let normalized = rawValue?
-            .replacingOccurrences(of: "%", with: "")
-            .replacingOccurrences(of: "\u{2212}", with: "-")
-        return Decimal(string: normalized ?? "0") ?? .zero
-    }
-
     private func cache(
         _ cache: [(ChainAsset, AccountInfo?)],
         accountId: AccountId?
@@ -415,6 +566,28 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
 }
 
 extension TonRemoteBalanceFetchingImpl {
+    private func client(for chain: ChainModel, retriesRefused: Bool) throws -> Client {
+        let network = TonAPIURLSessionTransport(configuration: sessionConfiguration)
+        return try clientFactory(for: chain).tonAPIClient(
+            transport: TonBalanceReadTransport(network: network, reads: reads, retriesRefused: retriesRefused)
+        )
+    }
+
+    private func clientFactory(for chain: ChainModel) throws -> TonAPIClientFactory {
+        let baseURL = try ChainRegistry.tonAPIBaseURL(for: chain)
+        if let configured = try? chainRegistry.getTonApiClientFactory(), configured.serverURL == baseURL {
+            return configured
+        }
+        return TonAPIClientFactory(tonAPIURL: baseURL, token: "")
+    }
+
+    static func parseFiatDayChangePercent(_ rawValue: String?) -> Decimal {
+        let normalized = rawValue?
+            .replacingOccurrences(of: "%", with: "")
+            .replacingOccurrences(of: "\u{2212}", with: "-")
+        return Decimal(string: normalized ?? "0") ?? .zero
+    }
+
     /// The reader for the token details page, which asks the network for one asset.
     static func forDetailsPage(chainRegistry: ChainRegistryProtocol) -> TonRemoteBalanceFetchingImpl {
         let accountInfoRepository = SubstrateRepositoryFactory(storageFacade: UserDataStorageFacade.shared)
