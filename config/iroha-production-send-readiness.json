@@ -26,6 +26,15 @@
       "ios-arm64": "508b36e1ddc08d3c7488dfbb932d0e37f883908747296b6edab8465efbc3b77c",
       "ios-arm64_x86_64-simulator": "b4ec44590205d173259f97a424702ace5d1fa70b469df578fc54a68fd2263b56",
       "macos-arm64": "3f13ce287c168b7103b368a67fbf22d1e1d8de0b1b345c8187fae1c206faa60a"
+    },
+    "unapprovedReplacement": {
+      "sha256": "475035c7173fa6a3ea660ceae2c3f524089826dcfc78b2f74273aff43965919e",
+      "bytes": 393295676,
+      "publishedSliceSha256": {
+        "ios-arm64": "7b6dc9711ae4427b46795fb582d47bb34888c292a0f7544ef32d70962ce3a4ff",
+        "ios-arm64_x86_64-simulator": "80ac9cd86787736965232b0638809a90b00fc8fef264f4fd22d8c87a909e1370",
+        "macos-arm64": "dd23ba8d87b930c23b6d20d2ffc6413e021ac510a2197c7f12959249c642903e"
+      }
     }
   },
   "integrationAssessment": {

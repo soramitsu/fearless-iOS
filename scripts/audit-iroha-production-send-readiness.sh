@@ -15,7 +15,7 @@ TRANSFER_TEST="$ROOT_DIR/fearlessTests/ApplicationLayer/Services/FeatureToggle/T
 REGISTRY="$ROOT_DIR/fearless/Common/Model/UniversalWalletRegistry.swift"
 PROJECT="$ROOT_DIR/fearless.xcodeproj/project.pbxproj"
 PODFILE="$ROOT_DIR/Podfile"
-EXPECTED_MANIFEST_SHA256="4ecc4109c291e8cdd504ff87740ed7ad7dc58833598c356c7e70f022b70f7c25"
+EXPECTED_MANIFEST_SHA256="152a67e62166f1065e7973202c32e2ede6b34d6c50f6f8dd15062c5d798fe21a"
 
 fail() {
   echo "[iroha-send-readiness][ios][error] $*" >&2
@@ -118,6 +118,15 @@ const taggedSlices = {
   'macos-arm64': 'd1dc2069532ff760e03ebf66fdd17811d8d7fa520dcd9f9048b61bbcbcffc3e2'
 };
 assert(JSON.stringify(artifact.publishedSliceSha256) === JSON.stringify(publishedSlices), 'published slice hashes drifted');
+assert(JSON.stringify(artifact.unapprovedReplacement) === JSON.stringify({
+  sha256: '475035c7173fa6a3ea660ceae2c3f524089826dcfc78b2f74273aff43965919e',
+  bytes: 393295676,
+  publishedSliceSha256: {
+    'ios-arm64': '7b6dc9711ae4427b46795fb582d47bb34888c292a0f7544ef32d70962ce3a4ff',
+    'ios-arm64_x86_64-simulator': '80ac9cd86787736965232b0638809a90b00fc8fef264f4fd22d8c87a909e1370',
+    'macos-arm64': 'dd23ba8d87b930c23b6d20d2ffc6413e021ac510a2197c7f12959249c642903e'
+  }
+}), 'recorded unapproved replacement drifted');
 
 const integration = manifest.integrationAssessment;
 assert(integration?.appMinimumIOS === '15.0', 'app minimum iOS evidence drifted');

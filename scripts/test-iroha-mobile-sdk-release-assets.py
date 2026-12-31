@@ -179,6 +179,41 @@ class AppleDistributionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid XCFramework path"):
             self.verify()
 
+    def replaced(self):
+        """A release whose archive is not the reviewed one but matches the recorded replacement."""
+        size = self.archive.stat().st_size
+        self.config["releaseEnabled"] = False
+        self.config["integrationAssessment"]["sdkLinkageApproved"] = False
+        self.config["artifact"]["unapprovedReplacement"] = dict(
+            sha256=digest(self.archive.read_bytes()), bytes=size, publishedSliceSha256=self.hashes.copy())
+        self.config["artifact"]["sha256"] = "0" * 64
+        result = self.verify()
+        self.assertEqual(result["identityMismatches"], ["reviewed archive"])
+        return result, size
+
+    def test_recorded_replacement_is_known_only_while_unlinked(self):
+        result, size = self.replaced()
+        self.assertTrue(verifier.is_recorded_replacement(result, size, self.config))
+        for path, value in ((("releaseEnabled",), True),
+                            (("integrationAssessment", "sdkLinkageApproved"), True)):
+            config = copy.deepcopy(self.config)
+            target = config
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            self.assertFalse(verifier.is_recorded_replacement(result, size, config), path)
+
+    def test_any_other_replacement_is_unknown(self):
+        result, size = self.replaced()
+        self.assertFalse(verifier.is_recorded_replacement(result, size + 1, self.config))
+        self.assertFalse(verifier.is_recorded_replacement({**result, "archiveSHA256": "1" * 64}, size, self.config))
+        for name in self.hashes:
+            libraries = {**result["libraries"], name: "1" * 64}
+            self.assertFalse(verifier.is_recorded_replacement({**result, "libraries": libraries}, size, self.config))
+        self.assertFalse(verifier.is_recorded_replacement({**result, "matchesReviewedTag": False}, size, self.config))
+        del self.config["artifact"]["unapprovedReplacement"]
+        self.assertFalse(verifier.is_recorded_replacement(result, size, self.config))
+
     def test_duplicate_json_fields(self):
         self.bridge.write_text('{"version":"a","version":"b"}')
         with self.assertRaisesRegex(ValueError, "duplicate JSON field"):
