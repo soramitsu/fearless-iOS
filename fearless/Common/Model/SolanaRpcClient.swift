@@ -1623,7 +1623,8 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                     // The request is wrong before any node saw it; no other node would help.
                     throw error
                 }
-                if Self.isServiceProblem(error) {
+                // A node whose token listings make no sense is also asked last for the next ones.
+                if Self.isServiceProblem(error) || (otherHealth != nil && error is SolanaRpcClientError) {
                     health.markFailure(endpoint)
                 }
                 if Self.isTooManyRequests(error), SolanaRpcEndpoints.requestSpacing(for: endpoint) > 0 {
