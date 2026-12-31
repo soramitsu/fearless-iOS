@@ -93,7 +93,7 @@ final class SolanaTokenListingTests: XCTestCase {
 
     func testAPaymentsAccountsComeFromOneAnswerOrTheReasonIsNamed() async throws {
         let addresses = try Self.addresses(18)
-        func read(_ net: SolanaListingNet, _ client: SolanaFailoverRpcClient, sources: Int) async throws -> SolanaTokenPaymentAccounts {
+        func read(_: SolanaListingNet, _ client: SolanaFailoverRpcClient, sources: Int) async throws -> SolanaTokenPaymentAccounts {
             try await client.tokenPaymentAccounts(
                 mint: addresses[0], sources: Array(addresses[1 ... sources]), destination: addresses[17], rpcURL: nil
             )
