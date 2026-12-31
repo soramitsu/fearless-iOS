@@ -73,6 +73,13 @@ enum BitcoinIndexerRoutes {
         return try makeURL(base)
     }
 
+    /// The newest confirmed payments. The page after them is `transactionsURL` with the last one's ID.
+    static func confirmedTransactionsURL(
+        address: String, network: BitcoinIndexerNetwork = .mainnet, baseURL: String? = nil
+    ) throws -> URL {
+        try makeURL("\(transactionsURL(address: address, network: network, baseURL: baseURL).absoluteString)/chain")
+    }
+
     static func feeEstimatesURL(
         network: BitcoinIndexerNetwork = .mainnet,
         baseURL: String? = nil

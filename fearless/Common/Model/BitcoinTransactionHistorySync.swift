@@ -46,7 +46,7 @@ final class BitcoinTransactionHistorySync {
             nextLastSeenTxid = page.history.nextLastSeenTxid
 
             guard
-                page.transactionCount >= bitcoinEsploraHistoryPageSize,
+                page.confirmedCount >= bitcoinEsploraHistoryPageSize,
                 let nextCursor = nextLastSeenTxid,
                 nextCursor != currentCursor,
                 newEntries > 0
@@ -89,13 +89,9 @@ final class BitcoinTransactionHistorySync {
         lastSeenTxid: String?,
         mempool: Bool
     ) async throws -> BitcoinFetchedHistoryPage {
-        let transactions = try await client.transactions(
-            address: address,
-            network: network,
-            baseURL: baseURL,
-            lastSeenTxid: lastSeenTxid,
-            mempool: mempool
-        )
+        let transactions = mempool ? try await client.transactions(
+            address: address, network: network, baseURL: baseURL, lastSeenTxid: lastSeenTxid, mempool: true
+        ) : try await rows(address: address, network: network, baseURL: baseURL, before: lastSeenTxid)
         let entries = transactions.compactMap { normalizeTransaction($0, address: address, owned: [address]) }
         let nextLastSeenTxid = transactions.reversed().compactMap { transaction in
             try? BitcoinIndexerRoutes.normalizeTxid(transaction.txid)
@@ -108,8 +104,35 @@ final class BitcoinTransactionHistorySync {
                 entries: entries,
                 nextLastSeenTxid: nextLastSeenTxid
             ),
-            transactionCount: transactions.count
+            confirmedCount: transactions.filter(\.status.confirmed).count
         )
+    }
+
+    /// One page of an address's payments. mempool.space counts the pending ones in its limit of 50 for the first page, so a
+    /// page that is full and shows few confirmed ones, or none, does not show where those end: the next ones are added.
+    private func rows(
+        address: String, network: BitcoinIndexerNetwork, baseURL: String?, before: String?
+    ) async throws -> [BitcoinEsploraTransaction] {
+        let rows = try await client.transactions(
+            address: address, network: network, baseURL: baseURL, lastSeenTxid: before, mempool: false
+        )
+        let confirmed = rows.filter(\.status.confirmed)
+        guard before == nil, rows.count >= bitcoinEsploraFirstPageMaximum,
+              confirmed.count < bitcoinEsploraHistoryPageSize else { return rows }
+        let next: [BitcoinEsploraTransaction]
+        if let last = confirmed.last {
+            next = try await client.transactions(
+                address: address, network: network, baseURL: baseURL, lastSeenTxid: last.txid, mempool: false
+            )
+        } else {
+            next = try await client.confirmedTransactions(address: address, network: network, baseURL: baseURL)
+        }
+        guard next.count <= bitcoinEsploraHistoryPageSize, next.allSatisfy(\.status.confirmed) else {
+            throw BitcoinTransactionHistoryError.inconsistentPage
+        }
+        // A payment that was confirmed between the two answers is in both.
+        let ids = Set(next.map(\.txid))
+        return rows.filter { $0.status.confirmed || !ids.contains($0.txid) } + next
     }
 
     private func normalizeHistoryAddress(
@@ -200,9 +223,8 @@ final class BitcoinTransactionHistorySync {
             try Task.checkCancellation()
             try requireCurrent()
             let before = position.first == "c" ? String(position.dropFirst()) : nil
-            let rows = try await client.transactions(
-                address: source, network: request.network, baseURL: request.baseURL,
-                lastSeenTxid: before, mempool: false
+            let rows = try await rows(
+                address: source, network: request.network, baseURL: request.baseURL, before: before
             )
             let page = try BitcoinAddressHistoryPage(rows: rows, before: before, position: position, known: &known)
             if page.hasMore { full.insert(index) }
@@ -308,9 +330,10 @@ private struct BitcoinAddressHistoryPage {
         known: inout [String: BitcoinEsploraTransaction]
     ) throws {
         let confirmed = rows.filter(\.status.confirmed).count
-        guard confirmed <= bitcoinEsploraHistoryPageSize, rows.count - confirmed <= 50,
+        let largest = before == nil ? bitcoinEsploraFirstPageMaximum : bitcoinEsploraHistoryPageSize
+        guard confirmed <= largest, rows.count - confirmed <= 50,
               before == nil || confirmed == rows.count else { throw BitcoinTransactionHistoryError.inconsistentPage }
-        hasMore = confirmed == bitcoinEsploraHistoryPageSize
+        hasMore = confirmed >= bitcoinEsploraHistoryPageSize
         var seen = Set<String>()
         var height = Int64.max
         for row in rows {
@@ -341,12 +364,16 @@ private extension BitcoinEsploraTransaction {
     var historyHeight: Int64 { status.confirmed ? (status.blockHeight ?? -1) : .max }
 }
 
+/// A full page: Blockstream's first page and every later page of both services hold this many confirmed payments.
 private let bitcoinEsploraHistoryPageSize = 25
+/// mempool.space puts this many payments on an address's first page, pending and confirmed together. Blockstream puts up
+/// to 50 pending and 25 confirmed there.
+private let bitcoinEsploraFirstPageMaximum = 50
 private let bitcoinHistoryMaxPages = 12
 
 private struct BitcoinFetchedHistoryPage {
     let history: BitcoinTransactionHistoryPage
-    let transactionCount: Int
+    let confirmedCount: Int
 }
 
 struct BitcoinTransactionHistoryPage: Equatable {

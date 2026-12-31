@@ -27,6 +27,12 @@ final class BitcoinIndexerContractTests: XCTestCase {
             "https://bitcoin.example/api/address/\(Self.mainnetAddress)/txs/chain/\(Self.txid)"
         )
         XCTAssertEqual(
+            try BitcoinIndexerRoutes.confirmedTransactionsURL(
+                address: Self.mainnetAddress, baseURL: "https://bitcoin.example/api/"
+            ).absoluteString,
+            "https://bitcoin.example/api/address/\(Self.mainnetAddress)/txs/chain"
+        )
+        XCTAssertEqual(
             try BitcoinIndexerRoutes.transactionsURL(
                 address: Self.mainnetAddress,
                 baseURL: "https://bitcoin.example/api/",

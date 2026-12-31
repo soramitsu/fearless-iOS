@@ -299,6 +299,192 @@ extension BitcoinTransactionHistorySyncTests {
         XCTAssertEqual(client.calls, 4)
     }
 
+    /// mempool.space puts up to 50 confirmed payments on an address's first page, Blockstream 25; later pages hold 25.
+    func testAFirstPageOfFiftyPaymentsIsReadToTheEnd() async throws {
+        let rows = Self.receipts(50), rest = Self.receipts(3, from: 51)
+        let client = FakeBitcoinIndexerClient()
+        client.feed = { _, before in
+            guard let before else { return rows }
+            return before == rows.last?.txid ? rest : []
+        }
+        let first = try await Self.page(client, cursor: nil)
+        XCTAssertEqual(first.entries.map(\.txid), rows.map(\.txid))
+        let last = try await Self.page(client, cursor: XCTUnwrap(first.nextLastSeenTxid))
+        XCTAssertEqual(last.entries.map(\.txid), rest.map(\.txid))
+        XCTAssertNil(last.nextLastSeenTxid)
+    }
+
+    func testAFirstPageBetweenTwentyFiveAndFiftyPaymentsAsksForMore() async throws {
+        for count in [25, 26, 49] {
+            let rows = Self.receipts(count)
+            let client = FakeBitcoinIndexerClient()
+            client.feed = { _, before in before == nil ? rows : [] }
+            let first = try await Self.page(client, cursor: nil)
+            XCTAssertEqual(first.entries.count, count)
+            let last = try await Self.page(client, cursor: XCTUnwrap(first.nextLastSeenTxid, "\(count) payments"))
+            XCTAssertTrue(last.entries.isEmpty)
+            XCTAssertNil(last.nextLastSeenTxid)
+        }
+        let short = FakeBitcoinIndexerClient()
+        short.feed = { _, _ in Self.receipts(24) }
+        let only = try await Self.page(short, cursor: nil)
+        XCTAssertEqual(only.entries.count, 24)
+        XCTAssertNil(only.nextLastSeenTxid)
+    }
+
+    func testAPageLargerThanTheServicesSendIsRefused() async throws {
+        let client = FakeBitcoinIndexerClient()
+        client.feed = { _, _ in Self.receipts(51) }
+        await Self.assertRefused(client, cursor: nil)
+
+        let rows = Self.receipts(25)
+        client.feed = { _, before in before == nil ? rows : Self.receipts(26, from: 26) }
+        let first = try await Self.page(client, cursor: nil)
+        await Self.assertRefused(client, cursor: first.nextLastSeenTxid)
+    }
+
+    /// mempool.space counts the pending payments in its first page of 50, so few confirmed ones there, or none, are not all.
+    func testEveryPaymentIsListedOnceHoweverManyArePending() async throws {
+        for service in EsploraPair.hosts {
+            for (pending, confirmed) in Self.busyAddresses {
+                for limit in [7, 20, 100] {
+                    let name = "\(service): \(pending) pending, \(confirmed) confirmed, \(limit) at a time"
+                    let net = EsploraPair(pending: pending, confirmed: confirmed, answering: service)
+                    let sync = net.sync()
+                    var listed: [String] = [], cursor: String?, pages = 0
+                    repeat {
+                        let page = try await sync.accountPage(
+                            .init(address: Self.mainnetAddress, network: .mainnet, baseURL: nil, discovery: nil, scope: "scope"),
+                            cursor: cursor, limit: limit
+                        )
+                        listed += page.entries.map(\.txid)
+                        cursor = page.nextLastSeenTxid
+                        pages += 1
+                    } while cursor != nil && pages < 40
+                    XCTAssertNil(cursor, name)
+                    XCTAssertEqual(listed, net.payments, name)
+                }
+            }
+        }
+    }
+
+    func testTheHistoryWindowAlsoReadsPastThePendingPayments() async throws {
+        for service in EsploraPair.hosts {
+            for (pending, confirmed) in Self.busyAddresses {
+                let net = EsploraPair(pending: pending, confirmed: confirmed, answering: service)
+                let window = try await net.sync().historyWindow(address: Self.mainnetAddress)
+                XCTAssertEqual(window.entries.map(\.txid), net.payments, "\(service): \(pending) pending, \(confirmed) confirmed")
+            }
+        }
+    }
+
+    func testAPaymentConfirmedBetweenTheTwoAnswersIsListedOnce() async throws {
+        let net = EsploraPair(pending: 50, confirmed: 60, answering: "mempool.space")
+        net.confirmsOneAfterTheFirstPage = true
+        let first = try await net.sync().accountPage(
+            .init(address: Self.mainnetAddress, network: .mainnet, baseURL: nil, discovery: nil, scope: "scope"),
+            cursor: nil, limit: 100
+        )
+        XCTAssertEqual(first.entries.map(\.txid), Array(net.payments.prefix(74)))
+        XCTAssertEqual(first.entries.filter { !$0.confirmed }.count, 49)
+        XCTAssertEqual(net.paths.last, "mempool.space/api/address/\(Self.mainnetAddress)/txs/chain")
+    }
+
+    private static let busyAddresses = [
+        (0, 50), (0, 60), (3, 0), (10, 60), (25, 60), (26, 60), (30, 10), (30, 20), (30, 25), (30, 60), (49, 60),
+        (50, 0), (50, 10), (50, 25), (50, 60), (70, 60)
+    ]
+
+    /// One address on blockstream.info and mempool.space, in pages as both gave them on 2026-12-31. Only one answers.
+    private final class EsploraPair: UniversalWalletHTTPTransport {
+        static let hosts = ["blockstream.info", "mempool.space"]
+        var confirmsOneAfterTheFirstPage = false
+        private(set) var paths: [String] = []
+        private var waiting: [String]
+        private var settled: [String]
+        private let service: String
+
+        init(pending: Int, confirmed: Int, answering service: String) {
+            waiting = (0 ..< pending).map { txid(at: 5000 + $0) }
+            settled = (0 ..< confirmed).map { txid(at: 1 + $0) }
+            self.service = service
+        }
+
+        /// Neither service shows more than 50 pending payments.
+        var payments: [String] { Array(waiting.prefix(50)) + settled }
+
+        func sync() -> BitcoinTransactionHistorySync {
+            BitcoinTransactionHistorySync(client: BitcoinFailoverIndexerClient(
+                client: BitcoinIndexerClient(transport: self), health: BitcoinIndexerEndpointHealth()
+            ))
+        }
+
+        func perform(_ request: URLRequest) async throws -> Data {
+            let url = try XCTUnwrap(request.url), host = url.host ?? ""
+            paths.append(host + url.path)
+            guard host == service else { throw URLError(.cannotConnectToHost) }
+            let route = url.path.components(separatedBy: "/txs").last ?? ""
+            let confirmed = settled
+            let rows: [String]
+            switch route {
+            case "":
+                rows = host == "mempool.space" ? Array(payments.prefix(50)) : Array(waiting.prefix(50) + settled.prefix(25))
+                if confirmsOneAfterTheFirstPage {
+                    settled.insert(waiting.removeFirst(), at: 0)
+                    confirmsOneAfterTheFirstPage = false
+                }
+            case "/chain":
+                rows = Array(settled.prefix(25))
+            default:
+                let last = try XCTUnwrap(settled.firstIndex(of: url.lastPathComponent), "Only a confirmed payment has a next page")
+                rows = Array(settled.dropFirst(last + 1).prefix(25))
+            }
+            return try JSONSerialization.data(withJSONObject: rows.map { row($0, position: confirmed.firstIndex(of: $0)) })
+        }
+
+        private func row(_ id: String, position: Int?) -> [String: Any] {
+            var status: [String: Any] = ["confirmed": false]
+            if let position { status = ["confirmed": true, "block_height": 900 - position, "block_time": 900] }
+            return [
+                "txid": id, "fee": 100, "status": status,
+                "vin": [["prevout": ["scriptpubkey_address": counterparty, "value": 1100]]],
+                "vout": [["scriptpubkey_address": mainnetAddress, "value": 1000]]
+            ]
+        }
+    }
+
+    private static func receipts(_ count: Int, from start: Int = 1) -> [BitcoinEsploraTransaction] {
+        (start ..< start + count).map { index in
+            transaction(
+                txid: txid(at: index), fee: 100,
+                status: BitcoinEsploraTxStatus(
+                    confirmed: true, blockHash: nil, blockHeight: Int64(1000 - index), blockTime: 900
+                ),
+                vin: [input(counterparty, 1_100)], vout: [output(mainnetAddress, 1_000)]
+            )
+        }
+    }
+
+    private static func page(
+        _ client: FakeBitcoinIndexerClient, cursor: String?
+    ) async throws -> BitcoinTransactionHistoryPage {
+        try await BitcoinTransactionHistorySync(client: client).accountPage(
+            .init(address: mainnetAddress, network: .mainnet, baseURL: nil, discovery: nil, scope: "scope"),
+            cursor: cursor, limit: 100
+        )
+    }
+
+    private static func assertRefused(
+        _ client: FakeBitcoinIndexerClient, cursor: String?, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        do {
+            _ = try await page(client, cursor: cursor)
+            XCTFail("The page is too large to be one page", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? BitcoinTransactionHistoryError, .inconsistentPage, file: file, line: line)
+        }
+    }
+
     func testConflictingCopiesAndInvalidOwnershipNeverInventAccountTransfers() async throws {
         let change = BitcoinTestWallet.recipient
         let status = BitcoinEsploraTxStatus(confirmed: true, blockHash: nil, blockHeight: 9, blockTime: 90)

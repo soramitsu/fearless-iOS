@@ -10,6 +10,10 @@ protocol BitcoinIndexerClientProtocol {
         lastSeenTxid: String?,
         mempool: Bool
     ) async throws -> [BitcoinEsploraTransaction]
+    /// The newest confirmed payments of an address, without the pending ones.
+    func confirmedTransactions(
+        address: String, network: BitcoinIndexerNetwork, baseURL: String?
+    ) async throws -> [BitcoinEsploraTransaction]
     func feeEstimates(network: BitcoinIndexerNetwork, baseURL: String?) async throws -> [String: Double]
     func broadcastTransaction(txHex: String, network: BitcoinIndexerNetwork, baseURL: String?) async throws -> String
     /// The status of a transaction the indexer knows, in the mempool or in a block; `nil` when
@@ -37,6 +41,13 @@ enum BitcoinIndexerClientError: Error, Equatable {
 }
 
 extension BitcoinIndexerClientProtocol {
+    func confirmedTransactions(
+        address: String, network: BitcoinIndexerNetwork, baseURL: String?
+    ) async throws -> [BitcoinEsploraTransaction] {
+        try await transactions(address: address, network: network, baseURL: baseURL, lastSeenTxid: nil, mempool: false)
+            .filter(\.status.confirmed)
+    }
+
     func transactionStatus(
         txid _: String,
         network _: BitcoinIndexerNetwork,
@@ -105,6 +116,14 @@ final class BitcoinIndexerClient: BitcoinIndexerClientProtocol {
                 lastSeenTxid: lastSeenTxid,
                 mempool: mempool
             )
+        )
+    }
+
+    func confirmedTransactions(
+        address: String, network: BitcoinIndexerNetwork, baseURL: String?
+    ) async throws -> [BitcoinEsploraTransaction] {
+        try await get(
+            try BitcoinIndexerRoutes.confirmedTransactionsURL(address: address, network: network, baseURL: baseURL)
         )
     }
 
@@ -190,6 +209,8 @@ final class UniversalWalletEndpointHealth {
     static let shared = UniversalWalletEndpointHealth()
     /// The Solana RPC nodes' record, kept apart from Bitcoin's.
     static let solanaRpc = UniversalWalletEndpointHealth()
+    /// Who refuses to list a wallet's token accounts: Solana nodes and the listing services.
+    static let solanaTokenListing = UniversalWalletEndpointHealth()
     static let initialBackoff: TimeInterval = 30
     static let maxBackoff: TimeInterval = 15 * 60
 
@@ -204,6 +225,11 @@ final class UniversalWalletEndpointHealth {
 
     init(now: @escaping () -> Date = Date.init) {
         self.now = now
+    }
+
+    /// An empty record on the same clock, for another kind of request to the same services.
+    func separate() -> UniversalWalletEndpointHealth {
+        UniversalWalletEndpointHealth(now: now)
     }
 
     /// Services that may be asked now, in the given order.
@@ -298,6 +324,14 @@ final class BitcoinFailoverIndexerClient: BitcoinIndexerClientProtocol {
                 lastSeenTxid: lastSeenTxid,
                 mempool: mempool
             )
+        }
+    }
+
+    func confirmedTransactions(
+        address: String, network: BitcoinIndexerNetwork, baseURL: String?
+    ) async throws -> [BitcoinEsploraTransaction] {
+        try await read(network: network, baseURL: baseURL) {
+            try await self.client.confirmedTransactions(address: address, network: network, baseURL: $0)
         }
     }
 
