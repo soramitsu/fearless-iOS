@@ -735,6 +735,12 @@ final class FWTransferSealFlowTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
+    /// Spins until `done`, for at most `limit` seconds: how long an animation takes to end depends on the machine.
+    private func spinRunLoop(atMost limit: TimeInterval, until done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(limit)
+        while !done(), Date() < deadline { spinRunLoop(0.02) }
+    }
+
     func testEachFlowsRealEventsLightOnlyTheStagesTheyKnow() {
         // The final press, authorised: every flow knows only this before the result.
         XCTAssertEqual(FWTransferEvent.authorised.stage, .ready)
@@ -789,7 +795,7 @@ final class FWTransferSealFlowTests: XCTestCase {
         screen.didStopLoading()
         FWTransferEvents.report(.accepted, to: screen)
         XCTAssertNotNil(overlay.superview, "still there in this turn: nothing waited for it")
-        spinRunLoop(0.6)
+        spinRunLoop(atMost: 10) { overlay.superview == nil }
         XCTAssertNil(overlay.superview, "gone after its fade")
         XCTAssertNotNil(FWSealRecord.shared.recent(), "the stage reached is kept for a success screen")
     }

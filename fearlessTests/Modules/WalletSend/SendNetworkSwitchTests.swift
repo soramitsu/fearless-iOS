@@ -421,8 +421,13 @@ final class SendPresentationTests: XCTestCase {
         let root = f.controller.rootView
         await settle(f.window)
         let field = root.amountView.textField
+        // A plain view stands in for the simulator's keyboard. On a slow machine the real one reports its own frame
+        // after the frame posted below and undoes it; a plain view sends nothing more once it has shown.
+        field.inputView = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
+        let keyboardShown = expectation(forNotification: UIResponder.keyboardDidShowNotification, object: nil)
         XCTAssertTrue(field.becomeFirstResponder())
-        try? await Task.sleep(nanoseconds: 500_000_000)
+        await fulfillment(of: [keyboardShown], timeout: 10)
+        await settle(f.window)
         let value = field.text
         let keyboard = CGRect(x: 0, y: 340.5, width: 320, height: 227.5)
         let info: [AnyHashable: Any] = [
