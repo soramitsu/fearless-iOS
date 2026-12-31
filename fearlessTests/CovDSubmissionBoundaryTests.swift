@@ -330,8 +330,10 @@ final class CovDSwapAuthorizerTests: XCTestCase {
         try keystore.addKey(Data(repeating: 3, count: 32), with: chain.keystoreTag(metaId: wallet.metaId))
         // Exact assets, amounts and the swap call are rebuilt; the offline connection then fails the fee estimate.
         let feeFailure = await authorizeError(authorizer, params)
-        XCTAssertNotNil(feeFailure)
-        XCTAssertNil(feeFailure as? PolkaswapSubmissionError, "\(String(describing: feeFailure))")
+        let failure = try XCTUnwrap(feeFailure as? PolkaswapSubmissionError)
+        XCTAssertEqual(failure, .feeUnavailable)
+        let diagnostic = PolkaswapDiagnostic.submission(failure, dex: params.polkaswapDexForRoute.code)
+        XCTAssertEqual(diagnostic.code, "SORA-FEE · DEX 0")
 
         let zero = await authorizeError(authorizer, CovDSwapFixtures.params(chain: chain, wallet: wallet, minMax: 0))
         XCTAssertEqual(zero as? PolkaswapSubmissionError, .invalidAmount)
