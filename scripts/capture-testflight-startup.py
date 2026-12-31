@@ -82,8 +82,10 @@ NAVY_SCREENS_BUILD_NUMBER = "2026.12.24"
 APP_STORE_425_BUILD_NUMBER = "2026.12.26"
 # 4.2.6 narrows WalletConnect grants and requires fresh consent for ambiguous sessions.
 APP_STORE_426_BUILD_NUMBER = "2026.12.27"
-# 4.2.7 spins the Yatagarasu crest as glass on the first screen.
-SAFE_UPGRADE_BUILD_NUMBER = "2026.12.30"
+# 4.2.7 spins the Yatagarasu crest as glass on the first screen. It was uploaded, then withdrawn from review.
+WITHDRAWN_427_BUILD_NUMBER = "2026.12.30"
+# 4.2.8 is 4.2.7 with clearer website texts.
+SAFE_UPGRADE_BUILD_NUMBER = "2026.12.31"
 SUPPORTED_CAPTURE_BUILD_NUMBERS = (
     EXPECTED_BUILD_NUMBER,
     FAILED_HOTFIX_BUILD_NUMBER,
@@ -128,12 +130,15 @@ SUPPORTED_CAPTURE_BUILD_NUMBERS = (
     NAVY_SCREENS_BUILD_NUMBER,
     APP_STORE_425_BUILD_NUMBER,
     APP_STORE_426_BUILD_NUMBER,
+    WITHDRAWN_427_BUILD_NUMBER,
     SAFE_UPGRADE_BUILD_NUMBER,
 )
 
 
 def marketing_version_for(build_number: str) -> str:
     if build_number == SAFE_UPGRADE_BUILD_NUMBER:
+        return "4.2.8"
+    if build_number == WITHDRAWN_427_BUILD_NUMBER:
         return "4.2.7"
     if build_number == APP_STORE_426_BUILD_NUMBER:
         return "4.2.6"
