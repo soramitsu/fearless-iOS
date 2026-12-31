@@ -41,7 +41,7 @@ final class SupplyConfirmationStateTests: XCTestCase {
         let fixture = try SupplyConfirmFixture()
         fixture.presenter.didReceiveFee(125); await drain()
         fixture.presenter.didReceiveFeeError(CommonError.internal); await drain()
-        XCTAssertNil(fixture.view.fees.last ?? nil)
+        XCTAssertEqual(fixture.view.fees.last??.amount, "SORA-FEE")
     }
 
     func testFeeCanRecoverAfterFailure() async throws {

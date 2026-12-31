@@ -154,7 +154,7 @@ final class CovDPolkaswapAdjustmentTests: XCTestCase {
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDLiquidityFixtures.planks(10))), for: module.xor)
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDLiquidityFixtures.planks(3))), for: module.token)
         presenter.didReceiveAccountInfo(result: .failure(CovDTestError.offline), for: module.token)
-        XCTAssertEqual(module.router.errors, ["CovD offline"])
+        XCTAssertTrue(module.router.errors.last?.contains("SORA-BALANCE-READ") == true)
         presenter.updateFromAmount(2)
         spin(0.5)
         let request = try XCTUnwrap(module.interactor.quoteRequests.last)

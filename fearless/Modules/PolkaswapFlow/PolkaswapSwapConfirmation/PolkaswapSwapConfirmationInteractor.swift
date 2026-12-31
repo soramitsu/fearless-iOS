@@ -15,6 +15,7 @@ enum PolkaswapSubmissionError: LocalizedError, Equatable {
     case watchOnly
     case unregisteredAsset
     case invalidAmount
+    case feeUnavailable
     case balanceUnavailable
     case insufficientInputBalance
     case insufficientFeeBalance
@@ -37,6 +38,8 @@ enum PolkaswapSubmissionError: LocalizedError, Equatable {
             return "The exact input or output asset is no longer registered on SORA. Refresh assets and request a new quote."
         case .invalidAmount:
             return "The swap amount or limit is invalid. Request a new quote."
+        case .feeUnavailable:
+            return "The wallet could not estimate the SORA network fee."
         case .balanceUnavailable:
             return "The current SORA balances are unavailable. Refresh before submitting."
         case .insufficientInputBalance:
@@ -381,9 +384,17 @@ final class PolkaswapSubmissionAuthorizer: PolkaswapSubmissionAuthorizing {
             callFactory: SubstrateCallFactoryDefault(runtimeService: context.runtime)
         ).builder(for: params)
 
-        let dispatchInfo = try await context.executor.estimateFee(builder)
+        let dispatchInfo: RuntimeDispatchInfo
+        do {
+            dispatchInfo = try await context.executor.estimateFee(builder)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            guard PolkaswapDiagnostic.estimateIssue(error) == .fee else { throw error }
+            throw PolkaswapSubmissionError.feeUnavailable
+        }
         guard let fee = BigUInt(dispatchInfo.fee, radix: 10) else {
-            throw PolkaswapSubmissionError.soraRuntimeUnavailable
+            throw PolkaswapSubmissionError.feeUnavailable
         }
         let balanceAssets = fromAsset.assetKey == xorAsset.assetKey
             ? [fromAsset]
@@ -470,21 +481,19 @@ final class PolkaswapSubmissionAuthorizer: PolkaswapSubmissionAuthorizing {
         chain: ChainModel,
         expected: ChainAccountResponse? = nil
     ) throws -> ChainAccountResponse {
-        guard let account = wallet.fetch(for: chain.accountRequest()),
-              expected.map({
-                  $0.chainId == account.chainId &&
-                      $0.walletId == account.walletId &&
-                      $0.isChainAccount == account.isChainAccount &&
-                      $0.accountId == account.accountId &&
-                      $0.publicKey == account.publicKey &&
-                      $0.cryptoType == account.cryptoType
-              }) ?? true else {
+        guard let account = wallet.fetch(for: chain.accountRequest()) else {
             throw PolkaswapSubmissionError.accountUnavailable
+        }
+        if let expected,
+           expected.chainId != account.chainId || expected.walletId != account.walletId ||
+           expected.isChainAccount != account.isChainAccount || expected.accountId != account.accountId ||
+           expected.publicKey != account.publicKey || expected.cryptoType != account.cryptoType {
+            throw PolkaswapSubmissionError.selectedWalletChanged
         }
 
         let chainAccountId = account.isChainAccount ? account.accountId : nil
         let tag = chain.keystoreTag(metaId: wallet.metaId, accountId: chainAccountId)
-        guard (try? keystore.checkKey(for: tag)) == true else {
+        guard try keystore.checkKey(for: tag) else {
             throw PolkaswapSubmissionError.watchOnly
         }
         return account

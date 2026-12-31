@@ -2,6 +2,8 @@ import BigInt
 import Foundation
 import SoraFoundation
 import SoraKeystore
+import enum SSFExtrinsicKit.ExtrinsicSubmissionTrackingError
+import SSFUtils
 import SSFModels
 import UIKit
 import XCTest
@@ -10,6 +12,12 @@ import XCTest
 
 final class CovDSwapConfirmationRouterSpy: CovDRouterSpy, PolkaswapSwapConfirmationRouterInput {
     private(set) var completions: [String] = []
+    private(set) var receipt: SheetAlertPresentableViewModel?
+
+    override func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
+        receipt = viewModel
+        super.present(viewModel: viewModel, from: view)
+    }
 
     func complete(on _: ControllerBackedProtocol?, hashString: String, chainAsset _: ChainAsset, completeClosure: (() -> Void)?) {
         completions.append(hashString)
@@ -50,7 +58,8 @@ enum CovDSwapFixtures {
         to: Decimal = 1,
         variant: SwapVariant = .desiredInput,
         minMax: Decimal = 1,
-        reversed: Bool = false
+        reversed: Bool = false,
+        dex: UInt32 = 0
     ) -> PolkaswapPreviewParams {
         let xor = chain.chainAssets.first { $0.asset.symbol == "XOR" }!
         let token = chain.chainAssets.first { $0.asset.symbol == "TKN" }!
@@ -64,7 +73,7 @@ enum CovDSwapFixtures {
             slippadgeTolerance: 0.5,
             swapVariant: variant,
             market: .smart,
-            polkaswapDexForRoute: PolkaswapDex(name: "SORA", code: 0, assetId: PolkamarktConstants.feeAssetId),
+            polkaswapDexForRoute: PolkaswapDex(name: "SORA", code: dex, assetId: PolkamarktConstants.feeAssetId),
             networkFee: BalanceViewModel(amount: "0.01 XOR", price: "$0.03"),
             detailsViewModel: PolkaswapAdjustmentDetailsViewModel(
                 minMaxReceiveVieModel: nil,
@@ -121,10 +130,49 @@ final class CovDPolkaswapConfirmationTests: XCTestCase {
         XCTAssertEqual(router.completions, ["0xswap"])
         XCTAssertEqual(completed, 1)
         presenter.didReceive(extrinsicResult: .failure(CovDTestError.offline))
-        XCTAssertEqual(router.errors, ["CovD offline"])
+        XCTAssertTrue(router.errors.last?.contains("SORA-CHECK · DEX 0") == true)
         presenter.didTapBackButton()
         XCTAssertEqual(router.dismissCount, 1)
         presenter.applyLocalization()
+    }
+
+    func testReviewKeepsTheSubmittedRouteUntilCancellationOrDefiniteFailure() {
+        final class Challenge: SubmissionAuthorizing {
+            var reply: ((Bool) -> Void)?
+            func authorizeSubmission(from _: ControllerBackedProtocol?, completion: @escaping (Bool) -> Void) {
+                reply = completion
+            }
+        }
+        MultiChainFeaturePolicy.update(.defaultConfig)
+        let challenge = Challenge()
+        let router = CovDSwapConfirmationRouterSpy()
+        let interactor = CovDSwapConfirmationInteractorSpy()
+        let presenter = PolkaswapSwapConfirmationPresenter(
+            params: CovDSwapFixtures.params(),
+            viewModelFactory: PolkaswapSwapConfirmationViewModelFactory(),
+            interactor: interactor, router: router, completeClosure: nil,
+            localizationManager: LocalizationManager.shared, submissionAuthorizer: challenge
+        )
+        let view = PolkaswapSwapConfirmationViewController(
+            output: presenter, localizationManager: LocalizationManager.shared
+        )
+        view.loadViewIfNeeded()
+        defer { withExtendedLifetime(view) {} }
+        presenter.didTapConfirmButton()
+        presenter.updateModule(with: CovDSwapFixtures.params(from: 3, dex: 3))
+        XCTAssertTrue(interactor.updates.isEmpty)
+        challenge.reply?(false)
+        XCTAssertEqual(interactor.updates, [3])
+        XCTAssertEqual(interactor.submissions, 0)
+        presenter.didTapConfirmButton()
+        presenter.updateModule(with: CovDSwapFixtures.params(from: 4, dex: 0))
+        challenge.reply?(true)
+        presenter.didTapConfirmButton()
+        XCTAssertEqual(interactor.submissions, 1)
+        XCTAssertEqual(interactor.updates, [3])
+        presenter.didReceive(extrinsicResult: .failure(PolkaswapSubmissionError.feeUnavailable))
+        XCTAssertTrue(router.errors.last?.hasSuffix("SORA-FEE · DEX 3") == true)
+        XCTAssertEqual(interactor.updates, [3, 4])
     }
 
     func testViewModelFactoryDescribesBothSwapDirections() {
@@ -221,6 +269,126 @@ final class CovDPolkaswapConfirmationTests: XCTestCase {
         } catch {
             let expected: [PolkaswapSubmissionError] = [.actionsPaused, .soraRuntimeUnavailable]
             XCTAssertTrue(expected.contains(error as? PolkaswapSubmissionError ?? .watchOnly), "\(error)")
+        }
+    }
+}
+
+final class PolkaswapDiagnosticTests: XCTestCase {
+    func testDiagnosticMessagesContainOnlyTheKnownReasonAndRoute() {
+        let locale = Locale(identifier: "en")
+        var codes = Set<String>()
+        for issue in PolkaswapDiagnostic.Issue.allCases {
+            let diagnostic = PolkaswapDiagnostic(issue, dex: 3)
+            let message = diagnostic.toErrorContent(for: locale).message
+            XCTAssertTrue(codes.insert(diagnostic.code).inserted)
+            XCTAssertTrue(message.hasSuffix("\n\n" + diagnostic.code))
+            XCTAssertTrue(diagnostic.code.hasSuffix(" · DEX 3"))
+            XCTAssertFalse(message.contains("polkaswap.error."))
+            XCTAssertNotNil(diagnostic.errorDescription)
+        }
+        let secret = "Check failed. wss://private.invalid/?key=hidden"
+        let error = NSError(domain: "node", code: 1010, userInfo: [NSLocalizedDescriptionKey: secret])
+        let failure = PolkaswapDiagnostic.submission(error, dex: 0)
+        XCTAssertEqual(failure.code, "SORA-CHECK · DEX 0")
+        XCTAssertFalse(failure.toErrorContent(for: locale).message.contains("hidden"))
+        let rpc = SSFUtils.JSONRPCError(message: secret, code: 1010, data: nil)
+        XCTAssertEqual(PolkaswapDiagnostic.submission(rpc, dex: 3).issue, .rejected)
+        let rejected = PolkaswapDiagnostic.submission(rpc, dex: 3).toErrorContent(for: locale)
+        XCTAssertFalse(rejected.message.contains("hidden"))
+        let stale = SSFUtils.JSONRPCError(message: "Stale", code: 1010, data: nil)
+        XCTAssertNotEqual(PolkaswapDiagnostic.submission(stale, dex: 3).issue, .rejected)
+        let japanese = failure.toErrorContent(for: Locale(identifier: "ja")).message
+        XCTAssertNotEqual(japanese, failure.toErrorContent(for: locale).message)
+        XCTAssertTrue(japanese.contains("SORA-CHECK · DEX 0"))
+    }
+
+    func testSubmissionIssuesDistinguishMissingDataFromInsufficientBalances() {
+        let reasons: [(PolkaswapSubmissionError, String)] = [
+            (.actionsPaused, "DISABLED"), (.disclaimerRequired, "DISCLAIMER"),
+            (.selectedWalletChanged, "ACCOUNT"), (.soraRuntimeUnavailable, "NETWORK"),
+            (.accountUnavailable, "SIGNER"), (.watchOnly, "SIGNER"), (.unregisteredAsset, "ASSETS"),
+            (.invalidAmount, "QUOTE"), (.balanceUnavailable, "BALANCE-READ"),
+            (.insufficientInputBalance, "BALANCE"), (.insufficientFeeBalance, "XOR"), (.feeUnavailable, "FEE")
+        ]
+        for (failure, suffix) in reasons {
+            XCTAssertEqual(PolkaswapDiagnostic.submission(failure, dex: 0).code, "SORA-" + suffix + " · DEX 0")
+        }
+        let pool: [(ReviewedPolkaswapPoolSubmissionError, String)] = [
+            (.actionsPaused, "DISABLED"), (.disclaimerRequired, "DISCLAIMER"), (.selectedWalletChanged, "ACCOUNT"),
+            (.runtimeUnavailable, "NETWORK"), (.runtimeCallUnavailable, "NETWORK"), (.signerUnavailable, "SIGNER"),
+            (.feeUnavailable, "FEE"), (.invalidPair, "ASSETS"), (.invalidAmount, "POOL"), (.poolUnavailable, "POOL"),
+            (.positionUnavailable, "POSITION"), (.insufficientPosition, "POSITION"),
+            (.balanceUnavailable, "BALANCE-READ"), (.insufficientAsset, "BALANCE"), (.insufficientFee, "XOR")
+        ]
+        for (failure, suffix) in pool {
+            XCTAssertEqual(PolkaswapDiagnostic.submission(failure).code, "SORA-" + suffix)
+        }
+    }
+
+    func testUnknownReceiptPreservesHashCopyAndExitOnDismissal() throws {
+        let router = CovDSwapConfirmationRouterSpy()
+        let hash = "0x" + String(repeating: "ab", count: 32)
+        let pending = PendingSendError.outcomeUnknown(hash: hash)
+        var leaves = 0
+        router.presentPolkaswapFailure(pending, from: nil, locale: Locale(identifier: "en"), dex: 0) { leaves += 1 }
+        let unknown = try XCTUnwrap(router.receipt)
+        XCTAssertTrue(unknown.message?.contains("SORA-UNKNOWN · DEX 0") == true)
+        XCTAssertTrue(unknown.message?.contains(hash) == true)
+        XCTAssertFalse(unknown.actions.isEmpty)
+        XCTAssertNotNil(unknown.externalDismissalCompletion)
+        XCTAssertTrue(router.errors.isEmpty)
+        unknown.dismissCompletion?()
+        XCTAssertEqual(leaves, 1)
+    }
+
+    @MainActor
+    func testCompactPendingSheetCanScrollAndCopyOnlyTheHash() throws {
+        let hash = "0x" + String(repeating: "ab", count: 32)
+        let pasteboard = CovHSendPasteboard()
+        let pending = PendingSendError.outcomeUnknown(hash: hash)
+        let model = pending.sheetViewModel(
+            locale: Locale(identifier: "ja"),
+            pasteboard: pasteboard,
+            supportCode: PolkaswapDiagnostic.submission(pending, dex: 3).code
+        )
+        let sheet = SheetAlertViewLayout(viewModel: model)
+        let root = UIViewController()
+        let window = CovEHost.window(for: root)
+        defer { CovEHost.close(window) }
+        root.view.addSubview(sheet)
+        sheet.frame = CGRect(x: 0, y: 0, width: 320, height: 370)
+        sheet.layoutIfNeeded()
+        let message = try XCTUnwrap(model.message)
+        XCTAssertTrue(message.contains(hash))
+        XCTAssertTrue(message.hasSuffix("SORA-UNKNOWN · DEX 3"))
+        let label = try XCTUnwrap(CovEFind.label(message, in: sheet))
+        let scroll = try XCTUnwrap(CovEFind.all(UIScrollView.self, in: sheet).first)
+        XCTAssertTrue(label.isDescendant(of: scroll))
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        let copy = try XCTUnwrap(model.actions.first?.button)
+        XCTAssertGreaterThanOrEqual(copy.bounds.height, 44)
+        scroll.scrollRectToVisible(copy.convert(copy.bounds, to: scroll), animated: false)
+        copy.sendActions(for: .touchUpInside)
+        XCTAssertEqual(pasteboard.string, hash)
+    }
+
+    func testMissingCheckpointAndUncertainSubmissionUseSeparateMessages() {
+        let router = CovDSwapConfirmationRouterSpy()
+        let locale = Locale(identifier: "en")
+        router.presentPolkaswapFailure(PendingSendError.mortalEraUnavailable, from: nil, locale: locale, dex: 0)
+        XCTAssertTrue(router.errors.first?.contains("SORA-CHECKPOINT · DEX 0") == true)
+        let headerError = ExtrinsicSubmissionTrackingError.unreadableHeader
+        XCTAssertEqual(PolkaswapDiagnostic.estimateIssue(headerError), .checkpoint)
+        XCTAssertEqual(PolkaswapDiagnostic.estimateIssue(URLError(.timedOut)), .fee)
+        let cases: [(Error, PolkaswapDiagnostic.Issue)] = [
+            (ExtrinsicSubmissionTrackingError.unreadableHeader, .checkpoint),
+            (PendingSendError.recordUnavailable, .storage), (PendingSendError.priorSendCheckFailed, .status),
+            (PendingSendError.outcomeUnknown(hash: "0xab"), .unknown),
+            (JSONRPCEngineError.submissionOutcomeUnknown, .unknown), (URLError(.timedOut), .network),
+            (KeystoreError.unexpectedFail, .sign)
+        ]
+        for (error, issue) in cases {
+            XCTAssertEqual(PolkaswapDiagnostic.submission(error, dex: 0).issue, issue)
         }
     }
 }

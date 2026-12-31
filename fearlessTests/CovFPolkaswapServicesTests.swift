@@ -23,6 +23,14 @@ final class CovFPolkaswapServicesTests: XCTestCase {
         }
     }
 
+    func testImmediateSettingsAndQuoteCompletionReturnsTheQuote() async throws {
+        let fixture = CovFQuoteFixture(dexes: [0])
+        fixture.engine.replies = [["amount": "123", "rewards": []]]
+        let quote = try await fixture.fetch()
+        XCTAssertEqual(quote?.amount, "123")
+        XCTAssertEqual(fixture.engine.methods, [RPCMethod.recalculateSwapValues])
+    }
+
     func testQuoteErrorsProduceNilAndDoNotEscapeTaskGroup() async throws {
         let fixture = CovFQuoteFixture()
         fixture.engine.failure = NSError(domain: "quote", code: 5)
@@ -109,7 +117,7 @@ final class CovFPolkaswapServicesTests: XCTestCase {
 private final class CovFQuoteFixture {
     let engine = CovFQueryEngine()
     let repository: CovFRepository<PolkaswapRemoteSettings>
-    let manager = CovFCompletionAwareManager()
+    let manager = CovFImmediateOperationManager()
     let registry = CovFRegistry()
     init(dexes: [UInt32] = [0, 1, 2]) {
         repository = CovFRepository([PolkaswapRemoteSettings(version: "1", availableDexIds: dexes.map {
@@ -119,13 +127,6 @@ private final class CovFQuoteFixture {
     }
 
     func fetch(missingCurrency: Bool = false) async throws -> SwapValues? {
-        let runner = Task {
-            while !Task.isCancelled {
-                manager.runReady()
-                try? await Task.sleep(nanoseconds: 1_000_000)
-            }
-        }
-        defer { runner.cancel() }
         let first = CovFFixtures.asset()
         let secondModel = AssetModel(id: "2", name: "Token", symbol: "T", precision: 2, currencyId: missingCurrency ? nil : "2",
                                      isUtility: false, isNative: false)
@@ -137,9 +138,7 @@ private final class CovFQuoteFixture {
     }
 }
 
-private final class CovFCompletionAwareManager: OperationManagerProtocol {
-    private let lock = NSLock()
-    private var pending: [Operation] = []
+private final class CovFImmediateOperationManager: OperationManagerProtocol {
     private let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
@@ -147,16 +146,10 @@ private final class CovFCompletionAwareManager: OperationManagerProtocol {
     }()
 
     func enqueue(operations: [Operation], in _: OperationMode) {
-        lock.lock()
-        pending.append(contentsOf: operations)
-        lock.unlock()
-    }
-
-    func runReady() {
-        lock.lock()
-        let ready = pending.filter { $0.completionBlock != nil }
-        pending.removeAll { $0.completionBlock != nil }
-        lock.unlock()
-        queue.addOperations(ready, waitUntilFinished: false)
+        // A cached result can finish before enqueue returns. No polling or waiting for a late callback.
+        for operation in operations {
+            XCTAssertNotNil(operation.completionBlock, "Install the completion block before scheduling the operation")
+        }
+        queue.addOperations(operations, waitUntilFinished: true)
     }
 }

@@ -9,6 +9,8 @@ final class PolkaswapSwapConfirmationPresenter {
     private let interactor: PolkaswapSwapConfirmationInteractorInput
 
     private var params: PolkaswapPreviewParams
+    private var isConfirming = false
+    private var deferredQuote: PolkaswapPreviewParams?
     private let viewModelFactory: PolkaswapSwapConfirmationViewModelFactoryProtocol
     private let completeClosure: (() -> Void)?
     private let submissionAuthorizer: SubmissionAuthorizing
@@ -35,6 +37,14 @@ final class PolkaswapSwapConfirmationPresenter {
 
     // MARK: - Private methods
 
+    private func resumeQuotes() {
+        isConfirming = false
+        if let deferredQuote {
+            self.deferredQuote = nil
+            updateModule(with: deferredQuote)
+        }
+    }
+
     private func provideViewModel() {
         let viewModel = viewModelFactory
             .createViewModel(with: params, locale: selectedLocale)
@@ -56,19 +66,25 @@ extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationViewOutpu
     }
 
     func didTapConfirmButton() {
+        guard !isConfirming else { return }
         guard MultiChainFeaturePolicy.current.polkaswapMutationsEnabled else {
-            router.presentInfo(
-                message: "Swaps are temporarily disabled by the remote safety switch. No transaction was submitted.",
-                title: "Polkaswap actions paused",
-                from: view
-            )
+            let disabled = PolkaswapDiagnostic(.disabled, dex: params.polkaswapDexForRoute.code)
+                .toErrorContent(for: selectedLocale)
+            router.presentInfo(message: disabled.message, title: disabled.title, from: view)
             return
         }
 
-        submissionAuthorizer.performAuthorized(from: view) { [weak self] in
-            self?.view?.didStartLoading()
-            FWTransferEvents.report(.authorised, to: self?.view)
-            self?.interactor.submit()
+        // Block refreshes must not replace the quote being approved behind the PIN screen.
+        isConfirming = true
+        submissionAuthorizer.authorizeSubmission(from: view) { [weak self] granted in
+            guard let self else { return }
+            guard granted, let view else {
+                resumeQuotes()
+                return
+            }
+            view.didStartLoading()
+            FWTransferEvents.report(.authorised, to: view)
+            interactor.submit()
         }
     }
 }
@@ -99,12 +115,13 @@ extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationInteracto
                 completeClosure?()
                 router.dismiss(view: self.view)
             }
-            if router.presentPendingSend(error, from: view, locale: selectedLocale, leave: leave) {
-                return
+            let reviewedDex = params.polkaswapDexForRoute.code
+            if FWTransferEvents.failure(error) != .outcomeUnknown {
+                resumeQuotes()
             }
-            if !router.present(error: error, from: view, locale: selectedLocale) {
-                router.presentExtrinsicFailed(from: view, locale: selectedLocale)
-            }
+            router.presentPolkaswapFailure(
+                error, from: view, locale: selectedLocale, dex: reviewedDex, leave: leave
+            )
         }
     }
 }
@@ -117,6 +134,10 @@ extension PolkaswapSwapConfirmationPresenter: Localizable {
 
 extension PolkaswapSwapConfirmationPresenter: PolkaswapSwapConfirmationModuleInput {
     func updateModule(with params: PolkaswapPreviewParams) {
+        guard !isConfirming else {
+            deferredQuote = params
+            return
+        }
         self.params = params
         interactor.update(params: params)
         provideViewModel()

@@ -215,6 +215,45 @@ final class LiquidityFeeRetryTests: XCTestCase {
                   succeed: { fixture.presenter.didReceiveFee(100) })
     }
 
+    func testTemporaryFeeFailuresStayInTheFeeRowUntilRecovery() throws {
+        let removal = try LiquidityRemoveFixture()
+        removal.ready()
+        removal.presenter.updateFromAmount(2)
+        let supply = try LiquiditySupplyFixture()
+        supply.readyForPreview()
+        let confirmation = try SupplyConfirmFixture()
+        let secret = "wss://private.invalid/?key=hidden"
+        let failure = NSError(domain: "node", code: 10, userInfo: [NSLocalizedDescriptionKey: secret])
+        for _ in 0 ..< 2 {
+            removal.presenter.didReceiveFeeError(failure)
+            supply.presenter.didReceiveFeeError(ReviewedPolkaswapPoolSubmissionError.feeUnavailable)
+            confirmation.presenter.didReceiveFeeError(ReviewedPolkaswapPoolSubmissionError.feeUnavailable)
+        }
+        wait(0.1)
+        XCTAssertEqual(removal.view.fees.last??.amount, "SORA-FEE")
+        XCTAssertEqual(supply.view.fees.last??.amount, "SORA-FEE")
+        XCTAssertEqual(confirmation.view.fees.last??.amount, "SORA-FEE")
+        XCTAssertTrue(removal.router.alerts.isEmpty)
+        XCTAssertTrue(supply.router.alerts.isEmpty)
+        XCTAssertTrue(confirmation.router.alerts.isEmpty)
+        removal.presenter.didTapFeeInfo()
+        supply.presenter.didTapFeeInfo()
+        confirmation.presenter.didTapFeeInfo()
+        for alerts in [removal.router.alerts, supply.router.alerts, confirmation.router.alerts] {
+            let message = try XCTUnwrap(alerts.first?.message)
+            XCTAssertTrue(message.hasSuffix("SORA-FEE"))
+            XCTAssertFalse(message.contains("hidden"))
+        }
+        supply.presenter.didReceiveFeeError(ReviewedPolkaswapPoolSubmissionError.balanceUnavailable)
+        supply.presenter.didTapFeeInfo()
+        XCTAssertTrue(supply.router.alerts.last?.message?.hasSuffix("SORA-BALANCE-READ") == true)
+        confirmation.presenter.didReceiveFee(100)
+        confirmation.presenter.didTapFeeInfo()
+        XCTAssertFalse(try XCTUnwrap(confirmation.router.alerts.last?.message).contains("SORA-FEE"))
+        XCTAssertTrue(supply.router.previews.isEmpty)
+        XCTAssertTrue(removal.router.previews.isEmpty)
+    }
+
     func testNothingLoadsUntilAnAmountIsEntered() throws {
         let removal = try LiquidityRemoveFixture(); removal.ready()
         let supply = try LiquiditySupplyFixture(); supply.ready()
@@ -247,7 +286,8 @@ final class LiquidityFeeRetryTests: XCTestCase {
         XCTAssertEqual(removal.view.loading.last, false)
         XCTAssertEqual(supply.view.loading.last, false)
         removal.presenter.didTapPreviewButton(); supply.presenter.didTapPreviewButton()
-        let reason = R.string.localizable.earnNo_signing_key(preferredLanguages: ["en"])
+        let reason = ReviewedPolkaswapPoolSubmissionError.signerUnavailable.message(for: Locale(identifier: "en"))
+        XCTAssertTrue(reason.hasSuffix("SORA-SIGNER"))
         XCTAssertEqual(removal.router.alerts.map(\.message), [reason])
         XCTAssertEqual(supply.router.alerts.map(\.message), [reason])
         XCTAssertTrue(removal.router.previews.isEmpty)

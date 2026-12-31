@@ -1,6 +1,7 @@
 import Foundation
 import RobinHood
 import SSFUtils
+import enum SSFExtrinsicKit.ExtrinsicSubmissionTrackingError
 import BigInt
 import SSFRuntimeCodingService
 
@@ -10,15 +11,32 @@ final class MortalEraOperationFactory {
     static let fallbackPeriod: Moment = 6 * 1000
     static let mortalPeriod: UInt64 = 5 * 60 * 1000
 
+    /// Classify only failures decoding the header itself. The RPC envelope, finalized hash
+    /// and connection can fail independently and must keep their original errors.
+    private struct CheckpointHeader: Decodable {
+        let number: String
+        let parentHash: String
+
+        init(from decoder: Decoder) throws {
+            do {
+                let header = try Block.Header(from: decoder)
+                number = header.number
+                parentHash = header.parentHash
+            } catch is DecodingError {
+                throw ExtrinsicSubmissionTrackingError.unreadableHeader
+            }
+        }
+    }
+
     private func createFinalizedHeaderOperation(
         from connection: JSONRPCEngine
-    ) -> CompoundOperationWrapper<Block.Header> {
+    ) -> CompoundOperationWrapper<CheckpointHeader> {
         let finalizedBlockHashOperation: JSONRPCListOperation<String> = JSONRPCListOperation(
             engine: connection,
             method: RPCMethod.getFinalizedBlockHash
         )
 
-        let finalizedHeaderOperation: JSONRPCListOperation<Block.Header> = JSONRPCListOperation(
+        let finalizedHeaderOperation: JSONRPCListOperation<CheckpointHeader> = JSONRPCListOperation(
             engine: connection,
             method: RPCMethod.getBlockHeader
         )
@@ -42,13 +60,13 @@ final class MortalEraOperationFactory {
 
     private func createBestHeaderOperation(
         from connection: JSONRPCEngine
-    ) -> CompoundOperationWrapper<Block.Header> {
-        let currentHeaderOperation: JSONRPCListOperation<Block.Header> = JSONRPCListOperation(
+    ) -> CompoundOperationWrapper<CheckpointHeader> {
+        let currentHeaderOperation: JSONRPCListOperation<CheckpointHeader> = JSONRPCListOperation(
             engine: connection,
             method: RPCMethod.getBlockHeader
         )
 
-        let bestHeaderOperation: JSONRPCListOperation<Block.Header> = JSONRPCListOperation(
+        let bestHeaderOperation: JSONRPCListOperation<CheckpointHeader> = JSONRPCListOperation(
             engine: connection,
             method: RPCMethod.getBlockHeader
         )
@@ -87,19 +105,18 @@ final class MortalEraOperationFactory {
             let bestHeader = try bestHeaderWrapper.targetOperation.extractNoCancellableResultData()
 
             guard
-                let bestNumber = BigUInt.fromHexString(bestHeader.number),
-                let finalizedNumber = BigUInt.fromHexString(finalizedHeader.number)
+                let best = BigUInt.fromHexString(bestHeader.number), let bestNumber = BlockNumber(exactly: best),
+                let finalized = BigUInt.fromHexString(finalizedHeader.number),
+                let finalizedNumber = BlockNumber(exactly: finalized)
             else {
-                throw BaseOperationError.unexpectedDependentResult
+                throw ExtrinsicSubmissionTrackingError.unreadableHeader
             }
 
             guard bestNumber >= finalizedNumber else {
-                return BlockNumber(finalizedNumber)
+                return finalizedNumber
             }
 
-            let blockNumber = bestNumber - finalizedNumber > Self.maxFinalityLag ? bestNumber : finalizedNumber
-
-            return BlockNumber(blockNumber)
+            return bestNumber - finalizedNumber > Self.maxFinalityLag ? bestNumber : finalizedNumber
         }
 
         mapOperation.addDependency(finalizedHeaderWrapper.targetOperation)

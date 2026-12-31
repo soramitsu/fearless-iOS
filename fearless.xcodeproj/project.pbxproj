@@ -3211,6 +3211,7 @@
 		E2C68C903A8B7AB2ECD82E7C /* ChainAccountListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA0310E7E7EA9A985602CCA /* ChainAccountListTests.swift */; };
 		E2CFF05B0E1F6E889F876B02 /* StartupRecoveryPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F25C6B5E4D07CA638ED460E /* StartupRecoveryPresenterTests.swift */; };
 		E2F9D7BDDE961B162EF100AB /* StakingMainViewFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A825B6368073B06F32D7C8F /* StakingMainViewFactory.swift */; };
+		50E33D5DCF044B9AB588F648 /* PolkaswapDiagnostic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562EE42337224E328FED6209 /* PolkaswapDiagnostic.swift */; };
 		E320ACDB8E3B3CBDAC28691D /* PolkaswapSwapConfirmationPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F0FEFEAEC5CDCD7C9BF77D5 /* PolkaswapSwapConfirmationPresenter.swift */; };
 		E3599FA10251ADF02E8D2D3B /* CovELaunchAndHeroTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29925DEBD98071EED0410885 /* CovELaunchAndHeroTests.swift */; };
 		E3636C8E0F106895E5FD1400 /* StakingMainSubscriptionContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D30C95BC3DC815821A6C2C /* StakingMainSubscriptionContractTests.swift */; };
@@ -6977,6 +6978,7 @@
 		8EEC2067F2D6F4E9D194E239 /* CrashConsistentStoreReplacerResourceLimitTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CrashConsistentStoreReplacerResourceLimitTests.swift; sourceTree = "<group>"; };
 		8F03320DF33C58CBDD617E98 /* CovFStorageFixtureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovFStorageFixtureTests.swift; sourceTree = "<group>"; };
 		8F04623D6CE10669D914CA2F /* PolkaswapTransaktionSettingsViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PolkaswapTransaktionSettingsViewController.swift; sourceTree = "<group>"; };
+		562EE42337224E328FED6209 /* PolkaswapDiagnostic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PolkaswapDiagnostic.swift; sourceTree = "<group>"; };
 		8F0FEFEAEC5CDCD7C9BF77D5 /* PolkaswapSwapConfirmationPresenter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PolkaswapSwapConfirmationPresenter.swift; sourceTree = "<group>"; };
 		8F56D57D904B811BF97736D7 /* CovCPJPoolInteractors2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovCPJPoolInteractors2Tests.swift; sourceTree = "<group>"; };
 		8F6C132E9A323832CCA7F725 /* CovAValidatorListFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovAValidatorListFilterTests.swift; sourceTree = "<group>"; };
@@ -17428,6 +17430,7 @@
 				076D9D5A29500F14002762E3 /* ViewModel */,
 				FA6FC016067C632AF256EB62 /* PolkaswapSwapConfirmationProtocols.swift */,
 				DC50F2FF6E8EBC00B56CB86D /* PolkaswapSwapConfirmationRouter.swift */,
+				562EE42337224E328FED6209 /* PolkaswapDiagnostic.swift */,
 				8F0FEFEAEC5CDCD7C9BF77D5 /* PolkaswapSwapConfirmationPresenter.swift */,
 				F9B5FD28F2B9A0B0D8ED3607 /* PolkaswapSwapConfirmationInteractor.swift */,
 				99198B2B26321E4004840029 /* PolkaswapSwapConfirmationViewController.swift */,
@@ -25244,6 +25247,7 @@
 				E40F3F3C0FE753970B8745DD /* SelectMarketAssembly.swift in Sources */,
 				DBA6A0A26D77E7A587C51792 /* PolkaswapSwapConfirmationProtocols.swift in Sources */,
 				887DCCC498EB8472021DCE3E /* PolkaswapSwapConfirmationRouter.swift in Sources */,
+				50E33D5DCF044B9AB588F648 /* PolkaswapDiagnostic.swift in Sources */,
 				E320ACDB8E3B3CBDAC28691D /* PolkaswapSwapConfirmationPresenter.swift in Sources */,
 				6A16194632D42862692CC067 /* PolkaswapSwapConfirmationInteractor.swift in Sources */,
 				0EEFDA08114F6A7D974A2AB7 /* PolkaswapSwapConfirmationViewController.swift in Sources */,

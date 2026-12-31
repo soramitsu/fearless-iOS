@@ -151,7 +151,8 @@ final class LiquidityPoolSupplyConfirmPresenter {
     private func provideFeeViewModel() {
         guard let swapFromFee = networkFee, let xorChainAsset = chain.utilityChainAssets().first else {
             networkFeeViewModel = nil
-            DispatchQueue.main.async { [weak self] in self?.view?.didReceiveNetworkFee(fee: nil) }
+            let placeholder = feeRetry.placeholder
+            DispatchQueue.main.async { [weak self] in self?.view?.didReceiveNetworkFee(fee: placeholder) }
             return
         }
         let balanceViewModelFactory = createBalanceViewModelFactory(for: xorChainAsset)
@@ -290,9 +291,10 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmViewOut
     }
 
     func didTapFeeInfo() {
+        let info = feeRetry.feeInfo(locale: selectedLocale)
         router.presentInfo(
-            message: R.string.localizable.lpNetworkFeeAlertText(preferredLanguages: selectedLocale.rLanguages),
-            title: R.string.localizable.lpNetworkFeeAlertTitle(preferredLanguages: selectedLocale.rLanguages),
+            message: info.message,
+            title: info.title,
             from: view
         )
     }
@@ -300,9 +302,10 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmViewOut
     func didTapConfirmButton() {
         guard submissionState == .idle, inputData.baseAssetAmount > 0, inputData.targetAssetAmount > 0 else { return }
         guard MultiChainFeaturePolicy.current.polkaswapMutationsEnabled else {
+            let disabled = PolkaswapDiagnostic(.disabled).toErrorContent(for: selectedLocale)
             router.presentInfo(
-                message: "Liquidity actions are temporarily disabled by the remote safety switch.",
-                title: "Liquidity actions paused",
+                message: disabled.message,
+                title: disabled.title,
                 from: view
             )
             return
@@ -372,7 +375,7 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInterac
     }
 
     func didReceiveFee(_ fee: BigUInt) {
-        feeRetry.cancel()
+        feeRetry.reset()
         guard let utilityAsset = chain.utilityAssets().first else {
             return
         }
@@ -385,11 +388,11 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInterac
     }
 
     func didReceiveFeeError(_ error: Error) {
-        logger.customError(error)
+        guard submissionState != .submitting, submissionState != .completed else { return }
         networkFee = nil
         loadingCollector.feeReady = false
+        feeRetry.schedule(after: error) { [weak self] in self?.refreshFee() }
         provideFeeViewModel()
-        feeRetry.schedule { [weak self] in self?.refreshFee() }
         checkLoadingState()
     }
 
@@ -427,10 +430,7 @@ extension LiquidityPoolSupplyConfirmPresenter: LiquidityPoolSupplyConfirmInterac
         // An unknown outcome ends the screen; a held or refused deposit may be tried again.
         submissionState = FWTransferEvents.failure(error) == .outcomeUnknown ? .completed : .idle
         changeViewLoadingState(false)
-        if router.presentPendingSend(error, from: view, locale: selectedLocale) {
-            return
-        }
-        router.present(error: error, from: view, locale: selectedLocale)
+        router.presentPolkaswapFailure(error, from: view, locale: selectedLocale)
     }
 }
 

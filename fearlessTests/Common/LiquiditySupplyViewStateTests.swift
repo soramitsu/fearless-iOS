@@ -30,7 +30,7 @@ final class LiquiditySupplyViewStateTests: XCTestCase {
     func testFeeFailureClearsStaleFeePresentation() throws {
         let fixture = try LiquiditySupplyFixture(); fixture.readyForPreview(); drain()
         fixture.presenter.didReceiveFeeError(CommonError.internal); drain()
-        XCTAssertNil(fixture.view.fees.last ?? nil)
+        XCTAssertEqual(fixture.view.fees.last??.amount, "SORA-FEE")
     }
 
     func testReserveRefreshPublishesRecalculatedTargetInput() throws {

@@ -231,9 +231,10 @@ final class LiquidityPoolRemoveLiquidityPresenter {
     private func provideFeeViewModel() {
         guard let swapFromFee = networkFee, let xorChainAsset = chain.utilityChainAssets().first else {
             networkFeeViewModel = nil
+            let placeholder = feeRetry.placeholder
             DispatchQueue.main.async { [weak self] in
-                self?.setupView?.didReceiveNetworkFee(fee: nil)
-                self?.confirmView?.didReceiveNetworkFee(fee: nil)
+                self?.setupView?.didReceiveNetworkFee(fee: placeholder)
+                self?.confirmView?.didReceiveNetworkFee(fee: placeholder)
             }
             checkLoadingState()
             return
@@ -470,6 +471,7 @@ final class LiquidityPoolRemoveLiquidityPresenter {
 
 private extension LiquidityPoolRemoveLiquidityPresenter {
     func stopWaitingForFee() {
+        feeRetry.reset()
         isFeeExpected = false
         DispatchQueue.main.async { [weak self] in
             self?.setupView?.didReceiveNetworkFee(fee: BalanceViewModel.noFee)
@@ -501,9 +503,10 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityCon
 
     func didTapConfirmButton() {
         guard MultiChainFeaturePolicy.current.polkaswapMutationsEnabled else {
+            let disabled = PolkaswapDiagnostic(.disabled).toErrorContent(for: selectedLocale)
             router.presentInfo(
-                message: "Liquidity actions are temporarily disabled by the remote safety switch.",
-                title: "Liquidity actions paused",
+                message: disabled.message,
+                title: disabled.title,
                 from: confirmView
             )
             return
@@ -527,9 +530,10 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityCon
 
     func didTapFeeInfo() {
         let view = setupView ?? confirmView
+        let info = feeRetry.feeInfo(locale: selectedLocale)
         router.presentInfo(
-            message: R.string.localizable.lpNetworkFeeAlertText(preferredLanguages: selectedLocale.rLanguages),
-            title: R.string.localizable.lpNetworkFeeAlertTitle(preferredLanguages: selectedLocale.rLanguages),
+            message: info.message,
+            title: info.title,
             from: view
         )
     }
@@ -683,10 +687,7 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
         resetLoadingState()
         // The submission comes from the confirmation, whose presenter has no setup view.
         let view: ControllerBackedProtocol? = confirmView ?? setupView
-        if router.presentPendingSend(error, from: view, locale: selectedLocale) {
-            return
-        }
-        router.present(error: error, from: view, locale: selectedLocale)
+        router.presentPolkaswapFailure(error, from: view, locale: selectedLocale)
     }
 
     func didReceiveTotalIssuance(totalIssuance: BigUInt?) {
@@ -707,7 +708,7 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
     }
 
     func didReceiveFee(_ fee: BigUInt) {
-        feeRetry.cancel()
+        feeRetry.reset()
         guard let utilityAsset = chain.utilityAssets().first else {
             return
         }
@@ -719,7 +720,6 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
     }
 
     func didReceiveFeeError(_ error: Error) {
-        logger.customError(error)
         networkFee = nil
         loadingCollector.feeReady = false
         if setupView != nil, let reason = error as? ReviewedPolkaswapPoolSubmissionError, !reason.isTemporary {
@@ -727,8 +727,8 @@ extension LiquidityPoolRemoveLiquidityPresenter: LiquidityPoolRemoveLiquidityInt
             stopWaitingForFee()
             return
         }
+        feeRetry.schedule(after: error) { [weak self] in self?.refreshFee() }
         provideFeeViewModel()
-        feeRetry.schedule { [weak self] in self?.refreshFee() }
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {

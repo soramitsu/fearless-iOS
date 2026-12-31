@@ -131,7 +131,7 @@ final class CovDLiquidityRemoveTests: XCTestCase {
         XCTAssertTrue(router.confirmations.isEmpty)
 
         presenter.didReceiveSubmitError(error: CovDTestError.offline)
-        XCTAssertEqual(router.errors, ["CovD offline"])
+        XCTAssertTrue(router.errors.last?.contains("SORA-POOL") == true)
         presenter.didReceiveTransactionHash("0xremoved")
         XCTAssertEqual(hashes, ["0xremoved"])
         XCTAssertEqual(router.completions, ["0xremoved"])
@@ -175,7 +175,7 @@ final class CovDLiquidityRemoveTests: XCTestCase {
         XCTAssertTrue(CovDFixtures.spin { layout.networkFeeView.valueTop.text?.contains("0.02") == true })
 
         layout.confirmButton.sendActions(for: .touchUpInside)
-        let blocked = ["Liquidity actions paused", "Liquidity actions unavailable"]
+        let blocked = ["Polkaswap actions paused", "Liquidity actions unavailable"]
         if let title = router.infoTitles.last {
             XCTAssertTrue(blocked.contains(title), title)
             XCTAssertTrue(interactor.submissions.isEmpty)

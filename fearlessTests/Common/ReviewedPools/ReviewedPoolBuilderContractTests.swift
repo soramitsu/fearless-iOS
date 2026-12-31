@@ -77,9 +77,29 @@ final class ReviewedPoolBuilderContractTests: XCTestCase {
     }
 
     func testZeroFeeIsRejectedBeforeAnyBalanceOrSigningCall() async throws {
-        let f = try ReviewedPoolFixture(); f.extrinsic.fees = [0]
-        try await f.assertError(.runtimeUnavailable)
-        XCTAssertTrue(f.balances.reads.isEmpty)
+        let fixture = try ReviewedPoolFixture()
+        fixture.extrinsic.fees = [0]
+        try await fixture.assertError(.feeUnavailable)
+        XCTAssertTrue(fixture.balances.reads.isEmpty)
+        XCTAssertTrue(fixture.extrinsic.submissions.isEmpty)
+    }
+
+    func testInvalidPoolEstimateCanRetryWithoutReportingAnOutage() async throws {
+        let fixture = try ReviewedPoolFixture()
+        fixture.extrinsic.fees = [0, 8]
+        let service = try fixture.service()
+        do {
+            _ = try await service.estimateFee(liquidityOperation: fixture.supply())
+            XCTFail("A zero estimate should fail")
+        } catch let error as ReviewedPolkaswapPoolSubmissionError {
+            XCTAssertEqual(error, .feeUnavailable)
+            XCTAssertTrue(error.isTemporary)
+            XCTAssertTrue(error.message(for: Locale(identifier: "en")).hasSuffix("SORA-FEE"))
+        }
+        let fee = try await service.estimateFee(liquidityOperation: fixture.supply())
+        XCTAssertEqual(fee, 8)
+        XCTAssertTrue(fixture.balances.reads.isEmpty)
+        XCTAssertTrue(fixture.extrinsic.submissions.isEmpty)
     }
 
     func testExactCombinedXorDepositAndSecondFeeBalanceCanSubmit() async throws {

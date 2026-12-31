@@ -174,7 +174,7 @@ final class PolkaswapAdjustmentInteractor: RuntimeConstantFetching {
         operation.completionBlock = { [weak self] in
             do {
                 guard let settings = try operation.extractNoCancellableResultData().first else {
-                    return
+                    throw BaseOperationError.unexpectedDependentResult
                 }
                 DispatchQueue.main.async {
                     self?.apply(settings: settings)
@@ -184,7 +184,7 @@ final class PolkaswapAdjustmentInteractor: RuntimeConstantFetching {
                     guard let self, self.fallbackSettings == nil else {
                         return
                     }
-                    self.output?.didReceive(error: error)
+                    self.output?.didReceiveSettings(settings: nil)
                 }
             }
         }

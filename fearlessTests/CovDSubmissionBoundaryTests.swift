@@ -191,7 +191,7 @@ final class CovDReviewedPoolServiceTests: XCTestCase {
         let all: [ReviewedPolkaswapPoolSubmissionError] = [
             .actionsPaused, .disclaimerRequired, .selectedWalletChanged, .runtimeUnavailable, .signerUnavailable,
             .runtimeCallUnavailable, .invalidPair, .invalidAmount, .poolUnavailable, .positionUnavailable,
-            .insufficientPosition, .balanceUnavailable, .insufficientAsset, .insufficientFee
+            .insufficientPosition, .balanceUnavailable, .insufficientAsset, .insufficientFee, .feeUnavailable
         ]
         let descriptions = all.compactMap(\.errorDescription)
         XCTAssertEqual(Set(descriptions).count, all.count)

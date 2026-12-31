@@ -51,9 +51,8 @@ final class PolkaswapServiceImpl: PolkaswapService {
         toChainAsset: ChainAsset
     ) async throws -> (market: SwapMarketSourceProtocol?, dexIds: [UInt32]) {
         let operation = settingsRepository.fetchAllOperation(with: RepositoryFetchOptions())
-        operationManager.enqueue(operations: [operation], in: .transient)
 
-        return try await withUnsafeThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { continuation in
             operation.completionBlock = {
                 do {
                     guard let settings = try operation.extractNoCancellableResultData().first else {
@@ -76,6 +75,7 @@ final class PolkaswapServiceImpl: PolkaswapService {
                     continuation.resume(throwing: error)
                 }
             }
+            operationManager.enqueue(operations: [operation], in: .transient)
         }
     }
 
@@ -139,9 +139,8 @@ final class PolkaswapServiceImpl: PolkaswapService {
 
         let quotesOperation = polkaswapOperationFactory
             .createPolkaswapQuoteOperation(dexId: dexId, params: quoteParams)
-        operationManager.enqueue(operations: [quotesOperation], in: .transient)
 
-        return try await withUnsafeThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { continuation in
             quotesOperation.completionBlock = {
                 do {
                     let result = try quotesOperation.extractNoCancellableResultData()
@@ -150,6 +149,7 @@ final class PolkaswapServiceImpl: PolkaswapService {
                     continuation.resume(throwing: error)
                 }
             }
+            operationManager.enqueue(operations: [quotesOperation], in: .transient)
         }
     }
 }

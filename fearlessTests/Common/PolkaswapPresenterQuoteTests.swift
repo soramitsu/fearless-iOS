@@ -101,6 +101,84 @@ final class PolkaswapPresenterQuoteTests: XCTestCase {
         XCTAssertTrue(fixture.router.previews.isEmpty)
     }
 
+    func testFailedEstimateStopsLoadingAndOnlyAnExplicitPreviewRetriesIt() throws {
+        let fixture = try quoted()
+        let previous = fixture.interactor.fees.count
+        fixture.presenter.didReceiveFee(result: .failure(URLError(.timedOut)))
+        fixture.presenter.didReceiveFee(result: .failure(URLError(.timedOut)))
+        flush()
+        XCTAssertEqual(fixture.view.presentedText.count, 1)
+        XCTAssertTrue(fixture.view.presentedText.last?.contains("SORA-FEE · DEX 0") == true)
+        XCTAssertEqual(fixture.view.loading.last, false)
+        fixture.presenter.didTapPreviewButton()
+        XCTAssertEqual(fixture.interactor.fees.count, previous + 1)
+        XCTAssertTrue(fixture.router.previews.isEmpty)
+        fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 100)))
+        flush()
+        XCTAssertEqual(fixture.view.loading.last, false)
+        fixture.presenter.didTapPreviewButton()
+        XCTAssertEqual(fixture.router.previews.count, 1)
+    }
+
+    func testFailedEstimateAfterChangingSlippageDoesNotLeavePreviewSpinning() throws {
+        let fixture = try quoted()
+        fixture.presenter.didReceiveFee(result: .failure(URLError(.timedOut)))
+        fixture.presenter.didReceive(market: .smart, slippadgeTolerance: 1)
+        fixture.presenter.didReceiveFee(result: .failure(URLError(.timedOut)))
+        flush()
+        XCTAssertEqual(fixture.view.loading.last, false)
+        XCTAssertEqual(fixture.view.presentedText.count, 2)
+        XCTAssertTrue(fixture.router.previews.isEmpty)
+    }
+
+    func testXorOutputCanSupplementAnActualBalanceButCannotReplaceAMissingRead() throws {
+        for missing in [false, true] {
+            let fixture = try prepared()
+            fixture.presenter.assetSelection(didCompleteWith: fixture.data.native, contextTag: 1)
+            if missing {
+                fixture.presenter.didReceiveAccountInfo(result: .failure(URLError(.timedOut)), for: fixture.data.native)
+            } else {
+                let info = AccountInfo(ethBalance: 60)
+                fixture.presenter.didReceiveAccountInfo(result: .success(info), for: fixture.data.native)
+            }
+            let request = try nextQuote(fixture) { fixture.presenter.updateFromAmount(1) }
+            fixture.presenter.didReceiveSwapValues([fixture.data.quote(amount: "60")], params: request, errors: [])
+            fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 100)))
+            fixture.presenter.didTapPreviewButton()
+            XCTAssertEqual(fixture.router.previews.count, missing ? 0 : 1)
+            if missing {
+                XCTAssertTrue(fixture.view.presentedText.last?.contains("SORA-BALANCE-READ") == true)
+            }
+        }
+    }
+
+    func testBackgroundProbeAndPartialQuoteFailureDoNotInterruptTheUser() throws {
+        let fixture = try prepared()
+        fixture.presenter.didReceiveFee(result: .failure(URLError(.notConnectedToInternet)))
+        let params = try nextQuote(fixture) { fixture.presenter.updateFromAmount(2) }
+        fixture.presenter.didReceiveSwapValues(
+            [fixture.data.quote(amount: "30000")], params: params, errors: [URLError(.timedOut)]
+        )
+        flush()
+        XCTAssertTrue(fixture.view.presentedText.isEmpty)
+        XCTAssertNotNil(fixture.view.details.last.flatMap { $0 })
+    }
+
+    func testPreviewExplainsMissingXorAndCannotUseAnUnavailableBalance() throws {
+        let fixture = try prepared()
+        fixture.presenter.didReceiveAccountInfo(result: .success(nil), for: fixture.data.native)
+        let params = try nextQuote(fixture) { fixture.presenter.updateFromAmount(2) }
+        fixture.presenter.didReceiveSwapValues([fixture.data.quote(amount: "30000")], params: params, errors: [])
+        fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 100)))
+        fixture.presenter.didTapPreviewButton()
+        XCTAssertTrue(fixture.view.presentedText.last?.contains("SORA-XOR · DEX 0") == true)
+        XCTAssertTrue(fixture.router.previews.isEmpty)
+        fixture.presenter.didReceiveAccountInfo(result: .failure(URLError(.timedOut)), for: fixture.data.from)
+        XCTAssertTrue(fixture.view.presentedText.last?.contains("SORA-BALANCE-READ") == true)
+        fixture.presenter.didTapPreviewButton()
+        XCTAssertTrue(fixture.router.previews.isEmpty)
+    }
+
     func testMissingSettingsInvalidatePreviouslyPreparedPreview() throws {
         let fixture = try quoted()
         fixture.presenter.didReceiveSettings(settings: nil)
@@ -116,6 +194,8 @@ final class PolkaswapPresenterQuoteTests: XCTestCase {
         XCTAssertNil(fixture.view.details.last.flatMap { $0 })
         XCTAssertEqual(fixture.view.fromInputs.last.flatMap { $0 }?.decimalAmount ?? 0, 0)
         XCTAssertEqual(fixture.view.presentedText.count, 1)
+        XCTAssertTrue(fixture.view.presentedText.last?.contains("SORA-QUOTE") == true)
+        XCTAssertEqual(fixture.view.loading.last, false)
     }
 
     func testCompletedConfirmationClearsOldQuoteAndEnteredAmounts() throws {

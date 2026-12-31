@@ -1,10 +1,84 @@
 import RobinHood
 import SSFEraKit
+import enum SSFExtrinsicKit.ExtrinsicSubmissionTrackingError
 import SSFUtils
 import XCTest
 @testable import fearless
 
 final class CovFRtMortalEraTests: XCTestCase {
+    func testNextTransactionRefreshesTheLiveHeaderAcrossAnEntireEra() throws {
+        let factory = fearless.MortalEraOperationFactory()
+        let runtime = try covFRtBareRuntime()
+        // The old height 37 would expire before block 101, the Android regression fixture.
+        for height: UInt32 in [37, 102] {
+            let node = CovFRtMethodEngine { method, _ in
+                if method == RPCMethod.getFinalizedBlockHash { return "0xfinal" }
+                return covFRtHeader(number: "0x" + String(height, radix: 16), parent: "")
+            }
+            let result = try CovFFixtures.execute(factory.createOperation(from: node, runtimeService: runtime))
+            XCTAssertEqual(result.blockNumber, height)
+            XCTAssertTrue(node.methods.contains(RPCMethod.getFinalizedBlockHash))
+            XCTAssertEqual(node.methods.filter { $0 == RPCMethod.getBlockHeader }.count, 2)
+        }
+    }
+
+    func testUnrepresentableHeaderIsARecoverableCheckpointError() throws {
+        let engine = CovFRtMethodEngine { method, _ in
+            if method == RPCMethod.getFinalizedBlockHash { return "0xfinal" }
+            return covFRtHeader(number: "0x100000000", parent: "")
+        }
+        let factory = fearless.MortalEraOperationFactory()
+        let operation = try factory.createOperation(from: engine, runtimeService: covFRtBareRuntime())
+        XCTAssertThrowsError(try CovFFixtures.execute(operation)) { error in
+            XCTAssertEqual(PolkaswapDiagnostic.submission(error, dex: 0).issue, .checkpoint)
+        }
+    }
+
+    func testMissingOrWrongTypeNumberInEachHeaderReportsCheckpointFailure() throws {
+        for target: String? in ["0xfinal", nil, "0xparent"] {
+            let engine = CovFRtMethodEngine { method, params in
+                if method == RPCMethod.getFinalizedBlockHash { return "0xfinal" }
+                var header = covFRtHeader(number: "0x64", parent: "0xparent")
+                if params.first == target {
+                    if target == "0xfinal" {
+                        header.removeValue(forKey: "number")
+                    } else {
+                        header["number"] = 100
+                    }
+                }
+                return header
+            }
+            let operation = try fearless.MortalEraOperationFactory()
+                .createOperation(from: engine, runtimeService: covFRtBareRuntime())
+            XCTAssertThrowsError(try CovFFixtures.execute(operation)) { error in
+                XCTAssertEqual(error as? ExtrinsicSubmissionTrackingError, .unreadableHeader)
+                XCTAssertEqual(PolkaswapDiagnostic.estimateIssue(error), .checkpoint)
+                XCTAssertEqual(PolkaswapDiagnostic.submission(error, dex: 0).issue, .checkpoint)
+            }
+        }
+    }
+
+    func testHeaderTransportAndFinalizedHashErrorsKeepTheirOriginalTypes() throws {
+        let factory = fearless.MortalEraOperationFactory()
+        let timeout = CovFRtMethodEngine { method, _ in
+            if method == RPCMethod.getFinalizedBlockHash { return "0xfinal" }
+            throw JSONRPCEngineError.timeout
+        }
+        let timedOut = try factory.createOperation(from: timeout, runtimeService: covFRtBareRuntime())
+        XCTAssertThrowsError(try CovFFixtures.execute(timedOut)) { error in
+            XCTAssertEqual(error as? JSONRPCEngineError, .timeout)
+        }
+
+        let invalidHash = CovFRtMethodEngine { method, _ in
+            if method == RPCMethod.getFinalizedBlockHash { return 42 }
+            return covFRtHeader(number: "0x64", parent: "")
+        }
+        let malformed = try factory.createOperation(from: invalidHash, runtimeService: covFRtBareRuntime())
+        XCTAssertThrowsError(try CovFFixtures.execute(malformed)) { error in
+            XCTAssertTrue(error is DecodingError)
+        }
+    }
+
     func testEraUsesBestBlockWhenFinalityLagsAndRuntimeMinimumPeriod() throws {
         let engine = CovFRtMethodEngine { method, params in
             switch (method, params.first) {

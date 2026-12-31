@@ -254,6 +254,7 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
         locale: Locale,
         pasteboard: PasteboardStringAccessing = UIPasteboard.general,
         leadingActions: [SheetAlertPresentableAction] = [],
+        supportCode: String? = nil,
         dismissCompletion: (() -> Void)? = nil,
         externalDismissalCompletion: (() -> Void)? = nil,
         markSeen: @escaping (String) -> Void = { PendingSendReceipts.seen(hash: $0) }
@@ -264,7 +265,7 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
 
         return SheetAlertPresentableViewModel(
             title: title(locale: locale),
-            message: message(locale: locale),
+            message: message(locale: locale) + (supportCode.map { "\n\n" + $0 } ?? ""),
             actions: actions,
             closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
             dismissCompletion: settledHash.map { hash in
@@ -274,7 +275,8 @@ enum PendingSendError: Error, Equatable, ErrorContentConvertible, CustomStringCo
                 }
             } ?? dismissCompletion,
             externalDismissalCompletion: externalDismissalCompletion,
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: supportCode != nil
         )
     }
 
@@ -326,6 +328,7 @@ extension SheetAlertPresentable {
         _ error: Error,
         from view: ControllerBackedProtocol?,
         locale: Locale?,
+        supportCode: String? = nil,
         leave: (() -> Void)? = nil
     ) -> Bool {
         guard let error = error as? PendingSendError else {
@@ -340,6 +343,7 @@ extension SheetAlertPresentable {
         present(
             viewModel: error.sheetViewModel(
                 locale: locale ?? Locale.current,
+                supportCode: supportCode,
                 dismissCompletion: dismissCompletion,
                 externalDismissalCompletion: externalDismissalCompletion
             ),

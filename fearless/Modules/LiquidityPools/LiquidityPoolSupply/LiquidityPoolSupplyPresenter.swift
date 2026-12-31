@@ -200,6 +200,7 @@ final class LiquidityPoolSupplyPresenter {
     }
 
     private func stopWaitingForFee() {
+        feeRetry.reset()
         isFeeExpected = false
         DispatchQueue.main.async { [weak self] in
             self?.view?.didReceiveNetworkFee(fee: BalanceViewModel.noFee)
@@ -291,8 +292,9 @@ final class LiquidityPoolSupplyPresenter {
     private func provideFeeViewModel() {
         guard let swapFromFee = networkFee, let xorChainAsset = chain.utilityChainAssets().first else {
             networkFeeViewModel = nil
+            let placeholder = feeRetry.placeholder
             DispatchQueue.main.async { [weak self] in
-                self?.view?.didReceiveNetworkFee(fee: nil)
+                self?.view?.didReceiveNetworkFee(fee: placeholder)
             }
             checkLoadingState()
             return
@@ -449,9 +451,10 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyViewOutput {
     }
 
     func didTapFeeInfo() {
+        let info = feeRetry.feeInfo(locale: selectedLocale)
         router.presentInfo(
-            message: R.string.localizable.lpNetworkFeeAlertText(preferredLanguages: selectedLocale.rLanguages),
-            title: R.string.localizable.lpNetworkFeeAlertTitle(preferredLanguages: selectedLocale.rLanguages),
+            message: info.message,
+            title: info.title,
             from: view
         )
     }
@@ -573,7 +576,7 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
     }
 
     func didReceiveFee(_ fee: BigUInt) {
-        feeRetry.cancel()
+        feeRetry.reset()
         guard let utilityAsset = chain.utilityAssets().first else {
             return
         }
@@ -586,7 +589,6 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
     }
 
     func didReceiveFeeError(_ error: Error) {
-        logger.customError(error)
         networkFee = nil
         loadingCollector.feeReady = false
         if let reason = error as? ReviewedPolkaswapPoolSubmissionError, !reason.isTemporary {
@@ -594,8 +596,8 @@ extension LiquidityPoolSupplyPresenter: LiquidityPoolSupplyInteractorOutput {
             stopWaitingForFee()
             return
         }
+        feeRetry.schedule(after: error) { [weak self] in self?.refreshFee() }
         provideFeeViewModel()
-        feeRetry.schedule { [weak self] in self?.refreshFee() }
     }
 
     func didReceivePricesData(result: Result<[PriceData], Error>) {

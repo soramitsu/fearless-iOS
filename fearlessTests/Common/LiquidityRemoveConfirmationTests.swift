@@ -45,7 +45,10 @@ final class LiquidityRemoveConfirmationTests: XCTestCase {
         await drain()
         fixture.presenter.didReceiveFeeError(CommonError.internal)
         await drain()
-        XCTAssertNil(fixture.view.fees.last ?? nil)
+        XCTAssertEqual(fixture.view.fees.last??.amount, "SORA-FEE")
+        XCTAssertTrue(fixture.router.alerts.isEmpty)
+        fixture.presenter.didTapFeeInfo()
+        XCTAssertTrue(fixture.router.alerts.last?.message?.hasSuffix("SORA-FEE") == true)
     }
 
     func testBackDismissesConfirmationOwner() throws {

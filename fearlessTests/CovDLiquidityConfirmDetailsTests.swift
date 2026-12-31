@@ -64,14 +64,14 @@ final class CovDLiquiditySupplyConfirmTests: XCTestCase {
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: CovDF.planks(3))), for: CovDF.chainAsset(chain, CovDF.val))
         layout.confirmButton.sendActions(for: .touchUpInside)
         if let title = router.infoTitles.last {
-            XCTAssertTrue(["Liquidity actions paused", "Liquidity actions unavailable"].contains(title), title)
+            XCTAssertTrue(["Polkaswap actions paused", "Liquidity actions unavailable"].contains(title), title)
             XCTAssertTrue(interactor.submissions.isEmpty)
             presenter.didReceiveTransactionHash("obsolete")
             XCTAssertTrue(hashes.isEmpty)
         } else {
             XCTAssertEqual(interactor.submissions.first?.baseAssetAmount, 1)
             presenter.didReceiveSubmitError(error: CovDTestError.offline)
-            XCTAssertEqual(router.errors, ["CovD offline"])
+            XCTAssertTrue(router.errors.last?.contains("SORA-POOL") == true)
             presenter.didReceiveTransactionHash("obsolete")
             XCTAssertTrue(hashes.isEmpty)
             layout.confirmButton.sendActions(for: .touchUpInside)

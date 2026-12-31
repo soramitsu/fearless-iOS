@@ -15,12 +15,32 @@ import BigInt
 final class LiquidityFeeRetry {
     static var delay: TimeInterval = 5
     private var work: DispatchWorkItem?
+    private var diagnostic: PolkaswapDiagnostic?
 
-    func schedule(_ action: @escaping () -> Void) {
+    // A background retry must not present a sheet over a confirmation or a screen being dismissed.
+    // Show the code in the fee row. Its info button explains the reason in the user's language.
+    var placeholder: BalanceViewModel? {
+        diagnostic.map { BalanceViewModel(amount: $0.code, price: nil) }
+    }
+
+    func feeInfo(locale: Locale) -> ErrorContent {
+        diagnostic?.toErrorContent(for: locale) ?? ErrorContent(
+            title: R.string.localizable.lpNetworkFeeAlertTitle(preferredLanguages: locale.rLanguages),
+            message: R.string.localizable.lpNetworkFeeAlertText(preferredLanguages: locale.rLanguages)
+        )
+    }
+
+    func schedule(after error: Error, retry: @escaping () -> Void) {
         cancel()
-        let work = DispatchWorkItem(block: action)
+        diagnostic = PolkaswapDiagnostic(PolkaswapDiagnostic.estimateIssue(error))
+        let work = DispatchWorkItem(block: retry)
         self.work = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.delay, execute: work)
+    }
+
+    func reset() {
+        cancel()
+        diagnostic = nil
     }
 
     func cancel() {
@@ -420,19 +440,19 @@ enum ReviewedPolkaswapPoolSubmissionError: LocalizedError, Equatable {
     case balanceUnavailable
     case insufficientAsset
     case insufficientFee
+    case feeUnavailable
 
     /// The node or the chain data was not ready, so asking again can succeed without the user changing anything.
     var isTemporary: Bool {
         switch self {
-        case .runtimeUnavailable, .poolUnavailable, .positionUnavailable, .balanceUnavailable: return true
+        case .runtimeUnavailable, .poolUnavailable, .positionUnavailable, .balanceUnavailable, .feeUnavailable:
+            return true
         default: return false
         }
     }
 
     func message(for locale: Locale) -> String {
-        self == .signerUnavailable
-            ? R.string.localizable.earnNo_signing_key(preferredLanguages: locale.rLanguages)
-            : localizedDescription
+        PolkaswapDiagnostic.submission(self).toErrorContent(for: locale).message
     }
 
     var errorDescription: String? {
@@ -463,6 +483,8 @@ enum ReviewedPolkaswapPoolSubmissionError: LocalizedError, Equatable {
             return "The exact asset or XOR balance is unavailable. Refresh SORA before submitting."
         case .insufficientAsset:
             return "The current spendable asset balance is insufficient for this deposit."
+        case .feeUnavailable:
+            return "The wallet could not estimate the SORA network fee."
         case .insufficientFee:
             return "The current spendable XOR balance is insufficient for the exact network fee."
         }
@@ -478,10 +500,22 @@ private final class ReviewedPoolExtrinsicExecutor {
         self.signer = signer
     }
 
-    func estimateFee(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> RuntimeDispatchInfo {
-        try await withCheckedThrowingContinuation { continuation in
-            service.estimateFee(builder, runningIn: .main) { continuation.resume(with: $0) }
+    func estimateFee(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> BigUInt {
+        let dispatchInfo: RuntimeDispatchInfo
+        do {
+            dispatchInfo = try await withCheckedThrowingContinuation { continuation in
+                service.estimateFee(builder, runningIn: .main) { continuation.resume(with: $0) }
+            }
+        } catch {
+            guard !(error is CancellationError), !(error is ReviewedPolkaswapPoolSubmissionError),
+                  PolkaswapDiagnostic.estimateIssue(error) == .fee else { throw error }
+            throw ReviewedPolkaswapPoolSubmissionError.feeUnavailable
         }
+        try Task.checkCancellation()
+        guard let fee = BigUInt(dispatchInfo.fee, radix: 10), fee > .zero else {
+            throw ReviewedPolkaswapPoolSubmissionError.feeUnavailable
+        }
+        return fee
     }
 
     func submit(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> String {
@@ -594,12 +628,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         let bound = try await bind(liquidityOperation, context: context)
         try Task.checkCancellation()
         let builder = try makeBuilder(for: bound)
-        let dispatchInfo = try await context.executor.estimateFee(builder)
-        try Task.checkCancellation()
-        guard let fee = BigUInt(dispatchInfo.fee, radix: 10), fee > .zero else {
-            throw ReviewedPolkaswapPoolSubmissionError.runtimeUnavailable
-        }
-        return fee
+        return try await context.executor.estimateFee(builder)
     }
 
     func submit(liquidityOperation: PoolOperation) async throws -> String {
@@ -644,11 +673,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         let bound = try await bind(operation, context: context)
         try Task.checkCancellation()
         let builder = try makeBuilder(for: bound)
-        let dispatchInfo = try await context.executor.estimateFee(builder)
-        try Task.checkCancellation()
-        guard let fee = BigUInt(dispatchInfo.fee, radix: 10), fee > .zero else {
-            throw ReviewedPolkaswapPoolSubmissionError.runtimeUnavailable
-        }
+        let fee = try await context.executor.estimateFee(builder)
         try await validateBalances(for: bound.operation, fee: fee, context: context)
         try Task.checkCancellation()
         try validateCurrentContext(context)

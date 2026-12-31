@@ -90,6 +90,7 @@ final class PolkaswapAdjustmentPresenter {
     private var swapToInputResult: AmountInputResult?
     private var swapToBalance: Decimal?
 
+    private var reportedFeeFailureDex: UInt32?
     private var networkFee: Decimal?
     private var networkFeeViewModel: BalanceViewModelProtocol?
 
@@ -242,6 +243,7 @@ final class PolkaswapAdjustmentPresenter {
         quotesWorkItem?.cancel()
         quotesWorkItem = nil
         latestQuoteParams = nil
+        reportedFeeFailureDex = nil
         awaitedQuoteSince = nil
         invalidateCalculatedQuote()
 
@@ -382,16 +384,20 @@ final class PolkaswapAdjustmentPresenter {
             params: params,
             quote: quotes,
             swapVariant: swapVariant
-        ) else {
+        ), let dex = polkaswapRemoteSettings?.availableDexIds.first(where: {
+            $0.code == amounts.bestQuote.dexId
+        }) else {
+            if calcalatedAmounts == nil {
+                invalidateParams()
+                showIssue(.quote)
+            }
             return
         }
 
-        fetchSwapFee(amounts: amounts)
         setAndDisplayAmount(amounts: amounts)
         calcalatedAmounts = amounts
-        polkaswapDexForRoute = polkaswapRemoteSettings?.availableDexIds.first(where: { polkaswapDex in
-            polkaswapDex.code == amounts.bestQuote.dexId
-        })
+        polkaswapDexForRoute = dex
+        fetchSwapFee(amounts: amounts)
 
         detailsViewModel = provideDetailsViewModel(with: amounts)
 
@@ -486,6 +492,30 @@ final class PolkaswapAdjustmentPresenter {
         }
     }
 
+    private func showIssue(_ issue: PolkaswapDiagnostic.Issue, dex: UInt32? = nil) {
+        let diagnostic = PolkaswapDiagnostic(issue, dex: dex)
+        logger.error(diagnostic.code)
+        // A background update must not cover a confirmation or its pending-transaction receipt.
+        guard confirmationScreenModuleInput == nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.view?.setButtonLoadingState(isLoading: false)
+        }
+        let content = diagnostic.toErrorContent(for: selectedLocale)
+        router.present(message: content.message, title: content.title, closeAction: nil, from: view)
+    }
+
+    private func feeFailed(_ issue: PolkaswapDiagnostic.Issue = .fee) {
+        invalidateFee()
+        // Startup probes and block refreshes can run repeatedly with no user-entered amount.
+        guard calcalatedAmounts != nil, let dex = polkaswapDexForRoute?.code else { return }
+        guard reportedFeeFailureDex != dex else {
+            view?.setButtonLoadingState(isLoading: false)
+            return
+        }
+        reportedFeeFailureDex = dex
+        showIssue(issue, dex: dex)
+    }
+
     private func provideFeeViewModel() {
         guard let swapFromFee = networkFee else {
             return
@@ -511,6 +541,7 @@ final class PolkaswapAdjustmentPresenter {
         quotesWorkItem?.cancel()
         quotesWorkItem = nil
         latestQuoteParams = nil
+        reportedFeeFailureDex = nil
         awaitedQuoteSince = nil
         invalidateCalculatedQuote()
         calcalatedAmounts = nil
@@ -632,7 +663,7 @@ final class PolkaswapAdjustmentPresenter {
         let message = R.string.localizable
             .polkaswapAddMoreAmountMessage(preferredLanguages: selectedLocale.rLanguages)
         router.present(
-            message: message,
+            message: message + "\n\n" + PolkaswapDiagnostic(.xor, dex: polkaswapDexForRoute?.code).code,
             title: "",
             closeAction: nil,
             from: view
@@ -819,14 +850,19 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
             return
         }
         guard MultiChainFeaturePolicy.current.polkaswapMutationsEnabled else {
-            router.presentInfo(
-                message: "Swaps are temporarily disabled by the remote safety switch. Your balances and market data remain available.",
-                title: "Polkaswap actions paused",
-                from: view
-            )
+            let disabled = PolkaswapDiagnostic(.disabled, dex: polkaswapDexForRoute?.code)
+                .toErrorContent(for: selectedLocale)
+            router.presentInfo(message: disabled.message, title: disabled.title, from: view)
             return
         }
 
+        if reportedFeeFailureDex != nil, let amounts = calcalatedAmounts {
+            // An explicit retry refreshes only the estimate. It cannot submit the swap.
+            reportedFeeFailureDex = nil
+            view?.setButtonLoadingState(isLoading: true)
+            fetchSwapFee(amounts: amounts)
+            return
+        }
         guard let networkFee = networkFee,
               let params = preparePreviewParams(),
               let amounts = calcalatedAmounts
@@ -834,26 +870,39 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
             return
         }
 
-        // if don't have XOR balance for fee payment, fee will be payment from receive amount
-        if xorBalance.or(.zero) < networkFee, swapToChainAsset?.identifier == xorChainAsset.identifier {
-            if params.toAmount <= networkFee {
+        validatePreview(params, amounts: amounts, networkFee: networkFee)
+    }
+
+    private func validatePreview(
+        _ params: PolkaswapPreviewParams,
+        amounts: SwapQuoteAmounts,
+        networkFee: Decimal
+    ) {
+        let dex = params.polkaswapDexForRoute.code
+        guard let xorBalance, let swapFromBalance else {
+            showIssue(.balanceRead, dex: dex)
+            return
+        }
+
+        // An XOR output can cover the fee. Count only the guaranteed amount from this quote,
+        // without writing a hypothetical credit back to the account's balance.
+        let outputIsXor = params.swapToChainAsset.identifier == xorChainAsset.identifier
+        let boundedOutput = swapVariant == .desiredInput ? params.minMaxValue : params.toAmount
+        let feeBalance = xorBalance + (outputIsXor ? boundedOutput : .zero)
+        guard feeBalance >= networkFee else {
+            if outputIsXor {
                 presentAddMoreAmountAlert()
-                return
+            } else {
+                showIssue(.xor, dex: dex)
             }
-            xorBalance = networkFee
+            return
         }
 
-        let sendAmount: Decimal
-        switch swapVariant {
-        case .desiredInput:
-            sendAmount = amounts.fromAmount
-        case .desiredOutput:
-            sendAmount = amounts.toAmount
-        }
-
-        var feeAndTip: Decimal = .zero
-        if swapFromChainAsset?.identifier == xorChainAsset.identifier {
-            feeAndTip = networkFee
+        let sendAmount = swapVariant == .desiredInput ? amounts.fromAmount : params.minMaxValue
+        let feeAndTip = params.swapFromChainAsset.identifier == xorChainAsset.identifier ? networkFee : .zero
+        guard swapFromBalance >= sendAmount + feeAndTip else {
+            showIssue(swapFromBalance < sendAmount ? .balance : .xor, dex: dex)
+            return
         }
 
         DataValidationRunner(validators: [
@@ -861,7 +910,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
                 self?.fetchSwapFee(amounts: amounts)
             }),
             dataValidatingFactory.canPayFeeAndAmount(
-                balanceType: .utility(balance: xorBalance),
+                balanceType: .utility(balance: feeBalance),
                 feeAndTip: networkFee,
                 sendAmount: .zero,
                 locale: selectedLocale
@@ -894,8 +943,9 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentViewOutput {
 // MARK: - PolkaswapAdjustmentInteractorOutput
 
 extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
-    func didReceive(error: Error) {
-        logger.error("\(error)")
+    func didReceive(error _: Error) {
+        // Individual exchanges can fail while another one still provides a valid route.
+        logger.error(PolkaswapDiagnostic(.network).code)
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {
@@ -927,8 +977,18 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
                     )
                 } ?? .zero
             }
-        case let .failure(error):
-            router.present(error: error, from: view, locale: selectedLocale)
+        case .failure:
+            guard swapFromChainAsset == chainAsset || swapToChainAsset == chainAsset ||
+                xorChainAsset == chainAsset else {
+                return
+            }
+            if swapFromChainAsset == chainAsset { swapFromBalance = nil }
+            if swapToChainAsset == chainAsset { swapToBalance = nil }
+            if xorChainAsset == chainAsset { xorBalance = nil }
+            let diagnostic = PolkaswapDiagnostic(.balanceRead, dex: polkaswapDexForRoute?.code)
+            if confirmationScreenModuleInput == nil {
+                router.present(error: diagnostic, from: view, locale: selectedLocale)
+            }
         }
 
         fetchQuotes()
@@ -943,10 +1003,11 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
                       precision: Int16(xorChainAsset.asset.precision)
                   )
             else {
-                invalidateFee()
+                feeFailed()
                 return
             }
 
+            reportedFeeFailureDex = nil
             networkFee = fee
             provideFeeViewModel()
             if swapFromChainAsset == xorChainAsset, swapVariant == .desiredInput,
@@ -962,8 +1023,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
                 confirmationScreenModuleInput?.updateModule(with: params)
             }
         case let .failure(error):
-            invalidateFee()
-            didReceive(error: error)
+            feeFailed(PolkaswapDiagnostic.estimateIssue(error))
         }
     }
 
@@ -986,9 +1046,13 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
 
         guard let dexInfo = availableDexsInfos.first else {
             invalidateCalculatedQuote()
+            guard infos.isNotEmpty else {
+                showIssue(.network)
+                return
+            }
             DispatchQueue.main.async {
                 self.router.present(
-                    message: alertMessage,
+                    message: alertMessage + "\n\n" + PolkaswapDiagnostic(.quote).code,
                     title: alertTitle,
                     closeAction: nil,
                     from: self.view
@@ -1005,7 +1069,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
         marketSourcer.didLoad(addedSources ?? [])
     }
 
-    func didReceiveSwapValues(_ valuesMap: [SwapValues], params: PolkaswapQuoteParams, errors: [Error]) {
+    func didReceiveSwapValues(_ valuesMap: [SwapValues], params: PolkaswapQuoteParams, errors _: [Error]) {
         if let latestQuoteParams, params.issueOrder >= latestQuoteParams.issueOrder {
             awaitedQuoteSince = nil
         }
@@ -1020,15 +1084,11 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
             return
         }
 
-        errors.forEach { logger.error("\($0)") }
-
         guard valuesMap.isNotEmpty else {
-            // A failed block refresh keeps the quote on screen; the next block asks again.
-            if errors.isNotEmpty, calcalatedAmounts == nil {
+            // A failed block refresh keeps the quote on screen. Only a missing initial quote needs a sheet.
+            if calcalatedAmounts == nil, params.amount != "0" {
                 invalidateParams()
-                let title = R.string.localizable
-                    .polkaswapQuotesNotAvailable(preferredLanguages: selectedLocale.rLanguages)
-                router.present(message: nil, title: title, closeAction: nil, from: view)
+                showIssue(.quote)
             }
             return
         }
@@ -1045,6 +1105,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapAdjustmentInteractorOutput {
             marketSource = nil
             invalidateParams()
             invalidateFee()
+            showIssue(.network)
             return
         }
         guard settings != previousSettings else {
@@ -1113,6 +1174,7 @@ extension PolkaswapAdjustmentPresenter: PolkaswapTransaktionSettingsModuleOutput
               selectedLiquiditySourceType != market || self.slippadgeTolerance != slippadgeTolerance else {
             return
         }
+        reportedFeeFailureDex = nil
         loadingCollector.detailsReady = false
 
         DispatchQueue.main.async { [weak self] in
