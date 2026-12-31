@@ -25,7 +25,8 @@ final class CovHAssetListPresenterContext {
             localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")),
             wallet: wallet,
             viewModelFactory: ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory()),
-            arrivalAnnouncer: arrivals
+            arrivalAnnouncer: arrivals,
+            rebuildPacer: .immediate
         )
         presenter.didLoad(view: view)
     }

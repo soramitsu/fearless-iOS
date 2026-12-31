@@ -7,6 +7,11 @@ import SSFModels
 import Web3
 @testable import fearless
 
+extension PortfolioRebuildPacer {
+    /// Every balance's rebuild runs in the next main-queue turn, for tests that drain that queue once per step.
+    static var immediate: PortfolioRebuildPacer { PortfolioRebuildPacer(minimumPause: 0, pausePerRebuildTime: 0) }
+}
+
 enum CovHAssetListFixture {
     static func chain(
         id: String = UUID().uuidString.lowercased(),

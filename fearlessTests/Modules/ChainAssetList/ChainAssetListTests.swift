@@ -575,7 +575,8 @@ final class ChainAssetListTests: XCTestCase {
             localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")),
             wallet: wallet,
             viewModelFactory: makeFactory(),
-            showsDiscovery: false
+            showsDiscovery: false,
+            rebuildPacer: .immediate
         )
         presenter.didLoad(view: view)
         presenter.didReceiveChainAssets(result: .success(assets))
@@ -615,7 +616,7 @@ final class ChainAssetListTests: XCTestCase {
         let assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ChainAssetListInteractorInputSpy(), router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
-        let presenter = ChainAssetListPresenter(interactor: interactor, router: router, localizationManager: try XCTUnwrap(LocalizationManager(localization: localeId)), wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = ChainAssetListPresenter(interactor: interactor, router: router, localizationManager: try XCTUnwrap(LocalizationManager(localization: localeId)), wallet: wallet, viewModelFactory: makeFactory(), rebuildPacer: .immediate)
         presenter.didLoad(view: view)
         presenter.didReceiveChainAssets(result: .success(assets))
         assets.prefix(fundedCount).forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1_000_000)), for: $0) }
@@ -632,7 +633,7 @@ final class ChainAssetListTests: XCTestCase {
     func testQueuedPortfolioViewCannotReturnAfterSwitchAwayAndBack() {
         let wallet = AccountGenerator.generateMetaAccount()
         let other = AccountGenerator.generateMetaAccount()
-        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory(), rebuildPacer: .immediate)
         let view = PortfolioViewSpy()
         presenter.didLoad(view: view)
         let asset = makeChainAsset(chain: makeChain(name: "Old wallet network"), id: "old", symbol: "OLD")
@@ -650,7 +651,7 @@ final class ChainAssetListTests: XCTestCase {
 
     func testUnrelatedWalletMetadataEventDoesNotSelectAnotherWallet() {
         let wallet = AccountGenerator.generateMetaAccount()
-        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory(), rebuildPacer: .immediate)
         let view = PortfolioViewSpy()
         presenter.didLoad(view: view)
         presenter.didReceiveWallet(wallet: AccountGenerator.generateMetaAccount())
@@ -659,6 +660,91 @@ final class ChainAssetListTests: XCTestCase {
         DispatchQueue.main.async { flushed.fulfill() }
         wait(for: [flushed], timeout: 2)
         XCTAssertEqual(view.models.last?.walletId, wallet.metaId)
+    }
+
+    @MainActor
+    func testAWalletWithManyTokensSharesAFewListRebuildsAndEndsOnTheLastBalance() {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let chain = makeChain(name: "Many tokens")
+        let assets = (0 ..< 120).map { makeChainAsset(chain: chain, id: "token-\($0)", symbol: "T\($0)") }
+        let factory = RebuildCountingFactory(), view = PortfolioViewSpy()
+        let presenter = ChainAssetListPresenter(
+            interactor: ChainAssetListInteractorInputSpy(),
+            router: ChainAssetListRouterSpy(),
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: factory
+        )
+        presenter.didLoad(view: view)
+        presenter.didReceiveChainAssets(result: .success(assets))
+        // As in the app: each balance reaches the main queue on its own.
+        assets.forEach { asset in
+            DispatchQueue.main.async {
+                presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1)), for: asset)
+            }
+        }
+        drainPortfolioDeliveries()
+        let settled = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in factory.knownBalances.last == assets.count },
+            object: nil
+        )
+        wait(for: [settled], timeout: 10)
+        XCTAssertLessThanOrEqual(factory.knownBalances.count, 5, "one rebuild per balance froze the wallet home")
+        XCTAssertEqual(view.models.count, factory.knownBalances.count)
+    }
+
+    @MainActor
+    func testATapRebuildsTheListAtOnceWithTheBalancesThatWereWaiting() {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let asset = makeChainAsset(chain: makeChain(name: "Tapped"), id: "tapped", symbol: "TAP")
+        let factory = RebuildCountingFactory(), view = PortfolioViewSpy()
+        let presenter = ChainAssetListPresenter(
+            interactor: ChainAssetListInteractorInputSpy(),
+            router: ChainAssetListRouterSpy(),
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: factory,
+            rebuildPacer: PortfolioRebuildPacer(minimumPause: 60)
+        )
+        presenter.didLoad(view: view)
+        presenter.didReceiveChainAssets(result: .success([asset]))
+        drainPortfolioDeliveries()
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1)), for: asset)
+        drainPortfolioDeliveries()
+        XCTAssertEqual(factory.knownBalances, [0], "the balance waits for the pause to end")
+        presenter.didSearch("tap", walletId: wallet.metaId)
+        XCTAssertEqual(factory.knownBalances, [0, 1])
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.searchText, "tap")
+        // Another wallet's first list does not wait for this one's pause.
+        let other = AccountGenerator.generateMetaAccount()
+        presenter.handleWalletChanged(wallet: other)
+        presenter.didReceiveChainAssets(result: .success([asset]))
+        drainPortfolioDeliveries()
+        XCTAssertEqual(factory.knownBalances, [0, 1, 0])
+        XCTAssertEqual(view.models.last?.walletId, other.metaId)
+    }
+
+    @MainActor
+    func testRebuildPacerPausesLongerAfterACostlyRebuild() {
+        let pacer = PortfolioRebuildPacer(minimumPause: 0, pausePerRebuildTime: 5)
+        var ended: TimeInterval = 0, started: TimeInterval = 0, runs = 0
+        for _ in 0 ..< 3 {
+            pacer.request {
+                runs += 1
+                Thread.sleep(forTimeInterval: 0.1)
+                ended = ProcessInfo.processInfo.systemUptime
+            }
+        }
+        drainPortfolioDeliveries()
+        XCTAssertEqual(runs, 1, "requests made before the rebuild share it")
+        let second = expectation(description: "second rebuild")
+        pacer.request {
+            started = ProcessInfo.processInfo.systemUptime
+            second.fulfill()
+        }
+        wait(for: [second], timeout: 10)
+        XCTAssertGreaterThanOrEqual(started - ended, 0.45)
     }
 
     func testPortfolioCallbackScopeDropsQueuedAndLatePreviousRequests() {
@@ -3117,7 +3203,8 @@ final class ChainAssetListTests: XCTestCase {
             router: ChainAssetListRouterSpy(),
             localizationManager: LocalizationManager.shared,
             wallet: wallet,
-            viewModelFactory: makeFactory()
+            viewModelFactory: makeFactory(),
+            rebuildPacer: .immediate
         )
         let view = PortfolioViewSpy()
         presenter.didLoad(view: view)
@@ -3159,7 +3246,8 @@ final class ChainAssetListTests: XCTestCase {
             router: router,
             localizationManager: LocalizationManager.shared,
             wallet: wallet,
-            viewModelFactory: makeFactory()
+            viewModelFactory: makeFactory(),
+            rebuildPacer: .immediate
         )
         presenter.didLoad(view: view)
         func load() {
@@ -3206,7 +3294,8 @@ final class ChainAssetListTests: XCTestCase {
             router: router,
             localizationManager: LocalizationManager.shared,
             wallet: wallet,
-            viewModelFactory: makeFactory()
+            viewModelFactory: makeFactory(),
+            rebuildPacer: .immediate
         )
         presenter.didLoad(view: view)
         func load() {
@@ -3558,6 +3647,33 @@ private final class DiscoveryAccountInfoRemoteStub: AccountInfoRemoteService, @u
 
     func recordedChainIds() -> Set<ChainModel.Id> {
         lock.withLock { chainIds }
+    }
+}
+
+/// Records how many balances each rebuild of the list knew.
+private final class RebuildCountingFactory: ChainAssetListViewModelFactoryProtocol {
+    private(set) var knownBalances: [Int] = []
+
+    func buildViewModel(
+        wallet: MetaAccountModel,
+        chainAssets _: [ChainAsset],
+        locale _: Locale,
+        accountInfos: [ChainAssetKey: AccountInfo?],
+        chainsWithIssue _: [ChainIssue],
+        shouldRunManageAssetAnimate _: Bool,
+        displayType _: AssetListDisplayType,
+        chainSettings _: [ChainSettings],
+        networkFilter _: NetworkManagmentFilter?,
+        search _: String?,
+        lens: PortfolioLens
+    ) -> ChainAssetListViewModel {
+        knownBalances.append(accountInfos.values.filter { $0 != nil }.count)
+        return ChainAssetListViewModel(
+            displayState: .defaultList(cells: [], withAnimate: false),
+            networkSections: [],
+            walletId: wallet.metaId,
+            lens: lens
+        )
     }
 }
 

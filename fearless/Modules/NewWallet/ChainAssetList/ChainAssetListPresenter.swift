@@ -56,6 +56,7 @@ final class ChainAssetListPresenter {
     private var pendingUniversalWalletRecovery: UniqueChainModel?
     private let collapseStore = PortfolioCollapseStore()
     private let presentationScope = PortfolioCallbackScope()
+    private let rebuildPacer: PortfolioRebuildPacer
     private let walletActionScope = PortfolioCallbackScope()
     private var presentedViewModel: ChainAssetListViewModel?
     /// The wallet home's one list: its own search field and network chips. The search screen drives the
@@ -74,8 +75,10 @@ final class ChainAssetListPresenter {
         wallet: MetaAccountModel,
         viewModelFactory: ChainAssetListViewModelFactoryProtocol,
         showsDiscovery: Bool = true,
-        arrivalAnnouncer: FWArrivalAnnouncing = FWArrivalAnnouncer.shared
+        arrivalAnnouncer: FWArrivalAnnouncing = FWArrivalAnnouncer.shared,
+        rebuildPacer: PortfolioRebuildPacer = PortfolioRebuildPacer()
     ) {
+        self.rebuildPacer = rebuildPacer
         self.showsDiscovery = showsDiscovery
         self.arrivalAnnouncer = arrivalAnnouncer
         self.interactor = interactor
@@ -88,9 +91,32 @@ final class ChainAssetListPresenter {
     // MARK: - Private methods
 
     private func provideViewModel() {
-        lock.concurrentlyRead {
-            guard let chainAssets = self.chainAssets else {
+        guard let update = makeViewModel() else { return }
+        presentationScope.deliver(update.request) { self.present(update.viewModel) }
+    }
+
+    /// For balances and prices, which can arrive by the hundred: see `PortfolioRebuildPacer`.
+    private func providePacedViewModel() {
+        rebuildPacer.request { [weak self] in
+            guard let self, let update = self.makeViewModel(), self.presentationScope.isCurrent(update.request) else {
                 return
+            }
+            self.present(update.viewModel)
+        }
+    }
+
+    private func present(_ viewModel: ChainAssetListViewModel) {
+        guard wallet.metaId == viewModel.walletId else { return }
+        presentedViewModel = viewModel
+        view?.didReceive(viewModel: viewModel)
+    }
+
+    private func makeViewModel() -> (request: UUID, viewModel: ChainAssetListViewModel)? {
+        // Before the read below, so that a balance stored after it still gets its own rebuild.
+        rebuildPacer.cancelWaiting()
+        return lock.concurrentlyRead {
+            guard let chainAssets = self.chainAssets else {
+                return nil
             }
             let request = presentationScope.invalidate()
 
@@ -117,12 +143,7 @@ final class ChainAssetListPresenter {
             viewModel.showsDiscovery = self.showsDiscovery
             // The field's own text: a query is matched without its outer spaces, but the field keeps them.
             viewModel.searchText = self.searchText ?? ""
-
-            presentationScope.deliver(request) {
-                guard self.wallet.metaId == viewModel.walletId else { return }
-                self.presentedViewModel = viewModel
-                self.view?.didReceive(viewModel: viewModel)
-            }
+            return (request, viewModel)
         }
     }
 
@@ -792,6 +813,7 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
         walletActionScope.invalidate()
         presentedViewModel = nil
         arrivals.reset()
+        rebuildPacer.reset()
         let request = presentationScope.invalidate()
         lock.exclusivelyWrite { [weak self] in
             self?.wallet = wallet
@@ -822,7 +844,7 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
                 guard let self = self else { return }
                 self.chainAssets = chainAssets
             }
-            provideViewModel()
+            providePacedViewModel()
         case let .failure(error):
             Logger.shared.customError(error)
         }
@@ -850,7 +872,7 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
 
                 self.accountInfos[key] = accountInfo
             }
-            provideViewModel()
+            providePacedViewModel()
             noteArrivalIfNeeded(accountInfo: accountInfo, chainAsset: chainAsset, assetKey: key)
 
         case let .failure(error):
