@@ -111,12 +111,21 @@ struct AssetsView: View {
                     AssetIconView(asset: row.asset, chain: row.chain, size: 24)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row.asset.symbol).fontWeight(.semibold)
-                        Text(row.asset.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 4) {
+                            if let note = row.trustNote {
+                                Text(note).foregroundStyle(row.asset.trust == .flagged ? BrandColor.failure : BrandColor.warning)
+                                    .fixedSize()
+                            }
+                            Text(row.asset.name).foregroundStyle(.secondary)
+                        }
+                        .font(.caption)
+                        .lineLimit(1)
                     }
                 }
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(row.asset.symbol), \(row.asset.name)")
+                .accessibilityLabel(["\(row.asset.symbol), \(row.asset.name)", row.trustNote].compactMap { $0 }.joined(separator: ", "))
+                .help(row.trustNote.map { "\($0): \(row.asset.name)" } ?? row.asset.name)
             }
             .width(min: 104, ideal: 124)
 
@@ -203,8 +212,25 @@ struct BalanceCell: View {
                 .help(message)
                 .accessibilityLabel("Balance unavailable: \(message)")
         case .loaded(let balance):
-            AmountText(balance.total, symbol: row.asset.symbol, minimumFractionDigits: row.displayDigits.minimum, maximumFractionDigits: row.displayDigits.maximum)
+            HStack(spacing: 4) {
+                if !balance.isCurrent {
+                    Image(systemName: "clock.badge.exclamationmark")
+                        .foregroundStyle(BrandColor.warning)
+                        .help(BalanceAge.note(balance))
+                        .accessibilityLabel("Not updated")
+                }
+                AmountText(balance.total, symbol: row.asset.symbol, minimumFractionDigits: row.displayDigits.minimum, maximumFractionDigits: row.displayDigits.maximum)
+            }
         }
+    }
+}
+
+/// Says when a balance was read, and when it could not be read again.
+enum BalanceAge {
+    static func note(_ balance: AssetBalance, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let today = calendar.isDate(balance.updatedAt, inSameDayAs: now)
+        let time = balance.updatedAt.formatted(date: today ? .omitted : .abbreviated, time: .shortened)
+        return balance.isCurrent ? "Updated \(time)" : "Not updated. Last known balance from \(time)."
     }
 }
 

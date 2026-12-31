@@ -425,7 +425,7 @@ public final class AppModel {
             showToast("This network supports balances and activity only.", symbol: "info.circle")
             return
         }
-        sheet = .receive(ReceiveModel(wallet: wallet, chains: chains, assets: portfolio.assets, initialChainID: preferred, services: services))
+        sheet = .receive(ReceiveModel(wallet: wallet, chains: chains, assets: portfolio.catalogAssets, initialChainID: preferred, services: services))
     }
 
     /// "New Wallet" goes straight to a new phrase; "Import Wallet" shows the ways to import.

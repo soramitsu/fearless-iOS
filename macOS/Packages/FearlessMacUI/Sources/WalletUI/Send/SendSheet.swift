@@ -181,6 +181,9 @@ struct SendFormView: View {
         if showID, let id = row.soraCurrencyID {
             label += " · " + row.asset.name + " · " + id
         }
+        if let note = row.trustNote {
+            label += " · " + row.asset.name + " · " + note
+        }
         guard let transferable = row.transferable, !balancesHidden else { return "\(label) on \(row.chain.name)" }
         return "\(label) — \(transferable.formatted(maximumFractionDigits: 4)) available"
     }

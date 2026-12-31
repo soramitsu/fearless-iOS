@@ -64,6 +64,10 @@ actor NetworkServices: NodeServicing {
     var priceCache: [String: AssetPrice] = [:]
     var runtimes: [ChainID: SubstrateRuntime] = [:]
     var loading: [ChainID: (UInt64, Task<SubstrateRuntime, Error>)] = [:]
+    var solanaListingHolds: [SolanaListingSupplier: SolanaListingHold] = [:]
+    var solanaListed: [String: SolanaListedAccounts] = [:]
+    var solanaInventoryTasks: [String: Task<SolanaInventory, Error>] = [:]
+    var solanaMintCache: [String: (mint: SolanaMint, expires: ContinuousClock.Instant)] = [:]
 
     init(store: EngineStore, session: URLSession, tracking: TrackingSchedule = .init()) {
         soraDetailCache.totalCostLimit = 4 * 1024 * 1024
@@ -131,7 +135,7 @@ actor NetworkServices: NodeServicing {
     }
 
     /// The nodes to try, in order, and whether the user pinned one.
-    private func ordered(_ id: ChainID) async -> (nodes: [ChainNode], pinned: Bool) {
+    func ordered(_ id: ChainID) async -> (nodes: [ChainNode], pinned: Bool) {
         let (all, selected) = await endpoints(id)
         if let selected {
             return ([selected], true)
@@ -305,11 +309,15 @@ actor NetworkServices: NodeServicing {
 
     /// Asks this one node, after checking that it serves the network.
     func ask(_ url: URL, _ id: ChainID, _ method: String, _ params: [Any] = []) async throws -> Any {
-        if (verified[id]?[url] ?? .distantPast) < Date() {
-            try await check(url, Catalog.chain(id))
-            verified[id, default: [:]][url] = Date().addingTimeInterval(60)
-        }
+        try await proveNetwork(of: url, id)
         return try await call(url, id, method, params, 8)
+    }
+
+    /// Checks that the node serves the network, unless it did within the last minute.
+    func proveNetwork(of url: URL, _ id: ChainID) async throws {
+        guard (verified[id]?[url] ?? .distantPast) < Date() else { return }
+        try await check(url, Catalog.chain(id))
+        verified[id, default: [:]][url] = Date().addingTimeInterval(60)
     }
 
     func watch(_ id: ChainID, extrinsic: String) async throws -> RPCSocket.Subscription {

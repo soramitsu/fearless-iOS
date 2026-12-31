@@ -1,5 +1,12 @@
 # Fearless for macOS release notes
 
+## Next release
+
+Status: in development. Not submitted.
+
+- See every SPL and Token-2022 token your Solana account holds. Tokens that Fearless has not
+  verified say so. If a lookup fails, the last known amount stays and says it was not updated.
+
 ## 1.0.3 (2026.12.26)
 
 Status: release candidate for the Mac App Store. It replaces builds 2026.12.19 and 2026.12.23 on TestFlight, which expect the

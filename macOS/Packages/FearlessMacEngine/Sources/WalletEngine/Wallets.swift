@@ -138,6 +138,7 @@ extension EngineStore: WalletServicing {
         if let previous = wrappedBitcoin.removeValue(forKey: id) {
             Task { [bitcoin] in await bitcoin.invalidate(previous) }
         }
+        forgetUnusedTokens()
     }
 
     private func edit(_ id: WalletID, change: (inout Wallet) -> Void) throws {

@@ -92,7 +92,7 @@ struct NetworksView: View {
     }
 
     private func symbols(of chain: Chain) -> String {
-        app.portfolio.assets.filter { $0.chainID == chain.id }.map(\.symbol).joined(separator: ", ")
+        app.portfolio.catalogAssets.filter { $0.chainID == chain.id }.map(\.symbol).joined(separator: ", ")
     }
 
     @ViewBuilder

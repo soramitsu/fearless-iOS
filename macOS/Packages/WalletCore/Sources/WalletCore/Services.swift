@@ -92,6 +92,14 @@ public protocol BalanceServicing: Sendable {
     func balances(of walletID: WalletID, assets: [AssetID]) async -> [AssetID: Result<AssetBalance, WalletError>]
 }
 
+/// Reads every token an account holds, also those the catalog does not list.
+public protocol HeldTokenServicing: Sendable {
+    /// The networks this works on. Their native asset stays with `BalanceServicing`.
+    var heldTokenChains: Set<ChainID> { get }
+    /// Never throws: what could not be read is said in the result.
+    func heldTokens(of walletID: WalletID, on chainID: ChainID) async -> HeldTokens
+}
+
 public protocol PriceServicing: Sendable {
     func prices(for priceIDs: Set<String>, in currency: FiatCurrency) async throws -> [String: AssetPrice]
 }
@@ -185,6 +193,7 @@ public struct WalletServices: Sendable {
     public let solanaDApps: (any SolanaDAppSigning)?
     public let evmTransactions: (any EVMWebsiteTransactionServicing)?
     public let evmDApps: (any EVMDAppSigning)?
+    public let heldTokens: (any HeldTokenServicing)?
 
     public init(
         vault: any VaultServicing,
@@ -200,7 +209,8 @@ public struct WalletServices: Sendable {
         evmDApps: (any EVMDAppSigning)? = nil,
         evmTransactions: (any EVMWebsiteTransactionServicing)? = nil,
         irohaConnect: (any IrohaConnectSigning)? = nil,
-        tonAccounts: (any TonAccountServicing)? = nil
+        tonAccounts: (any TonAccountServicing)? = nil,
+        heldTokens: (any HeldTokenServicing)? = nil
     ) {
         self.vault = vault
         self.wallets = wallets
@@ -216,5 +226,6 @@ public struct WalletServices: Sendable {
         self.tonAccounts = tonAccounts
         self.evmTransactions = evmTransactions
         self.evmDApps = evmDApps
+        self.heldTokens = heldTokens
     }
 }

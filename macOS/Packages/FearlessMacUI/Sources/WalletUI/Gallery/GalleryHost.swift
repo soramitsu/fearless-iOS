@@ -171,7 +171,7 @@ public final class GalleryHost {
         case .receive:
             guard let wallet = app.selectedWallet else { return false }
             let chains = app.portfolio.chains(for: wallet, includeTestnets: false)
-            let model = ReceiveModel(wallet: wallet, chains: chains, assets: app.portfolio.assets, initialChainID: nil, services: app.services)
+            let model = ReceiveModel(wallet: wallet, chains: chains, assets: app.portfolio.catalogAssets, initialChainID: nil, services: app.services)
             receiveModel = model
             await model.load()
             return model.address != nil

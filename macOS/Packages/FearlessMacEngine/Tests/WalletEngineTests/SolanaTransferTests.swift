@@ -71,8 +71,11 @@ final class SolanaTransferTests: XCTestCase {
                 result = ["context": ["slot": node.value.height], "value": value] as [String: Any]
             case "getTokenAccountsByOwner":
                 XCTAssertEqual(params.first as? String, "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
-                XCTAssertNotNil((params[1] as? [String: String])?["mint"])
                 let host = try XCTUnwrap(request.url?.host)
+                // Only payments ask for one mint. The other services list every token of the wallet.
+                guard (params[1] as? [String: String])?["mint"] != nil else {
+                    return EngineStubURLProtocol.Response(status: 403, body: ["error": "No list"])
+                }
                 node.mutate { $0.indexHosts.append(host) }
                 if host == "api.mainnet-beta.solana.com", let code = node.value.indexFault {
                     return ["id": 1, "jsonrpc": "2.0", "error": ["code": code, "message": "Lookup failed"] as [String: Any]]
@@ -192,12 +195,20 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(node.value.requestedSlots, [481_049_210])
     }
 
-    func testDiscoveryRejectsMissingAndMalformedInventorySlotsBeforeReadingBalances() async {
+    /// A malformed list is never used. Only the associated account is read then, and
+    /// its absence does not say that the wallet holds none of the token.
+    func testDiscoveryIgnoresAListWithAMissingOrMalformedSlot() async throws {
+        let listed = SolanaWire.base58(Data(repeating: 10, count: 32))
         for slot: Any? in [nil, NSNull(), false, -1, 3.25, "100"] {
-            node.mutate { $0.inventorySlot = slot }
+            node.mutate {
+                $0.inventorySlot = slot
+                $0.extraAccounts = [listed]
+                $0.missingAssociated = true
+            }
             await expectUnavailableBalance()
+            node.mutate { $0.missingAssociated = false }
+            try await readTokenBalance()
         }
-        XCTAssertTrue(node.value.balanceHosts.isEmpty)
     }
 
     func testDiscoveryRejectsStaleMalformedOrMissingBalanceContext() async {
@@ -220,9 +231,13 @@ final class SolanaTransferTests: XCTestCase {
             XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com", "solana-rpc.publicnode.com"])
         }
         await network.selectNode(first, for: .solanaMainnet)
-        node.mutate { $0.indexHosts = [] }
+        node.mutate { $0.indexHosts = []; $0.balanceHosts = [] }
+        // The associated account can still be read from the selected node.
+        try await readTokenBalance()
+        node.mutate { $0.missingAssociated = true }
         await expectUnavailableBalance()
-        XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com"])
+        XCTAssertEqual(Set(node.value.indexHosts), ["api.mainnet-beta.solana.com"])
+        XCTAssertEqual(Set(node.value.balanceHosts), ["api.mainnet-beta.solana.com"])
     }
 
     func testDiscoveryRetriesMinimumSlotErrorWithTheSameLowerBound() async throws {
@@ -242,11 +257,11 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(node.value.requestedSlots, [100])
     }
 
-    func testDiscoveryDoesNotRetryUnrelatedErrors() async {
-        node.mutate { $0.indexFault = -32602 }
+    func testARefusedListNeverReadsAsZero() async throws {
+        node.mutate { $0.indexFault = -32602; $0.missingAssociated = true }
         await expectUnavailableBalance()
-        XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com"])
-        XCTAssertTrue(node.value.balanceHosts.isEmpty)
+        node.mutate { $0.missingAssociated = false }
+        try await readTokenBalance()
     }
 
     private func request() async throws -> TransferRequest {

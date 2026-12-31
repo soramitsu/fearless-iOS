@@ -12,13 +12,16 @@ struct ActivityRow: Identifiable, Equatable {
 
     var typeName: String {
         switch item.direction {
-        case .outgoing: return "Sent"
-        case .incoming: return "Received"
+        case .outgoing: return note ?? "Sent"
+        case .incoming: return note ?? "Received"
         case .selfTransfer: return "To Self"
         case .swap: return item.title ?? "Swap"
         case .other: return item.title ?? "Other"
         }
     }
+
+    /// What TON and Solana payments are when they are not plain transfers.
+    private var note: String? { chain?.ecosystem == .ton || chain?.ecosystem == .solana ? item.title : nil }
 
     var typeSymbol: String {
         switch item.direction {

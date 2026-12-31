@@ -10,8 +10,15 @@ It shares the iOS app's open-source native modules in `../Native`
 recovery phrase gives the same addresses on the Mac as on iPhone, Android and
 the browser extension.
 
-Solana mainnet supports SOL, USDC and USDT balances and payments. Send tokens
-to a Solana wallet address. A payment can draw from up to 16 token accounts for
+Solana mainnet shows SOL and every SPL and Token-2022 token the account holds.
+Tokens outside Fearless's own list are marked **Unverified**, and known copies and
+scams are marked too. Every amount comes from a Solana node that proved it serves
+mainnet. When the nodes do not list the token accounts, the app asks MoltNode and
+then Jupiter for the accounts' addresses, which tells them the wallet's public
+address, and checks each account with a node. If nobody lists them, the last known
+amounts stay on screen marked **Not updated**, and SOL still loads.
+
+Send USDC and USDT to a Solana wallet address. A payment can draw from up to 16 token accounts for
 the same mint. Max uses the largest spendable balances and excludes frozen funds.
 Review shows one SOL network fee and any deposit needed to open the recipient’s
 associated token account. A change to the source accounts or costs requires

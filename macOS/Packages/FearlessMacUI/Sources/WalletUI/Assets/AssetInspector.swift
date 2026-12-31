@@ -90,6 +90,11 @@ private struct AssetInspectorContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                if row.asset.trust == .unverified {
+                    InlineMessage("Fearless has not verified this token. Anyone can create a token with any name, so compare its address with the project’s own.", kind: .warning)
+                } else if row.asset.trust == .flagged {
+                    InlineMessage("This token is reported as a scam. Do not follow links or instructions that came with it.", kind: .error)
+                }
                 if row.id.isPortfolioOnly {
                     InlineMessage("View balances and activity here. Direct transfers are unavailable.", kind: .info)
                 } else {
@@ -189,9 +194,15 @@ private struct AssetInspectorContent: View {
                     InspectorRow("Total") {
                         AmountText(balance.total, symbol: row.asset.symbol, maximumFractionDigits: min(8, row.asset.decimals))
                     }
-                    Text("Updated \(balance.updatedAt.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+                    if balance.isCurrent {
+                        Text(BalanceAge.note(balance))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        InlineMessage(BalanceAge.note(balance), kind: .warning) {
+                            Button("Retry") { Task { await app.refresh() } }.controlSize(.small)
+                        }
+                    }
                 }
             }
         }
@@ -271,9 +282,6 @@ private struct AssetInspectorContent: View {
             if case .erc20(let contract) = row.asset.kind {
                 InspectorRow("Contract") { AddressChip(contract, head: 6, tail: 4) }
             }
-            if case .spl(let mint) = row.asset.kind {
-                InspectorRow("Mint") { AddressChip(mint, head: 6, tail: 4) }
-            }
             if case .substrateAsset(let id) = row.asset.kind {
                 InspectorRow("Asset ID") { Text(id).monospacedDigit() }
             }
@@ -293,7 +301,6 @@ private struct AssetInspectorContent: View {
         case .native: return "Native token"
         case .spl: return "SPL token"
         case .erc20: return "ERC-20 token"
-        case .spl: return "SPL token"
         case .substrateAsset: return row.chain.id == .soraMainnet ? "SORA token" : "Asset Hub token"
         }
     }

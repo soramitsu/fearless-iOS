@@ -51,6 +51,18 @@ struct AssetRow: Identifiable, Equatable {
     var sortBalance: Decimal { total?.decimalValue ?? -1 }
     var sortValue: Decimal { fiatValue ?? -1 }
 
+    /// False while the balance is the last known one because it could not be read again.
+    var isCurrent: Bool { balance.balance?.isCurrent ?? true }
+
+    /// A word of caution for a token that only its maker vouches for.
+    var trustNote: String? {
+        switch asset.trust {
+        case .verified: return nil
+        case .unverified: return "Unverified"
+        case .flagged: return "Reported scam"
+        }
+    }
+
     /// Fraction digits to show for this asset's amounts.
     var displayDigits: (minimum: Int, maximum: Int) {
         if asset.isStablecoin { return (min(2, asset.decimals), min(2, asset.decimals)) }
@@ -68,6 +80,7 @@ struct AssetRow: Identifiable, Equatable {
             || asset.name.lowercased().contains(needle)
             || chain.name.lowercased().contains(needle)
             || soraCurrencyID?.localizedCaseInsensitiveContains(needle) == true
+            || (needle.count > 5 && asset.id.key.lowercased().contains(needle))
     }
 }
 

@@ -24,7 +24,8 @@ public enum PreviewWalletServices {
             prices: swaps ? PreviewSwapPrices(base: PreviewPriceService(store: store)) : PreviewPriceService(store: store),
             transfers: PreviewTransferService(store: store),
             activity: PreviewActivityService(store: store),
-            polkaswap: swaps ? PreviewPolkaswapService(store: store) : nil
+            polkaswap: swaps ? PreviewPolkaswapService(store: store) : nil,
+            heldTokens: scenario.heldTokens ? PreviewHeldTokenService(store: store) : nil
         )
     }
 

@@ -69,13 +69,19 @@ final class ReceiveModel: Identifiable {
         return AddressFormat.webURL(chain.explorer?.accountURL(address: address))
     }
 
-    var showsAssetList: Bool { assetSymbols.count > 3 }
+    /// Every token of the network shows up once the account holds it.
+    private var receivesAnyToken: Bool {
+        chainID.map { services.heldTokens?.heldTokenChains.contains($0) == true } ?? false
+    }
+
+    var showsAssetList: Bool { !receivesAnyToken && assetSymbols.count > 3 }
 
     /// Keep short lists inline. Larger catalogs are available from the sheet.
     var warning: String {
         guard let chain else { return "" }
         let list: String
         switch assetSymbols.count {
+        case _ where receivesAnyToken: list = "\(assetSymbols.first ?? chain.name) and SPL tokens"
         case _ where showsAssetList: list = "supported assets"
         case 0: list = "assets"
         case 1: list = assetSymbols[0]
