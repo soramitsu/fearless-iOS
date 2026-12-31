@@ -257,6 +257,18 @@ public struct TonJettonInfo: Codable {
         capabilities = nil
         fractionDigits = jettonPreview.decimals
     }
+
+    /// A jetton the app knows already, for an amount that came without a description.
+    init(master: TonSwift.Address, known asset: AssetModel) {
+        address = master
+        name = asset.name
+        symbol = asset.symbol
+        imageURL = asset.icon
+        description = nil
+        verification = nil
+        capabilities = nil
+        fractionDigits = Int(asset.precision)
+    }
 }
 
 public struct TonNFT: Codable {

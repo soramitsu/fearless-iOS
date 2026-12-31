@@ -265,7 +265,8 @@ extension UniversalWalletRemoteFundsProbe {
                 chainModelRepository: AsyncAnyRepository(chainRepository),
                 eventCenter: EventCenter.shared,
                 logger: logger
-            )
+            ),
+            indexer: TonIndexerBalances.shared
         )
         return UniversalWalletRemoteFundsProbe(
             tonBalanceFetching: tonBalanceFetching,

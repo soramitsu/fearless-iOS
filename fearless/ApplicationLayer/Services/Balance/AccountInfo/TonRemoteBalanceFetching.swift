@@ -17,17 +17,21 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
     private let repositoryWrapper: BalanceRepositoryCacheWrapper
     private let jettonInjector: TonJettonInjector
     private let sessionConfiguration: URLSessionConfiguration?
+    private let indexer: TonIndexerBalanceReading?
 
+    /// - Parameter indexer: The owner's index, asked before tonapi.io for the coin and after it for the jettons.
     init(
         chainRegistry: ChainRegistryProtocol,
         repositoryWrapper: BalanceRepositoryCacheWrapper,
         jettonInjector: TonJettonInjector,
-        sessionConfiguration: URLSessionConfiguration? = nil
+        sessionConfiguration: URLSessionConfiguration? = nil,
+        indexer: TonIndexerBalanceReading? = nil
     ) {
         self.chainRegistry = chainRegistry
         self.repositoryWrapper = repositoryWrapper
         self.jettonInjector = jettonInjector
         self.sessionConfiguration = sessionConfiguration
+        self.indexer = indexer
     }
 
     func fetchAccountInfos(
@@ -50,7 +54,8 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         let chainAccountInfos = try await getChainAccountInfos(
             address: address,
             currency: wallet.selectedCurrency,
-            chain: chain
+            chain: chain,
+            known: chain.chainAssets
         )
         let normalBalance = chainAccountInfos.normal
         let jettonBalances = chainAccountInfos.jettons
@@ -89,10 +94,11 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         case .normal:
             accountInfo = try await getAccountInfo(address: address, currency: wallet.selectedCurrency, chain: chainAsset.chain)
         case .jetton:
-            let jettons = try await getAccountJettonsBalances(
+            let jettons = try await jettonBalances(
                 address: address,
                 currency: wallet.selectedCurrency,
-                chain: chainAsset.chain
+                chain: chainAsset.chain,
+                known: chainAsset.chain.chainAssets + [chainAsset]
             )
             guard let jetton = jettons.first(where: { jetton in
                 let preferred = Self.preferredKnownJetton(
@@ -140,7 +146,8 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         let chainAccountInfos = try await getChainAccountInfos(
             address: address,
             currency: wallet.selectedCurrency,
-            chain: normal.chain
+            chain: normal.chain,
+            known: normal.chain.chainAssets + chainAssets.remainder
         )
         let normalBalance = chainAccountInfos.normal
         let jettonBalances = chainAccountInfos.jettons
@@ -231,12 +238,9 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
             )
             let chainAsset = existingChainAsset ?? discoveredChainAsset
 
-            if existingChainAsset == nil ||
+            if let verification = jetton.item.jettonInfo.verification, existingChainAsset == nil ||
                 AssetTrustResolver.metadataTrust(for: chainAsset).provenance != .registry {
-                TonJettonMetadataTrust.apply(
-                    to: discoveredChainAsset,
-                    verification: jetton.item.jettonInfo.verification
-                )
+                TonJettonMetadataTrust.apply(to: discoveredChainAsset, verification: verification)
             }
             return (chainAsset, AccountInfo(ethBalance: jetton.quantity))
         }
@@ -246,10 +250,11 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
     private func getChainAccountInfos(
         address: String,
         currency: Currency,
-        chain: ChainModel
+        chain: ChainModel,
+        known: [ChainAsset]
     ) async throws -> (normal: AccountInfo, jettons: [TonJettonBalance]) {
         async let normalBalanceTask = getAccountInfo(address: address, currency: currency, chain: chain)
-        async let jettonBalancesTask = getAccountJettonsBalances(address: address, currency: currency, chain: chain)
+        async let jettonBalancesTask = jettonBalances(address: address, currency: currency, chain: chain, known: known)
         let normalBalance = try await normalBalanceTask
         let jettonBalances = try await jettonBalancesTask
         return (normalBalance, jettonBalances)
@@ -260,6 +265,11 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         currency: Currency,
         chain: ChainModel
     ) async throws -> AccountInfo {
+        if let toncoin = await indexedAmounts(of: address, chain: chain)?.toncoin {
+            // tonapi.io still has the price, which the balance does not wait for.
+            Task { await self.refreshTonPrice(currency: currency, chain: chain) }
+            return AccountInfo(ethBalance: toncoin)
+        }
         let tonApiClientFactory = try clientFactory(for: chain)
         let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
@@ -430,7 +440,55 @@ extension TonRemoteBalanceFetchingImpl {
                 chainModelRepository: AsyncAnyRepository(ChainRepositoryFactory().createAsyncRepository()),
                 eventCenter: EventCenter.shared,
                 logger: Logger.shared
-            )
+            ),
+            indexer: TonIndexerBalances.shared
         )
+    }
+}
+
+// MARK: - The owner's index
+
+private extension TonRemoteBalanceFetchingImpl {
+    /// Nothing, unless the wallet reads the mainnet through the app's own choice of service: a node the user picked is
+    /// never replaced, and the index has no testnet.
+    func indexedAmounts(of address: String, chain: ChainModel) async -> TonIndexedAmounts? {
+        guard let indexer, UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: TonChainSelection.mainnetChainId),
+              let origin = try? ChainRegistry.tonAPIBaseURL(for: chain),
+              TonAPIClientFactory.reviewedSendNetwork(for: origin) == .mainnet,
+              let account = try? TonSwift.Address.parse(address)
+        else { return nil }
+        return await indexer.amounts(of: account)
+    }
+
+    func refreshTonPrice(currency: Currency, chain: ChainModel) async {
+        guard let rates = try? await getTonRates(currency: currency, chain: chain)["TON"] else { return }
+        await jettonInjector.inject(
+            tonPriceData: mapJettonRates(rates: rates, currency: currency), chainId: chain.chainId
+        )
+    }
+
+    /// Only tonapi.io describes and prices jettons, so it is asked first. When it does not answer, the index still knows
+    /// how much the account holds of the jettons that the app knows.
+    func jettonBalances(
+        address: String, currency: Currency, chain: ChainModel, known: [ChainAsset]
+    ) async throws -> [TonJettonBalance] {
+        do {
+            return try await getAccountJettonsBalances(address: address, currency: currency, chain: chain)
+        } catch {
+            try Task.checkCancellation()
+            guard let amounts = await indexedAmounts(of: address, chain: chain), amounts.listsEveryJetton else { throw error }
+            return amounts.jettons.compactMap { jetton in
+                Self.preferredKnownJetton(known: known, master: jetton.master, wallet: jetton.wallet).map { asset in
+                    TonJettonBalance(
+                        item: TonJettonItem(
+                            jettonInfo: TonJettonInfo(master: jetton.master, known: asset.asset),
+                            walletAddress: jetton.wallet
+                        ),
+                        quantity: jetton.amount,
+                        priceData: []
+                    )
+                }
+            }
+        }
     }
 }

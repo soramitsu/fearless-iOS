@@ -126,7 +126,8 @@ enum ChainAssetListAssembly {
         let tonRemoteBalanceFetching = TonRemoteBalanceFetchingImpl(
             chainRegistry: chainRegistry,
             repositoryWrapper: tonBalanceRepositoryWrapper,
-            jettonInjector: tonJettonInjector
+            jettonInjector: tonJettonInjector,
+            indexer: TonIndexerBalances.shared
         )
 
         return AccountInfoRemoteServiceDefault(

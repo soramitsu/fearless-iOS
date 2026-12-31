@@ -320,6 +320,7 @@ struct TonHealthStatus: Codable, Equatable {
     let lastMasterSeqno: Int64?
     let indexerLagSec: Double?
     let liteserverPoolStatus: String?
+    let network: String?
 }
 
 struct TonContractsResponse: Codable, Equatable {
@@ -353,6 +354,8 @@ struct TonIndexerServiceInfo: Codable, Equatable {
 struct TonBalanceResponse: Codable, Equatable {
     let ton: TonNativeBalance
     let jettons: [TonIndexerJettonBalance]
+    /// The service says whether the list holds every jetton of the account. Services before 2027 do not say.
+    let listsEveryJetton: Bool?
     let confirmed: Bool
     let updatedAt: Int64
     let network: String
@@ -360,6 +363,7 @@ struct TonBalanceResponse: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case ton
         case jettons
+        case listsEveryJetton = "jettons_complete"
         case confirmed
         case updatedAt = "updated_at"
         case network

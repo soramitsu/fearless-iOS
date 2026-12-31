@@ -408,7 +408,8 @@ extension ServiceCoordinator {
         let tonRemoteBalanceFetching = TonRemoteBalanceFetchingImpl(
             chainRegistry: chainRegistry,
             repositoryWrapper: tonBalanceRepositoryWrapper,
-            jettonInjector: tonJettonInjector
+            jettonInjector: tonJettonInjector,
+            indexer: TonIndexerBalances.shared
         )
 
         let accountInfoService = AccountInfoUpdatingService(
