@@ -4699,11 +4699,7 @@ public enum Components {
             public enum CodingKeys: String, CodingKey { case data }
         }
         /// - Remark: Generated from `#/components/schemas/JettonVerificationType`.
-        @frozen public enum JettonVerificationType: String, Codable, Hashable, Sendable {
-            case whitelist = "whitelist"
-            case blacklist = "blacklist"
-            case none = "none"
-        }
+        public typealias JettonVerificationType = Swift.String
         /// - Remark: Generated from `#/components/schemas/JettonPreview`.
         public struct JettonPreview: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/JettonPreview/address`.

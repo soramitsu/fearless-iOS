@@ -150,9 +150,28 @@ final class TonIndexerBalancesTests: XCTestCase {
         let wallet = try TonIndexedWallet(index: indexed(toncoin: 7, jettons: [], isWhole: false))
         wallet.tonAPI.isDown = true
         await assertThrows { _ = try await wallet.jetton() }
-        await assertThrows { _ = try await wallet.all() }
+        do {
+            _ = try await wallet.all()
+            XCTFail("The jettons were not read")
+        } catch let error as IncompleteAccountInfosError {
+            let ids = try wallet.ids()
+            XCTAssertEqual(error.accountInfos[ids.coin]??.data.free, 7, "The index's coin is kept")
+            XCTAssertEqual(error.unreadChainAssetIds, [ids.jetton])
+        }
         let coin = try await wallet.coin()
         XCTAssertEqual(coin, 7)
+    }
+
+    func testARefusedJettonListIsAskedAgainBeforeTheIndexStandsIn() async throws {
+        let wallet = try TonIndexedWallet(index: indexed(toncoin: 7, jettons: [(Self.master, Self.jettonWallet, 9)]))
+        wallet.tonAPI.refusals = 2
+        let patient = try await wallet.jetton()
+        XCTAssertEqual(patient, 40, "tonapi.io answered the third time")
+        XCTAssertEqual(wallet.tonAPI.paths, ["jettons", "jettons", "jettons"])
+        wallet.tonAPI.refusals = 3
+        let replaced = try await wallet.jetton()
+        XCTAssertEqual(replaced, 9)
+        XCTAssertEqual(wallet.tonAPI.paths.count, 6)
     }
 
     func testBothServicesDownIsAFailureAndNotAZero() async throws {
@@ -265,7 +284,8 @@ private final class TonIndexedWallet {
                 logger: EraPagingLogger(), repository: AnyDataProviderRepository(EthereumBalanceRepository()),
                 operationManager: operations
             ),
-            jettonInjector: TonBalanceInjector(), sessionConfiguration: tonAPI.configuration(), indexer: index
+            jettonInjector: TonBalanceInjector(), sessionConfiguration: tonAPI.configuration(),
+            reads: TonBalanceReads(pauses: [0, 0]), indexer: index
         )
     }
 
@@ -278,6 +298,10 @@ private final class TonIndexedWallet {
             infos[try asset("TON").chainAssetId]??.data.free,
             infos[try asset(TonBalanceModels.tokenRoot).chainAssetId]??.data.free, infos.count
         )
+    }
+
+    func ids() throws -> (coin: ChainAssetId, jetton: ChainAssetId) {
+        try (asset("TON").chainAssetId, asset(TonBalanceModels.tokenRoot).chainAssetId)
     }
 
     private func amount(_ id: String) async throws -> BigUInt? {
@@ -297,10 +321,17 @@ private final class TonAPIStandIn {
 
     private let identifier = UUID().uuidString
     private var down = false
+    private var refused = 0
     private var seen: [String] = []
     var isDown: Bool {
         get { Self.lock.withLock { down } }
         set { Self.lock.withLock { down = newValue } }
+    }
+
+    /// How many of the next requests are answered with "too many requests".
+    var refusals: Int {
+        get { Self.lock.withLock { refused } }
+        set { Self.lock.withLock { refused = newValue } }
     }
 
     var paths: [String] { Self.lock.withLock { seen } }
@@ -320,6 +351,10 @@ private final class TonAPIStandIn {
         return Self.lock.withLock {
             seen.append(route)
             guard !down else { return (503, ["error": "down"]) }
+            if refused > 0 {
+                refused -= 1
+                return (429, ["error": "too many requests"])
+            }
             switch route {
             case "rates": return (200, ["rates": ["TON": TonBalanceModels.rates()]])
             case "jettons":

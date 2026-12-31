@@ -46,7 +46,8 @@ final class TonBalanceFixture {
                 operationManager: operations
             ),
             jettonInjector: injector,
-            sessionConfiguration: http.configuration()
+            sessionConfiguration: http.configuration(),
+            reads: TonBalanceReads(pauses: [0, 0])
         )
         for key in defaultsKeys {
             defaultsBefore[key] = UserDefaults.standard.object(forKey: key)
