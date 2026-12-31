@@ -9,6 +9,16 @@ to the corresponding KaiaScan endpoint only for Kaia mainnet (chain ID 8217) or
 Kairos (chain ID 1001). It also accepts the matching KaiaScan OAPI host. Other
 hosts, chain identities, insecure URLs and missing credentials fail closed.
 
+The public Release catalogue rechecked on 2026-10-28 still configures mainnet
+as `https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=KAIA`
+and Kairos as `https://api-baobab.klaytnscope.com/v2/`. These exact legacy
+routes now select the same native KaiaScan factory before generic OKLink or
+Substrate history handling. Mainnet requires the exact `KAIA` selector with no
+extra query fields; Kairos requires chain ID `1001` and the `/v2/` path.
+Mismatched chains, ambiguous selectors and look-alike hosts are rejected before
+constructing an authenticated request. This is a source compatibility fix;
+the externally maintained catalogue is unchanged.
+
 The request uses `Authorization: Bearer <FL_IOS_KAIASCAN_API_KEY>`, which the
 Kaia Foundation's integration guide shows for native OAPI. The key is not put
 in the URL. The iOS Release configuration audit treats this value as optional

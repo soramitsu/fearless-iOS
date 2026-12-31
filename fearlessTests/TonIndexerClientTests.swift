@@ -34,14 +34,16 @@ final class TonIndexerClientTests: XCTestCase {
         transport.enqueue(Self.swapsJSON)
         _ = try await client.swaps(
             address: Self.address,
-            limit: 25,
-            fromUtime: 100,
-            toUtime: 200,
-            payToken: "TON",
-            receiveToken: "TST",
-            executionType: .market,
-            status: .success,
-            includeReverse: true
+            query: TonSwapQuery(
+                limit: 25,
+                fromUtime: 100,
+                toUtime: 200,
+                payToken: "TON",
+                receiveToken: "TST",
+                executionType: .market,
+                status: .success,
+                includeReverse: true
+            )
         )
         XCTAssertEqual(
             transport.lastRequest?.url?.absoluteString,

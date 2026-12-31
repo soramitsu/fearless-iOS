@@ -11,86 +11,41 @@ extension WebSocketEngine: WebSocketDelegate {
 
         switch event {
         case let .binary(data):
+            guard case .connected = state else { return }
             handleBinaryEvent(data: data)
         case let .text(string):
+            guard case .connected = state else { return }
             handleTextEvent(string: string)
         case .connected:
+            guard case .connecting = state else { return }
             handleConnectedEvent()
         case let .disconnected(reason, code):
-            handleDisconnectedEvent(reason: reason, code: code)
+            logger?.warning("Disconnected with code \(code): \(reason)")
+            handleFailure(.remoteCancelled)
         case let .error(error):
-            handleErrorEvent(error)
+            logger?.error("Socket error: \(String(describing: error))")
+            handleFailure(.clientCancelled)
         case .cancelled:
-            handleCancelled()
+            handleFailure(.clientCancelled)
         case .timeout:
-            handleTimeout()
+            handleFailure(.timeout)
         case let .waiting(error):
-            handleDisconnectedEvent(reason: error.localizedDescription, code: 0)
+            logger?.warning("Socket waiting: \(error.localizedDescription)")
+            handleFailure(.remoteCancelled)
         default:
             logger?.warning("Unhandled event \(event)")
         }
-
-    }
-    
-    private func handleTimeout() {
-        notify(
-            requests: pendingRequests,
-            error: JSONRPCEngineError.timeout
-        )
-        resetPendings()
-        if case .connecting = state {
-            handleDisconnectedEvent(reason: "timeout", code: 0)
-        }
     }
 
-    private func handleCancelled() {
-        logger?.warning("Remote cancelled")
-
+    private func handleFailure(_ error: JSONRPCEngineError) {
         switch state {
         case let .connecting(attempt):
-            connection.disconnect()
-            scheduleReconnectionOrDisconnect(attempt + 1)
+            // Preserve queued reads and subscriptions awaiting a remote ID.
+            // The retry path separately cancels guarded writes as unsent.
+            connection.forceDisconnect()
+            scheduleReconnectionOrDisconnect(attempt + 1, after: error)
         case .connected:
-            let cancelledRequests = resetInProgress()
-
-            pingScheduler.cancel()
-
-            connection.disconnect()
-            scheduleReconnectionOrDisconnect(1)
-
-            notify(
-                requests: cancelledRequests,
-                error: JSONRPCEngineError.clientCancelled
-            )
-        default:
-            break
-        }
-    }
-
-    private func handleErrorEvent(_ error: Error?) {
-        if let error = error {
-            logger?.error("Did receive error: \(error)")
-        } else {
-            logger?.error("Did receive unknown error")
-        }
-
-        switch state {
-        case .connected:
-            let cancelledRequests = resetInProgress()
-
-            pingScheduler.cancel()
-
-            connection.disconnect()
-            startConnecting(0)
-
-            notify(
-                requests: cancelledRequests,
-                error: JSONRPCEngineError.clientCancelled
-            )
-        case let .connecting(attempt):
-            connection.disconnect()
-
-            scheduleReconnectionOrDisconnect(attempt + 1)
+            recoverConnection(after: error)
         default:
             break
         }
@@ -118,45 +73,36 @@ extension WebSocketEngine: WebSocketDelegate {
 
         changeState(.connected)
         sendAllPendingRequests()
-
+        sendPing()
         schedulePingIfNeeded()
-    }
-
-    private func handleDisconnectedEvent(reason: String, code: UInt16) {
-        logger?.warning("Disconnected with code \(code): \(reason)")
-
-        switch state {
-        case let .connecting(attempt):
-            scheduleReconnectionOrDisconnect(attempt + 1)
-        case .connected:
-            let cancelledRequests = resetInProgress()
-
-            pingScheduler.cancel()
-
-            scheduleReconnectionOrDisconnect(1)
-
-            notify(
-                requests: cancelledRequests,
-                error: JSONRPCEngineError.remoteCancelled
-            )
-        default:
-            break
-        }
     }
 }
 
 extension WebSocketEngine: ReachabilityListenerDelegate {
     public func didChangeReachability(by manager: ReachabilityManagerProtocol) {
         mutex.lock()
+        defer { mutex.unlock() }
 
-        if manager.isReachable, case .notReachable = state {
-            logger?.debug("Network became reachable, retrying connection")
-
-            reconnectionScheduler.cancel()
-            startConnecting(0)
+        if manager.isReachable {
+            if case .notReachable = state {
+                startConnecting(0)
+            }
+            return
         }
 
-        mutex.unlock()
+        switch state {
+        case .notConnected, .notReachable:
+            // A deliberate disconnect must not reconnect when the radio returns.
+            return
+        case .connected, .connecting, .waitingReconnection:
+            reconnectionScheduler.cancel()
+            pingScheduler.cancel()
+            cancelPendingGuardedRequests()
+            let cancelled = resetInProgress()
+            connection.forceDisconnect()
+            changeState(.notReachable)
+            notify(requests: cancelled, error: JSONRPCEngineError.remoteCancelled)
+        }
     }
 }
 
@@ -165,8 +111,9 @@ extension WebSocketEngine: SchedulerDelegate {
         mutex.lock()
 
         if scheduler === pingScheduler {
-            handlePing(scheduler: scheduler)
-        } else {
+            sendPing()
+            schedulePingIfNeeded()
+        } else if scheduler === reconnectionScheduler {
             handleReconnection(scheduler: scheduler)
         }
 
@@ -178,14 +125,6 @@ extension WebSocketEngine: SchedulerDelegate {
 
         if case let .waitingReconnection(attempt) = state {
             startConnecting(attempt)
-        }
-    }
-
-    private func handlePing(scheduler _: SchedulerProtocol) {
-        schedulePingIfNeeded()
-
-        connection.callbackQueue.async {
-            self.sendPing()
         }
     }
 }

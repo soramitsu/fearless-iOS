@@ -22,7 +22,7 @@ extension EraValidatorService {
                 return nil
             }
 
-            let nominators: [IndividualExposure] = others[item.0]?.others ?? []
+            let nominators = (others[item.0]?.others ?? []).sorted { $0.value > $1.value }
 
             let exposure = ValidatorExposure(
                 total: item.1.total,
@@ -129,7 +129,10 @@ extension EraValidatorService {
             return BaseOperation.createWithError(ChainRegistryError.connectionUnavailable)
         }
 
-        let requestFactory = AsyncStorageRequestDefault()
+        let requestFactory = AsyncStorageRequestDefault(
+            valueQueryPageSize: 64,
+            maximumConcurrentValueRequests: 2
+        )
 
         return AwaitOperation<[Data: ValidatorExposurePage]> {
             guard let runtimeService = self.chainRegistry.getRuntimeProvider(for: self.chainId) else {
@@ -201,7 +204,7 @@ extension EraValidatorService {
         activeEra: UInt32?
     ) throws -> String {
         let localKey = try LocalStorageKeyFactory().createFromStoragePath(
-            .erasStakers,
+            .erasStakersOverview,
             chainId: chainId
         )
 
@@ -297,6 +300,7 @@ extension EraValidatorService {
 
         saveOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
+                guard self?.isCurrentRead(generation) == true else { return }
                 do {
                     let exposures = try exposureWrapper.extractNoCancellableResultData()
                     let others = try othersWrapper.extractNoCancellableResultData()
@@ -311,7 +315,7 @@ extension EraValidatorService {
                     )
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
-                    self?.didFail(error, read: generation)
+                    self?.didFailStakersFetch(error, for: activeEra, read: generation)
                 }
             }
         }
@@ -366,6 +370,7 @@ extension EraValidatorService {
 
         syncOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
+                guard self?.isCurrentRead(generation) == true else { return }
                 do {
                     let exposures = try localDecoder.targetOperation.extractNoCancellableResultData()
                     let prefs = try prefs.extractNoCancellableResultData()
@@ -386,7 +391,7 @@ extension EraValidatorService {
                     )
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
-                    self?.didFail(error, read: generation)
+                    self?.didFailStakersFetch(error, for: activeEra, read: generation)
                 }
             }
         }
@@ -405,7 +410,7 @@ extension EraValidatorService {
     ) {
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainId) else {
             logger?.error(ConvenienceError(error: ChainRegistryError.runtimeMetadaUnavailable.localizedDescription).localizedDescription)
-            didFail(ChainRegistryError.runtimeMetadaUnavailable, read: generation)
+            didFailStakersFetch(ChainRegistryError.runtimeMetadaUnavailable, for: activeEra, read: generation)
             return
         }
 
@@ -418,10 +423,10 @@ extension EraValidatorService {
                     self?.updateIfNeeded(activeEra: activeEra, codingFactory: factory, read: generation, completion: completion)
                 case let .failure(error):
                     self?.logger?.error("Coding factory preparation error: \(error)")
-                    self?.didFail(error, read: generation)
+                    self?.didFailStakersFetch(error, for: activeEra, read: generation)
                 case .none:
                     self?.logger?.warning("Did cancel coding factory preparation")
-                    self?.didFail(BaseOperationError.parentOperationCancelled, read: generation)
+                    self?.didFailStakersFetch(BaseOperationError.parentOperationCancelled, for: activeEra, read: generation)
                 }
             }
         }
@@ -441,7 +446,7 @@ extension EraValidatorService {
                 activeEra: activeEra
             ) else {
             logger?.error("Can't create local storage key prefix key")
-            didFail(EraValidatorServiceError.unexpectedInfo, read: generation)
+            didFailStakersFetch(EraValidatorServiceError.unexpectedInfo, for: activeEra, read: generation)
             return
         }
 
@@ -454,6 +459,7 @@ extension EraValidatorService {
 
         localValidatorsOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
+                guard self?.isCurrentRead(generation) == true else { return }
                 do {
                     let validators = try localValidatorsOperation.extractNoCancellableResultData()
 
@@ -475,7 +481,7 @@ extension EraValidatorService {
                     }
                 } catch {
                     self?.logger?.error("Local fetch failed: \(error)")
-                    self?.didFail(error, read: generation)
+                    self?.didFailStakersFetch(error, for: activeEra, read: generation)
                 }
             }
         }

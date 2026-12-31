@@ -2,6 +2,18 @@ import XCTest
 @testable import TonSwift
 
 final class DictionaryTest: XCTestCase {
+
+    func testAbsentAndPrunedRootsExposeNoReadableEntries() throws {
+        let empty: [UInt16: UInt16] = try Builder().storeMaybe(ref: Optional<Cell>.none).endCell().beginParse().loadDict()
+        XCTAssertTrue(empty.isEmpty)
+        let proof = try XCTUnwrap(Cell.fromBoc(src: Data(base64Encoded: "te6cckEBAQEAJgAoSAEBEREREREREREREREREREREREREREREREREREREREREREAAeg9pko=")!).first)
+        XCTAssertTrue(proof.isExotic)
+        let pruned: [UInt16: UInt16] = try Builder().storeMaybe(ref: proof).endCell().beginParse().loadDict()
+        XCTAssertTrue(pruned.isEmpty)
+        let expected: [UInt16: UInt16] = [3: 7]
+        let actual: [UInt16: UInt16] = try Builder().store(dict: expected).endCell().beginParse().loadDict()
+        XCTAssertEqual(actual, expected)
+    }
     
     func testFindCommonPrefix() throws {
         // should find common prefix

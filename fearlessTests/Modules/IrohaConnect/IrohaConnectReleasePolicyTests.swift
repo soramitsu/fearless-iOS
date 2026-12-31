@@ -7,8 +7,9 @@ import UIKit
 import XCTest
 @testable import fearless
 
-/// IOSUX-1: IrohaConnect is hidden and hard-disabled in release builds. The wallet
-/// would otherwise sign opaque dApp bytes with the key that controls SORA Nexus funds.
+#if DEBUG
+
+/// The production policy covers the profile, entry points and key access together.
 final class IrohaConnectReleasePolicyTests: XCTestCase {
     private enum SessionFactoryError: Error {
         case unexpectedCall
@@ -18,28 +19,26 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
 
     func testProductionPolicy_isDisabled() {
         XCTAssertFalse(IrohaConnectReleasePolicy.production.isEnabled)
+        XCTAssertFalse(IrohaConnectReleasePolicy.disabledForTests.isEnabled)
     }
 
     // MARK: - Profile
 
     func testProfileOptions_whenPolicyDisabled_thenNoIrohaConnectRow() {
+        let disabledOptions = makeProfileOptions(factory: makeProfileViewModelFactory(policy: .disabledForTests))
+
+        XCTAssertFalse(disabledOptions.contains(.irohaConnect))
+        XCTAssertTrue(disabledOptions.contains(.walletConnect))
+        XCTAssertTrue(disabledOptions.contains(.tonConnect))
+    }
+
+    func testProfileOptions_whenProductionPolicy_thenIrohaConnectRowIsHidden() {
         let defaultOptions = makeProfileOptions(factory: makeProfileViewModelFactory())
         let productionOptions = makeProfileOptions(factory: makeProfileViewModelFactory(policy: .production))
 
         XCTAssertFalse(defaultOptions.contains(.irohaConnect))
         XCTAssertFalse(productionOptions.contains(.irohaConnect))
-        XCTAssertTrue(defaultOptions.contains(.walletConnect))
-        XCTAssertTrue(defaultOptions.contains(.tonConnect))
     }
-
-    #if DEBUG
-        func testProfileOptions_whenPolicyEnabledForTests_thenIrohaConnectRowIsBuilt() {
-            // Negative control: the row exists and is only filtered by the policy.
-            let options = makeProfileOptions(factory: makeProfileViewModelFactory(policy: .enabledForTests))
-
-            XCTAssertTrue(options.contains(.irohaConnect))
-        }
-    #endif
 
     // MARK: - Deep links, QR and landing
 
@@ -157,6 +156,27 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
         XCTAssertEqual(notice.presentedCount, 1)
     }
 
+    /// Codex review (round 2): a notice that waited behind the PIN or the re-lock cover is shown on unlock.
+    func testStart_whenTheNoticeWaitedForTheLock_thenItIsShownOnceUnlocked() throws {
+        let notice = UnavailableNoticeSpy()
+        notice.acceptsPresentation = false
+        let notificationCenter = NotificationCenter()
+        let lockState = ApplicationLockState(notificationCenter: notificationCenter)
+        let coordinator = makeCoordinator(notice: notice, notificationCenter: notificationCenter)
+        coordinator.setup()
+        drainMainQueue()
+        let url = try XCTUnwrap(URL(string: "irohaconnect://connect?pairing=test"))
+
+        lockState.markLockPending()
+        coordinator.start(with: url)
+        XCTAssertEqual(notice.presentedCount, 0)
+
+        notice.acceptsPresentation = true
+        lockState.cancelPendingLock()
+
+        XCTAssertEqual(notice.presentedCount, 1)
+    }
+
     func testPresentLanding_whenPolicyDisabled_thenPresentsUnavailableNoticeInsteadOfLanding() {
         let notice = UnavailableNoticeSpy()
         let coordinator = makeCoordinator(notice: notice)
@@ -202,9 +222,9 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
         }
         let providers = [
             KeychainIrohaConnectAccountProvider(materialLoader: materialLoader),
-            KeychainIrohaConnectAccountProvider(policy: .production, materialLoader: materialLoader),
+            KeychainIrohaConnectAccountProvider(policy: .disabledForTests, materialLoader: materialLoader),
             KeychainIrohaConnectAccountProvider(
-                policy: .production,
+                policy: .disabledForTests,
                 descriptorLoader: { descriptor },
                 materialLoader: materialLoader
             )
@@ -221,6 +241,12 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
             IrohaConnectAccountProviderError.signingDisabled.errorDescription,
             "IrohaConnect signing is disabled in this version."
         )
+
+        let enabled = KeychainIrohaConnectAccountProvider(policy: .enabledForTests, materialLoader: materialLoader)
+        let message = Data("payload hash".utf8)
+        let signature = try enabled.sign(message, for: descriptor)
+        XCTAssertTrue(key.publicKey.isValidSignature(signature, for: message))
+        XCTAssertEqual(materialLoads, 1)
     }
 
     // MARK: - Unavailable notice
@@ -327,7 +353,7 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
         }
     ) -> IrohaConnectCoordinator {
         IrohaConnectCoordinator(
-            policy: .production,
+            policy: .disabledForTests,
             sessionFactory: sessionFactory,
             unavailableNotice: notice,
             notificationCenter: notificationCenter
@@ -338,21 +364,18 @@ final class IrohaConnectReleasePolicyTests: XCTestCase {
         policy: IrohaConnectReleasePolicy? = nil
     ) -> ProfileViewModelFactory {
         let settings = InMemorySettingsManager()
-        let fetcher = AccountStatisticsFetcherStub()
         if let policy {
             return ProfileViewModelFactory(
                 iconGenerator: UniversalIconGenerator(),
                 biometry: BiometryStub(),
                 settings: settings,
-                accountScoreFetcher: fetcher,
                 irohaConnectPolicy: policy
             )
         }
         return ProfileViewModelFactory(
             iconGenerator: UniversalIconGenerator(),
             biometry: BiometryStub(),
-            settings: settings,
-            accountScoreFetcher: fetcher
+            settings: settings
         )
     }
 
@@ -442,18 +465,6 @@ private struct BiometryStub: BiometryAuthProtocol {
     }
 }
 
-private struct AccountStatisticsFetcherStub: AccountStatisticsFetching {
-    func subscribeForStatistics(
-        address _: String
-    ) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
-        AsyncThrowingStream { $0.finish() }
-    }
-
-    func fetchStatistics(address _: String) async throws -> AccountStatisticsResponse? {
-        nil
-    }
-}
-
 private extension UIView {
     func irohaConnectTestDescendants<T: UIView>(of type: T.Type) -> [T] {
         subviews.flatMap { subview -> [T] in
@@ -462,3 +473,5 @@ private extension UIView {
         }
     }
 }
+
+#endif

@@ -9,22 +9,33 @@ final class BalanceInfoInteractor {
 
     private weak var output: BalanceInfoInteractorOutput?
 
-    var balanceInfoType: BalanceInfoType
+    var balanceInfoType: BalanceInfoType {
+        didSet { requestId = UUID() }
+    }
+
+    private var requestId = UUID()
+    private var balanceListener: WalletBalanceSubscriptionListener?
     private let walletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol
     private let operationManager: OperationManagerProtocol
     private let storageRequestFactory: StorageRequestFactoryProtocol
-    private let dependencyContainer = BalanceInfoDepencyContainer()
+    private let dependencyContainer: BalanceInfoDependencyPreparing
 
     init(
         balanceInfoType: BalanceInfoType,
         walletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol,
         operationManager: OperationManagerProtocol,
-        storageRequestFactory: StorageRequestFactoryProtocol
+        storageRequestFactory: StorageRequestFactoryProtocol,
+        dependencyContainer: BalanceInfoDependencyPreparing = BalanceInfoDepencyContainer()
     ) {
         self.balanceInfoType = balanceInfoType
         self.walletBalanceSubscriptionAdapter = walletBalanceSubscriptionAdapter
         self.operationManager = operationManager
         self.storageRequestFactory = storageRequestFactory
+        self.dependencyContainer = dependencyContainer
+    }
+
+    deinit {
+        if let balanceListener { walletBalanceSubscriptionAdapter.unsubscribe(listener: balanceListener) }
     }
 }
 
@@ -39,12 +50,16 @@ extension BalanceInfoInteractor: BalanceInfoInteractorInput {
     }
 
     func fetchBalanceInfo() {
-        subscribeOnBalance()
+        let requestId = UUID()
+        self.requestId = requestId
+        let balanceInfoType = balanceInfoType
+        subscribeOnBalance(type: balanceInfoType, requestId: requestId)
+        guard self.requestId == requestId else { return }
         if case let .chainAsset(wallet, chainAsset) = balanceInfoType {
             guard let dependencies = dependencyContainer.prepareDepencies(chainAsset: chainAsset) else {
                 return
             }
-            fetchMinimalBalance(for: chainAsset, service: dependencies.existentialDepositService)
+            fetchMinimalBalance(for: chainAsset, service: dependencies.existentialDepositService, requestId: requestId)
 
             if let runtimeService = dependencies.runtimeService,
                let connection = dependencies.connection {
@@ -52,7 +67,8 @@ extension BalanceInfoInteractor: BalanceInfoInteractorInput {
                     for: wallet,
                     chainAsset: chainAsset,
                     runtimeService: runtimeService,
-                    connection: connection
+                    connection: connection,
+                    requestId: requestId
                 )
             }
         }
@@ -60,42 +76,53 @@ extension BalanceInfoInteractor: BalanceInfoInteractorInput {
 }
 
 private extension BalanceInfoInteractor {
-    func subscribeOnBalance() {
-        walletBalanceSubscriptionAdapter.unsubscribe(listener: self)
-        switch balanceInfoType {
+    func subscribeOnBalance(type: BalanceInfoType, requestId: UUID) {
+        if let balanceListener { walletBalanceSubscriptionAdapter.unsubscribe(listener: balanceListener) }
+        let listener = BalanceInfoSubscriptionListener(type: type.walletBalanceListenerType) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, self.requestId == requestId else { return }
+                self.output?.didReceiveWalletBalancesResult(result)
+            }
+        }
+        balanceListener = listener
+        switch type {
         case let .wallet(metaAccount):
             walletBalanceSubscriptionAdapter.subscribeWalletBalance(
                 wallet: metaAccount,
-                listener: self
+                listener: listener
             )
         case let .chainAsset(metaAccount, chainAsset):
             walletBalanceSubscriptionAdapter.subscribeChainAssetBalance(
                 wallet: metaAccount,
                 chainAsset: chainAsset,
-                listener: self
+                listener: listener
             )
         case let .chainAssets(chainAssets, wallet):
             walletBalanceSubscriptionAdapter.subscribeChainAssetsBalance(
                 chainAssets: chainAssets,
                 wallet: wallet,
-                listener: self
+                listener: listener
             )
         case let .networkManagement(wallet):
             walletBalanceSubscriptionAdapter.subscribeNetworkManagementBalance(
                 wallet: wallet,
-                listener: self
+                listener: listener
             )
         }
     }
 
     func fetchMinimalBalance(
         for chainAsset: ChainAsset,
-        service: ExistentialDepositServiceProtocol
+        service: ExistentialDepositServiceProtocol,
+        requestId: UUID
     ) {
         service.fetchExistentialDeposit(
             chainAsset: chainAsset
         ) { [weak self] result in
-            self?.output?.didReceiveMinimumBalance(result: result)
+            DispatchQueue.main.async {
+                guard let self, self.requestId == requestId else { return }
+                self.output?.didReceiveMinimumBalance(result: result)
+            }
         }
     }
 
@@ -103,7 +130,8 @@ private extension BalanceInfoInteractor {
         for wallet: MetaAccountModel,
         chainAsset: ChainAsset,
         runtimeService: RuntimeCodingServiceProtocol,
-        connection: JSONRPCEngine
+        connection: JSONRPCEngine,
+        requestId: UUID
     ) {
         if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId {
             let balanceLocksOperation = createBalanceLocksFetchOperation(
@@ -113,11 +141,12 @@ private extension BalanceInfoInteractor {
             )
             balanceLocksOperation.targetOperation.completionBlock = { [weak self] in
                 DispatchQueue.main.async {
+                    guard let self, self.requestId == requestId else { return }
                     do {
                         let balanceLocks = try balanceLocksOperation.targetOperation.extractNoCancellableResultData()
-                        self?.output?.didReceiveBalanceLocks(result: .success(balanceLocks))
+                        self.output?.didReceiveBalanceLocks(result: .success(balanceLocks))
                     } catch {
-                        self?.output?.didReceiveBalanceLocks(result: .failure(error))
+                        self.output?.didReceiveBalanceLocks(result: .failure(error))
                     }
                 }
             }
@@ -156,23 +185,27 @@ private extension BalanceInfoInteractor {
     }
 }
 
-// MARK: - WalletBalanceSubscriptionHandler
-
-extension BalanceInfoInteractor: WalletBalanceSubscriptionListener {
-    var type: WalletBalanceListenerType {
-        switch balanceInfoType {
-        case let .wallet(wallet: wallet):
-            return .wallet(wallet: wallet)
-        case let .chainAsset(wallet: wallet, chainAsset: chainAsset):
-            return .chainAsset(wallet: wallet, chainAsset: chainAsset)
-        case let .chainAssets(chainAssets, wallet):
-            return .chainAssets(chainAssets: chainAssets, wallet: wallet)
-        case let .networkManagement(wallet):
-            return .networkManagement(wallet: wallet)
+private extension BalanceInfoType {
+    var walletBalanceListenerType: WalletBalanceListenerType {
+        switch self {
+        case let .wallet(wallet): return .wallet(wallet: wallet)
+        case let .chainAsset(wallet, chainAsset): return .chainAsset(wallet: wallet, chainAsset: chainAsset)
+        case let .chainAssets(chainAssets, wallet): return .chainAssets(chainAssets: chainAssets, wallet: wallet)
+        case let .networkManagement(wallet): return .networkManagement(wallet: wallet)
         }
+    }
+}
+
+private final class BalanceInfoSubscriptionListener: WalletBalanceSubscriptionListener {
+    let type: WalletBalanceListenerType
+    private let receive: (WalletBalancesResult) -> Void
+
+    init(type: WalletBalanceListenerType, receive: @escaping (WalletBalancesResult) -> Void) {
+        self.type = type
+        self.receive = receive
     }
 
     func handle(result: WalletBalancesResult) {
-        output?.didReceiveWalletBalancesResult(result)
+        receive(result)
     }
 }

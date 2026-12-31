@@ -140,94 +140,12 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
             return
         }
 
-        switch requestType {
-        case let .mnemonic(metaAccountImportMnemonicRequest):
-            backupMnemonic(wallet: wallet, request: metaAccountImportMnemonicRequest, password: password)
-        case let .jsons(jsons):
-            backupJsons(wallet: wallet, jsons: jsons, password: password)
-        case let .seeds(seeds):
-            backupSeeds(wallet: wallet, seeds: seeds, password: password)
+        do {
+            let account = try BackupCreateMaterialFactory.makeAccount(wallet: wallet, requestType: requestType)
+            saveBackupAccountToCloudStorage(account: account, password: password, wallet: wallet)
+        } catch {
+            output?.didReceive(error: error)
         }
-    }
-
-    private func backupSeeds(
-        wallet: MetaAccountModel,
-        seeds: [ExportSeedData],
-        password: String
-    ) {
-        guard !seeds.isEmpty else {
-            output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
-            return
-        }
-        let substrateRestoreSeed = seeds.first(where: { !$0.chain.isEthereumBased })
-        let ethereumRestoreSeed = seeds.first(where: { $0.chain.isEthereumBased })
-
-        let substrateSeed = substrateRestoreSeed?.seed.toHex(includePrefix: true)
-        let ethSeed = ethereumRestoreSeed?.seed.toHex(includePrefix: true)
-        let seed = OpenBackupAccount.Seed(
-            substrateSeed: substrateSeed,
-            ethSeed: ethSeed
-        )
-        let cryptoType = CryptoType(rawValue: wallet.substrateCryptoType)
-
-        // The Ethereum seed is the private key itself and needs no path, but iOS releases before
-        // 4.2 import it only when the backup also carries one. An empty path keeps the key as it
-        // is; Android ignores the path for a seed.
-        let account = OpenBackupAccount(
-            name: wallet.name,
-            address: wallet.backupAddress,
-            cryptoType: cryptoType?.stringValue.uppercased(),
-            substrateDerivationPath: substrateRestoreSeed?.derivationPath,
-            ethDerivationPath: ethereumRestoreSeed.map { $0.derivationPath ?? "" },
-            backupAccountType: [.seed],
-            encryptedSeed: seed
-        )
-        saveBackupAccountToCloudStorage(account: account, password: password, wallet: wallet)
-    }
-
-    private func backupJsons(
-        wallet: MetaAccountModel,
-        jsons: [RestoreJson],
-        password: String
-    ) {
-        guard !jsons.isEmpty else {
-            output?.didReceive(error: BackupCreatePasswordError.incompleteBackupMaterial)
-            return
-        }
-        let substrateRestoreJson = jsons.first(where: { !$0.chain.isEthereumBased })
-        let ethereumRestoreJson = jsons.first(where: { $0.chain.isEthereumBased })
-
-        let json = OpenBackupAccount.Json(
-            substrateJson: substrateRestoreJson?.data,
-            ethJson: ethereumRestoreJson?.data
-        )
-        let cryptoType = CryptoType(rawValue: wallet.substrateCryptoType)
-
-        let account = OpenBackupAccount(
-            name: wallet.name,
-            address: wallet.backupAddress,
-            cryptoType: cryptoType?.stringValue.uppercased(),
-            backupAccountType: [.json],
-            json: json
-        )
-        saveBackupAccountToCloudStorage(account: account, password: password, wallet: wallet)
-    }
-
-    private func backupMnemonic(
-        wallet: MetaAccountModel,
-        request: MetaAccountImportMnemonicRequest,
-        password: String
-    ) {
-        let account = OpenBackupAccount(
-            name: request.username,
-            address: wallet.backupAddress,
-            passphrase: request.mnemonic.toString(),
-            cryptoType: request.cryptoType.stringValue.uppercased(),
-            substrateDerivationPath: request.substrateDerivationPath,
-            ethDerivationPath: request.ethereumDerivationPath,
-            backupAccountType: [.passphrase]
-        )
-        saveBackupAccountToCloudStorage(account: account, password: password, wallet: wallet)
     }
 
     private func saveBackupAccountToCloudStorage(
@@ -244,7 +162,7 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
                 let downloaded = try await cloudStorage.saveBackupAndImport(
                     account: account, password: password
                 )
-                guard Self.matchesReadback(downloaded, expected: account) else {
+                guard BackupCreateMaterialFactory.matchesReadback(downloaded, expected: account) else {
                     throw BackupCreatePasswordError.cloudBackupReadbackMismatch
                 }
                 let accountsNotRestored = GoogleDriveBackupContent.appOwnedAccountsNotRestored(
@@ -265,20 +183,6 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
                 await MainActor.run { self.output?.didReceive(error: error) }
             }
         }
-    }
-
-    private static func matchesReadback(_ actual: OpenBackupAccount, expected: OpenBackupAccount) -> Bool {
-        actual.address == expected.address &&
-            actual.name == expected.name &&
-            actual.cryptoType == expected.cryptoType &&
-            actual.substrateDerivationPath == expected.substrateDerivationPath &&
-            actual.ethDerivationPath == expected.ethDerivationPath &&
-            actual.backupAccountType == expected.backupAccountType &&
-            actual.passphrase == expected.passphrase &&
-            actual.json?.substrateJson == expected.json?.substrateJson &&
-            actual.json?.ethJson == expected.json?.ethJson &&
-            actual.encryptedSeed?.substrateSeed == expected.encryptedSeed?.substrateSeed &&
-            actual.encryptedSeed?.ethSeed == expected.encryptedSeed?.ethSeed
     }
 
     private func didBackuped(wallet: MetaAccountModel, completion: @escaping (Result<Void, Error>) -> Void) {
@@ -345,10 +249,11 @@ private extension BackupCreatePasswordInteractor {
     ) throws -> BackupCreatePasswordFlow.RequestType {
         if options.contains(.mnemonic), let ethereum = content.ethereum {
             do {
-                let request = try verifiedMnemonicRequest(
+                let request = try BackupCreateMnemonicReader.request(
                     wallet: wallet,
                     substrate: content.substrate,
-                    ethereum: ethereum
+                    ethereum: ethereum,
+                    keystore: keystore
                 )
                 return .mnemonic(request)
             } catch {
@@ -371,60 +276,6 @@ private extension BackupCreatePasswordInteractor {
         return try .jsons(keystoreJsons(wallet: wallet, accounts: content.accounts, password: password))
     }
 
-    func verifiedMnemonicRequest(
-        wallet: MetaAccountModel,
-        substrate: ChainAccountInfo,
-        ethereum: ChainAccountInfo
-    ) throws -> MetaAccountImportMnemonicRequest {
-        let substrateAccountId = substrate.account.isChainAccount ? substrate.account.accountId : nil
-        let ethereumAccountId = ethereum.account.isChainAccount ? ethereum.account.accountId : nil
-        let entropyTag = KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: substrateAccountId)
-        let entropy = try keystore.fetchKey(for: entropyTag)
-
-        let mnemonic = try IRMnemonicCreator().mnemonic(fromEntropy: entropy)
-
-        let substrateDerivationTag = KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: substrateAccountId)
-        let ethereumDerivationTag = KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId, accountId: ethereumAccountId)
-
-        let substrateDerivationPath: String = try keystore.fetchDeriviationForAddress(substrateDerivationTag) ?? ""
-        guard let ethereumDerivationPath: String = try keystore.fetchDeriviationForAddress(ethereumDerivationTag) else {
-            throw ConvenienceError(error: "Can't fetch derivation path for ethereum account")
-        }
-
-        // The phrase is the wallet's backup only if importing it recreates both of its accounts.
-        let derivation = MetaAccountOperationFactory(keystore: keystore)
-        // A wallet imported with an earlier browser extension's account restores it: the restore
-        // picks the rule whose account the backup is filed under (SubstratePasswordRule).
-        let substrateRestores = try derivation.entropyReproducesPublicKey(
-            entropy,
-            derivationPath: substrateDerivationPath,
-            cryptoType: substrate.account.cryptoType,
-            publicKey: substrate.account.publicKey
-        )
-        let ethereumAddress = try derivation.publicKeyForExportEntropy(
-            entropy,
-            derivationPath: ethereumDerivationPath,
-            cryptoType: .ecdsa,
-            ethereumBased: true
-        ).ethereumAddressFromPublicKey()
-
-        guard
-            substrateRestores,
-            ethereumAddress == ethereum.account.accountId
-        else {
-            throw BackupCreatePasswordError.unverifiedRecoveryPhrase
-        }
-
-        return MetaAccountImportMnemonicRequest(
-            mnemonic: mnemonic,
-            username: wallet.name,
-            substrateDerivationPath: substrateDerivationPath,
-            ethereumDerivationPath: ethereumDerivationPath,
-            cryptoType: substrate.account.cryptoType,
-            defaultChainId: nil
-        )
-    }
-
     func keystoreJsons(
         wallet: MetaAccountModel,
         accounts: [ChainAccountInfo],
@@ -445,8 +296,10 @@ private extension BackupCreatePasswordInteractor {
             guard let result = String(data: data, encoding: .utf8) else {
                 throw BackupCreatePasswordError.incompleteBackupMaterial
             }
-            let fileURL = URL(fileURLWithPath: NSTemporaryDirectory() + "/\(address).json")
-            try result.write(to: fileURL, atomically: true, encoding: .utf8)
+            // The Drive upload sends `data`; nothing reads a file. Earlier versions wrote
+            // this keystore to tmp/<address>.json and never removed it. Launch clean-up
+            // deletes those, and no file is written here any more.
+            let fileURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("\(address).json")
             return RestoreJson(data: result, chain: chainAccount.chain, cryptoType: nil, fileURL: fileURL)
         }
         guard !jsons.isEmpty else {

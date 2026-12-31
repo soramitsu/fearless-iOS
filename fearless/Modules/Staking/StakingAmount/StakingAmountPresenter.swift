@@ -227,11 +227,11 @@ extension StakingAmountPresenter: SchedulerDelegate {
 
 extension StakingAmountPresenter: StakingAmountInteractorOutputProtocol {
     func didReceive(accounts: [ChainAccountResponse]) {
+        loadingPayouts = false
+
         guard let payoutAccount = viewModelState?.payoutAccount else {
             return
         }
-
-        loadingPayouts = false
 
         let context = PrimitiveContextWrapper(value: accounts)
 
@@ -264,6 +264,7 @@ extension StakingAmountPresenter: StakingAmountInteractorOutputProtocol {
     func didReceive(error: Error) {
         loadingPayouts = false
         loadingFee = false
+        view?.didStopLoading()
 
         let locale = view?.localizationManager?.selectedLocale
 
@@ -289,7 +290,8 @@ extension StakingAmountPresenter: ModalPickerViewControllerDelegate {
     func modalPickerDidSelectModelAtIndex(_ index: Int, context: AnyObject?) {
         guard
             let accounts =
-            (context as? PrimitiveContextWrapper<[ChainAccountResponse]>)?.value
+            (context as? PrimitiveContextWrapper<[ChainAccountResponse]>)?.value,
+            accounts.indices.contains(index)
         else {
             return
         }

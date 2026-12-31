@@ -13,6 +13,7 @@ final class CreateContactPresenter {
     private var chain: ChainModel
     private var address: String?
     private var name: String?
+    private var didSubmit = false
 
     // MARK: - Constructors
 
@@ -46,11 +47,11 @@ extension CreateContactPresenter: CreateContactViewOutput {
     }
 
     func didTapCreateButton() {
-        if let name = self.name, let address = self.address {
-            let contact = Contact(name: name, address: address, chainId: chain.chainId)
-            moduleOutput.didCreate(contact: contact)
-            router.dismiss(view: view)
-        }
+        guard !didSubmit, validate(), let name, let address else { return }
+        didSubmit = true
+        let contact = Contact(name: name, address: address, chainId: chain.chainId)
+        moduleOutput.didCreate(contact: contact)
+        router.dismiss(view: view)
     }
 
     func didLoad(view: CreateContactViewInput) {
@@ -65,7 +66,7 @@ extension CreateContactPresenter: CreateContactViewOutput {
     }
 
     func nameTextDidChanged(_ name: String) {
-        self.name = name
+        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         view?.updateState(isValid: validate())
     }
 }
@@ -81,7 +82,7 @@ private extension CreateContactPresenter {
     }
 
     func validate() -> Bool {
-        guard let name = name, name.isNotEmpty, let address = self.address else {
+        guard let name = name, name.isNotEmpty, let address = address else {
             return false
         }
         return interactor.validate(address: address, for: chain)

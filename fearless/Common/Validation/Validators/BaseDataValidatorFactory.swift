@@ -102,51 +102,32 @@ extension BaseDataValidatingFactoryProtocol {
         chainAsset: ChainAsset,
         canProceedIfViolated: Bool = true
     ) -> DataValidating {
-        WarningConditionViolation(onWarning: { [weak self] delegate in
-            guard let view = self?.view else {
-                return
-            }
-
-            let existentianDeposit = Decimal.fromSubstrateAmount(
-                minimumBalance ?? .zero,
-                precision: Int16(chainAsset.asset.precision)
-            ) ?? .zero
-            let existentianDepositValue = "\(existentianDeposit) \(chainAsset.asset.symbolUppercased)"
-
-            if !canProceedIfViolated {
-                self?.basePresentable.presentExistentialDepositError(
-                    existentianDepositValue: existentianDepositValue,
-                    from: view,
-                    locale: locale
-                )
-            }
-
-            self?.basePresentable.presentExistentialDepositWarning(
-                existentianDepositValue: existentianDepositValue,
-                from: view,
-                action: {
-                    delegate.didCompleteWarningHandling()
-                },
-                locale: locale
-            )
-
-        }, preservesCondition: {
-            guard let spendingAmount = spendingAmount else {
-                return true
-            }
-
+        let preservesCondition = {
+            guard let spendingAmount else { return true }
             if chainAsset.chainAssetType == .ormlChain {
                 return true
             }
-
-            if
-                let totalAmount = totalAmount,
-                let minimumBalance = minimumBalance,
-                totalAmount >= spendingAmount {
-                return totalAmount - spendingAmount >= minimumBalance
-            } else {
-                return false
-            }
-        })
+            guard let totalAmount, let minimumBalance, totalAmount >= spendingAmount else { return false }
+            return totalAmount - spendingAmount >= minimumBalance
+        }
+        let deposit = Decimal.fromSubstrateAmount(
+            minimumBalance ?? .zero, precision: Int16(chainAsset.asset.precision)
+        ) ?? .zero
+        let depositValue = "\(deposit) \(chainAsset.asset.symbolUppercased)"
+        if !canProceedIfViolated {
+            return ErrorConditionViolation(onError: { [weak self] in
+                guard let self, let view = self.view else { return }
+                self.basePresentable.presentExistentialDepositError(
+                    existentianDepositValue: depositValue, from: view, locale: locale
+                )
+            }, preservesCondition: preservesCondition)
+        }
+        return WarningConditionViolation(onWarning: { [weak self] delegate in
+            guard let self, let view = self.view else { return }
+            self.basePresentable.presentExistentialDepositWarning(
+                existentianDepositValue: depositValue, from: view,
+                action: { delegate.didCompleteWarningHandling() }, locale: locale
+            )
+        }, preservesCondition: preservesCondition)
     }
 }

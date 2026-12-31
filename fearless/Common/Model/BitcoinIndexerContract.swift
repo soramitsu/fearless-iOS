@@ -40,7 +40,7 @@ enum BitcoinIndexerRoutes {
         network: BitcoinIndexerNetwork = .mainnet,
         baseURL: String? = nil
     ) throws -> URL {
-        try makeURL("\(normalizeBaseURL(baseURL ?? network.defaultBaseURL.absoluteString))/address/\(normalizeAddress(address, network: network))")
+        try makeURL("\(normalizeBaseURL(baseURL ?? network.defaultBaseURL.absoluteString))/address/\(normalizeSourceAddress(address, network: network))")
     }
 
     static func utxosURL(
@@ -59,7 +59,7 @@ enum BitcoinIndexerRoutes {
         mempool: Bool = false
     ) throws -> URL {
         let normalizedBaseURL = try normalizeBaseURL(baseURL ?? network.defaultBaseURL.absoluteString)
-        let normalizedAddress = try normalizeAddress(address, network: network)
+        let normalizedAddress = try normalizeSourceAddress(address, network: network)
         let base = "\(normalizedBaseURL)/address/\(normalizedAddress)/txs"
 
         if mempool {
@@ -140,6 +140,20 @@ enum BitcoinIndexerRoutes {
         }
 
         return trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    /// Recovery sources may be Base58Check. Change is still restricted to native SegWit.
+    static func normalizeSourceAddress(_ address: String, network: BitcoinIndexerNetwork) throws -> String {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.first == "3" || trimmed.first == "2" {
+            let keyNetwork: BitcoinKeyDerivation.Network = network == .mainnet ? .mainnet : .testnet
+            guard let recipient = BitcoinAddressSupport.recipient(trimmed, network: keyNetwork),
+                  recipient.kind == .p2sh else {
+                throw BitcoinIndexerRouteError.invalidAddress
+            }
+            return recipient.address
+        }
+        return try normalizeAddress(trimmed, network: network)
     }
 
     static func normalizeAddress(_ address: String, network: BitcoinIndexerNetwork) throws -> String {

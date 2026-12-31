@@ -37,6 +37,17 @@ enum TonChainSelection {
     static let testnetChainId = "-3"
     static let mainnetChainId = "-239"
 
+    static func network(for chain: ChainModel) -> TonTransferNetwork? {
+        let testnet = chain.options?.contains(.testnet) == true
+        if chain.chainId == testnetChainId {
+            guard testnet, ChainRegistry.resolveTonNode(for: chain)?.url == TonAPIClientFactory.canonicalTestnetOrigin
+            else { return nil }
+            return .testnet
+        }
+        guard !testnet, UniversalWalletChainAccountSupport.chainId(chain.chainId, matches: mainnetChainId) else { return nil }
+        return .mainnet
+    }
+
     static func selectedChainId(isTestnetEnabled: Bool) -> ChainModel.Id {
         isTestnetEnabled ? testnetChainId : mainnetChainId
     }

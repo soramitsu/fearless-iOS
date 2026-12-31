@@ -47,6 +47,10 @@ protocol VerifiedSeedExportReading {
 /// wallet-level tag, replacing the wallet's own seed. The stored seed can therefore belong to
 /// another account. Showing it would hand the user a backup that restores a different address.
 /// Nothing is written or removed here; a seed that fails the check is simply not shown.
+///
+/// Up to 4.2 a second import of an account could also replace its seed or its path alone, for example
+/// with the seed `//a` gives, which needs no path. So each stored item is tried with the stored path
+/// and without one, and the path is shown only if it is the one that opens the account.
 final class VerifiedSeedExportReader: VerifiedSeedExportReading {
     private let keystore: KeystoreProtocol
     private let derivation: MetaAccountOperationFactory
@@ -70,15 +74,16 @@ final class VerifiedSeedExportReader: VerifiedSeedExportReading {
         let derivationPath = try keystore.fetchDeriviationForAddress(
             KeystoreTagV2.substrateDerivationTagForMetaId(metaId, accountId: accountId)
         )
+        let paths = derivationPath.map { $0.isEmpty ? [$0] : [$0, nil] } ?? [nil]
         var storedCandidateExists = false
 
-        // 1. The seed stored for this account, with the path it was imported under.
+        // 1. The seed stored for this account.
         if let seed = try keystore.loadIfKeyExists(
             KeystoreTagV2.substrateSeedTagForMetaId(metaId, accountId: accountId)
         ) {
             storedCandidateExists = true
-            if recreates(publicKey, seed: seed, derivationPath: derivationPath ?? "", cryptoType: cryptoType) {
-                return VerifiedSeedExport(seed: seed, derivationPath: derivationPath)
+            if let export = export(of: seed, paths: paths, publicKey: publicKey, cryptoType: cryptoType) {
+                return export
             }
         }
 
@@ -89,23 +94,25 @@ final class VerifiedSeedExportReader: VerifiedSeedExportReading {
             storedCandidateExists = true
             // An import may have opened the account an earlier browser extension made from the
             // path's password (SubstratePasswordRule): the seed is the one that rebuilds it.
-            for rule in SubstratePasswordRule.distinctRules(forSubstrateDerivationPath: derivationPath ?? "") {
-                if let rebuilt = try? derivation.exportSeedForEntropy(
-                    entropy, derivationPath: derivationPath ?? "", cryptoType: cryptoType, passwordRule: rule
-                ), rebuilt.publicKey == publicKey {
-                    return VerifiedSeedExport(seed: rebuilt.seed, derivationPath: derivationPath)
+            for path in paths {
+                for rule in SubstratePasswordRule.distinctRules(forSubstrateDerivationPath: path ?? "") {
+                    if let rebuilt = try? derivation.exportSeedForEntropy(
+                        entropy, derivationPath: path ?? "", cryptoType: cryptoType, passwordRule: rule
+                    ), rebuilt.publicKey == publicKey {
+                        return VerifiedSeedExport(seed: rebuilt.seed, derivationPath: path)
+                    }
                 }
             }
         }
 
         // 3. The 4.0.x releases kept a per-chain account's seed only under the wallet-level
-        // tag. It belongs to this account only if it recreates it with the account's path.
+        // tag. It belongs to this account only if it recreates it.
         if accountId != nil, let seed = try keystore.loadIfKeyExists(
             KeystoreTagV2.substrateSeedTagForMetaId(metaId, accountId: nil)
         ) {
             storedCandidateExists = true
-            if recreates(publicKey, seed: seed, derivationPath: derivationPath ?? "", cryptoType: cryptoType) {
-                return VerifiedSeedExport(seed: seed, derivationPath: derivationPath)
+            if let export = export(of: seed, paths: paths, publicKey: publicKey, cryptoType: cryptoType) {
+                return export
             }
         }
 
@@ -150,6 +157,16 @@ final class VerifiedSeedExportReader: VerifiedSeedExportReading {
 
         //  We shouldn't show derivation path for ethereum seed. So just provide nil to hide it
         return VerifiedSeedExport(seed: secretKey, derivationPath: nil)
+    }
+
+    private func export(
+        of seed: Data,
+        paths: [String?],
+        publicKey: Data,
+        cryptoType: CryptoType
+    ) -> VerifiedSeedExport? {
+        paths.first { recreates(publicKey, seed: seed, derivationPath: $0 ?? "", cryptoType: cryptoType) }
+            .map { VerifiedSeedExport(seed: seed, derivationPath: $0) }
     }
 
     private func recreates(

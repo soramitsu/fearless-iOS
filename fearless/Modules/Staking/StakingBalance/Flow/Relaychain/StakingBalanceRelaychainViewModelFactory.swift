@@ -125,7 +125,7 @@ final class StakingBalanceRelaychainViewModelFactory: StakingBalanceViewModelFac
             redeemIcon: R.image.iconRedeem(),
             redeemActionIsAvailable: redeemableDecimal > 0,
             stakeMoreActionAvailable: true,
-            stakeLessActionAvailable: redeemableDecimal != bondedDecimal
+            stakeLessActionAvailable: bondedDecimal > 0
         )
     }
 

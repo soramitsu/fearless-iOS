@@ -169,11 +169,11 @@ final class EraValidatorServiceRequestTests: XCTestCase {
             underlying = SubstrateDataProviderFactory(facade: facade, operationManager: manager)
         }
 
-        func createStashItemProvider(for address: String) -> StreamableProvider<StashItem> {
-            underlying.createStashItemProvider(for: address)
+        func createStashItemProvider(for address: String, chainId: String) -> StreamableProvider<StashItem> {
+            underlying.createStashItemProvider(for: address, chainId: chainId)
         }
 
-        func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem> {
+        func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
             storageKeys.append(key)
             return underlying.createStorageProvider(for: key)
         }
@@ -210,5 +210,23 @@ final class EraValidatorServiceRequestTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 30), .completed)
             return try XCTUnwrap(operation.result).get()
         }
+    }
+}
+
+extension EraValidatorServiceRequestTests {
+    /// Throttling used to return early while the service was running, so it never unsubscribed and a later setup
+    /// found it still active and did nothing.
+    func testThrottleEndsTheSubscriptionAndSetupSubscribesAgain() throws {
+        let fixture = try Fixture()
+
+        fixture.service.setup()
+        fixture.drain()
+        fixture.service.throttle()
+        fixture.drain()
+        fixture.service.setup()
+        fixture.drain()
+
+        let key = try LocalStorageKeyFactory().createFromStoragePath(.activeEra, chainId: fixture.chain.chainId)
+        XCTAssertEqual(fixture.provider.storageKeys, [key, key], "setup after throttle subscribes again")
     }
 }

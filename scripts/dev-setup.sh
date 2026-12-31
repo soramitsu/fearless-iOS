@@ -16,27 +16,8 @@ echo "==> Destination: ${DEST}"
 
 # 1) CocoaPods
 if [ -f Podfile ]; then
-  if command -v pod >/dev/null 2>&1; then
-    echo "==> Running pod install"
-    pod install --repo-update
-  else
-    echo "==> CocoaPods not found. Installing to user gems..."
-    if command -v gem >/dev/null 2>&1; then
-      gem install --user-install cocoapods -N
-      GEM_BIN_DIR="$(ruby -e 'require "rubygems"; print Gem.user_dir + "/bin"')"
-      export PATH="$GEM_BIN_DIR:$PATH"
-      hash -r || true
-      if command -v pod >/dev/null 2>&1; then
-        pod install --repo-update
-      else
-        echo "ERROR: pod still not available in PATH after install" >&2
-        exit 1
-      fi
-    else
-      echo "ERROR: RubyGems not available; install CocoaPods manually (brew install cocoapods)" >&2
-      exit 1
-    fi
-  fi
+  scripts/ruby-bundle.sh install
+  scripts/ruby-bundle.sh exec pod install --deployment
 else
   echo "==> Podfile not found; skipping CocoaPods"
 fi
@@ -54,23 +35,20 @@ if [ -x scripts/deps/restore-swiftpm-contract-files.sh ]; then
   scripts/deps/restore-swiftpm-contract-files.sh "$(pwd)" "[dev-setup]"
 fi
 python3 scripts/deps/verify-native-source.py "$(pwd)"
-if [ -x scripts/deps/check-dependency-contracts.sh ]; then
-  echo "==> Validating dependency contracts"
-  scripts/deps/check-dependency-contracts.sh
-fi
 if ! xcodebuild -resolvePackageDependencies -workspace "$WORKSPACE" -scheme "$SCHEME" -clonedSourcePackagesDirPath "$SP_DIR"; then
   echo "ERROR: Swift Package resolution failed during local setup" >&2
   exit 1
 fi
 
-# 3) Verify the exact resolved dependency source.
-SOURCE_PACKAGES_DIR="$(pwd)/SourcePackages" python3 scripts/deps/verify-native-source.py "$(pwd)"
+# 3) Build the host tools and verify the exact resolved dependency sources.
+scripts/deps/build-tools-from-source.sh
+SOURCE_PACKAGES_DIR="$SP_DIR" scripts/deps/check-dependency-contracts.sh
 
 cat <<EOF
 
 ==> Next steps
 - Build (Debug):
-  xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Debug -destination '$DEST' build
+  SOURCE_PACKAGES_DIR="$SP_DIR" xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Debug -destination '$DEST' -clonedSourcePackagesDirPath "$SP_DIR" build
 - Tests (Debug+Release):
   bash scripts/test-matrix.sh "$SCHEME" "$DEST"
 

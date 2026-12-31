@@ -9,15 +9,26 @@ final class AccountConfirmPresenter {
     private var isDeparturePending = false
     private var deferredConfirmation: Result<Void, Error>?
     private var confirming = false
+    private var requestedFileBackup = false
+    private let proceedToFileBackup: ((AccountConfirmViewProtocol?) -> Void)?
 
     init(
         interactor: AccountConfirmInteractorInputProtocol,
         wireframe: AccountConfirmWireframeProtocol,
-        localizationManager: LocalizationManagerProtocol
+        localizationManager: LocalizationManagerProtocol,
+        proceedToFileBackup: ((AccountConfirmViewProtocol?) -> Void)? = nil
     ) {
         self.interactor = interactor
+        self.proceedToFileBackup = proceedToFileBackup
         self.wireframe = wireframe
         self.localizationManager = localizationManager
+    }
+
+    func useEncryptedBackup() {
+        guard proceedToFileBackup != nil, !isLeaving, !isDeparturePending, !confirming else { return }
+        requestedFileBackup = true
+        confirming = true
+        interactor.skipConfirmation()
     }
 
     private func showNotBackedupAlert() {
@@ -33,6 +44,7 @@ final class AccountConfirmPresenter {
             button: UIFactory.default.createMainActionButton()
         ) { [weak self] in
             guard let self, !self.isLeaving, !self.isDeparturePending, !self.confirming else { return }
+            self.confirming = true
             self.interactor.skipConfirmation()
         }
         let action = [cancelAction, confirmAction]
@@ -124,7 +136,11 @@ extension AccountConfirmPresenter: AccountConfirmInteractorOutputProtocol {
             return
         }
         isLeaving = true
-        wireframe.proceed(from: view, flow: interactor.flow)
+        if requestedFileBackup, let proceedToFileBackup {
+            proceedToFileBackup(view)
+        } else {
+            wireframe.proceed(from: view, flow: interactor.flow)
+        }
     }
 
     func didReceive(error: Error) {
@@ -134,6 +150,7 @@ extension AccountConfirmPresenter: AccountConfirmInteractorOutputProtocol {
             return
         }
         confirming = false
+        requestedFileBackup = false
         let locale = localizationManager?.selectedLocale ?? Locale.current
 
         guard !wireframe.present(error: error, from: view, locale: locale) else {

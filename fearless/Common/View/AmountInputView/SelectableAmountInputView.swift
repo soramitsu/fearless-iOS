@@ -30,7 +30,7 @@ final class SelectableAmountInputView: UIView {
         return label
     }()
 
-    private let triangularedBackgroundView: TriangularedView = {
+    let triangularedBackgroundView: TriangularedView = {
         let view = TriangularedView()
         view.isUserInteractionEnabled = true
 
@@ -41,6 +41,7 @@ final class SelectableAmountInputView: UIView {
         view.highlightedStrokeColor = R.color.colorPink()!
         view.strokeWidth = 0.5
         view.shadowOpacity = 0
+        view.fwMakeInsetWell()
 
         return view
     }()
@@ -142,13 +143,16 @@ final class SelectableAmountInputView: UIView {
 
     func bind(viewModel: AssetBalanceViewModelProtocol?) {
         displayedBalance = viewModel?.balance
+        clearInputView()
         guard let viewModel = viewModel else {
+            balanceLabel.text = nil
+            priceLabel.text = nil
+            iconSelect.isHidden = false
             iconView.image = R.image.addressPlaceholder()
             symbolLabel.text = R.string.localizable
                 .commonSelectAsset(preferredLanguages: locale.rLanguages)
             return
         }
-        clearInputView()
 
         priceLabel.text = viewModel.price
 
@@ -319,6 +323,8 @@ extension SelectableAmountInputView {
             make.height.greaterThanOrEqualTo(44)
         }
         iconSelect.snp.remakeConstraints { $0.size.equalTo(16) }
+        iconView.clipsToBounds = true
+        iconView.layer.cornerRadius = LayoutConstants.iconSize / 2
         textField.snp.remakeConstraints { make in
             make.leading.trailing.equalToSuperview().inset(12)
             make.top.equalTo(symbolStackView.snp.bottom).offset(8)

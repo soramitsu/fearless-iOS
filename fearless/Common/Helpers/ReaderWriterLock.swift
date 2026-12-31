@@ -2,6 +2,10 @@ import Foundation
 
 final class ReaderWriterLock {
     private let queue = DispatchQueue(label: "co.jp.soramitsu.rwLock.\(UUID().uuidString)", attributes: .concurrent)
+    // The system always gives a serial queue a thread. A barrier block queued on the concurrent
+    // queue has to wait for a free pool thread, and reads made from Swift tasks could hold all of
+    // those while they waited for that very write: the app then froze for good.
+    private let writers = DispatchQueue(label: "co.jp.soramitsu.rwLock.writers.\(UUID().uuidString)")
 
     // New-feature final-send reads must never wait on a writer that can be
     // waiting on the same socket. Mark queued writers before returning to the
@@ -17,7 +21,9 @@ final class ReaderWriterLock {
     }
 
     func concurrentlyRead<T>(_ block: () throws -> T) rethrows -> T {
-        try queue.sync {
+        // A read sees every write submitted before it.
+        writers.sync {}
+        return try queue.sync {
             try block()
         }
     }
@@ -26,8 +32,10 @@ final class ReaderWriterLock {
         admission.lock()
         pendingWriters += 1
         admission.unlock()
-        queue.async(flags: .barrier) {
-            block()
+        writers.async {
+            self.queue.sync(flags: .barrier) {
+                block()
+            }
             self.admission.lock()
             self.pendingWriters -= 1
             self.admission.unlock()

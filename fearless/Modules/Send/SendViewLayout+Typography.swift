@@ -11,9 +11,13 @@ extension SendViewLayout {
         searchView.configureSendPresentation(locale: locale, traits: traitCollection)
         selectNetworkView.configureWrapping(locale: locale, compatibleWith: traitCollection, reservesAction: true)
         [feeView, tipView].forEach { $0.configureSendPresentation(locale: locale, traits: traitCollection) }
-        for item in [actionButton, scanButton, historyButton] {
+        for item in [actionButton, historyButton] {
             item.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
         }
+        scanButton.configureWrappingTitle(
+            locale: locale, compatibleWith: traitCollection,
+            sharesRow: !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        )
         setNeedsLayout()
     }
 }

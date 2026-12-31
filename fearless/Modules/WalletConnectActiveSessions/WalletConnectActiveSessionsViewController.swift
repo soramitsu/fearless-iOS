@@ -109,7 +109,7 @@ extension WalletConnectActiveSessionsViewController: UITableViewDelegate {
             return
         }
 
-        cell.bind(viewModel: viewModels[indexPath.row])
+        cell.bind(viewModel: viewModels[indexPath.row], locale: selectedLocale)
     }
 
     func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {

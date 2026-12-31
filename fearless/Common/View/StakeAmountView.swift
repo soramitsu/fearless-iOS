@@ -1,4 +1,5 @@
 import UIKit
+import Kingfisher
 import SoraFoundation
 
 class StakeAmountView: UIView {
@@ -61,10 +62,9 @@ class StakeAmountView: UIView {
 
     func bind(viewModel: StakeAmountViewModel) {
         amountLabel.attributedText = viewModel.amountTitle
+        iconImageView.kf.cancelDownloadTask()
+        iconImageView.image = nil
         viewModel.iconViewModel?.loadAmountInputIcon(on: iconImageView, animated: true)
-
-        if let color = HexColorConverter.hexStringToUIColor(hex: viewModel.color) {
-            iconBackground.shadowColor = color
-        }
+        iconBackground.shadowColor = HexColorConverter.hexStringToUIColor(hex: viewModel.color) ?? .clear
     }
 }

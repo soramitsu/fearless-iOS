@@ -7,12 +7,17 @@ final class ProfileViewLayout: UIView {
     private(set) var usesColumns = false
     var columnsDidChange: (() -> Void)?
 
+    private let sunlitBackground = FWSunlitBackgroundView()
+
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = R.color.colorBlack()
+        backgroundColor = FWSunlit.Palette.background
+        addSubview(sunlitBackground)
+        sunlitBackground.snp.makeConstraints { make in make.edges.equalToSuperview() }
         for table in [tableView, secondaryTableView] {
-            table.backgroundColor = R.color.colorBlack()
+            table.backgroundColor = .clear
             table.separatorStyle = .none
+            table.sectionHeaderTopPadding = 8
             table.alwaysBounceVertical = false
             table.register(
                 UINib(resource: R.nib.profileTableViewCell),
@@ -43,8 +48,8 @@ final class ProfileViewLayout: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         // iPhone keeps its one list across the whole screen.
-        guard traitCollection.userInterfaceIdiom == .pad else {
-            tableView.frame = bounds
+        guard AdaptiveLayout.usesAdaptiveLayout(traitCollection) else {
+            layOutPhoneList()
             return
         }
         for table in [tableView, secondaryTableView] where table.contentInsetAdjustmentBehavior != .never {
@@ -62,6 +67,11 @@ final class ProfileViewLayout: UIView {
             secondaryTableView.frame = CGRect(
                 x: tableView.frame.maxX + 24, y: frame.minY, width: width, height: frame.height
             )
+            // Half open, each list sits on its own side of the fold.
+            if let panes = AdaptiveLayout.panes(of: frame, avoiding: AdaptiveLayout.fold(in: self)) {
+                tableView.frame = panes.first
+                secondaryTableView.frame = panes.second
+            }
         } else {
             let inset = AdaptiveLayout.isRegularWidth(traitCollection)
                 ? AdaptiveLayout.columnInset(containerWidth: safeFrame.width) : 0
@@ -71,5 +81,21 @@ final class ProfileViewLayout: UIView {
         if changed {
             columnsDidChange?()
         }
+    }
+
+    /// A foldable's large window hands back to the phone layout when it folds: the second column goes and the list
+    /// adjusts its insets for the bars again, as it always does on an iPhone.
+    private func layOutPhoneList() {
+        tableView.frame = bounds
+        guard usesColumns || tableView.contentInsetAdjustmentBehavior == .never else {
+            return
+        }
+        usesColumns = false
+        secondaryTableView.isHidden = true
+        secondaryTableView.frame = .zero
+        for table in [tableView, secondaryTableView] {
+            table.contentInsetAdjustmentBehavior = .automatic
+        }
+        columnsDidChange?()
     }
 }

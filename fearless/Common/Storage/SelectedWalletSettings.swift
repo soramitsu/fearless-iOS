@@ -424,6 +424,91 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
     }
 }
 
+extension SelectedWalletSettings {
+    /// Adds to a stored wallet the accounts of `enrolled` for the networks it still lacks. The
+    /// current row is read and written in one serialized transaction, so an account, a name or a
+    /// selection that changed while `enrolled` was made is kept. The selected wallet stays selected;
+    /// when it is the one completed, the app holds the added accounts too. Completes on the main
+    /// queue with the wallet as it now is.
+    func addMissingAccounts(
+        from enrolled: MetaAccountModel,
+        completion: @escaping (Result<MetaAccountModel, Error>) -> Void
+    ) {
+        performAfterPendingSaves {
+            self.storageFacade.databaseService.performAsync { context, error in
+                guard let context else {
+                    DispatchQueue.main.async { completion(.failure(error ?? CoreDataRepositoryError.undefined)) }
+                    return
+                }
+                do {
+                    let stored = try Self.storeMissingAccounts(from: enrolled, in: context)
+                    self.publishMissingAccounts(of: stored) { wallet in
+                        DispatchQueue.main.async { completion(.success(wallet)) }
+                    }
+                } catch {
+                    context.rollback()
+                    DispatchQueue.main.async { completion(.failure(error)) }
+                }
+            }
+        }
+    }
+
+    private static func storeMissingAccounts(
+        from enrolled: MetaAccountModel,
+        in context: NSManagedObjectContext
+    ) throws -> MetaAccountModel {
+        let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
+        request.predicate = NSPredicate(format: "%K == %@", #keyPath(CDMetaAccount.metaId), enrolled.metaId)
+        let rows = try context.fetch(request)
+        guard rows.count <= 1 else {
+            throw SelectedWalletSettingsError.duplicateWalletIdentifier
+        }
+        guard let row = rows.first else {
+            throw PersistentValueSettingsError.missingValue
+        }
+
+        let mapper = MetaAccountMapper()
+        let current = try mapper.transform(entity: row)
+        let completed = UniversalWalletAccountProvisioning.fillingMissingAccounts(in: current, from: enrolled)
+        guard completed != current else {
+            return current
+        }
+        try mapper.populate(entity: row, from: completed, using: context)
+        try context.save()
+        return completed
+    }
+
+    /// Shows the accounts just stored when their wallet is the selected one. A save that began
+    /// meanwhile finishes first, and its value is completed instead.
+    private func publishMissingAccounts(
+        of stored: MetaAccountModel,
+        completion: @escaping (MetaAccountModel) -> Void
+    ) {
+        performAfterPendingSaves {
+            guard let current = self.value, current.metaId == stored.metaId else {
+                completion(stored)
+                return
+            }
+            let completed = UniversalWalletAccountProvisioning.fillingMissingAccounts(in: current, from: stored)
+            guard completed != current else {
+                completion(current)
+                return
+            }
+            let isPublished = self.applySetupResultAtomically(.success(completed)) { applyValue in
+                guard self.internalValue == current else { return false }
+                _ = self.replaceSetupGeneration()
+                applyValue()
+                return true
+            }
+            if isPublished {
+                completion(completed)
+            } else {
+                self.publishMissingAccounts(of: stored, completion: completion)
+            }
+        }
+    }
+}
+
 /// Carries the wallet a save writes from the save closure to its completion.
 private final class SavedWalletBox {
     private let lock = NSLock()

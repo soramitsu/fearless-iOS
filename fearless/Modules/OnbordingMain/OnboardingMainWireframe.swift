@@ -2,6 +2,13 @@ import Foundation
 import SSFCloudStorage
 
 final class OnboardingMainWireframe: OnboardingMainWireframeProtocol {
+    func showEncryptedBackup(from view: OnboardingMainViewProtocol?) {
+        WalletBackupNavigation.present(from: view, onboarding: true) {
+            guard let pin = PinViewFactory.createPinSetupView()?.controller else { return }
+            RootControllerAnimationCoordinator().animateTransition(to: pin)
+        }
+    }
+
     func showSignup(from view: OnboardingMainViewProtocol?) {
         guard let usernameSetup = UsernameSetupViewFactory.createViewForOnboarding() else {
             return

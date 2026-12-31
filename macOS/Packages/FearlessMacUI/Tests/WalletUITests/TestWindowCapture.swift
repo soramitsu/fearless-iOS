@@ -1,0 +1,1 @@
+../../../FearlessMacConnect/Tests/SolanaConnectTests/TestWindowCapture.swift

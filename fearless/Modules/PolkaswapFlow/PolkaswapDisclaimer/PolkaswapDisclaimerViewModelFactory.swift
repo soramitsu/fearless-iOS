@@ -50,12 +50,15 @@ final class PolkaswapDisclaimerViewModelFactory: PolkaswapDisclaimerViewModelFac
                 NSAttributedString.Key.font: UIFont.p1Paragraph,
                 NSAttributedString.Key.foregroundColor: R.color.colorWhite50()! as Any
             ],
-            range: NSRange(location: 0, length: text.count)
+            range: NSRange(location: 0, length: attributedString.length)
         )
-        attributedString.addAttributes(
-            [NSAttributedString.Key.foregroundColor: R.color.colorOrange()! as Any],
-            range: NSRange(location: 0, length: 10)
-        )
+        // Only the word before the colon stands out, and some languages have none.
+        if let colon = text.rangeOfCharacter(from: CharacterSet(charactersIn: ":：")) {
+            attributedString.addAttributes(
+                [NSAttributedString.Key.foregroundColor: R.color.colorOrange()! as Any],
+                range: NSRange(text.startIndex ..< colon.upperBound, in: text)
+            )
+        }
         return attributedString
     }
 }

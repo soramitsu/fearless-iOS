@@ -1,5 +1,6 @@
 import RobinHood
 import SSFModels
+import TonSwift
 
 enum AddressValidationResult: Equatable {
     case valid(String)
@@ -47,9 +48,9 @@ final class AddressChainDefiner {
 
     func getPossibleChains(for address: String) async -> [ChainModel]? {
         let fetchOperation = chainModelRepository.fetchAllOperation(with: RepositoryFetchOptions())
-        operationManager.enqueue(operations: [fetchOperation], in: .transient)
 
         return await withCheckedContinuation { continuation in
+            // Set before the operation is queued: a fetch that finishes first would never resume the caller.
             fetchOperation.completionBlock = {
                 let chains = try? fetchOperation.extractNoCancellableResultData()
                 let posssibleChains = chains?.filter { [weak self, address] chain in
@@ -61,6 +62,8 @@ final class AddressChainDefiner {
                 }
                 continuation.resume(returning: posssibleChains)
             }
+
+            operationManager.enqueue(operations: [fetchOperation], in: .transient)
         }
     }
 
@@ -93,6 +96,10 @@ final class AddressChainDefiner {
     ) -> AddressValidationResult? {
         if UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil {
             return validateSolanaAddress(address, for: chain, wallet: wallet)
+        }
+
+        if chain.isTonCompatibilityChain, let network = TonChainSelection.network(for: chain) {
+            return validateTonAddress(address, on: network, for: chain, wallet: wallet)
         }
 
         let network: BitcoinKeyDerivation.Network
@@ -138,6 +145,25 @@ final class AddressChainDefiner {
             return .sameAddress(key)
         }
         return .valid(key)
+    }
+
+    /// A TON recipient in the form wallets show (EQ…, UQ…), checked exactly as the transfer checks it. That form says
+    /// whether a payment may bounce, so it is passed on unchanged.
+    private static func validateTonAddress(
+        _ address: String,
+        on network: TonTransferNetwork,
+        for chain: ChainModel,
+        wallet: MetaAccountModel
+    ) -> AddressValidationResult {
+        let recipient = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (try? TonTransferTransactionBuilder.requiredBounceFlag(
+            forRecipientAddress: recipient, network: network
+        )) != nil, let account = try? TonSwift.Address.parse(recipient) else {
+            return .invalid(address)
+        }
+        let own = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            .flatMap { try? TonSwift.Address.parse($0) }
+        return own == account ? .sameAddress(recipient) : .valid(recipient)
     }
 
     private func chainIsEnabled(chain: ChainModel) -> Bool {

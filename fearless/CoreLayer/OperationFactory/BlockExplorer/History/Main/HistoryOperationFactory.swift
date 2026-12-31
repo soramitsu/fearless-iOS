@@ -12,7 +12,8 @@ enum SubqueryHistoryOperationFactoryError: Error {
 enum HistoryOperationFactoriesAssembly {
     static func createOperationFactory(
         chain: ChainModel,
-        txStorage: AnyDataProviderRepository<TransactionHistoryItem>
+        txStorage: AnyDataProviderRepository<TransactionHistoryItem>,
+        wallet: MetaAccountModel? = nil
     ) -> HistoryOperationFactoryProtocol? {
         let historyUrl = chain.externalApi?.history?.url.absoluteString.lowercased() ?? ""
 
@@ -21,7 +22,8 @@ enum HistoryOperationFactoriesAssembly {
         }
 
         if BitcoinHistoryOperationFactory.supports(chain: chain) {
-            return BitcoinHistoryOperationFactory()
+            let scope = wallet.map { BitcoinHistoryOperationFactory.WalletScope(wallet: $0, chain: chain) }
+            return BitcoinHistoryOperationFactory(scope: scope)
         }
 
         if SolanaHistoryOperationFactory.supports(chain: chain) {
@@ -37,7 +39,7 @@ enum HistoryOperationFactoriesAssembly {
         }
 
         if let historyURL = chain.externalApi?.history?.url,
-           KaiaHistoryOperationFactory.supports(url: historyURL) {
+           KaiaHistoryOperationFactory.supports(url: historyURL, chainId: chain.chainId) {
             return KaiaHistoryOperationFactory()
         }
 
@@ -68,6 +70,8 @@ enum HistoryOperationFactoriesAssembly {
             return SoraSubsquidHistoryOperationFactory(txStorage: AnyDataProviderRepository(txStorage), chainRegistry: ChainRegistryFacade.sharedRegistry)
         // Alchemy history type removed in SSFModels; use Etherscan when present via explorer
         // or handle via giantsquid/subsquid based on chain configuration.
+        case .vicscan:
+            return ViscanHistoryOperationFactory()
         case .etherscan:
             return EtherscanHistoryOperationFactory()
         // .oklink case was removed in newer SSFModels; fallback to giantsquid/subsquid routing elsewhere

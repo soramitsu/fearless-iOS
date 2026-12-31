@@ -11,6 +11,8 @@ import IrohaCrypto
 import SoraFoundation
 import struct SSFModels.ChainAccountModel
 import class SSFModels.ChainModel
+import class SSFUtils.KeystoreBuilder
+import struct SSFUtils.KeystoreData
 
 private let nativeTonRecoveryFixture = "cluster notice abandon frost gospel boring element situate click mix vague replace imitate garment useful crater resource dose tenant theme foam ancient phrase slight"
 
@@ -2954,6 +2956,78 @@ extension AccountImportTests {
         XCTAssertEqual(keys.snapshot, ["unrelated": Data([7])])
     }
 
+    /// The Keychain of a locked device answers nothing, not even when the abandoned import goes away.
+    func testRollbackThatFailed_whenItsOwnerIsGone_thenTheNextImportFinishesIt() throws {
+        let keys = GenericImportFaultKeychain()
+        try keys.addKey(Data([7]), with: "existing")
+        var transaction: ImportKeychainTransaction? = ImportKeychainTransaction(keystore: keys)
+        try transaction?.saveKey(Data([1]), with: "new-public-key")
+        try transaction?.saveKey(Data([2]), with: "existing")
+        keys.failDelete = true
+        keys.failRead = true
+        XCTAssertThrowsError(try transaction?.rollback())
+        transaction = nil
+        XCTAssertEqual(keys.snapshot, ["new-public-key": Data([1]), "existing": Data([2])])
+
+        keys.failDelete = false
+        keys.failRead = false
+        let next = ImportKeychainTransaction(keystore: keys)
+
+        XCTAssertEqual(keys.snapshot, ["existing": Data([7])])
+        withExtendedLifetime(next) {}
+    }
+
+    /// The restore of the second import's bytes reaches the Keychain and then throws. A third import
+    /// must still know the first one's bytes for what they are: provisional.
+    func testRestoreThatThrewAfterWriting_whenEveryImportIsRolledBack_thenNothingIsLeft() throws {
+        let keys = GenericImportFaultKeychain()
+        let imports = (0 ..< 3).map { _ in ImportKeychainTransaction(keystore: keys) }
+        try imports[0].saveKey(Data([1]), with: "public-key")
+        try imports[1].saveKey(Data([2]), with: "public-key")
+        keys.resetFault(at: 1, afterMutation: true)
+        XCTAssertThrowsError(try imports[1].rollback())
+        XCTAssertEqual(keys.snapshot, ["public-key": Data([1])])
+        keys.resetFault(at: nil)
+
+        try imports[2].saveKey(Data([3]), with: "public-key")
+        try imports[0].rollback()
+        try imports[2].rollback()
+        XCTAssertEqual(keys.snapshot, [:])
+    }
+
+    /// The same restore, and then the import whose bytes it put back is rolled back as well.
+    func testRestoreThatThrewAfterWriting_whenTheOlderImportIsRolledBackNext_thenNothingIsLeft() throws {
+        let keys = GenericImportFaultKeychain()
+        let older = ImportKeychainTransaction(keystore: keys), newer = ImportKeychainTransaction(keystore: keys)
+        try older.saveKey(Data([1]), with: "public-key")
+        try newer.saveKey(Data([2]), with: "public-key")
+        keys.resetFault(at: 1, afterMutation: true)
+        XCTAssertThrowsError(try newer.rollback())
+        XCTAssertEqual(keys.snapshot, ["public-key": Data([1])])
+        keys.resetFault(at: nil)
+
+        try older.rollback()
+        XCTAssertEqual(keys.snapshot, [:])
+    }
+
+    /// A write reaches the Keychain, throws, and cannot be undone yet. What a third import then stores
+    /// stands on the saved key below it, not on the bytes of the write that failed.
+    func testWriteThatThrewAfterWriting_whenAnotherImportWritesNext_thenItsBytesNeverComeBack() throws {
+        let keys = GenericImportFaultKeychain()
+        try keys.addKey(Data([7]), with: "public-key")
+        let failing = ImportKeychainTransaction(keystore: keys), next = ImportKeychainTransaction(keystore: keys)
+        keys.resetFault(at: 1, afterMutation: true)
+        XCTAssertThrowsError(try failing.saveKey(Data([1]), with: "public-key"))
+        keys.failRead = true
+        XCTAssertThrowsError(try failing.rollback())
+        keys.failRead = false
+        keys.resetFault(at: nil)
+
+        try next.saveKey(Data([2]), with: "public-key")
+        try next.rollback()
+        XCTAssertEqual(keys.snapshot, ["public-key": Data([7])])
+    }
+
     func testGenericUnreadablePriorValueCannotBeOverwritten() throws {
         let keys = GenericImportFaultKeychain()
         try keys.addKey(Data([7]), with: "existing")
@@ -3036,6 +3110,91 @@ extension AccountImportTests {
         operation = nil
         XCTAssertEqual(keys.snapshot, after, "Successful acknowledgement must seal keys before the operation is released")
         withExtendedLifetime((interactor, output)) {}
+    }
+}
+
+/// A keystore file names its public key next to its secret, and nothing in the file binds the two.
+extension AccountImportTests {
+    func testKeystoreOfAnAccountInTheWallet_whenItsSecretIsAnother_thenItIsRefusedAndTheKeyStays() throws {
+        let keys = GenericImportFaultKeychain()
+        let root = try genericOriginalWallet(keys)
+        let first = try genericImportOperation(.mnemonic, keys: keys, wallet: root)
+        first.start()
+        let wallet = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        (first as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+        let before = keys.snapshot
+        let account = try XCTUnwrap(
+            wallet.chainAccounts.first { $0.chainId == ChainAccountRecordsFixture.polkadotChainId }
+        )
+        let foreign = try SNKeyFactory().createKeypair(fromSeed: Data(repeating: 7, count: 32))
+        let json = try keystoreFile(secret: foreign.privateKey().rawData(), publicKey: account.publicKey, cryptoType: .sr25519)
+
+        let operation = MetaAccountOperationFactory(keystore: keys).importChainAccountOperation(
+            request: ChainAccountImportKeystoreRequest(
+                keystore: json, password: "public", username: wallet.name, cryptoType: .sr25519,
+                isEthereum: false, meta: wallet, chainId: ChainAccountRecordsFixture.polkadotChainId
+            )
+        )
+        operation.start()
+
+        assertRefused(operation)
+        XCTAssertEqual(keys.snapshot, before, "The account's own key is the only one that can sign for it")
+    }
+
+    func testKeystoreForANewWallet_whenItsKeyCannotSignForTheAccount_thenItIsRefusedAndNothingIsStored() throws {
+        let sr25519 = try SNKeyFactory().createKeypair(fromSeed: Data(repeating: 7, count: 32))
+        let other = try SNKeyFactory().createKeypair(fromSeed: Data(repeating: 8, count: 32))
+        let substrate = try keystoreFile(
+            secret: sr25519.privateKey().rawData(), publicKey: sr25519.publicKey().rawData(), cryptoType: .sr25519
+        )
+        let foreign = try keystoreFile(
+            secret: other.privateKey().rawData(), publicKey: sr25519.publicKey().rawData(), cryptoType: .sr25519
+        )
+        let ed25519URL = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: Constants.validEd25519KeystoreName, withExtension: "json"
+        ))
+        let unusableEthereum = try keystoreFile(
+            secret: Data(repeating: 0, count: 32), publicKey: Data(repeating: 2, count: 33), cryptoType: .ecdsa
+        )
+        let requests: [(json: String, password: String, ethereum: String?, cryptoType: CryptoType)] = try [
+            (foreign, "public", nil, .sr25519),
+            // The key type the user picked is not the file's.
+            (String(contentsOf: ed25519URL), Constants.validEd25519KeystorePassword, nil, .sr25519),
+            (substrate, "public", nil, .ed25519),
+            (substrate, "public", unusableEthereum, .sr25519)
+        ]
+        for request in requests {
+            let keys = GenericImportFaultKeychain()
+            let operation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(
+                request: MetaAccountImportKeystoreRequest(
+                    substrateKeystore: request.json, ethereumKeystore: request.ethereum,
+                    substratePassword: request.password, ethereumPassword: "public",
+                    username: "Public refused import", cryptoType: request.cryptoType
+                ), isBackuped: true
+            )
+            operation.start()
+            assertRefused(operation)
+            XCTAssertEqual(keys.snapshot, [:])
+        }
+    }
+
+    private func assertRefused(_ operation: BaseOperation<MetaAccountModel>, line: UInt = #line) {
+        XCTAssertThrowsError(
+            try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled), line: line
+        ) { error in
+            switch error as? AccountOperationFactoryError {
+            case .invalidKeystore, .decryption: break
+            default: XCTFail("\(error)", line: line)
+            }
+        }
+    }
+
+    private func keystoreFile(secret: Data, publicKey: Data, cryptoType: CryptoType) throws -> String {
+        let definition = try KeystoreBuilder().with(name: "Public file").build(
+            from: KeystoreData(address: nil, secretKeyData: secret, publicKeyData: publicKey, cryptoType: cryptoType),
+            password: "public", isEthereum: cryptoType == .ecdsa
+        )
+        return try XCTUnwrap(String(data: JSONEncoder().encode(definition), encoding: .utf8))
     }
 }
 
@@ -3575,28 +3734,44 @@ extension AccountImportTests {
         defer { queue.isSuspended = false }
         let events = MockEventCenterProtocol()
         stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let importQueue = OperationQueue()
+        defer { importQueue.isSuspended = false }
         var callbacks = 0
-        let output = GenericImportCallbackRecorder { _ in callbacks += 1 }
+        var acknowledgement = expectation(description: "First wallet acknowledged")
+        let output = GenericImportCallbackRecorder { _ in
+            callbacks += 1
+            acknowledgement.fulfill()
+        }
         let owner = try genericCaller(caller, keys: keys, storage: storage, settings: settings,
-            manager: OperationManager(), events: events, output: output)
+            manager: OperationManager(operationQueue: importQueue), events: events, output: output)
         let first = try genericImportOperation(.mnemonic, keys: keys)
         let second = try genericImportOperation(.seed, keys: keys)
         genericIssue(first, to: owner)
-        await tonWait { settings.value?.metaId != original.metaId && queue.operationCount > 0 }
+        let pendingSave = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in queue.operationCount > 0 },
+            object: nil
+        )
+        await fulfillment(of: [pendingSave], timeout: 30)
+        XCTAssertNotEqual(try XCTUnwrap(settings.value).metaId, original.metaId)
         let pendingKeys = keys.snapshot
+        importQueue.isSuspended = true
         genericIssue(second, to: owner)
+        XCTAssertFalse(importQueue.operations.contains { $0 === second })
         XCTAssertFalse(second.isExecuting)
         XCTAssertFalse(second.isFinished)
         XCTAssertEqual(keys.snapshot, pendingKeys)
         XCTAssertEqual(callbacks, 0)
         queue.isSuspended = false
-        await tonWait { callbacks == 1 }
+        await fulfillment(of: [acknowledgement], timeout: 30)
         XCTAssertEqual(callbacks, 1)
         XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 2)
         try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
         XCTAssertEqual(keys.snapshot, pendingKeys)
+        acknowledgement = expectation(description: "Retried wallet acknowledged")
         genericIssue(second, to: owner)
-        await tonWait { callbacks == 2 }
+        XCTAssertTrue(importQueue.operations.contains { $0 === second })
+        importQueue.isSuspended = false
+        await fulfillment(of: [acknowledgement], timeout: 30)
         XCTAssertEqual(callbacks, 2)
         XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 3)
         withExtendedLifetime((owner, output)) {}
@@ -3684,5 +3859,82 @@ extension AccountImportTests {
             message: message,
             signature: signed.signature
         ))
+    }
+}
+
+/// Checks the keyboard settings `SecretTextEntry` gives a field that takes a wallet secret.
+func assertSecretTextAssistanceOff(
+    _ traits: UITextInputTraits,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) {
+    XCTAssertEqual(traits.autocapitalizationType, UITextAutocapitalizationType.none, file: file, line: line)
+    XCTAssertEqual(traits.autocorrectionType, .no, file: file, line: line)
+    XCTAssertEqual(traits.spellCheckingType, .no, file: file, line: line)
+    XCTAssertEqual(traits.smartQuotesType, .no, file: file, line: line)
+    XCTAssertEqual(traits.smartDashesType, .no, file: file, line: line)
+    XCTAssertEqual(traits.smartInsertDeleteType, .no, file: file, line: line)
+    if #available(iOS 17.0, *) {
+        XCTAssertEqual(traits.inlinePredictionType, .no, file: file, line: line)
+    }
+    #if compiler(>=6.0)
+        if #available(iOS 18.0, *) {
+            XCTAssertEqual(traits.writingToolsBehavior, UIWritingToolsBehavior.none, file: file, line: line)
+            XCTAssertEqual(traits.mathExpressionCompletionType, .no, file: file, line: line)
+        }
+    #endif
+    #if compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            XCTAssertEqual(traits.grammarCheckingType, .no, file: file, line: line)
+        }
+    #endif
+}
+
+/// A password field keeps the full keyboard, suggests no content and has assistance off,
+/// whether its eye button masks it or shows it.
+func assertSecretPasswordTraits(
+    _ field: UITextField,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) {
+    XCTAssertNil(field.textContentType, file: file, line: line)
+    XCTAssertEqual(field.keyboardType, .default, file: file, line: line)
+    assertSecretTextAssistanceOff(field, file: file, line: line)
+}
+
+final class AccountImportSecretEntryTraitsTests: XCTestCase {
+    @MainActor
+    func testImportTextViewConfiguresSecretEntryTraits() {
+        let field = AccountImportViewLayout(frame: .zero).textView
+
+        XCTAssertEqual(field.keyboardType, .asciiCapable)
+        assertSecretTextAssistanceOff(field)
+    }
+
+    @MainActor
+    func testDerivationPathAndPasswordFieldsConfigureSecretEntryTraits() {
+        let importLayout = AccountImportViewLayout(frame: .zero)
+        let createLayout = AccountCreateViewLayout(flow: .wallet)
+        let passwordFields: [UITextField] = [
+            importLayout.passwordTextField.animatedInputField.textField,
+            BackupCreatePasswordViewLayout().passwordTextField.animatedInputField.textField,
+            BackupCreatePasswordViewLayout().confirmPasswordTextField.animatedInputField.textField,
+            BackupPasswordViewLayout().passwordTextField.animatedInputField.textField
+        ]
+        let pathFields: [UITextField] = [
+            importLayout.substrateDerivationPathField,
+            importLayout.ethereumDerivationPathField,
+            createLayout.substrateDerivationPathField,
+            createLayout.ethereumDerivationPathField
+        ]
+
+        for field in pathFields {
+            XCTAssertEqual(field.keyboardType, .default)
+            assertSecretTextAssistanceOff(field)
+        }
+        for field in passwordFields {
+            XCTAssertTrue(field.isSecureTextEntry)
+            assertSecretPasswordTraits(field)
+        }
     }
 }

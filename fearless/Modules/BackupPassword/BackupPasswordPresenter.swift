@@ -24,6 +24,17 @@ final class BackupPasswordPresenter {
 
     private let backupAccounts: [BackupAccount]
 
+    private enum RestoreState {
+        case idle
+        case decrypting(address: String, password: String)
+        case processing
+        case importing
+        case closed
+    }
+
+    private var restoreState: RestoreState = .idle
+    private weak var restoringView: BackupPasswordViewInput?
+
     private let passwordInputViewModel = {
         InputViewModel(inputHandler: InputHandler(predicate: NSPredicate.notEmpty))
     }()
@@ -54,7 +65,7 @@ final class BackupPasswordPresenter {
         view?.didReceive(walletName: walletName)
     }
 
-    private func proceed(with backup: OpenBackupAccount) {
+    private func proceed(with backup: OpenBackupAccount, password: String) {
         do {
             guard
                 let backupAccountTypes = backup.backupAccountType ?? inferredAccountTypes(of: backup),
@@ -72,7 +83,7 @@ final class BackupPasswordPresenter {
                 let keystoreData = try createSeedRequestData(from: backup)
                 source = .seed(data: keystoreData)
             } else if backupAccountTypes.contains(.json) {
-                let seedData = try createJsonRequestData(from: backup)
+                let seedData = try createJsonRequestData(from: backup, password: password)
                 source = .keystore(data: seedData)
             }
 
@@ -102,8 +113,11 @@ final class BackupPasswordPresenter {
                 cryptoType: cryptoType,
                 defaultChainId: nil
             )
+            restoreState = .importing
             interactor.importMetaAccount(request: request)
         } catch {
+            restoreState = .idle
+            restoringView = nil
             logger.customError(error)
             showCommonError()
         }
@@ -149,7 +163,8 @@ final class BackupPasswordPresenter {
     }
 
     private func createJsonRequestData(
-        from backup: OpenBackupAccount
+        from backup: OpenBackupAccount,
+        password: String
     ) throws -> MetaAccountImportRequestSource.KeystoreImportRequestData {
         guard
             let substrateKeystoreData = backup.json?.substrateJson,
@@ -162,8 +177,6 @@ final class BackupPasswordPresenter {
         if let ethereumKeystoreData = backup.json?.ethJson {
             ethereumKeystore = ethereumKeystoreData.toUTF8String()
         }
-
-        let password = passwordInputViewModel.inputHandler.normalizedValue
 
         let sourceData = MetaAccountImportRequestSource.KeystoreImportRequestData(
             substrateKeystore: substrateKeystore,
@@ -230,7 +243,8 @@ final class BackupPasswordPresenter {
             style: .pinkBackgroundWhiteText,
             button: UIFactory.default.createMainActionButton()
         ) { [weak self] in
-            self?.interactor.signInIfNeeded()
+            guard let self = self, case .idle = self.restoreState, self.view != nil else { return }
+            self.interactor.signInIfNeeded()
         }
         router.present(
             message: nil,
@@ -253,13 +267,25 @@ extension BackupPasswordPresenter: BackupPasswordViewOutput {
     }
 
     func didBackButtonTapped() {
+        restoreState = .closed
+        restoringView = nil
         router.dismiss(view: view)
     }
 
     func didContinueButtonTapped() {
+        guard case .idle = restoreState,
+              let view = view,
+              passwordInputViewModel.inputHandler.completed else { return }
+        let selected = backupAccounts.filter { $0.current }
+        guard selected.count == 1, let account = selected.first?.account else { return }
         let password = passwordInputViewModel.inputHandler.normalizedValue
-        view?.didStartLoading()
-        guard let account = backupAccounts.first(where: { $0.current })?.account else {
+        restoreState = .decrypting(address: account.address, password: password)
+        restoringView = view
+        view.didStartLoading()
+        guard case .decrypting = restoreState else { return }
+        guard self.view === view else {
+            restoreState = .idle
+            restoringView = nil
             return
         }
         interactor.importBackup(account: account, password: password)
@@ -270,23 +296,65 @@ extension BackupPasswordPresenter: BackupPasswordViewOutput {
 
 extension BackupPasswordPresenter: BackupPasswordInteractorOutput {
     func showGoogleIssueError() {
+        switch restoreState {
+        case .closed, .importing, .processing:
+            return
+        case .decrypting:
+            restoreState = .idle
+            let owner = restoringView
+            restoringView = nil
+            guard let view = view, owner === view else { return }
+            view.didStopLoading()
+            guard case .idle = restoreState, self.view === view else { return }
+        case .idle:
+            break
+        }
         showGoogleIssueAlert()
     }
 
     func didReceiveAccountImport(error: Error) {
+        guard case .importing = restoreState else { return }
+        restoreState = .idle
+        guard let view = view, restoringView === view else { return }
+        restoringView = nil
         router.present(error: error, from: view, locale: selectedLocale)
     }
 
     func didCompleteAccountImport() {
+        guard case .importing = restoreState else { return }
+        restoreState = .closed
+        guard let view = view, restoringView === view else { return }
+        restoringView = nil
         router.showWalletImportedScreen(backupAccounts: backupAccounts, from: view)
     }
 
     func didReceiveBackup(result: Result<SSFCloudStorage.OpenBackupAccount, Error>) {
-        view?.didStopLoading()
+        guard case let .decrypting(address, password) = restoreState else { return }
+        restoreState = .processing
+        guard let view = view, restoringView === view else {
+            restoreState = .idle
+            restoringView = nil
+            return
+        }
+        view.didStopLoading()
+        guard case .processing = restoreState else { return }
+        guard self.view === view else {
+            restoreState = .idle
+            restoringView = nil
+            return
+        }
         switch result {
         case let .success(success):
-            proceed(with: success)
+            guard success.address == address else {
+                restoreState = .idle
+                restoringView = nil
+                showCommonError()
+                return
+            }
+            proceed(with: success, password: password)
         case let .failure(failure):
+            restoreState = .idle
+            restoringView = nil
             let error = ConvenienceError(error: failure.localizedDescription)
             router.present(error: error, from: view, locale: selectedLocale)
         }

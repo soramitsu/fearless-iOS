@@ -73,6 +73,14 @@ extension GiantsquidRewardOperationFactory: RewardOperationFactoryProtocol {
         startTimestamp: Int64?,
         endTimestamp: Int64?
     ) -> BaseOperation<RewardOrSlashResponse> {
+        guard RewardHistoryRequestValidator.isValid(
+            address: address,
+            startTimestamp: startTimestamp,
+            endTimestamp: endTimestamp
+        ) else {
+            return BaseOperation.createWithError(RewardHistoryRequestError.invalidParameters)
+        }
+
         let requestFactory = BlockNetworkRequestFactory { [weak self] in
             guard let strongSelf = self else {
                 throw CommonError.internal

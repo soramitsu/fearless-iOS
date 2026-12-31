@@ -19,7 +19,7 @@ extension WalletLocalStorageSubscriber {
     func subscribeToAccountInfoProvider(
         for accountId: AccountId,
         chainAsset: ChainAsset,
-        notifyJustWhenUpdated _: Bool
+        notifyJustWhenUpdated: Bool
     ) -> StreamableProvider<AccountInfoStorageWrapper>? {
         guard let accountInfoProvider = try? walletLocalSubscriptionFactory.getAccountProvider(
             for: accountId,
@@ -46,7 +46,8 @@ extension WalletLocalStorageSubscriber {
             alwaysNotifyOnRefresh: false,
             waitsInProgressSyncOnAdd: false,
             initialSize: 0,
-            refreshWhenEmpty: true
+            refreshWhenEmpty: true,
+            notifyJustWhenUpdated: notifyJustWhenUpdated
         )
 
         accountInfoProvider.addObserver(
@@ -76,8 +77,8 @@ extension WalletLocalStorageSubscriber {
             return
         }
 
-        if chainAsset.chain.isEthereum {
-            handleEthereumAccountInfo(for: accountId, chainAsset: chainAsset, item: item)
+        if chainAsset.chain.storesAccountInfoAsJSON {
+            handleJSONAccountInfo(for: accountId, chainAsset: chainAsset, item: item)
             return
         }
 
@@ -118,7 +119,15 @@ extension WalletLocalStorageSubscriber {
         }
     }
 
-    private func handleEthereumAccountInfo(
+    private func reportUnavailableRuntime(for accountId: AccountId, chainAsset: ChainAsset) {
+        walletLocalSubscriptionHandler?.handleAccountInfo(
+            result: .failure(ChainRegistryError.runtimeMetadaUnavailable),
+            accountId: accountId,
+            chainAsset: chainAsset
+        )
+    }
+
+    private func handleJSONAccountInfo(
         for accountId: AccountId,
         chainAsset: ChainAsset,
         item: AccountInfoStorageWrapper
@@ -149,6 +158,7 @@ extension WalletLocalStorageSubscriber {
                 for: chainAsset.chain.chainId
             )
         else {
+            reportUnavailableRuntime(for: accountId, chainAsset: chainAsset)
             return
         }
 
@@ -206,6 +216,7 @@ extension WalletLocalStorageSubscriber {
                 for: chainAsset.chain.chainId
             )
         else {
+            reportUnavailableRuntime(for: accountId, chainAsset: chainAsset)
             return
         }
 
@@ -252,6 +263,7 @@ extension WalletLocalStorageSubscriber {
                 for: chainAsset.chain.chainId
             )
         else {
+            reportUnavailableRuntime(for: accountId, chainAsset: chainAsset)
             return
         }
 
@@ -294,6 +306,7 @@ extension WalletLocalStorageSubscriber {
                 for: chainAsset.chain.chainId
             )
         else {
+            reportUnavailableRuntime(for: accountId, chainAsset: chainAsset)
             return
         }
 

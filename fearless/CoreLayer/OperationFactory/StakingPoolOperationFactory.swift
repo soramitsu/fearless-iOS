@@ -334,23 +334,20 @@ extension StakingPoolOperationFactory: StakingPoolOperationFactoryProtocol {
             let pools = try mapBondedPoolsOperation.extractNoCancellableResultData()
             let extractor = StorageKeyDataExtractor(runtimeService: runtimeService)
 
-            let result = try await metadataOperation.targetOperation.extractNoCancellableResultData()
-                .asyncMap { storageResponse -> StakingPool? in
-                    let name = storageResponse.value?.toUTF8String() ?? ""
-                    let id: String = try await extractor.extractKey(
-                        storageKey: storageResponse.key,
-                        storagePath: .stakingPoolMetadata,
-                        type: .u32
-                    )
+            let metadata = try metadataOperation.targetOperation.extractNoCancellableResultData()
+            var namesById: [String: String] = [:]
+            for response in metadata {
+                let id: String = try await extractor.extractKey(
+                    storageKey: response.key,
+                    storagePath: .stakingPoolMetadata,
+                    type: .u32
+                )
+                namesById[id.lowercased()] = response.value?.toUTF8String() ?? ""
+            }
 
-                    guard let pool = pools.first(where: { $0.id.lowercased() == id.lowercased() }) else {
-                        return nil
-                    }
-
-                    return pool.byReplacingName(name)
-                }
-
-            return result
+            return pools.map { pool in
+                pool.byReplacingName(namesById[pool.id.lowercased()] ?? "")
+            }
         }
 
         mapBondedPoolsOperation.addDependency(bondedPoolsOperation.targetOperation)
@@ -390,7 +387,9 @@ extension StakingPoolOperationFactory: StakingPoolOperationFactoryProtocol {
         }
 
         let metadataOperation = createMetadataOperation(dependingOn: runtimeOperation) {
-            let id = try mapBondedPoolOperation.extractNoCancellableResultData()?.id ?? ""
+            guard let id = try mapBondedPoolOperation.extractNoCancellableResultData()?.id else {
+                return []
+            }
             return [id]
         }
 

@@ -125,6 +125,7 @@ final class BackupPasswordViewController: UIViewController, ViewHolder {
 extension BackupPasswordViewController: BackupPasswordViewInput {
     func setPasswordInputViewModel(_ viewModel: SoraFoundation.InputViewModelProtocol) {
         passwordInputViewModel = viewModel
+        actionPasswordInputChange()
     }
 
     func didReceive(walletName: String) {

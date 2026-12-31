@@ -52,6 +52,12 @@ final class CrossChainInteractor {
 
     private weak var output: CrossChainInteractorOutput?
 
+    private var accountRequestId = UUID()
+    private var accountInfoHandler: CrossChainAccountInfoHandler?
+    private var destinationRequestID = UUID()
+    private var feeRequestID = UUID()
+    private var destinationBalanceRequestID = UUID()
+    private var originFeeTask: Task<Void, Never>?
     private let reviewedRoute: ReviewedCrossChainRouteContext
     private let chainAssetFetching: ChainAssetFetchingProtocol
     private let accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol
@@ -111,6 +117,16 @@ final class CrossChainInteractor {
         self.storageRequestPerformer = storageRequestPerformer
     }
 
+    deinit {
+        originFeeTask?.cancel()
+    }
+
+    private func invalidateFees() {
+        feeRequestID = UUID()
+        originFeeTask?.cancel()
+        originFeeTask = nil
+    }
+
     // MARK: - Private methods
 
     private func fetchRuntimeItems() {
@@ -119,8 +135,10 @@ final class CrossChainInteractor {
         runtimeItemsOperation.completionBlock = { [weak self] in
             do {
                 let items = try runtimeItemsOperation.extractNoCancellableResultData()
-                self?.runtimeItems = items
-                self?.output?.didSetup()
+                DispatchQueue.main.async { [weak self] in
+                    self?.runtimeItems = items
+                    self?.output?.didSetup()
+                }
             } catch {
                 self?.logger.error(error.localizedDescription)
             }
@@ -129,8 +147,6 @@ final class CrossChainInteractor {
         operationQueue.addOperation(runtimeItemsOperation)
     }
 
-    /// The container builds the read-only XCM services once per origin chain, runtime and destination and returns the
-    /// same instance afterwards, so calling this on every amount change costs a dictionary lookup.
     private func refreshDeps(originalChainAsset: ChainAsset?) throws {
         guard let originalChainAsset else {
             return
@@ -147,16 +163,24 @@ final class CrossChainInteractor {
     }
 
     private func subscribeToAccountInfo(for chainAssets: [ChainAsset]) {
-        accountInfoSubscriptionAdapter.subscribe(
-            chainsAssets: chainAssets,
-            handler: self,
-            deliveryOn: .main
-        )
+        accountInfoSubscriptionAdapter.reset()
+        accountInfoHandler = nil
+        guard !chainAssets.isEmpty else { return }
+        let requestId = accountRequestId
+        let handler = CrossChainAccountInfoHandler { [weak self] result, accountId, chainAsset in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.accountRequestId == requestId else { return }
+                self.handleAccountInfo(result: result, accountId: accountId, chainAsset: chainAsset)
+            }
+        }
+        accountInfoHandler = handler
+        accountInfoSubscriptionAdapter.subscribe(chainsAssets: chainAssets, handler: handler, deliveryOn: .main)
     }
 
     /// Destinations and selectable origin assets come from the reviewed definition. SSFXCM's discovery matches by
     /// symbol and would also list directions the registry does not review.
     private func provideReviewedChainAssets(for chainAsset: ChainAsset) {
+        let requestID = accountRequestId
         let originChainAssets = chainAsset.chain.chainAssets.filter { reviewedRoute.validates(origin: $0) }
 
         chainAssetFetching.fetch(
@@ -165,6 +189,7 @@ final class CrossChainInteractor {
             sortDescriptors: []
         ) { [weak self] result in
             DispatchQueue.main.async {
+                guard self?.accountRequestId == requestID else { return }
                 switch result {
                 case let .success(destinationChainAssets):
                     self?.output?.didReceiveAvailableDestChainAssets(destinationChainAssets)
@@ -183,21 +208,25 @@ final class CrossChainInteractor {
     }
 
     private func getExistentialDeposit(for chainAsset: ChainAsset) {
+        let requestId = accountRequestId
         existentialDepositService.fetchExistentialDeposit(
             chainAsset: chainAsset
         ) { [weak self] result in
             DispatchQueue.main.async {
-                self?.output?.didReceiveExistentialDeposit(result: result)
+                guard let self, self.accountRequestId == requestId else { return }
+                self.output?.didReceiveExistentialDeposit(result: result)
             }
         }
     }
 
     private func getTokensStatus(for chainAsset: ChainAsset) {
+        let requestID = accountRequestId
         guard
             let currencyId = chainAsset.currencyId,
             let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
         else {
             DispatchQueue.main.async { [weak self] in
+                guard self?.accountRequestId == requestID else { return }
                 self?.output?.didReceiveAssetAccountInfo(assetAccountInfo: nil)
             }
             return
@@ -209,10 +238,12 @@ final class CrossChainInteractor {
                 let assetAccountInfo: AssetAccountInfo? = try await storageRequestPerformer?.performSingle(request)
 
                 await MainActor.run {
+                    guard accountRequestId == requestID else { return }
                     output?.didReceiveAssetAccountInfo(assetAccountInfo: assetAccountInfo)
                 }
             } catch {
                 await MainActor.run {
+                    guard accountRequestId == requestID else { return }
                     output?.didReceiveAssetAccountInfoError(error: error)
                 }
             }
@@ -223,7 +254,9 @@ final class CrossChainInteractor {
 // MARK: - CrossChainInteractorInput
 
 extension CrossChainInteractor: CrossChainInteractorInput {
-    func estimateFee(originChainAsset: ChainAsset, destinationChainModel _: ChainModel, amount: Decimal?) {
+    func estimateFee(originChainAsset: ChainAsset, destinationChainModel: ChainModel, amount: Decimal?) {
+        invalidateFees()
+        let requestID = feeRequestID
         let unwrappedAmount = amount.or(0)
         let inputAmount = (unwrappedAmount > 0) ? unwrappedAmount : 1
         let substrateAmount = inputAmount.toSubstrateAmount(precision: Int16(originChainAsset.asset.precision)) ?? BigUInt(1)
@@ -231,14 +264,16 @@ extension CrossChainInteractor: CrossChainInteractorInput {
         let definition = ReviewedXcmRouteRegistry.definition(for: reviewedRoute)
 
         // Every request ends in a callback, so the form never waits forever on a quote that failed.
-        Task { [weak self] in
-            guard let self else { return }
+        let estimator = originFeeEstimator
+        let selectedWallet = wallet
+        let validRoute = reviewedRoute.validates(origin: originChainAsset, destination: destinationChainModel)
+        originFeeTask = Task { [weak self] in
             let result: Result<BigUInt, Error>
-            if let definition, reviewedRoute.validates(origin: originChainAsset) {
+            if let definition, validRoute {
                 do {
-                    let fee = try await originFeeEstimator.estimateOriginFee(
+                    let fee = try await estimator.estimateOriginFee(
                         definition: definition,
-                        wallet: wallet,
+                        wallet: selectedWallet,
                         amount: substrateAmount
                     )
                     result = .success(fee)
@@ -248,13 +283,14 @@ extension CrossChainInteractor: CrossChainInteractorInput {
             } else {
                 result = .failure(ReviewedCrossChainSubmissionError.unreviewedRoute)
             }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
+                guard let self, self.feeRequestID == requestID, !Task.isCancelled else { return }
                 self.output?.didReceiveOriginFee(result: result)
             }
         }
         // The destination fee is compiled with the reviewed route; the unsigned remote fee file is not read for it.
         let destinationFee = Result<Decimal, Error> {
-            guard let definition, reviewedRoute.validates(origin: originChainAsset) else {
+            guard let definition, reviewedRoute.validates(origin: originChainAsset, destination: destinationChainModel) else {
                 throw ReviewedCrossChainSubmissionError.unreviewedRoute
             }
             let fee = try ReviewedXcmRouteRegistry.destinationFee(for: definition)
@@ -264,7 +300,8 @@ extension CrossChainInteractor: CrossChainInteractorInput {
             return value
         }
         DispatchQueue.main.async { [weak self] in
-            self?.output?.didReceiveDestinationFee(result: destinationFee)
+            guard let self, self.feeRequestID == requestID else { return }
+            self.output?.didReceiveDestinationFee(result: destinationFee)
         }
     }
 
@@ -274,6 +311,10 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func didReceive(originChainAsset: ChainAsset?) {
+        accountRequestId = UUID()
+        destinationRequestID = UUID()
+        destinationBalanceRequestID = UUID()
+        invalidateFees()
         originalChainAsset = originChainAsset
         let originalUtilityChainAsset = originChainAsset?.chain.utilityChainAssets().first
         let chainAssets: [ChainAsset] = [originalUtilityChainAsset, originChainAsset].compactMap { $0 }
@@ -294,6 +335,10 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func didReceive(destinationChain: ChainModel) {
+        let requestID = UUID()
+        destinationRequestID = requestID
+        destinationBalanceRequestID = UUID()
+        invalidateFees()
         self.destinationChain = destinationChain
         try? refreshDeps(originalChainAsset: originalChainAsset)
 
@@ -304,6 +349,7 @@ extension CrossChainInteractor: CrossChainInteractorInput {
             let destinationChainAsset = reviewedDestinationChainAsset(in: destinationChain)
         else {
             DispatchQueue.main.async { [weak self] in
+                guard self?.destinationRequestID == requestID else { return }
                 self?.output?.didReceiveDestinationExistentialDeposit(
                     result: .failure(CrossChainFormError.destinationAssetUnavailable)
                 )
@@ -314,11 +360,13 @@ extension CrossChainInteractor: CrossChainInteractorInput {
         switch destinationAsset.existentialDeposit {
         case .none:
             DispatchQueue.main.async { [weak self] in
+                guard self?.destinationRequestID == requestID else { return }
                 self?.output?.didReceiveDestinationExistentialDeposit(result: .success(.zero))
             }
         case .balancesConstant:
             guard let existentialDepositService = deps?.destinationExistentialDepositService else {
                 DispatchQueue.main.async { [weak self] in
+                    guard self?.destinationRequestID == requestID else { return }
                     self?.output?.didReceiveDestinationExistentialDeposit(
                         result: .failure(CrossChainFormError.destinationExistentialDepositUnavailable)
                     )
@@ -327,6 +375,7 @@ extension CrossChainInteractor: CrossChainInteractorInput {
             }
             existentialDepositService.fetchExistentialDeposit(chainAsset: destinationChainAsset) { [weak self] result in
                 DispatchQueue.main.async {
+                    guard self?.destinationRequestID == requestID else { return }
                     self?.output?.didReceiveDestinationExistentialDeposit(result: result)
                 }
             }
@@ -334,11 +383,14 @@ extension CrossChainInteractor: CrossChainInteractorInput {
     }
 
     func fetchDestinationAccountInfo(address: String) {
+        let requestID = UUID()
+        destinationBalanceRequestID = requestID
         guard let destinationChain, address.isNotEmpty else {
             return
         }
         guard let chainAsset = reviewedDestinationChainAsset(in: destinationChain) else {
             DispatchQueue.main.async { [weak self] in
+                guard self?.destinationBalanceRequestID == requestID else { return }
                 self?.output?.didReceiveDestinationAccountInfoError(error: CrossChainFormError.destinationAssetUnavailable)
             }
             return
@@ -351,10 +403,12 @@ extension CrossChainInteractor: CrossChainInteractorInput {
                 let accountInfo: AccountInfo? = try await deps?.destinationStorageRequestPerformer?.performSingle(request)
 
                 await MainActor.run {
+                    guard destinationBalanceRequestID == requestID else { return }
                     output?.didReceiveDestinationAccountInfo(accountInfo: accountInfo)
                 }
             } catch {
                 await MainActor.run {
+                    guard destinationBalanceRequestID == requestID else { return }
                     output?.didReceiveDestinationAccountInfoError(error: error)
                 }
             }
@@ -370,10 +424,26 @@ extension CrossChainInteractor: AccountInfoSubscriptionAdapterHandler {
         accountId: AccountId,
         chainAsset: ChainAsset
     ) {
+        guard let originalChainAsset,
+              wallet.fetch(for: originalChainAsset.chain.accountRequest())?.accountId == accountId,
+              chainAsset.chainAssetId == originalChainAsset.chainAssetId ||
+              chainAsset.chainAssetId == originalChainAsset.chain.utilityChainAssets().first?.chainAssetId else { return }
         output?.didReceiveAccountInfo(
             result: result,
             accountId: accountId,
             chainAsset: chainAsset
         )
+    }
+}
+
+private final class CrossChainAccountInfoHandler: AccountInfoSubscriptionAdapterHandler {
+    private let receive: (Result<AccountInfo?, Error>, AccountId, ChainAsset) -> Void
+
+    init(receive: @escaping (Result<AccountInfo?, Error>, AccountId, ChainAsset) -> Void) {
+        self.receive = receive
+    }
+
+    func handleAccountInfo(result: Result<AccountInfo?, Error>, accountId: AccountId, chainAsset: ChainAsset) {
+        receive(result, accountId, chainAsset)
     }
 }

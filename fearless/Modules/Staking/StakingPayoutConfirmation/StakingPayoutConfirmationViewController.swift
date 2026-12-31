@@ -6,6 +6,7 @@ final class StakingPayoutConfirmationViewController: UIViewController, ViewHolde
 
     let presenter: StakingPayoutConfirmationPresenterProtocol
 
+    private var singleViewModel: StakingPayoutConfirmationViewModel?
     private var feeViewModel: LocalizableResource<BalanceViewModelProtocol>?
     private var viewModel: [LocalizableResource<PayoutConfirmViewModel>] = []
 
@@ -90,6 +91,7 @@ extension StakingPayoutConfirmationViewController: Localizable {
 
         setupTitleLocalization(locale)
         setupConfirmViewLocalization(locale)
+        rootView.bind(singleViewModel: singleViewModel)
     }
 
     private func setupTitleLocalization(_ locale: Locale) {
@@ -98,7 +100,7 @@ extension StakingPayoutConfirmationViewController: Localizable {
 
     private func setupConfirmViewLocalization(_ locale: Locale) {
         let localizedViewModel = feeViewModel?.value(for: locale)
-        rootView.networkFeeFooterView.bindBalance(viewModel: localizedViewModel)
+        rootView.bind(feeViewModel: localizedViewModel)
     }
 
     func applyLocalization() {
@@ -123,7 +125,8 @@ extension StakingPayoutConfirmationViewController: UITableViewDataSource {
         switch viewModel[indexPath.row].value(for: locale) {
         case let .rewardAmountViewModel(viewModel):
             let cell = tableView.dequeueReusableCellWithType(
-                StakingPayoutRewardTableCell.self)!
+                StakingPayoutRewardTableCell.self
+            )!
             cell.bind(
                 model: viewModel
             )
@@ -131,7 +134,8 @@ extension StakingPayoutConfirmationViewController: UITableViewDataSource {
 
         case let .accountInfo(viewModel):
             let cell = tableView.dequeueReusableCellWithType(
-                AccountInfoTableViewCell.self)!
+                AccountInfoTableViewCell.self
+            )!
             cell.delegate = self
             cell.bind(model: viewModel)
             return cell
@@ -163,8 +167,6 @@ extension StakingPayoutConfirmationViewController: StakingPayoutConfirmationView
         self.feeViewModel = feeViewModel
         let locale = localizationManager?.selectedLocale ?? Locale.current
         setupConfirmViewLocalization(locale)
-
-        rootView.bind(feeViewModel: feeViewModel?.value(for: locale))
     }
 
     func didRecieve(viewModel: [LocalizableResource<PayoutConfirmViewModel>]) {
@@ -175,6 +177,7 @@ extension StakingPayoutConfirmationViewController: StakingPayoutConfirmationView
     }
 
     func didReceive(singleViewModel: StakingPayoutConfirmationViewModel?) {
+        self.singleViewModel = singleViewModel
         rootView.bind(singleViewModel: singleViewModel)
     }
 }
@@ -193,5 +196,18 @@ extension StakingPayoutConfirmationViewController: AccountInfoTableViewCellDeleg
         }
 
         presenter.presentAccountOptions(for: viewModel)
+    }
+}
+
+// MARK: - The seal (kit v4)
+
+extension StakingPayoutConfirmationViewController: FWTransferSealShowing {
+    /// The seal takes the app's full-page loader's place, and leaves with it.
+    func didReachTransferStage(_ stage: FWSealStage) {
+        FWTransferSeal.reach(stage, in: view)
+    }
+
+    func didBreakTransfer() {
+        FWTransferSeal.breakSeal(in: view)
     }
 }

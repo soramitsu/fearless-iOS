@@ -12,6 +12,7 @@ struct AboutData {
     let writeUs: SupportData
     let version: String
     let legal: LegalData
+    var supportUrl: URL { websiteUrl.appendingPathComponent("support", isDirectory: true) }
 }
 
 struct TelegramData {

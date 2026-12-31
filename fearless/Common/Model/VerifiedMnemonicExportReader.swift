@@ -78,15 +78,10 @@ final class VerifiedMnemonicExportReader {
             ? KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId, accountId: accountId)
             : KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: accountId)
         let storedPath = try readPath(pathTag)
-        let path: String?
-        do {
-            guard !account.isEthereumBased || storedPath != nil else {
-                throw UniversalWalletRootRecoveryError.phraseDoesNotMatchWallet
-            }
-            let publicKey = try exportPublicKey(entropy: entropy, path: storedPath ?? "", account: account)
-            try verify(publicKey: publicKey, account: account)
-            path = storedPath
+        guard !account.isEthereumBased || storedPath != nil else {
+            throw UniversalWalletRootRecoveryError.phraseDoesNotMatchWallet
         }
+        let path = try openingPath(entropy: entropy, storedPath: storedPath, account: account)
         return VerifiedMnemonicExport(mnemonic: mnemonic, derivationPath: path, wallet: wallet, info: info)
     }
 
@@ -159,6 +154,21 @@ final class VerifiedMnemonicExportReader {
         }
         return wallet.substrateAccountId == account.accountId && wallet.substratePublicKey == account.publicKey &&
             wallet.substrateCryptoType == account.cryptoType.rawValue
+    }
+
+    /// The path the words open `account` with: the stored one, or none. Up to 4.2 importing an account
+    /// again from words that need no path left the path of the earlier import behind.
+    private func openingPath(entropy: Data, storedPath: String?, account: ChainAccountResponse) throws -> String? {
+        do {
+            let publicKey = try exportPublicKey(entropy: entropy, path: storedPath ?? "", account: account)
+            try verify(publicKey: publicKey, account: account)
+            return storedPath
+        } catch {
+            guard !account.isEthereumBased, let storedPath, !storedPath.isEmpty else { throw error }
+            let publicKey = try exportPublicKey(entropy: entropy, path: "", account: account)
+            try verify(publicKey: publicKey, account: account)
+            return nil
+        }
     }
 
     /// The key the entropy and path re-derive for `account`. An import may have opened the account an

@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingRedeemConfirmationPoolViewModelState: StakingRedeemConfirmationViewModelState {
-    var stateListener: StakingRedeemConfirmationModelStateListener?
+    weak var stateListener: StakingRedeemConfirmationModelStateListener?
     let chainAsset: ChainAsset
     let wallet: MetaAccountModel
     let dataValidatingFactory: StakingDataValidatingFactory
@@ -90,12 +90,14 @@ extension StakingRedeemConfirmationPoolViewModelState: StakingRedeemConfirmation
     func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
         switch result {
         case let .success(dispatchInfo):
-            if let fee = BigUInt(string: dispatchInfo.fee) {
-                self.fee = Decimal.fromSubstrateAmount(fee, precision: Int16(chainAsset.asset.precision))
+            fee = BigUInt(string: dispatchInfo.fee).flatMap {
+                Decimal.fromSubstrateAmount($0, precision: Int16(chainAsset.asset.precision))
             }
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }

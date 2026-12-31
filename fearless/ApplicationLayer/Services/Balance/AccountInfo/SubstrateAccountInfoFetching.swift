@@ -81,7 +81,11 @@ final class AccountInfoFetching: AccountInfoFetchingProtocol {
         let dependencies = createAccountInfoOperationsOperation.dependencies
 
         let executeOperation = ClosureOperation { [weak self] in
-            let accountInfoOperations = try createAccountInfoOperationsOperation.extractNoCancellableResultData()
+            guard let accountInfoOperations = try? createAccountInfoOperationsOperation
+                .extractNoCancellableResultData() else {
+                completionBlock([:])
+                return
+            }
             let accountInfoDependencies = accountInfoOperations.compactMap { $0.dependencies }.reduce([], +)
             let accountInfoSubdependencies = accountInfoDependencies.compactMap { $0.dependencies }.reduce([], +)
 
@@ -127,8 +131,8 @@ final class AccountInfoFetching: AccountInfoFetchingProtocol {
                     completionBlock(chainAsset, nil)
                     return
                 }
-                if chainAsset.chain.isEthereum {
-                    self?.handleEthereumAccountInfo(
+                if chainAsset.chain.storesAccountInfoAsJSON {
+                    self?.handleJSONAccountInfo(
                         chainAsset: chainAsset,
                         item: item, completionBlock:
                         completionBlock
@@ -187,7 +191,7 @@ final class AccountInfoFetching: AccountInfoFetchingProtocol {
                         )
                     }
                 case nil:
-                    break
+                    completionBlock(chainAsset, nil)
                 }
             default:
                 completionBlock(chainAsset, nil)
@@ -266,7 +270,7 @@ private extension AccountInfoFetching {
             return ClosureOperation { [:] }
         }
 
-        if chainAsset.chain.isEthereum {
+        if chainAsset.chain.storesAccountInfoAsJSON {
             return ClosureOperation {
                 let accountInfo = try JSONDecoder().decode(AccountInfo?.self, from: accountInfoStorageWrapper.data)
 
@@ -672,15 +676,13 @@ private extension AccountInfoFetching {
             switch equilibriumAccountInfo?.data {
             case let .v0data(info):
                 let map = info.mapBalances()
-                for innerChainAsset in chainAsset.chain.chainAssets {
-                    guard let currencyId = innerChainAsset.asset.currencyId else {
-                        completionBlock(innerChainAsset, nil)
-                        continue
-                    }
-                    let equilibriumFree = map[currencyId]
-                    let accountInfo = AccountInfo(equilibriumFree: equilibriumFree)
-                    completionBlock(innerChainAsset, accountInfo)
+                guard let currencyId = chainAsset.asset.currencyId else {
+                    completionBlock(chainAsset, nil)
+                    return
                 }
+                let equilibriumFree = map[currencyId]
+                let accountInfo = AccountInfo(equilibriumFree: equilibriumFree)
+                completionBlock(chainAsset, accountInfo)
             case .none:
                 completionBlock(chainAsset, nil)
             }
@@ -689,7 +691,7 @@ private extension AccountInfoFetching {
         }
     }
 
-    private func handleEthereumAccountInfo(
+    private func handleJSONAccountInfo(
         chainAsset: ChainAsset,
         item: AccountInfoStorageWrapper,
         completionBlock: @escaping (ChainAsset, AccountInfo?) -> Void

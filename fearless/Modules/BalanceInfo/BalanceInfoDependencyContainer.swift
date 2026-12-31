@@ -10,7 +10,11 @@ struct BalanceInfoDependencies {
     let balanceLocksFetcher: BalanceLocksFetching?
 }
 
-final class BalanceInfoDepencyContainer {
+protocol BalanceInfoDependencyPreparing {
+    func prepareDepencies(chainAsset: ChainAsset) -> BalanceInfoDependencies?
+}
+
+final class BalanceInfoDepencyContainer: BalanceInfoDependencyPreparing {
     func prepareDepencies(
         chainAsset: ChainAsset
     ) -> BalanceInfoDependencies? {

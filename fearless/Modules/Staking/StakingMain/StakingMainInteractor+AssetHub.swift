@@ -35,6 +35,9 @@ enum AssetHubNetworkStakingInfo {
 
 extension StakingMainInteractor {
     func provideNetworkStakingInfo() {
+        let requestId = UUID()
+        networkRequestId = requestId
+        let contextId = chainContextId
         guard let chainId = selectedChainAsset?.chain.chainId, let eraInfoOperationFactory = eraInfoOperationFactory else {
             return
         }
@@ -63,6 +66,7 @@ extension StakingMainInteractor {
         wrapper.targetOperation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
                 guard
+                    self?.networkRequestId == requestId, self?.chainContextId == contextId,
                     self?.selectedChainAsset?.chain.chainId == chainId,
                     !accountSpecific || self?.selectedAccount?.accountId == requestedAccountId
                 else {

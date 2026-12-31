@@ -47,6 +47,7 @@ final class BalanceLocksDetailViewController: UIViewController, ViewHolder {
         super.viewDidLoad()
         output.didLoad(view: self)
         setupActions()
+        applyLocalization()
     }
 
     // MARK: - Private methods
@@ -77,12 +78,14 @@ extension BalanceLocksDetailViewController: BalanceLocksDetailViewInput {
             : NSLocalizedString("asset.vesting", value: "Vesting", comment: "")
         // If there is a vesting hint (parachain/Asset Hub case), show it under the value
         rootView.crowdloansView.valueBottom.text = vestingHint
+        rootView.crowdloansView.valueBottom.isHidden = vestingHint == nil
     }
 
     @MainActor func didReceiveVestingHint(_ hint: String?) async {
         vestingHint = hint
         // Refresh bottom value if view model is already set
         rootView.crowdloansView.valueBottom.text = vestingHint
+        rootView.crowdloansView.valueBottom.isHidden = vestingHint == nil
     }
 
     @MainActor func didReceiveStakingLocksViewModel(_ viewModel: BalanceLocksDetailStakingViewModel?) async {
@@ -131,6 +134,8 @@ extension BalanceLocksDetailViewController: BalanceLocksDetailViewInput {
 
 extension BalanceLocksDetailViewController: Localizable {
     func applyLocalization() {
+        guard isViewLoaded else { return }
+        rootView.locale = selectedLocale
         Task {
             await didReceiveGovernanceLocksViewModel(governanceViewModel)
             await didReceiveCrowdloanLocksViewModel(crowdloanViewModel)
@@ -139,6 +144,7 @@ extension BalanceLocksDetailViewController: Localizable {
             await didReceiveLiquidityPoolLocksViewModel(liquidityPoolsViewModel)
             await didReceiveAssetFrozenViewModel(assetFrozenViewModel)
             await didReceiveAssetBlockedViewModel(assetBlockedViewModel)
+            await didReceiveTotalLocksViewModel(totalViewModel)
         }
     }
 }

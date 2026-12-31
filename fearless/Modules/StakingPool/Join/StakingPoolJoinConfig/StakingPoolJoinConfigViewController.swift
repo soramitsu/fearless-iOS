@@ -90,8 +90,8 @@ extension StakingPoolJoinConfigViewController: StakingPoolJoinConfigViewInput {
 
     func didReceiveAmountInputViewModel(_ amountInputViewModel: IAmountInputViewModel) {
         rootView.amountView.inputFieldText = amountInputViewModel.displayAmount
-        self.amountInputViewModel = amountInputViewModel
         self.amountInputViewModel?.observable.remove(observer: self)
+        self.amountInputViewModel = amountInputViewModel
         self.amountInputViewModel?.observable.add(observer: self)
         updateActionButton()
     }
@@ -129,6 +129,7 @@ extension StakingPoolJoinConfigViewController: AmountInputViewModelObserver {
     func amountInputDidChange() {
         rootView.amountView.inputFieldText = amountInputViewModel?.displayAmount
 
+        updateActionButton()
         let amount = amountInputViewModel?.decimalAmount ?? 0.0
         output.updateAmount(amount)
     }

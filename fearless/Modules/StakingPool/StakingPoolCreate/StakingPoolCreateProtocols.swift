@@ -31,7 +31,7 @@ protocol StakingPoolCreateViewOutput: AnyObject {
 
 protocol StakingPoolCreateInteractorInput: AnyObject {
     func setup(with output: StakingPoolCreateInteractorOutput)
-    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?)
+    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?, roles: StakingPoolRoles?)
 }
 
 protocol StakingPoolCreateInteractorOutput: AnyObject {

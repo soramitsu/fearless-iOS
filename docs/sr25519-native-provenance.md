@@ -11,8 +11,25 @@ The current executable archive hashes are:
 
 | Slice | SHA-256 |
 | --- | --- |
-| Device arm64 | `4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4` |
-| Simulator arm64/x86_64 | `7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba` |
+| Device arm64 | `3cc2a527cb90ec1b2c27caf51e010539426500e147fa232519755112200fb9ee` |
+| Simulator arm64/x86_64 | `e674b101990f113199eaf22dec101a39ad4bb0e838d6fcb9e87d8cb506c0ec10` |
+
+They come from the rebuild of source `979bde426`, which refuses a keypair whose
+public half is not its secret's own public key (in `sr25519_sign`,
+`sr25519_keypair_is_valid`, soft derivation and VRF signing) and makes
+`sr25519_sign_checked` refuse a message longer than the 32-bit Merlin transcript
+length. The build before it (device
+`12b28297b7292eabd8aa86c0f6ca55a710807018cfe9ef291005df3e83be8640`, simulator
+`b85f480e7d991e74c0ebc5aeb1d607f8ada649e83cd295941c160baf34d7cbf4`) made every
+export refuse invalid input without panicking or printing key material, and
+added `sr25519_public_key_is_valid`, `sr25519_secret_key_is_valid` and
+`sr25519_keypair_is_valid`. Each of these builds and the one before it, back to
+the reviewed upgrade below (device
+`4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4`, simulator
+`7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba`), verify each
+other's signatures for valid keypairs and produce the same legacy derivation and
+signing vectors (`Native/scripts/test-sr25519-native.py --compare-baseline`). The
+four-slice comparison below was run on the reviewed upgrade.
 
 The simulator sidecar archive has the same hash as its framework executable.
 The source review checked all 13 public C/framework-version exports, unchanged
@@ -189,11 +206,24 @@ xcodebuild test -workspace fearless.xcworkspace -scheme fearless.tests \
 | device-slice machine code (shipped and new): derivation, signing, verification, refusals | arm64 simulator process (retagged device archive) | done, counts above |
 | `Sr25519KnownAnswerTests` (10 tests) with `SigningWrapperTests` and `KeystoreExportWrapperTests`, Debug, simulator slice | iOS 27.0 and iOS 26.5 simulators, 2026-10-11 | passed, 30 of 30 on each |
 | `fearless.tests` built for `generic/platform=iOS`, Debug, unsigned | this Mac, 2026-10-11 | built; the device app links `sr25519_sign_checked` from the `ios-arm64` slice and bundles the fixture |
-| `Sr25519KnownAnswerTests` on a physical iPhone, Release build | the only registered phone (iPhone 17 Pro Max, iOS 26.7) was unavailable | **open: release gate** |
+| `Sr25519KnownAnswerTests` on a physical iPhone, Debug with `SWIFT_OPTIMIZATION_LEVEL=-O` and `ENABLE_TESTABILITY=YES` | iPhone 17 Pro Max, iOS 27.0.1, 10 November 2026 | 11 passed, 0 failed, 0 skipped; scope below |
 
-The retagged run executes the device slice's own instructions on Apple-silicon cores, which
-share the arm64 ISA with iPhone CPUs, but it is not a device run: it does not cover the
-device's dynamic loader, code signing or a store-signed build. Before submitting 4.2.0, run
-the command above on a physical iPhone against the Release configuration, and keep the
-in-place upgrade from App Store 4.0.4 with a real signed transfer (test-matrix, IOS-M1) on
-the device checklist.
+The retagged run executes the device slice's instructions on Apple-silicon cores;
+it does not exercise the phone's loader or code signing. The 10 November device
+run covers those paths in a separately signed `jp.co.soramitsu.fearlesswallet.dev`
+test host built from `6063ef167142c52b69a83fe77a85689b8a20634b`. Its recorded
+uncommitted files were unrelated ExportMnemonic and iPad layout tests. The sr25519
+implementation, native libraries, signing wrappers, test code and fixtures are
+unchanged between that source and 4.2.1 (2026.11.10) source
+`5b91c912c4c05fa3806d909d16bfbfcdc932ed73`.
+
+The device run is not a test of the exact signed App Store archive or the Release
+configuration: Debug compile conditions and testability remain enabled. The test
+host was removed afterward and the installed-app inventory was unchanged. The
+production wallet was not installed over, launched or modified by this check.
+The physical TestFlight checklist and a real signed transfer remain separate.
+
+The result bundle, summary, artifact hashes and source-equivalence record are in
+`build/reports/ios-public-release-4.2.1-2026.11.10/takeover-20261110/`, including
+`device/sr25519-summary.json`, `device/provenance.json`,
+`device-test-provenance.json` and `device-run.log`.

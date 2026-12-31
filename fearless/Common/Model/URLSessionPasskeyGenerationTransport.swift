@@ -1,6 +1,6 @@
 import Foundation
 
-/// Separate opt-in bound for FPBKGEN1; the legacy challenge/envelope transport remains capped at 256 KiB.
+/// Separate opt-in bound for FPBKGEN2; the legacy challenge/envelope transport remains capped at 256 KiB.
 final class URLSessionPasskeyGenerationTransport: PasskeyBackupHTTPTransport {
     private let session: URLSession
     private let delegate: PasskeyBackupGenerationSessionDelegate

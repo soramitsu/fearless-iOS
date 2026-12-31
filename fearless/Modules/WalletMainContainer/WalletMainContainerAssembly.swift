@@ -33,11 +33,7 @@ final class WalletMainContainerAssembly {
             storageRequestFactory: storageOperationFactory,
             operationQueue: OperationManagerFacade.sharedDefaultQueue,
             walletRepository: AnyDataProviderRepository(accountRepository),
-            stashItemRepository: substrateRepositoryFactory.createStashItemRepository()
-        )
-        let accountScoreFetcher = NomisAccountStatisticsFetcher(
-            networkWorker: NetworkWorkerDefault(),
-            signer: NomisRequestSigner()
+            stashItemRepository: substrateRepositoryFactory.createStashItemRepository(for: nil, chainId: nil)
         )
 
         let featureToggleProvider = FeatureToggleProvider(
@@ -48,6 +44,7 @@ final class WalletMainContainerAssembly {
         let interactor = WalletMainContainerInteractor(
             accountRepository: AnyDataProviderRepository(accountRepository),
             chainRepository: AnyDataProviderRepository(chainRepository),
+            chainRegistry: chainRegistry,
             wallet: wallet,
             operationQueue: OperationManagerFacade.sharedDefaultQueue,
             eventCenter: EventCenter.shared,
@@ -70,10 +67,7 @@ final class WalletMainContainerAssembly {
             return nil
         }
 
-        let viewModelFactory = WalletMainContainerViewModelFactory(
-            accountScoreFetcher: accountScoreFetcher,
-            settings: SettingsManager.shared
-        )
+        let viewModelFactory = WalletMainContainerViewModelFactory()
         let presenter = WalletMainContainerPresenter(
             balanceInfoModuleInput: balanceInfoModule.input,
             assetListModuleInput: assetListModule.input,
@@ -83,6 +77,7 @@ final class WalletMainContainerAssembly {
             interactor: interactor,
             router: router,
             updateSecurityNotice: UpdateSecurityNoticeTracker(settings: SettingsManager.shared),
+            operatingSystemSecurityNotice: OperatingSystemSecurityNoticeTracker(settings: SettingsManager.shared),
             localizationManager: localizationManager
         )
 
@@ -90,7 +85,16 @@ final class WalletMainContainerAssembly {
             balanceInfoViewController: balanceInfoModule.view.controller,
             pageControllers: [assetListModule.view.controller, nftModule.view.controller],
             output: presenter,
-            localizationManager: localizationManager
+            localizationManager: localizationManager,
+            networkActions: .init(
+                retry: { chainRegistry.retryConnection(for: $0) },
+                nodePicker: { id in
+                    guard let chain = chainRegistry.substrateChainsForStatus.first(where: { $0.chainId == id }) else {
+                        return nil
+                    }
+                    return NodeSelectionViewFactory.createView(chain: chain)?.controller
+                }
+            )
         )
 
         return (view, presenter)
@@ -107,7 +111,8 @@ final class WalletMainContainerAssembly {
     private static func configureAssetListModule(
         metaAccount: MetaAccountModel
     ) -> ChainAssetListModuleCreationResult? {
-        ChainAssetListAssembly.configureModule(wallet: metaAccount, keyboardAdoptable: false)
+        // The one list's search field sits in the list, so the list makes room for the keyboard.
+        ChainAssetListAssembly.configureModule(wallet: metaAccount, keyboardAdoptable: true)
     }
 
     private static func configureNftModule(wallet: MetaAccountModel) -> MainNftContainerModuleCreationResult? {

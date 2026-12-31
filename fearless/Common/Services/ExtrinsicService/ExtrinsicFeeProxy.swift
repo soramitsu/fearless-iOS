@@ -24,13 +24,18 @@ final class ExtrinsicFeeProxy {
 
     private var feeStore: [ExtrinsicFeeId: State] = [:]
 
+    private let cachesSuccessfulFees: Bool
     weak var delegate: ExtrinsicFeeProxyDelegate?
+
+    init(cachesSuccessfulFees: Bool = true) {
+        self.cachesSuccessfulFees = cachesSuccessfulFees
+    }
 
     private func handle(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
         switch result {
-        case .success:
+        case .success where cachesSuccessfulFees:
             feeStore[identifier] = .loaded(result: result)
-        case .failure:
+        default:
             feeStore[identifier] = nil
         }
 

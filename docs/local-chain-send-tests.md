@@ -36,10 +36,10 @@ loopback ports under `<work-dir>`:
   accepts whose reply is lost), `/regtest/requests` (what each service was asked),
   `/regtest/reset` and `/regtest/address` (node-wallet addresses of every type);
 - `solana-test-validator` (`/opt/homebrew/bin`, Agave 4.3), funded through its faucet with
-  `requestAirdrop`, started with an SPL token written by
+  `requestAirdrop`, started with classic SPL and plain Token-2022 fixtures written by
   `scripts/local-chains/solana_spl_fixture.py`: a mint and a token account (1,000 tokens, 6
   decimals) held by `HAgk14…`, the Solana address of the BIP39 test phrase "abandon … about",
-  loaded as genesis accounts in the SPL Token program's own layout;
+  loaded as genesis accounts under each token program;
 - `scripts/local-chains/solana_rpc_proxy.py` in front of the validator, serving it as two RPC
   nodes (`/svc/a-primary`, `/svc/b-secondary`) with test controls: `/proxy/faults` (HTTP
   403/429/5xx, publicnode's "Request blocked", a dropped connection before forwarding, and a
@@ -48,7 +48,8 @@ loopback ports under `<work-dir>`:
 
 It passes the endpoints as `TEST_RUNNER_FEARLESS_E2E_ESPLORA_URL`,
 `TEST_RUNNER_FEARLESS_E2E_SOLANA_RPC_URL`, `TEST_RUNNER_FEARLESS_E2E_SOLANA_PROXY_URL`,
-`TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT` and `TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_SOURCE`, runs
+`TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT`, `TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_SOURCE`,
+`TEST_RUNNER_FEARLESS_E2E_SOLANA_TOKEN_2022_MINT` and `TEST_RUNNER_FEARLESS_E2E_SOLANA_TOKEN_2022_SOURCE`, runs
 only the local-chain suites, and stops every process on exit. Without those variables the suite skips, so the regular test run never needs
 local chains.
 
@@ -73,6 +74,9 @@ maps `tb1...` addresses onto regtest `bcrt1...` scripts. The signed bytes are id
   replacement confirms.
 - Bitcoin failover: with mempool.space answering 429, reads and the broadcast go to
   blockstream.info and mempool.space gets no further reads during its Retry-After.
+- A mixed Bitcoin payment spends BIP49 receive and change coins alongside a BIP84 input.
+  Disabling recovery invalidates the initial quote. After a fresh review, the local node
+  confirms the selected inputs, recipient amount, native change and fee.
 - Bitcoin recipients: P2PKH, P2SH, P2WPKH, P2WSH and Taproot each receive the exact amount at
   the quoted fee, with change on the wallet's own address.
 - Bitcoin "Max" with an unconfirmed incoming payment: the total counts it, the spendable
@@ -87,9 +91,11 @@ maps `tb1...` addresses onto regtest `bcrt1...` scripts. The signed bytes are id
 - Solana rent: amounts below the validator's own rent-exempt minimum for a new account, and
   transfers that would leave the sender between zero and that minimum, are refused before
   signing; "Max" empties the account and is accepted.
-- SPL token: the first transfer to a wallet without a token account opens it and charges the
+- For classic SPL and plain Token-2022, the first transfer to a wallet without a token account opens it and charges the
   quoted network fee, priority fee and the account's rent exactly; the second pays no rent; the
-  token amounts move exactly. Sending tokens to a token account, or SOL to a token account, is
+  token amounts move exactly. The tests use 165 and 170 bytes for the respective rent quotes.
+  Finalized recipient history contains both credits once, even when only the token account
+  appears in the second transfer. Sending tokens to a token account, or SOL to a token account, is
   refused with no new signature.
 - Lost reply: one node forwards the transaction and the reply is lost, the other answers 502;
   the signature status settles it as sent, with one payment.

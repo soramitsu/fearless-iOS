@@ -1,15 +1,10 @@
 import UIKit
 
 final class OnboardingStartViewLayout: UIView {
-    private let mediaView: UniversalMediaView = {
-        let mediaView = UniversalMediaView(frame: .zero)
-        mediaView.allowLooping = true
-        mediaView.shouldHidePlayButton = true
-        mediaView.shouldAutoPlayAfterPresentation = true
-        mediaView.backgroundColor = .clear
-        mediaView.setGIFImage(name: "animatedIcon")
-        return mediaView
-    }()
+    /// The turning glass crest, which lights the page.
+    let crestSpin = FWCrestSpinView()
+
+    private let sunlitBackground = FWSunlitBackgroundView()
 
     private let label: UILabel = {
         let label = UILabel()
@@ -61,13 +56,28 @@ final class OnboardingStartViewLayout: UIView {
         label.attributedText = mutableAttributedString
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        sunlitBackground.sunCenter = crestSpin.laidOutCenter(in: self)
+    }
+
     private func setupLayout() {
-        stackView.addArrangedSubview(mediaView)
+        backgroundColor = FWSunlit.Palette.background
+        addSubview(sunlitBackground)
+        sunlitBackground.snp.makeConstraints { make in make.edges.equalToSuperview() }
+        let crestRow = UIView()
+        crestRow.addSubview(crestSpin)
+        crestSpin.snp.makeConstraints { make in
+            make.top.bottom.centerX.equalToSuperview()
+            make.width.equalToSuperview().multipliedBy(FWCrestSpinView.widthFraction).priority(.high)
+            make.width.lessThanOrEqualTo(FWCrestSpinView.maximumWidth)
+        }
+        stackView.addArrangedSubview(crestRow)
         stackView.addArrangedSubview(label)
 
         addSubview(stackView)
         stackView.snp.makeConstraints { make in
-            make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(35)
+            make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(24)
             make.centerY.equalToSuperview().offset(-(UIConstants.bigOffset + UIConstants.actionHeight))
         }
 

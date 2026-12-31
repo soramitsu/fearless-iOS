@@ -69,7 +69,7 @@ final class LiquidityPoolDetailsPresenter {
             return
         }
 
-        let reserves = reserves ?? CachedStorageResponse(value: input.reserves, type: .remote)
+        let reserves = reserves ?? input.reserves.map { CachedStorageResponse(value: $0, type: .remote) }
         let apy = apyInfo ?? input.apyInfo
         let accountPoolInfo = accountPoolInfo ?? input.accountPool
 
@@ -143,6 +143,9 @@ extension LiquidityPoolDetailsPresenter: LiquidityPoolDetailsViewOutput {
 extension LiquidityPoolDetailsPresenter: LiquidityPoolDetailsInteractorOutput {
     func didReceiveLiquidityPair(liquidityPair: SSFPools.LiquidityPair?) {
         self.liquidityPair = liquidityPair
+        if liquidityPair?.reservesId == nil {
+            apyInfo = apyInfo ?? .unavailable
+        }
         provideViewModel()
     }
 
@@ -157,12 +160,14 @@ extension LiquidityPoolDetailsPresenter: LiquidityPoolDetailsInteractorOutput {
     }
 
     func didReceivePoolAPY(apy: PoolApyInfo?) {
-        apyInfo = apy
+        apyInfo = apy ?? .unavailable
         provideViewModel()
     }
 
     func didReceiveLiquidityPairError(error: Error) {
         logger.customError(error)
+        // The yield is requested only once the pair is known.
+        showYieldAsUnavailable()
     }
 
     func didReceiveUserPoolError(error: Error) {
@@ -171,10 +176,18 @@ extension LiquidityPoolDetailsPresenter: LiquidityPoolDetailsInteractorOutput {
 
     func didReceivePoolReservesError(error: Error) {
         logger.customError(error)
+        reserves = reserves ?? CachedStorageResponse(value: input.reserves, type: .remote)
+        provideViewModel()
     }
 
     func didReceivePoolApyError(error: Error) {
         logger.customError(error)
+        showYieldAsUnavailable()
+    }
+
+    private func showYieldAsUnavailable() {
+        apyInfo = apyInfo ?? input.apyInfo ?? .unavailable
+        provideViewModel()
     }
 }
 

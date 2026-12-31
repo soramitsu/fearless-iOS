@@ -25,12 +25,16 @@ struct PasskeyBackupHeadDescriptor: Equatable, CustomStringConvertible, CustomDe
         generationId: String, bundleSha256: String, keyEpoch: Int64,
         driveFileID: String, storageAccountBinding: String
     ) throws {
+        // The owner authority stores revisions and key epochs as JavaScript safe integers, so it never commits a
+        // head above 2^53 - 1. It commits the first head at key epoch 1 and raises the epoch by at most one per
+        // commit, so no head's key epoch exceeds its revision.
         guard headRevision > 0, headRevision - 1 == parentHeadRevision,
+              headRevision <= Self.maxSafeInteger, keyEpoch <= Self.maxSafeInteger, keyEpoch <= headRevision,
               Self.isDigest(bundleSha256) else {
             throw PasskeyBackupAuthenticatedHeadError.invalidDescriptor
         }
         try GoogleDriveGenerationResponse.requireFileID(driveFileID)
-        // Reuse the shared FPBKGEN1 validator for generation, parent, epoch and account identity.
+        // Reuse the shared FPBKGEN2 validator for generation, parent, epoch and account identity.
         _ = try PasskeyBackupGenerationV1.Context(
             ownerSubject: Self.placeholderOwner, backupNamespace: Self.placeholderNamespace,
             generationId: generationId, parentHeadRevision: parentHeadRevision,
@@ -46,6 +50,8 @@ struct PasskeyBackupHeadDescriptor: Equatable, CustomStringConvertible, CustomDe
         self.driveFileID = driveFileID
         self.storageAccountBinding = storageAccountBinding
     }
+
+    static let maxSafeInteger: Int64 = 9_007_199_254_740_991
 
     var description: String {
         "PasskeyBackupHeadDescriptor(<redacted>)"
@@ -105,11 +111,22 @@ struct PasskeyBackupAuthenticatedHead: Equatable, CustomStringConvertible, Custo
         case (nil, nil):
             break
         case let (head?, nil):
-            guard head.headRevision == 1 else { throw PasskeyBackupAuthenticatedHeadError.brokenHistory }
+            // The authority commits the first generation only at key epoch 1.
+            guard head.headRevision == 1, head.keyEpoch == 1 else {
+                throw PasskeyBackupAuthenticatedHeadError.brokenHistory
+            }
         case let (head?, previous?):
+            // The authority commits a child only at the same key epoch or one above it,
+            // and never with a bundle digest it has already recorded: not the parent's, not
+            // the grandparent's (the previous head's parent), and no head is its own parent.
+            // A pair it could not have committed is not a real history. Both epochs are at
+            // least 1, so the subtraction cannot overflow.
             guard head.headRevision > 1, previous.headRevision == head.parentHeadRevision,
                   head.parentHeadSha256 == previous.bundleSha256,
-                  previous.keyEpoch <= head.keyEpoch,
+                  (0 ... 1).contains(head.keyEpoch - previous.keyEpoch),
+                  previous.bundleSha256 != head.bundleSha256,
+                  previous.parentHeadSha256 != head.bundleSha256,
+                  previous.parentHeadSha256 != previous.bundleSha256,
                   previous.generationId != head.generationId,
                   previous.driveFileID != head.driveFileID else {
                 throw PasskeyBackupAuthenticatedHeadError.brokenHistory

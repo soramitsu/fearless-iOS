@@ -88,7 +88,7 @@ final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterPr
 
     // MARK: - Constructor
 
-    private init(
+    init(
         metaAccountRepository: AsyncAnyRepository<MetaAccountModel>,
         chainAssetFetcher: ChainAssetFetchingProtocol,
         eventCenter: EventCenterProtocol,
@@ -226,9 +226,8 @@ final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterPr
                 async let chainAssets = chainAssetFetcher.fetchAwait(shouldUseCache: false, filters: [.enabledChains], sortDescriptors: [])
                 try await handle(wallets, chainAssets)
 
-                let accountInfos = try await fetchAccountInfos(wallets: wallets, chainAssets: chainAssets)
-                self.accountInfos = accountInfos
-                self.buildAndNotifyIfNeeded(with: try await wallets.map { $0.metaId }, updatedChainAssets: try await chainAssets)
+                let stored = try await fetchAccountInfos(wallets: wallets, chainAssets: chainAssets)
+                addStoredAccountInfos(stored, wallets: try await wallets, chainAssets: try await chainAssets)
             } catch {
                 let unwrappedListeners = listenersLock.concurrentlyRead {
                     listeners.compactMap {
@@ -242,6 +241,18 @@ final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterPr
                     notify(listener: $0, result: .failure(error))
                 }
             }
+        }
+    }
+
+    /// The first load reads what was stored when it began. A balance that arrived meanwhile is newer and is kept.
+    private func addStoredAccountInfos(
+        _ stored: [ChainAssetKey: AccountInfo?],
+        wallets: [MetaAccountModel],
+        chainAssets: [ChainAsset]
+    ) {
+        accountInfoWorkQueue.async(flags: .barrier) {
+            self.accountInfos.merge(stored) { current, _ in current }
+            self.buildAndNotifyIfNeeded(with: wallets.map { $0.metaId }, updatedChainAssets: chainAssets)
         }
     }
 

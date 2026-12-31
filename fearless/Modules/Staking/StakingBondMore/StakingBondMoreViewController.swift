@@ -6,6 +6,7 @@ final class StakingBondMoreViewController: UIViewController, ViewHolder, Hiddabl
 
     let presenter: StakingBondMorePresenterProtocol
 
+    private var hintViewModel: LocalizableResource<String>?
     private var amountInputViewModel: IAmountInputViewModel?
     private var assetViewModel: LocalizableResource<AssetBalanceViewModelProtocol>?
     private var feeViewModel: LocalizableResource<NetworkFeeFooterViewModelProtocol>?
@@ -90,6 +91,7 @@ final class StakingBondMoreViewController: UIViewController, ViewHolder, Hiddabl
 
 extension StakingBondMoreViewController: StakingBondMoreViewProtocol {
     func didReceiveHints(viewModel: LocalizableResource<String>?) {
+        hintViewModel = viewModel
         if let viewModel = viewModel {
             rootView.hintView.detailsLabel.text = viewModel.value(for: selectedLocale)
             rootView.hintView.isHidden = false
@@ -128,6 +130,9 @@ extension StakingBondMoreViewController: Localizable {
     func applyLocalization() {
         if isViewLoaded {
             rootView.locale = selectedLocale
+            didReceiveHints(viewModel: hintViewModel)
+            applyAsset()
+            applyFee()
         }
     }
 }

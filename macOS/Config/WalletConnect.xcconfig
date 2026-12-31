@@ -1,0 +1,2 @@
+// Set FL_WALLET_CONNECT_PROJECT_ID here via the local override, or pass it to xcodebuild.
+#include? "WalletConnect.local.xcconfig"

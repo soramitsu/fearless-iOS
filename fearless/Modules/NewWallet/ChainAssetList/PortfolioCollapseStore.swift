@@ -38,6 +38,74 @@ final class PortfolioCallbackScope {
     }
 }
 
+/// Spaces out the list rebuilds that arriving balances ask for. A rebuild sorts and groups the whole catalog, so
+/// rebuilding for every balance of a wallet with many tokens left the main thread no time for touches. Requests
+/// made before a rebuild runs share it, and after each one the main thread gets a pause that grows with its cost.
+final class PortfolioRebuildPacer {
+    private let minimumPause: TimeInterval
+    private let pausePerRebuildTime: Double
+    private let lock = NSLock()
+    private var scheduled: UUID?
+    private var earliestStart: TimeInterval = 0
+
+    init(minimumPause: TimeInterval = 0.5, pausePerRebuildTime: Double = 5) {
+        self.minimumPause = minimumPause
+        self.pausePerRebuildTime = pausePerRebuildTime
+    }
+
+    /// Runs `rebuild` on the main queue, at once after a quiet time or when the pause ends. A request made while one
+    /// waits needs no rebuild of its own: the waiting one reads the newest balances when it starts.
+    func request(_ rebuild: @escaping () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard scheduled == nil else { return }
+        let id = UUID()
+        scheduled = id
+        let run = { [weak self] in
+            guard let self, self.start(id) else { return }
+            let began = ProcessInfo.processInfo.systemUptime
+            rebuild()
+            self.finish(began: began)
+        }
+        let delay = earliestStart - ProcessInfo.processInfo.systemUptime
+        if delay > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: run)
+        } else {
+            DispatchQueue.main.async(execute: run)
+        }
+    }
+
+    /// The list is being rebuilt anyway, so a waiting rebuild has nothing left to add.
+    func cancelWaiting() {
+        lock.lock()
+        defer { lock.unlock() }
+        scheduled = nil
+    }
+
+    /// Another wallet's list never waits for the last one's pause.
+    func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        scheduled = nil
+        earliestStart = 0
+    }
+
+    private func start(_ id: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard scheduled == id else { return false }
+        scheduled = nil
+        return true
+    }
+
+    private func finish(began: TimeInterval) {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        defer { lock.unlock() }
+        earliestStart = now + max(minimumPause, (now - began) * pausePerRebuildTime)
+    }
+}
+
 /// Keeps a subscription's original wallet and generation even if its last
 /// callback was already queued when the adapter was reset.
 final class PortfolioAccountInfoListener: AccountInfoSubscriptionAdapterHandler {

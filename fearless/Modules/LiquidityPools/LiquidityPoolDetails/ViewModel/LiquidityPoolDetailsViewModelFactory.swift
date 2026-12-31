@@ -61,9 +61,10 @@ final class LiquidityPoolDetailsViewModelFactoryDefault: LiquidityPoolDetailsVie
             baseAssetPrice: baseAssetPrice,
             targetAssetPrice: targetAssetPrice
         )
-        let reservesString = reservesValue.flatMap { fiatFormatter.stringFromDecimal($0) }
+        let reservesString = reserves.map { _ in
+            reservesValue.flatMap { fiatFormatter.stringFromDecimal($0) } ?? DeFiAmountFormatting.unknown
+        }
 
-        let apyLabelText = apyInfo?.apy.flatMap { NumberFormatter.percentAPY.stringFromDecimal($0) }
         let tokenPairsIconViewModel = PolkaswapDoubleSymbolViewModel(
             leftViewModel: RemoteImageViewModel(url: baseAsset.icon),
             rightViewModel: RemoteImageViewModel(url: targetAsset.icon),
@@ -71,28 +72,24 @@ final class LiquidityPoolDetailsViewModelFactoryDefault: LiquidityPoolDetailsVie
             rightShadowColor: HexColorConverter.hexStringToUIColor(hex: targetAsset.color)?.cgColor
         )
 
-        let baseAssetBalanceViewModelFactory = createBalanceViewModelFactory(for: ChainAsset(chain: chain, asset: baseAsset), wallet: wallet)
-        let targetAssetBalanceViewModelFactory = createBalanceViewModelFactory(for: ChainAsset(chain: chain, asset: targetAsset), wallet: wallet)
-
-        let baseAssetViewModel = accountPoolInfo?.baseAssetPooled.flatMap {
-            baseAssetBalanceViewModelFactory.balanceFromPrice($0, priceData: baseAssetPrice, usageCase: NumberFormatterUsageCase.detailsCrypto)
+        let baseAssetViewModel = accountPoolInfo?.baseAssetPooled.map {
+            pooledViewModel(amount: $0, asset: baseAsset, price: baseAssetPrice, wallet: wallet, locale: locale)
         }
-
-        let targetAssetViewModel = accountPoolInfo?.targetAssetPooled.flatMap {
-            targetAssetBalanceViewModelFactory.balanceFromPrice($0, priceData: targetAssetPrice, usageCase: NumberFormatterUsageCase.detailsCrypto)
+        let targetAssetViewModel = accountPoolInfo?.targetAssetPooled.map {
+            pooledViewModel(amount: $0, asset: targetAsset, price: targetAssetPrice, wallet: wallet, locale: locale)
         }
         let reservesViewModel = reservesString.flatMap { TitleMultiValueViewModel(title: $0, subtitle: nil) }
-        let apyViewModel = apyLabelText.flatMap { TitleMultiValueViewModel(title: $0, subtitle: nil) }
+        let apyViewModel = apyInfo.map { TitleMultiValueViewModel(title: $0.displayText, subtitle: nil) }
 
         return LiquidityPoolDetailsViewModel(
-            pairTitleLabelText: "\(baseAsset.symbol.uppercased()) › \(targetAsset.symbol.uppercased())",
+            pairTitleLabelText: "\(baseAsset.symbol.uppercased()) / \(targetAsset.symbol.uppercased())",
             baseAssetName: baseAsset.symbol.uppercased(),
             targetAssetName: targetAsset.symbol.uppercased(),
             reservesViewModel: reservesViewModel,
             apyViewModel: apyViewModel,
             rewardTokenLabelText: rewardAsset.symbol.uppercased(),
-            baseAssetViewModel: baseAssetViewModel?.value(for: locale),
-            targetAssetViewModel: targetAssetViewModel?.value(for: locale),
+            baseAssetViewModel: baseAssetViewModel,
+            targetAssetViewModel: targetAssetViewModel,
             tokenPairIconsViewModel: tokenPairsIconViewModel,
             userPoolFieldsHidden: !input.isUserPool && accountPoolInfo == nil,
             rewardTokenIconViewModel: RemoteImageViewModel(url: rewardAsset.icon)
@@ -109,10 +106,20 @@ final class LiquidityPoolDetailsViewModelFactoryDefault: LiquidityPoolDetailsVie
         return tokenFormatterValue
     }
 
-    private func createBalanceViewModelFactory(for chainAsset: ChainAsset, wallet: MetaAccountModel) -> BalanceViewModelFactoryProtocol {
-        BalanceViewModelFactory(
-            targetAssetInfo: chainAsset.assetDisplayInfo,
-            selectedMetaAccount: wallet
+    /// A pooled amount too small to show must not read as zero: the position still exists and can be removed.
+    private func pooledViewModel(
+        amount: Decimal,
+        asset: AssetModel,
+        price: PriceData?,
+        wallet: MetaAccountModel,
+        locale: Locale
+    ) -> BalanceViewModelProtocol {
+        let rate = price.flatMap { Decimal(string: $0.price, locale: Locale(identifier: "en_US_POSIX")) }
+        return BalanceViewModel(
+            amount: "\(DeFiAmountFormatting.detailedAmount(amount, locale: locale)) \(asset.symbolUppercased)",
+            price: rate.map {
+                DeFiAmountFormatting.fiat(amount * $0, currency: wallet.selectedCurrency, locale: locale)
+            }
         )
     }
 }

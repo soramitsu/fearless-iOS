@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "status": "reviewed-local-source",
+  "repository": "https://github.com/soramitsu/shared-features-spm.git",
+  "revision": "50687e84f04004f189d189675989ad76b666581f",
+  "tree": "a69320f75020f94cdb8d6dc3449955eb8a5b1bb3",
+  "baseRevision": "4323032511ee788b178aa3f9ed05e2518ee21c74",
+  "baseTree": "bda39df7a41621190c3c34be9a60aa87c73141c2",
+  "patchSha256": "4c9892554627859e82d8084961af104148db30eca874179b74f6e47dd136e44d"
+}

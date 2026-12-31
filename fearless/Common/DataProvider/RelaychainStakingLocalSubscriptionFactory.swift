@@ -37,7 +37,8 @@ protocol RelaychainStakingLocalSubscriptionFactoryProtocol {
     ) throws -> AnySingleValueProvider<TotalRewardItem>
 
     func getStashItemProvider(
-        for address: AccountAddress
+        for address: AccountAddress,
+        chainId: ChainModel.Id
     ) -> StreamableProvider<StashItem>
 
     func getPoolMembersProvider(
@@ -248,11 +249,12 @@ final class RelaychainStakingLocalSubscriptionFactory: SubstrateLocalSubscriptio
     }
 
     func getStashItemProvider(
-        for address: AccountAddress
+        for address: AccountAddress,
+        chainId: ChainModel.Id
     ) -> StreamableProvider<StashItem> {
         clearIfNeeded()
 
-        let identifier = "stashItem" + address
+        let identifier = "stashItem:" + StashItem.storageAddress(address, chainId: chainId)
 
         if let provider = getProvider(for: identifier) as? StreamableProvider<StashItem> {
             return provider
@@ -262,7 +264,7 @@ final class RelaychainStakingLocalSubscriptionFactory: SubstrateLocalSubscriptio
             facade: storageFacade,
             operationManager: operationManager,
             logger: logger
-        ).createStashItemProvider(for: address)
+        ).createStashItemProvider(for: address, chainId: chainId)
 
         saveProvider(provider, for: identifier)
 

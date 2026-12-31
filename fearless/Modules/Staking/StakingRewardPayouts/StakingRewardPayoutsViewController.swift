@@ -129,6 +129,7 @@ extension StakingRewardPayoutsViewController: Localizable {
         if isViewLoaded {
             reloadEmptyState(animated: false)
             setupLocalization()
+            rootView.tableView.reloadData()
             view.setNeedsLayout()
         }
     }

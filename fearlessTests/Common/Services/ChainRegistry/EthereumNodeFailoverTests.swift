@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import RobinHood
 import SSFModels
 import Web3
@@ -26,8 +27,14 @@ final class EthereumNodeFailoverTests: XCTestCase {
     private let accountId = Data(repeating: 0x11, count: 20)
     private let wallet = AccountGenerator.generateMetaAccount()
 
+    override func setUp() {
+        super.setUp()
+        EvmPendingSendTestJournal.reset()
+    }
+
     override func tearDown() {
         EthereumNodeURLProtocol.clear()
+        EvmPendingSendTestJournal.reset()
         super.tearDown()
     }
 
@@ -154,6 +161,262 @@ final class EthereumNodeFailoverTests: XCTestCase {
         }
         XCTAssertEqual(try batch.cachedBalances(), expected)
         XCTAssertTrue(EthereumNodeURLProtocol.requests.contains { $0.url == Self.dead })
+    }
+
+    // MARK: - A socket whose write fails
+
+    func testEveryRequestIsAnsweredOnceWhenTheSocketAnswersTwice() throws {
+        let node = EthereumTransferProvider()
+        node.reply("eth_chainId", with: .success("0xa"))
+        let url = try XCTUnwrap(URL(string: "wss://node.test"))
+        let request = BasicRPCRequest(id: 1, jsonrpc: Web3.jsonrpc, method: "eth_gasPrice", params: [])
+        var answers = 0
+        let answer: (Web3Response<EthereumQuantity>) -> Void = { _ in answers += 1 }
+
+        let checking = FailedWriteSocket(node: node, failing: ["eth_chainId"])
+        let unchecked = EthereumBidirectionalNodeProvider(url: url, transport: checking, expectedChainId: 10)
+        unchecked.send(request: request, response: answer)
+        XCTAssertEqual(answers, 1, "The node could not be asked for its chain id")
+        checking.failing = []
+        unchecked.send(request: request, response: answer)
+        XCTAssertEqual(answers, 2, "The next request asks again")
+
+        let socket = FailedWriteSocket(node: node, failing: ["eth_gasPrice", "eth_subscribe", "eth_unsubscribe"])
+        let provider = EthereumBidirectionalNodeProvider(url: url, transport: socket, expectedChainId: 10)
+        answers = 0
+        provider.send(request: request, response: answer)
+        XCTAssertEqual(answers, 1)
+
+        answers = 0
+        provider.subscribe(
+            request: BasicRPCRequest(id: 1, jsonrpc: Web3.jsonrpc, method: "eth_subscribe", params: ["newHeads"]),
+            response: { (_: Web3Response<String>) in answers += 1 },
+            onEvent: { (_: Web3Response<EthereumBlockObject>) in }
+        )
+        XCTAssertEqual(answers, 1)
+
+        answers = 0
+        provider.unsubscribe(subscriptionId: "0x1") { _ in answers += 1 }
+        XCTAssertEqual(answers, 1)
+    }
+
+    /// The second answer resumed the transfer's continuation again, which stops the app.
+    func testATransferWhoseSocketWriteFailsEndsOnce() async throws {
+        for method in ["eth_getTransactionCount", "eth_gasPrice", "eth_estimateGas"] {
+            let socket = FailedWriteSocket(node: EvmRetryNode(), failing: [method])
+            do {
+                _ = try await transferService(socket).submit(transfer: EthereumTransferFixture.transfer(amount: 500))
+                XCTFail("\(method) had no answer")
+            } catch {
+                XCTAssertTrue(socket.failed.contains(method), "\(method): \(error)")
+            }
+            XCTAssertNil(try PendingSendJournals.evm.record(for: transferScope), "\(method): nothing was signed")
+        }
+
+        let socket = FailedWriteSocket(node: EvmRetryNode(), failing: ["eth_sendRawTransaction"])
+        do {
+            _ = try await transferService(socket).submit(transfer: EthereumTransferFixture.transfer(amount: 500))
+            XCTFail("The broadcast had no answer")
+        } catch {
+            let record = try XCTUnwrap(PendingSendJournals.evm.record(for: transferScope))
+            XCTAssertEqual(error as? PendingSendError, .outcomeUnknown(hash: record.hash))
+        }
+        XCTAssertEqual(socket.failed, ["eth_sendRawTransaction"])
+    }
+
+    func testTheCheckAndTheCancelOfAnEarlierTransferEndOnceWhenASocketWriteFails() async throws {
+        let node = EvmRetryNode()
+        node.plan(.acceptAndLoseReply)
+        _ = try? await transferService(node).submit(transfer: EthereumTransferFixture.transfer(amount: 500))
+        node.gasEstimate = "0x5208"
+
+        for method in ["eth_getTransactionCount", "eth_getTransactionReceipt"] {
+            let socket = FailedWriteSocket(node: node, failing: [method])
+            do {
+                _ = try await transferService(socket).submit(transfer: EthereumTransferFixture.transfer(amount: 600))
+                XCTFail("\(method) had no answer")
+            } catch {
+                XCTAssertEqual(error as? PendingSendError, .priorSendCheckFailed, method)
+            }
+        }
+        for method in ["eth_getTransactionReceipt", "eth_getTransactionByHash", "eth_gasPrice", "eth_estimateGas"] {
+            let socket = FailedWriteSocket(node: node, failing: [method])
+            _ = try? await transferService(socket).quoteEarlierPaymentCancel(chainId: "11155111")
+            XCTAssertTrue(socket.failed.contains(method), method)
+        }
+
+        let quote = try await transferService(node).quoteEarlierPaymentCancel(chainId: "11155111")
+        let socket = FailedWriteSocket(node: node, failing: ["eth_sendRawTransaction"])
+        _ = try? await transferService(socket).cancelEarlierPayment(
+            chainId: "11155111", confirmedMaximumFee: quote.maximumFee
+        )
+        XCTAssertEqual(socket.failed, ["eth_sendRawTransaction"])
+        XCTAssertEqual(try PendingSendJournals.evm.record(for: transferScope)?.cancelHashes.count, 1)
+        XCTAssertEqual(node.broadcasts.count, 1, "The cancel never reached the node")
+    }
+
+    // MARK: - Socket
+
+    /// A block head that arrives in the same moment as the subscription's id is not lost.
+    func testASocketAnswersRequestsAndDeliversTheEventsOfASubscription() throws {
+        let node = try LoopbackSocketNode(test: self) { request in
+            switch request.method {
+            case "eth_gasPrice": return [request.answer("\"0x10\"")]
+            case "eth_subscribe":
+                return [request.answer("\"0xsub\""), .event(subscription: "0xsub", result: "\"0x1\"")]
+            case "eth_unsubscribe": return [request.answer("true"), .event(subscription: "0xsub", result: "\"0x2\"")]
+            default: return [request.refusal(code: -32601, message: "no such method")]
+            }
+        }
+        let socket = try EthereumSocketTransport(url: node.url, timeout: 5)
+
+        let price = expectation(description: "the price")
+        socket.send(request: Self.request("eth_gasPrice")) { (response: Web3Response<EthereumQuantity>) in
+            XCTAssertEqual(response.result?.quantity, 16)
+            price.fulfill()
+        }
+        let refusal = expectation(description: "the refusal")
+        socket.send(request: Self.request("eth_none")) { (response: Web3Response<String>) in
+            XCTAssertEqual((response.error as? RPCResponse<String>.Error)?.code, -32601)
+            refusal.fulfill()
+        }
+        let subscribed = expectation(description: "the subscription"), head = expectation(description: "one event")
+        socket.subscribe(request: Self.request("eth_subscribe"), response: { response in
+            XCTAssertEqual(response.result, "0xsub")
+            subscribed.fulfill()
+        }, onEvent: { (event: Web3Response<String>) in
+            XCTAssertEqual(event.result, "0x1", "No event after unsubscribing")
+            head.fulfill()
+        })
+        wait(for: [price, refusal, subscribed, head], timeout: 10)
+
+        let unsubscribed = expectation(description: "unsubscribed")
+        socket.unsubscribe(subscriptionId: "0xsub") { success in
+            XCTAssertTrue(success)
+            unsubscribed.fulfill()
+        }
+        wait(for: [unsubscribed], timeout: 10)
+        waitUntil(0.3) { false }
+    }
+
+    /// The library answered it twice, which stopped the app; and nothing may write a signed transaction again.
+    func testARequestWhoseConnectionEndsIsAnsweredOnceAndNeverWrittenAgain() throws {
+        let node = try LoopbackSocketNode(test: self) { request in
+            request.method == "eth_gasPrice" ? [request.answer("\"0x10\"")] : []
+        }
+        let socket = try EthereumSocketTransport(url: node.url, timeout: 2)
+        let sent = AnswerCounter(), events = AnswerCounter(), subscribed = AnswerCounter()
+        var failure: Error?
+        socket.send(request: Self.request("eth_sendRawTransaction")) { (response: Web3Response<String>) in
+            failure = response.error
+            sent.add()
+        }
+        socket.subscribe(request: Self.request("eth_subscribe"), response: { _ in subscribed.add() },
+                         onEvent: { (_: Web3Response<String>) in events.add() })
+        waitUntil(10) { node.methods.count == 2 }
+        node.closePeers()
+        waitUntil(10) { sent.count == 1 && subscribed.count == 1 }
+
+        let next = expectation(description: "the next request opens a new connection")
+        socket.send(request: Self.request("eth_gasPrice")) { (response: Web3Response<EthereumQuantity>) in
+            XCTAssertEqual(response.result?.quantity, 16)
+            next.fulfill()
+        }
+        wait(for: [next], timeout: 10)
+        waitUntil(2.5) { false }
+
+        XCTAssertEqual(node.methods, ["eth_sendRawTransaction", "eth_subscribe", "eth_gasPrice"])
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(subscribed.count, 1)
+        XCTAssertEqual(events.count, 0, "Nothing was subscribed to")
+        XCTAssertEqual(failure as? EthereumSocketTransport.Failure, .connectionEnded)
+        XCTAssertFalse(try EvmBroadcastFailure.isDefiniteRefusal(XCTUnwrap(failure)), "It may have been sent")
+        XCTAssertTrue(try EthereumNodeFailure.isNodeFailure(XCTUnwrap(failure)))
+    }
+
+    func testAnEndedConnectionEndsItsSubscriptionsOnce() throws {
+        let node = try LoopbackSocketNode(test: self) { [$0.answer("\"0xsub\"")] }
+        let socket = try EthereumSocketTransport(url: node.url, timeout: 5)
+        let subscribed = AnswerCounter(), ended = AnswerCounter()
+        socket.subscribe(request: Self.request("eth_subscribe"), response: { _ in subscribed.add() },
+                         onEvent: { (event: Web3Response<String>) in
+                             guard case .subscriptionCancelled? = event.error as? Web3Response<String>.Error else {
+                                 return XCTFail("\(event.status)")
+                             }
+                             ended.add()
+                         })
+        waitUntil(10) { subscribed.count == 1 }
+        node.closePeers()
+        waitUntil(10) { ended.count == 1 }
+        waitUntil(0.3) { false }
+        XCTAssertEqual(ended.count, 1)
+    }
+
+    func testASilentNodeAndANodeThatIsGoneEndEveryWait() throws {
+        let node = try LoopbackSocketNode(test: self) { _ in [] }
+        var socket: EthereumSocketTransport? = try EthereumSocketTransport(url: node.url, timeout: 0.5)
+        let answered = expectation(description: "answered although the app let the node go")
+        socket?.send(request: Self.request("eth_gasPrice")) { (response: Web3Response<EthereumQuantity>) in
+            XCTAssertEqual(response.error as? EthereumSocketTransport.Failure, .timeout)
+            XCTAssertFalse(EvmBroadcastFailure.isDefiniteRefusal(EthereumSocketTransport.Failure.timeout))
+            answered.fulfill()
+        }
+        socket = nil
+        wait(for: [answered], timeout: 10)
+
+        node.close()
+        XCTAssertThrowsError(try EthereumSocketTransport(url: node.url, timeout: 2)) { error in
+            XCTAssertEqual(error as? EthereumSocketTransport.Failure, .notConnected)
+        }
+    }
+
+    /// The library stopped the app when a request went out just after connecting, and when it was released just then.
+    func testASocketCanBeUsedAndReleasedAtAnyMoment() throws {
+        let node = try LoopbackSocketNode(test: self) { [$0.answer("\"0x10\"")] }
+        let answers = AnswerCounter()
+        for round in 0 ..< 60 {
+            let socket = try EthereumSocketTransport(url: node.url, timeout: 5)
+            guard round % 3 != 0 else {
+                continue
+            }
+            socket.send(request: Self.request("eth_gasPrice")) { (_: Web3Response<EthereumQuantity>) in answers.add() }
+            if round % 3 == 1 {
+                Thread.sleep(forTimeInterval: Double(round) / 20000)
+            }
+        }
+        waitUntil(20) { answers.count == 40 }
+        XCTAssertEqual(answers.count, 40)
+    }
+
+    private static func request(_ method: String) -> BasicRPCRequest {
+        BasicRPCRequest(id: 1, jsonrpc: Web3.jsonrpc, method: method, params: [])
+    }
+
+    private func transferKey() throws -> EthereumPrivateKey {
+        try EthereumPrivateKey(Array(repeating: 0x42, count: 32))
+    }
+
+    private var transferScope: String {
+        get throws {
+            try PendingSendJournals.evmScope(chainId: "11155111", sender: transferKey().address.hex(eip55: false))
+        }
+    }
+
+    private func transferService(_ transport: Web3Provider) throws -> EthereumTransferService {
+        let key = try transferKey()
+        let provider = EthereumNodeProvider(
+            url: try XCTUnwrap(URL(string: "wss://node.test")), transport: transport, expectedChainId: nil
+        )
+        return EthereumTransferService(
+            ws: Web3(provider: provider).eth, privateKey: key, senderAddress: key.address.hex(eip55: false)
+        )
+    }
+
+    private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
     }
 
     // MARK: - Pool
@@ -663,5 +926,156 @@ private final class RefusingNodeFetching: EthereumNodeFetchingProtocol {
             throw URLError(.cannotConnectToHost)
         }
         return try EthereumNodeFetching().getNode(for: chain, url: url)
+    }
+}
+
+/// `Web3WebSocketProvider` when the socket write of a request fails: it answers with that error and then again with the
+/// request's timeout. Every other request goes to `node`.
+private final class FailedWriteSocket: Web3BidirectionalProvider {
+    private let node: Web3Provider
+    private let lock = NSLock()
+    private var methods: [String] = []
+    var failing: Set<String>
+
+    init(node: Web3Provider, failing: Set<String>) {
+        self.node = node
+        self.failing = failing
+    }
+
+    /// The methods whose write failed, in order.
+    var failed: [String] {
+        lock.withLock { methods }
+    }
+
+    func send<Params, Result>(request: RPCRequest<Params>, response: @escaping Web3ResponseCompletion<Result>) {
+        guard failing.contains(request.method) else {
+            node.send(request: request, response: response)
+            return
+        }
+        fail(request.method, response)
+    }
+
+    func subscribe<Params, Result>(
+        request: RPCRequest<Params>,
+        response: @escaping Web3ResponseCompletion<String>,
+        onEvent _: @escaping Web3ResponseCompletion<Result>
+    ) {
+        fail(request.method, response)
+    }
+
+    func unsubscribe(subscriptionId _: String, completion: @escaping (Bool) -> Void) {
+        completion(false)
+        completion(false)
+    }
+
+    private func fail<Result>(_ method: String, _ response: Web3ResponseCompletion<Result>) {
+        lock.withLock { methods.append(method) }
+        response(Web3Response(error: Web3Response<Result>.Error.requestFailed(nil)))
+        response(Web3Response(
+            error: Web3Response<Result>.Error.serverError(Web3WebSocketProvider.Error.timeoutError)
+        ))
+    }
+}
+
+private final class AnswerCounter {
+    private let lock = NSLock()
+    private var answers = 0
+
+    var count: Int {
+        lock.withLock { answers }
+    }
+
+    func add() {
+        lock.withLock { answers += 1 }
+    }
+}
+
+/// A WebSocket node on this machine, which answers each request with the frames `reply` returns.
+private final class LoopbackSocketNode {
+    struct Request {
+        let id: Int
+        let method: String
+
+        func answer(_ result: String) -> Frame { Frame(text: "{\"jsonrpc\":\"2.0\",\"id\":\(id),\"result\":\(result)}") }
+
+        func refusal(code: Int, message: String) -> Frame {
+            Frame(text: "{\"jsonrpc\":\"2.0\",\"id\":\(id),\"error\":{\"code\":\(code),\"message\":\"\(message)\"}}")
+        }
+    }
+
+    struct Frame {
+        let text: String
+
+        static func event(subscription: String, result: String) -> Frame {
+            Frame(text: "{\"jsonrpc\":\"2.0\",\"method\":\"eth_subscription\",\"params\":"
+                + "{\"subscription\":\"\(subscription)\",\"result\":\(result)}}")
+        }
+    }
+
+    let url: URL
+    private let listener: NWListener
+    private let queue: DispatchQueue
+    private let state = State()
+
+    /// Used on `queue` only.
+    private final class State {
+        var connections: [NWConnection] = []
+        var methods: [String] = []
+    }
+
+    init(test: XCTestCase, reply: @escaping (Request) -> [Frame]) throws {
+        let parameters = NWParameters.tcp
+        parameters.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0)
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let queue = DispatchQueue(label: "test.fearless.evm.socket")
+        listener = try NWListener(using: parameters)
+        self.queue = queue
+        let ready = test.expectation(description: "the local node listens")
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.fulfill() }
+        }
+        listener.newConnectionHandler = { [state] peer in
+            state.connections.append(peer)
+            peer.start(queue: queue)
+            Self.serve(peer, state: state, reply: reply)
+        }
+        listener.start(queue: queue)
+        test.wait(for: [ready], timeout: 10)
+        url = try XCTUnwrap(URL(string: "ws://127.0.0.1:\(XCTUnwrap(listener.port).rawValue)"))
+    }
+
+    /// The methods of the requests that arrived, in order.
+    var methods: [String] { queue.sync { state.methods } }
+
+    func closePeers() {
+        queue.sync {
+            state.connections.forEach { $0.forceCancel() }
+            state.connections = []
+        }
+    }
+
+    func close() {
+        queue.sync { listener.cancel() }
+        closePeers()
+    }
+
+    private static func serve(_ peer: NWConnection, state: State, reply: @escaping (Request) -> [Frame]) {
+        peer.receiveMessage { data, _, _, error in
+            guard error == nil else {
+                return
+            }
+            if let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let id = json["id"] as? Int, let method = json["method"] as? String {
+                state.methods.append(method)
+                for frame in reply(Request(id: id, method: method)) {
+                    peer.send(
+                        content: Data(frame.text.utf8),
+                        contentContext: .init(identifier: "text", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)]),
+                        completion: .idempotent
+                    )
+                }
+            }
+            serve(peer, state: state, reply: reply)
+        }
     }
 }

@@ -22,15 +22,15 @@ protocol NetworkInfoViewModelFactoryProtocol {
 }
 
 final class NetworkInfoViewModelFactory {
-    private var chainAsset: ChainAsset?
-    private var balanceViewModelFactory: BalanceViewModelFactoryProtocol?
+    private var cachedFactory: (asset: ChainAsset, factory: BalanceViewModelFactory)?
 
     private func getBalanceViewModelFactory(
         for chainAsset: ChainAsset,
         selectedMetaAccount: MetaAccountModel
     ) -> BalanceViewModelFactoryProtocol {
-        if let factory = balanceViewModelFactory, self.chainAsset == chainAsset {
-            return factory
+        if let cachedFactory, cachedFactory.asset == chainAsset,
+           cachedFactory.factory.isConfigured(for: selectedMetaAccount) {
+            return cachedFactory.factory
         }
 
         let factory = BalanceViewModelFactory(
@@ -38,8 +38,7 @@ final class NetworkInfoViewModelFactory {
             selectedMetaAccount: selectedMetaAccount
         )
 
-        self.chainAsset = chainAsset
-        balanceViewModelFactory = factory
+        cachedFactory = (chainAsset, factory)
 
         return factory
     }
@@ -139,7 +138,7 @@ final class NetworkInfoViewModelFactory {
 
         switch networkStakingInfo {
         case let .relaychain(_, relaychainInfo):
-            erasPerDay = UInt32(relaychainInfo.stakingDuration.era.intervalsInDay)
+            erasPerDay = UInt32(exactly: relaychainInfo.stakingDuration.era.intervalsInDay) ?? 0
         }
 
         let lockUpPeriod = networkStakingInfo.baseInfo.lockUpPeriod

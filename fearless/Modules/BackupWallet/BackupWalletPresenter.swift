@@ -204,9 +204,7 @@ final class BackupWalletPresenter {
             message: nil,
             actions: [retryAction],
             closeAction: nil,
-            dismissCompletion: { [weak self] in
-                self?.googleAuthorized = true
-            }
+            dismissCompletion: nil
         )
         router.present(
             viewModel: viewModel,
@@ -293,6 +291,10 @@ final class BackupWalletPresenter {
 // MARK: - BackupWalletViewOutput
 
 extension BackupWalletPresenter: BackupWalletViewOutput {
+    func didTapEncryptedBackup() {
+        WalletBackupNavigation.present(from: view, wallet: wallet)
+    }
+
     func viewDidAppear() {
         if backupIsCompleted {
             let text = R.string.localizable
@@ -327,7 +329,7 @@ extension BackupWalletPresenter: BackupWalletViewOutput {
             let exportOption = exportOptions[safe: indexPath.row] {
             let backupOptions = BackupWalletOptions(exportOptions: exportOption)
             startBackup(with: backupOptions)
-        } else {
+        } else if indexPath.row == exportOptions.count, backupAccounts != nil {
             startBackup(with: .backupGoogle)
         }
     }
@@ -368,7 +370,12 @@ extension BackupWalletPresenter: BackupWalletInteractorOutput {
             googleAuthorized = false
             backupAccounts = nil
             logger.error(failure.localizedDescription)
-            showGoogleIssueAlert()
+            if failure as? GoogleDrivePasskeyBackupError == .unavailableConfiguration {
+                // This build has no cloud provider. End loading and leave local export rows usable.
+                googleAuthorized = true
+            } else {
+                showGoogleIssueAlert()
+            }
         }
         provideViewModel()
     }
@@ -400,7 +407,10 @@ extension BackupWalletPresenter: BackupWalletInteractorOutput {
 // MARK: - Localizable
 
 extension BackupWalletPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard view != nil else { return }
+        provideViewModel()
+    }
 }
 
 // MARK: - BackupCreatePasswordModuleOutput

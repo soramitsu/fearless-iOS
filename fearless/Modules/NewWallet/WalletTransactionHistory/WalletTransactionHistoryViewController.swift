@@ -84,6 +84,7 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
         )
 
         rootView.retryButton.addTarget(self, action: #selector(retryHistoryClicked), for: .touchUpInside)
+        rootView.moreButton.addTarget(self, action: #selector(moreHistoryClicked), for: .touchUpInside)
         rootView.explorerButton.addTarget(self, action: #selector(viewHistoryOnExplorerClicked), for: .touchUpInside)
         rootView.tableView.delegate = self
         rootView.tableView.dataSource = self
@@ -103,6 +104,7 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
     func applyState(_: WalletTransactionHistoryViewState) {
         isShowingHistoryRecovery = false
         rootView.recoveryView.isHidden = true
+        rootView.moreButton.isHidden = true
         switch state {
         case .loading:
             rootView.tableView.isHidden = true
@@ -124,10 +126,24 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
         case .unsupported, .unavailable, .explorerOnly:
             rootView.tableView.isHidden = false
             rootView.filterButton.isHidden = true
+            rootView.separatorView.isHidden = true
             reloadContent()
         }
 
+        if case let .loaded(viewModel) = state, case let .manual(canViewExplorer) = viewModel.pagination {
+            isShowingHistoryRecovery = true
+            rootView.recoveryNotice = presenter.isBitcoinHistory ? .bitcoinExplorer : .explorerOnly
+            rootView.recoveryLabel.isHidden = !canViewExplorer
+            rootView.retryButton.isHidden = true
+            rootView.moreButton.isHidden = false
+            rootView.moreButton.isEnabled = true
+            rootView.explorerButton.isHidden = !canViewExplorer
+            rootView.recoveryView.isHidden = false
+        }
         updateLoadingAndEmptyState(animated: true)
+        if case .hidden = headerType, draggableState == .full {
+            updateHiddenTypeNavigationItem(for: .full, animated: false)
+        }
     }
 
     private func handle(changes: [WalletTransactionHistoryChange]) {
@@ -172,6 +188,15 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
         presenter.retryHistory()
     }
 
+    @objc private func moreHistoryClicked() {
+        guard case let .loaded(viewModel) = state, case .manual = viewModel.pagination,
+              rootView.moreButton.isEnabled else { return }
+        rootView.moreButton.isEnabled = false
+        if !presenter.loadNext() {
+            rootView.moreButton.isEnabled = true
+        }
+    }
+
     @objc private func viewHistoryOnExplorerClicked() {
         presenter.viewHistoryOnExplorer()
     }
@@ -184,11 +209,13 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
 extension WalletTransactionHistoryViewController: WalletTransactionHistoryViewProtocol {
     func didReceiveHistoryFailure(canViewExplorer: Bool) {
         isShowingHistoryRecovery = true
+        rootView.moreButton.isHidden = true
+        rootView.recoveryLabel.isHidden = false
         switch state {
         case .unsupported:
             rootView.recoveryNotice = .unsupported
         case .explorerOnly:
-            rootView.recoveryNotice = .explorerOnly
+            rootView.recoveryNotice = presenter.isBitcoinHistory ? .bitcoinExplorer : .explorerOnly
         default:
             rootView.recoveryNotice = .unavailable
         }
@@ -289,6 +316,8 @@ extension WalletTransactionHistoryViewController: UIScrollViewDelegate {
     }
 
     private func handleNextPageOnScroll(scrollView: UIScrollView) {
+        guard case let .loaded(viewModel) = state, case .automatic = viewModel.pagination else { return }
+
         var threshold = scrollView.contentSize.height
         threshold -= scrollView.bounds.height * Constants.multiplierToActivateNextLoading
 
@@ -321,8 +350,10 @@ extension WalletTransactionHistoryViewController: Draggable {
     }
 
     func set(dragableState: DraggableState, animated: Bool) {
-        let oldState = dragableState
+        let oldState = draggableState
         draggableState = dragableState
+        applyContentInsets(for: dragableState)
+        reloadEmptyState(animated: false)
 
         if animated {
             animate(
@@ -353,6 +384,7 @@ extension WalletTransactionHistoryViewController: Draggable {
 
         if draggableState == state {
             applyContentInsets(for: draggableState)
+            reloadEmptyState(animated: false)
             update(for: draggableState, progress: Constants.draggableProgressFinal, forcesLayoutUpdate: didSetupLayout)
         }
     }
@@ -560,14 +592,18 @@ extension WalletTransactionHistoryViewController: Draggable {
                     action: #selector(closeButtonClicked)
                 )
                 navigationItem.setLeftBarButton(closeBarItem, animated: true)
+            }
 
+            if case let .loaded(viewModel) = self.state, viewModel.filtering == .multiple {
                 let filterItem = UIBarButtonItem(
-                    image: R.image.iconClose(),
+                    image: R.image.iconFilter(),
                     style: .plain,
                     target: self,
                     action: #selector(filtersButtonClicked)
                 )
                 navigationItem.setRightBarButton(filterItem, animated: true)
+            } else {
+                navigationItem.rightBarButtonItem = nil
             }
         }
     }
@@ -623,7 +659,9 @@ extension WalletTransactionHistoryViewController: EmptyStateDataSource {
         }
 
         if case WalletTransactionHistoryViewState.explorerOnly = state {
-            return WalletTransactionHistoryViewLayout.explorerOnlyMessage(locale: selectedLocale)
+            return WalletTransactionHistoryViewLayout.explorerOnlyMessage(
+                locale: selectedLocale, bitcoin: presenter.isBitcoinHistory
+            )
         }
 
         return R.string.localizable.walletTransactionHistoryEmptyMessage(preferredLanguages: selectedLocale.rLanguages)
@@ -657,7 +695,7 @@ extension WalletTransactionHistoryViewController: EmptyStateViewOwnerProtocol {
 
     var displayInsetsForEmptyState: UIEdgeInsets {
         var insets = UIEdgeInsets.zero
-        insets.bottom = compactInsets.bottom
+        insets.bottom = draggableState == .compact ? compactInsets.bottom : fullInsets.bottom
         return insets
     }
 }

@@ -106,7 +106,12 @@ struct TonTransferFeeQuote: Equatable, Sendable {
               intent.recipientAddress == identity.recipient,
               intent.amountNanotons.description == identity.amountNanotons,
               intent.bounce == identity.bounce,
-              intent.messageBodyHashHex == (try identity.tonConnect.map { try $0.bindingHashHex() } ?? TonTransferTransactionBuilder.messageBodyHashHex(comment: identity.comment, jetton: identity.jetton, senderAddress: identity.sender)),
+              intent.messageBodyHashHex == (try identity.tonConnect.map { try $0.bindingHashHex() } ??
+                  TonTransferTransactionBuilder.messageBodyHashHex(
+                      comment: identity.comment,
+                      jetton: identity.jetton,
+                      senderAddress: identity.sender
+                  )),
               transactionRequest.sequenceNumber == walletState.sequenceNumber,
               transactionRequest.includeStateInit == !walletState.isInitialized,
               (try? TonSwift.Address.parse(unsignedMessage.walletAddress).toRaw()) == identity.sender,
@@ -119,7 +124,7 @@ struct TonTransferFeeQuote: Equatable, Sendable {
             throw TonTransferFeeQuoteError.invalidBinding
         }
 
-        let computedQuoteID = try TonTransferFeeQuoteBinding.quoteIDHex(
+        let computedQuoteID = try TonTransferFeeQuoteBinding.quoteIDHex(.init(
             version: version,
             templateCreatedAt: templateCreatedAt,
             issuedAt: issuedAt,
@@ -133,7 +138,7 @@ struct TonTransferFeeQuote: Equatable, Sendable {
             unsignedMessage: unsignedMessage,
             feeNanotons: feeNanotons,
             executionEffects: executionEffects
-        )
+        ))
         if let expectedQuoteIDHex,
            expectedQuoteIDHex != computedQuoteID {
             throw TonTransferFeeQuoteError.invalidBinding
@@ -192,23 +197,39 @@ struct TonTransferFeeQuote: Equatable, Sendable {
 }
 
 private enum TonTransferFeeQuoteBinding {
+    struct Binding {
+        let version: UInt8
+        let templateCreatedAt: UInt64
+        let issuedAt: UInt64
+        let expiresAt: UInt64
+        let endpointOrigin: String
+        let publicKey: Data
+        let identity: TonTransferIntentIdentity
+        let intent: TonEmulationIntent
+        let transactionRequest: TonTransferTransactionRequest
+        let walletState: TonWalletRemoteState
+        let unsignedMessage: TonUnsignedEmulationMessage
+        let feeNanotons: UInt64
+        let executionEffects: TonConnectExecutionEffects?
+    }
+
     private static let domain = Data("fearless.ton.fee-quote.v1\0".utf8)
 
-    static func quoteIDHex(
-        version: UInt8,
-        templateCreatedAt: UInt64,
-        issuedAt: UInt64,
-        expiresAt: UInt64,
-        endpointOrigin: String,
-        publicKey: Data,
-        identity: TonTransferIntentIdentity,
-        intent: TonEmulationIntent,
-        transactionRequest: TonTransferTransactionRequest,
-        walletState: TonWalletRemoteState,
-        unsignedMessage: TonUnsignedEmulationMessage,
-        feeNanotons: UInt64,
-        executionEffects: TonConnectExecutionEffects?
-    ) throws -> String {
+    static func quoteIDHex(_ context: Binding) throws -> String {
+        let version = context.version
+        let templateCreatedAt = context.templateCreatedAt
+        let issuedAt = context.issuedAt
+        let expiresAt = context.expiresAt
+        let endpointOrigin = context.endpointOrigin
+        let publicKey = context.publicKey
+        let identity = context.identity
+        let intent = context.intent
+        let transactionRequest = context.transactionRequest
+        let walletState = context.walletState
+        let unsignedMessage = context.unsignedMessage
+        let feeNanotons = context.feeNanotons
+        let executionEffects = context.executionEffects
+
         var payload = domain
         payload.append(version)
         append(Self.transportContractData, to: &payload)

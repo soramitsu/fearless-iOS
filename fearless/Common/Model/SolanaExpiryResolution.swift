@@ -56,7 +56,8 @@ extension SolanaRpcClientProtocol {
     /// Stored height and slot are not signed. Expiry instead requires the signed blockhash
     /// in a freshly read finalized block, followed by invalidity at a later finalized bank
     /// and a sufficiently current absent status. These are RPC assertions, not a consensus proof,
-    /// and this node's alone: the expiry names its one host.
+    /// and this node's alone: the expiry names its one host. A node that says the rest but can't
+    /// show the block, which nodes prune after hours to days, answers `.unprovable`.
     func resolveSignatureOnOneNode(
         _ signature: String,
         transaction: ParsedSolanaTransaction,
@@ -68,9 +69,10 @@ extension SolanaRpcClientProtocol {
         guard initial.status == nil, transaction.allowsRecentBlockhashExpiry else { return .pending }
 
         // A quote's bank slot is only a lookup hint; last_blockhash may belong elsewhere.
-        // Missing, pruned, skipped, or different blocks cannot justify deleting the record.
+        // A missing, pruned, skipped, or different block proves nothing.
+        let hint = blockhashContextSlot.flatMap { $0 >= 0 ? $0 : nil }
         var provenSlot: Int64?
-        if let hint = blockhashContextSlot, hint >= 0 {
+        if let hint {
             do {
                 if try await finalizedBlockhash(slot: hint, rpcURL: rpcURL) == transaction.recentBlockhash {
                     provenSlot = hint
@@ -78,19 +80,21 @@ extension SolanaRpcClientProtocol {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                return .pending
+                try Task.checkCancellation()
             }
         }
 
         let validity = try await blockhashValidity(
             transaction.recentBlockhash, minContextSlot: provenSlot, rpcURL: rpcURL
         )
-        guard !validity.isValid, let provenSlot, validity.context.slot > provenSlot else { return .pending }
+        // A bank from before the quote does not know the blockhash yet: it calls it invalid too.
+        guard !validity.isValid, hint.map({ validity.context.slot > $0 }) ?? true else { return .pending }
         let final = try await signatureStatusObservation(signature, rpcURL: rpcURL)
         if let status = final.status, status.isConfirmed { return .landed(status) }
         guard final.status == nil, let observedSlot = final.context?.slot,
               observedSlot >= validity.context.slot else { return .pending }
         try Task.checkCancellation()
+        guard provenSlot != nil else { return .unprovable }
         return .expired(provingHosts: [SolanaRpcEndpoints.expiryWitnessHost(for: rpcURL)])
     }
 }

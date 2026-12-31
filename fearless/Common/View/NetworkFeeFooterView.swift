@@ -6,6 +6,8 @@ final class NetworkFeeFooterView: UIView {
     private let contentStackView = UIFactory.default.createVerticalStackView(spacing: 8)
     private let tipView = NetworkFeeView()
 
+    private var durationViewModel: LocalizableResource<TitleWithSubtitleViewModel>?
+
     var networkFeeView: NetworkFeeView?
     var durationView: TitleValueView?
 
@@ -25,7 +27,7 @@ final class NetworkFeeFooterView: UIView {
 
     var actionTitle: LocalizableResource<String>? {
         didSet {
-            actionButton.imageWithTitleView?.title = actionTitle?.value(for: locale)
+            applyLocalization()
         }
     }
 
@@ -49,6 +51,7 @@ final class NetworkFeeFooterView: UIView {
     }
 
     func bindDuration(viewModel: LocalizableResource<TitleWithSubtitleViewModel>) {
+        durationViewModel = viewModel
         if durationView == nil {
             let durView = UIFactory.default.createTitleValueView()
             contentStackView.insertArranged(view: durView, before: actionButton)
@@ -57,8 +60,7 @@ final class NetworkFeeFooterView: UIView {
                 make.height.equalTo(UIConstants.actionHeight)
             }
         }
-        durationView?.titleLabel.text = viewModel.value(for: locale).title
-        durationView?.valueLabel.text = viewModel.value(for: locale).subtitle
+        applyLocalization()
     }
 
     @available(*, unavailable)
@@ -67,6 +69,10 @@ final class NetworkFeeFooterView: UIView {
     }
 
     private func applyLocalization() {
+        if let duration = durationViewModel?.value(for: locale) {
+            durationView?.titleLabel.text = duration.title
+            durationView?.valueLabel.text = duration.subtitle
+        }
         actionButton.imageWithTitleView?.title = actionTitle?.value(for: locale) ?? R.string.localizable
             .commonConfirm(preferredLanguages: locale.rLanguages)
         tipView.titleLabel.text = R.string.localizable.walletSendTipTitle(preferredLanguages: locale.rLanguages)

@@ -89,11 +89,12 @@ public struct AssetModel: Equatable, Codable, Hashable {
         isUtility = (try? container.decode(Bool?.self, forKey: .isUtility)) ?? false
         isNative = (try? container.decode(Bool?.self, forKey: .isNative)) ?? false
         staking = try? container.decode(RawStakingType.self, forKey: .staking)
-        purchaseProviders = try? container.decode(
-            [PurchaseProvider]?.self,
-            forKey: .purchaseProviders
-        )
-        type = try? container.decode(SubstrateAssetType?.self, forKey: .type)
+        // The list also names providers this build does not know, for example "coinbase". They are
+        // skipped one by one, so they never cost the asset the providers it does know.
+        let providerNames = try? container.decode([String]?.self, forKey: .purchaseProviders)
+        purchaseProviders = providerNames?.compactMap(PurchaseProvider.init(rawValue:))
+        let explicitType = try? container.decode(SubstrateAssetType?.self, forKey: .type)
+        type = explicitType ?? Self.publishedTonType(in: container)
         ethereumType = try? container.decode(EthereumAssetType?.self, forKey: .ethereumType)
 
         coingeckoPriceId = try? container.decode(String?.self, forKey: .priceId)
@@ -101,6 +102,21 @@ public struct AssetModel: Equatable, Codable, Hashable {
 
         price = nil
         fiatDayChange = nil
+    }
+
+    /// The published lists describe TON assets with `tonType` instead of `type`. A listed jetton gets
+    /// the type of the jettons that the app finds in a wallet itself.
+    private static func publishedTonType(
+        in container: KeyedDecodingContainer<CodingKeys>
+    ) -> SubstrateAssetType? {
+        switch try? container.decode(String.self, forKey: .tonType) {
+        case "normal":
+            return .normal
+        case "jetton":
+            return .xcm
+        default:
+            return nil
+        }
     }
 
     public func encode(to _: Encoder) throws {}
@@ -166,6 +182,7 @@ extension AssetModel {
         case staking
         case purchaseProviders
         case type
+        case tonType
         case ethereumType
         case priceProvider
         case precision

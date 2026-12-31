@@ -7,7 +7,7 @@ import SoraUI
 
 final class TokenLensViewControllerTests: XCTestCase {
     @MainActor
-    func testSingletonStaysFlatAndKeepsNetworkAndTrustLabel() throws {
+    func testSingletonStaysFlatAndShowsItsNetworkWithoutATrustLabel() throws {
         let (model, _) = try fixture(single: true)
         let output = TokenLensOutputSpy()
         let controller = ChainAssetListViewController(
@@ -32,7 +32,7 @@ final class TokenLensViewControllerTests: XCTestCase {
             pending += next.subviews
         }
         let member = try XCTUnwrap(model.tokenRows.first?.model.children.first)
-        XCTAssertTrue(labels.contains { $0.contains(member.networkName) && $0.contains("VERIFIED") })
+        XCTAssertTrue(labels.contains(member.networkName), "\(labels)")
         controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
         XCTAssertEqual(output.selectedAssets, [member.chainAsset.assetKey])
         XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), 1)
@@ -127,10 +127,17 @@ final class TokenLensViewControllerTests: XCTestCase {
             store.identifiers(walletId: try XCTUnwrap(model.walletId), kind: "token"),
             [model.tokenRows[0].model.id]
         )
-        controller.rootView.lensControl.selectedSegmentIndex = 1
-        controller.rootView.lensControl.sendActions(for: .valueChanged)
-        XCTAssertEqual(output.lenses, [.network])
-        XCTAssertEqual(store.lens(walletId: try XCTUnwrap(model.walletId)), .network)
+        // One list: a wallet that kept the network lens sees the one-time note, and closing it keeps tokens.
+        store.setLens(.network, walletId: try XCTUnwrap(model.walletId))
+        var noted = model
+        noted.showsDiscovery = true
+        controller.didReceive(viewModel: noted)
+        let discovery = controller.rootView.discoveryView
+        XCTAssertFalse(try XCTUnwrap(discovery.migrationCard.superview?.isHidden))
+        discovery.dismissButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(output.lenses, [.token])
+        XCTAssertEqual(store.lens(walletId: try XCTUnwrap(model.walletId)), .token)
+        XCTAssertTrue(try XCTUnwrap(discovery.migrationCard.superview?.isHidden))
         var other = model
         other.walletId = "other-wallet"
         controller.didReceive(viewModel: other)
@@ -683,7 +690,8 @@ final class TokenLensViewControllerTests: XCTestCase {
 
     @MainActor
     func testGeneratedDesignColorsExistInApplicationBundleForEveryAppearance() throws {
-        XCTAssertEqual(FWTokens.sourceSHA256, "18180aa767b87b8ac0bb767622e172328d95145817a1475a840905eec55b4315")
+        // design/fw.tokens.json after the Yatagarasu pink remap (brand kit tools/apply-tokens.mjs, 2026-11-10).
+        XCTAssertEqual(FWTokens.sourceSHA256, "8ca2b9ccf0134dbd3d2b230d36725b39cffe52c398e1b4ccfd4d5a88799453ac")
         let bundle = Bundle(for: ChainAssetListViewController.self)
         for style in [UIUserInterfaceStyle.light, .dark] {
             for contrast in [UIAccessibilityContrast.normal, .high] {
@@ -760,8 +768,10 @@ final class PortfolioListPresentationTests: XCTestCase {
                     let table = fixture.controller.rootView.tableView
                     await settle(fixture.window)
                     let prefix = "portfolio-list-\(language)-\(category.rawValue)-\(lens.rawValue)"
-                    assertLabelsFit(fixture.controller.rootView.lensControl)
-                    for label in labels(fixture.controller.rootView.lensControl) where isShown(label) {
+                    let chips = fixture.controller.rootView.discoveryView.chipsStack
+                    XCTAssertFalse(fixture.controller.rootView.discoveryView.isHidden)
+                    assertLabelsFit(chips)
+                    for label in labels(chips) where isShown(label) {
                         XCTAssertGreaterThanOrEqual(
                             label.font.pointSize + 0.5,
                             UIFont.fw(.labelM, compatibleWith: label.traitCollection).pointSize
@@ -792,11 +802,11 @@ final class PortfolioListPresentationTests: XCTestCase {
                             table
                                 .cellForRow(at: IndexPath(row: 1, section: 0)) as? ChainAccountBalanceTableCell
                         )
-                        assertAsset(child, language: language)
-                        let expected = try XCTUnwrap(
+                        let childAsset = try XCTUnwrap(
                             fixture.model.tokenRows.first?.model.children.first?.chainAsset
-                                .assetKey
                         )
+                        assertAsset(child, caption: childAsset.chain.name, language: language)
+                        let expected = childAsset.assetKey
                         fixture.controller.tableView(table, didSelectRowAt: IndexPath(row: 1, section: 0))
                         fixture.controller.swipeCellDidTap(on: .receive, with: IndexPath(row: 1, section: 0))
                         XCTAssertEqual(fixture.output.selectedAssets, [expected])
@@ -810,7 +820,9 @@ final class PortfolioListPresentationTests: XCTestCase {
                             table
                                 .cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell
                         )
-                        assertAsset(child, language: language)
+                        // The section header names the network, so the row names the token.
+                        let name = try XCTUnwrap(fixture.model.networkSections.first?.rows.first?.assetName)
+                        assertAsset(child, caption: name.uppercased(), language: language)
                         let count = fixture.controller.tableView(table, numberOfRowsInSection: 0)
                         XCTAssertTrue(header.accessibilityActivate())
                         await settle(fixture.window)
@@ -908,7 +920,8 @@ final class PortfolioListPresentationTests: XCTestCase {
             R.string.localizable.walletManageAssets(preferredLanguages: ["ru"])
         )
         let cell = try XCTUnwrap(table.cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
-        assertAsset(cell, language: "ru")
+        let name = try XCTUnwrap(sections.first?.rows.first?.assetName)
+        assertAsset(cell, caption: name.uppercased(), language: "ru")
         let amount = try XCTUnwrap(labels(cell.cloudView).first { $0.text == "1,250.40" })
         XCTAssertGreaterThan(amount.font.pointSize, originalSize)
         fixture.controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
@@ -939,28 +952,53 @@ final class PortfolioListPresentationTests: XCTestCase {
         }
     }
 
-    func testNativeLensButtonsHitTestingSelectionAndBoldText() async throws {
+    func testOnlyTokensTheAppFoundByItselfCarryATrustLabel() throws {
+        let cell = ChainAccountBalanceTableCell(style: .default, reuseIdentifier: nil)
+        let source = try XCTUnwrap(makeModel(language: "en", lens: .network).networkSections.first?.rows.first)
+        let network = source.chainAsset.chain.name
+        let captions: [(AssetMetadataTrust, String)] = [
+            (.verified, network),
+            (.unverified, "\(network) · DETECTED"),
+            (.missing, "\(network) · METADATA MISSING"),
+            (.verified, network)
+        ]
+        for (trust, caption) in captions {
+            cell.bind(to: offlineCell(source, language: "en", trust: trust), showsNetwork: true)
+            XCTAssertTrue(labels(cell.cloudView).contains { $0.text == caption }, "\(trust): \(caption)")
+            cell.prepareForReuse()
+        }
+        let named = offlineCell(source, language: "en", trust: .verified, assetName: "Example token")
+        cell.bind(to: named)
+        XCTAssertTrue(labels(cell.cloudView).contains { $0.text == "EXAMPLE TOKEN" })
+        cell.bind(to: offlineCell(source, language: "en", trust: .verified, assetName: .some(nil)))
+        XCTAssertTrue(labels(cell.cloudView).contains { $0.text == network }, "No name falls back to the network")
+    }
+
+    func testNetworkChipsHitTestingSelectionAndBoldText() async throws {
         guard FWAppearance.portfolioListRestyled else { return }
         let fixture = try makeFixture(language: "ru", category: .accessibilityExtraExtraExtraLarge, lens: .token)
         defer { close(fixture) }
         await settle(fixture.window)
-        let control = fixture.controller.rootView.lensControl
-        let original = try XCTUnwrap(control.segmentButtons.first?.titleLabel?.font)
-        for (index, button) in control.segmentButtons.enumerated() {
-            let center = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: fixture.window)
+        let discovery = fixture.controller.rootView.discoveryView
+        let chips = discovery.chipButtons
+        XCTAssertEqual(chips.map(\.chipId), fixture.model.networkChips.map(\.id) + ["more"])
+        XCTAssertTrue(chips.first?.accessibilityTraits.contains(.selected) == true, "All networks starts chosen")
+        let original = try XCTUnwrap(chips.first?.titleLabel.font)
+        for chip in chips {
+            discovery.chipsScrollView.scrollRectToVisible(chip.convert(chip.bounds, to: discovery.chipsScrollView), animated: false)
+            fixture.window.layoutIfNeeded()
+            let center = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: fixture.window)
             let hit = fixture.window.hitTest(center, with: nil)
-            XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
-            XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
-            button.sendActions(for: .touchUpInside)
-            XCTAssertEqual(control.selectedSegmentIndex, index)
-            XCTAssertTrue(button.accessibilityTraits.contains(.selected))
-            XCTAssertFalse(control.segmentButtons[1 - index].accessibilityTraits.contains(.selected))
+            XCTAssertTrue(hit === chip || hit?.isDescendant(of: chip) == true, chip.chipId)
+            XCTAssertGreaterThanOrEqual(chip.bounds.height, 44)
+            chip.sendActions(for: .touchUpInside)
         }
-        XCTAssertEqual(fixture.output.lenses, [.token, .network])
+        XCTAssertEqual(fixture.output.networks, fixture.model.networkChips.map(\.id))
+        XCTAssertEqual(fixture.output.moreNetworks, 1)
         if #available(iOS 17.0, *) {
             fixture.window.traitOverrides.legibilityWeight = .bold
             await settle(fixture.window)
-            let bold = try XCTUnwrap(control.segmentButtons.first?.titleLabel?.font)
+            let bold = try XCTUnwrap(discovery.chipButtons.first?.titleLabel.font)
             func weight(_ font: UIFont) -> CGFloat {
                 (
                     font.fontDescriptor
@@ -969,11 +1007,11 @@ final class PortfolioListPresentationTests: XCTestCase {
             }
             XCTAssertGreaterThan(weight(bold), weight(original))
             XCTAssertEqual(bold.pointSize, original.pointSize, accuracy: 0.5)
-            assertLabelsFit(control)
-            capture(fixture, name: "portfolio-list-ru-AX5-bold-native-lens")
+            assertLabelsFit(discovery.chipsStack)
+            capture(fixture, name: "portfolio-list-ru-AX5-bold-network-chips")
             fixture.window.traitOverrides.legibilityWeight = .regular
             await settle(fixture.window)
-            XCTAssertEqual(control.segmentButtons.first?.titleLabel?.font, original)
+            XCTAssertEqual(discovery.chipButtons.first?.titleLabel.font, original)
         }
     }
 
@@ -1080,20 +1118,15 @@ final class PortfolioListPresentationTests: XCTestCase {
                 let fixture = try makeFixture(language: language, category: category, lens: .network)
                 defer { close(fixture) }
                 await settle(fixture.window)
-                let lens = try XCTUnwrap(
-                    descendants(fixture.controller.rootView.lensControl)
-                        .compactMap { $0 as? UISegmentedControl }.first
-                )
+                XCTAssertTrue(descendants(fixture.controller.rootView.discoveryView)
+                    .compactMap { $0 as? UISegmentedControl }.isEmpty)
                 let row = try XCTUnwrap(
                     fixture.controller.rootView.tableView.cellForRow(at: IndexPath(row: 0, section: 0))
                         as? ChainAccountBalanceTableCell
                 )
                 let amount = try XCTUnwrap(labels(row).first { $0.text == "1,250.40" })
                 XCTAssertEqual(amount.lineBreakMode, .byCharWrapping)
-                XCTAssertEqual(lens.selectedSegmentIndex, 1)
-                lens.selectedSegmentIndex = 0
-                lens.sendActions(for: .valueChanged)
-                XCTAssertEqual(fixture.output.lenses, [.token])
+                XCTAssertFalse(fixture.controller.rootView.discoveryView.searchField.isHidden)
                 let expected = try XCTUnwrap(fixture.model.networkSections.first?.rows.first?.chainAsset.assetKey)
                 fixture.controller.tableView(
                     fixture.controller.rootView.tableView,
@@ -1373,6 +1406,8 @@ final class PortfolioListPresentationTests: XCTestCase {
         )
         model.walletId = wallet.metaId
         model.lens = lens
+        model.showsDiscovery = true
+        model.networkChips = raw.networkChips
         model.tokenChildCells = raw.tokenChildCells.mapValues { offlineCell($0, language: language) }
         model.tokenRows = raw.tokenRows.map { row in
             let m = row.model
@@ -1396,14 +1431,15 @@ final class PortfolioListPresentationTests: XCTestCase {
     private func offlineCell(
         _ row: ChainAccountBalanceCellViewModel,
         language: String,
-        trust: AssetMetadataTrust? = nil
+        trust: AssetMetadataTrust? = nil,
+        assetName: String?? = nil
     ) -> ChainAccountBalanceCellViewModel {
         ChainAccountBalanceCellViewModel(
             assetContainsChainAssets: row.assetContainsChainAssets,
             chainIconViewViewModel: .init(maxImagesCount: 0, chainImages: []),
             chainAsset: row.chainAsset,
             metadataTrust: trust.map { AssetMetadataTrustInfo(trust: $0, provenance: .indexer) } ?? row.metadataTrust,
-            assetName: row.assetName,
+            assetName: assetName ?? row.assetName,
             assetInfo: row.assetInfo,
             imageViewModel: nil,
             balanceString: .normal("1,250.40"),
@@ -1418,7 +1454,7 @@ final class PortfolioListPresentationTests: XCTestCase {
         )
     }
 
-    private func assertAsset(_ cell: ChainAccountBalanceTableCell, language: String) {
+    private func assertAsset(_ cell: ChainAccountBalanceTableCell, caption: String, language: String) {
         assertLabelsFit(cell.cloudView)
         if FWAppearance.portfolioListRestyled,
            let amount = labels(cell.cloudView).first(where: { $0.text == "1,250.40" }) {
@@ -1429,10 +1465,9 @@ final class PortfolioListPresentationTests: XCTestCase {
             )
             XCTAssertFalse(amount.font.fontName.contains("Sora"))
         }
-        let expectedTrust = text("portfolio.asset.verified", language).uppercased()
         XCTAssertTrue(
-            labels(cell.cloudView).contains { $0.text?.contains(expectedTrust) == true },
-            "Missing selected-locale trust label: \(language)"
+            labels(cell.cloudView).contains { $0.text == caption },
+            "A verified token carries no trust label: \(language)"
         )
         XCTAssertEqual(
             cell.leftMenuButtons.first { $0.type == .receive }?.currentTitle,
@@ -1514,7 +1549,13 @@ private final class PortfolioListOutput: ChainAssetListViewOutput {
     var assetActions: [(SwipableCellButtonType, AssetKey)] = []
     var manageCalls = 0
     var lenses: [PortfolioLens] = []
+    var searches: [String] = []
+    var networks: [String] = []
+    var moreNetworks = 0
     func didLoad(view _: ChainAssetListViewInput) {}
+    func didSearch(_ query: String, walletId _: String) { searches.append(query) }
+    func didSelectNetwork(_ identifier: String, walletId _: String) { networks.append(identifier) }
+    func didTapMoreNetworks(walletId _: String) { moreNetworks += 1 }
     func didSelectViewModel(_ viewModel: ChainAccountBalanceCellViewModel) {
         selectedAssets.append(viewModel.chainAsset.assetKey)
     }

@@ -187,10 +187,185 @@ final class BitcoinTransactionHistorySyncTests: XCTestCase {
         XCTAssertEqual(history.entries.count, 300)
         XCTAssertEqual(history.nextLastSeenTxid, transactions[299].txid)
     }
+}
 
+extension BitcoinTransactionHistorySyncTests {
+    func testConfirmedAndPendingAccountCursorsAreIndependentAndScopeBound() async throws {
+        let wrapped = "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"
+        let discovery = Self.discovery(wrapped)
+        let pending = Self.transaction(
+            txid: Self.txid1, fee: 100,
+            status: BitcoinEsploraTxStatus(confirmed: false, blockHash: nil, blockHeight: nil, blockTime: nil),
+            vin: [Self.input(Self.counterparty, 1_000)], vout: [Self.output(wrapped, 900)]
+        )
+        let mixedSpend = Self.transaction(
+            txid: Self.txid2, fee: 100,
+            status: BitcoinEsploraTxStatus(confirmed: true, blockHash: nil, blockHeight: 7, blockTime: 70),
+            vin: [Self.input(Self.mainnetAddress, 1_000), Self.input(wrapped, 2_000)],
+            vout: [Self.output(Self.mainnetAddress, 200), Self.output(Self.counterparty, 2_700)]
+        )
+        let previous = Self.transaction(
+            txid: Self.txid3, fee: 100,
+            status: BitcoinEsploraTxStatus(confirmed: true, blockHash: nil, blockHeight: 6, blockTime: 60),
+            vin: [Self.input(Self.counterparty, 1_100)], vout: [Self.output(wrapped, 1_000)]
+        )
+        let client = FakeBitcoinIndexerClient()
+        client.feed = { source, before in
+            if source == Self.mainnetAddress {
+                XCTAssertNil(before)
+                return [mixedSpend]
+            }
+            XCTAssertEqual(source, wrapped)
+            if let before {
+                XCTAssertEqual(before, Self.txid2, "Chain cursors never use unconfirmed IDs")
+                return [previous]
+            }
+            return [pending, mixedSpend, previous]
+        }
+        let sync = BitcoinTransactionHistorySync(client: client)
+        func page(_ cursor: String?, scope: String = "wallet1") async throws -> BitcoinTransactionHistoryPage {
+            try await sync.accountPage(
+                .init(
+                    address: Self.mainnetAddress, network: .mainnet, baseURL: nil,
+                    discovery: discovery, scope: scope
+                ),
+                cursor: cursor, limit: 1
+            )
+        }
+        let first = try await page(nil)
+        XCTAssertEqual(first.entries.map(\.txid), [Self.txid1])
+        XCTAssertEqual(first.entries.first?.amountSats, 900)
+        let cursor = try XCTUnwrap(first.nextLastSeenTxid)
+        XCTAssertFalse(cursor.contains(wrapped))
+        XCTAssertFalse(cursor.contains(Self.mainnetAddress))
+        do {
+            _ = try await page(cursor, scope: "wallet2")
+            XCTFail("A different wallet cannot inherit the cursor")
+        } catch {
+            XCTAssertEqual(error as? BitcoinTransactionHistoryError, .invalidCursor)
+            XCTAssertEqual(client.calls, 2)
+        }
+        let second = try await page(cursor)
+        XCTAssertEqual(second.entries.map(\.txid), [Self.txid2])
+        XCTAssertEqual(second.entries.first?.amountSats, 2_700)
+        XCTAssertEqual(second.entries.first?.feeSats, 100)
+        let last = try await page(XCTUnwrap(second.nextLastSeenTxid))
+        XCTAssertEqual(last.entries.map(\.txid), [Self.txid3])
+        XCTAssertNil(last.nextLastSeenTxid)
+        XCTAssertEqual(client.lastSeenTxids, [nil, nil, nil, nil, Self.txid2])
+    }
+
+    func testBoundedFullInternalPageAdvancesToExternalReceiptWithoutDoubleCountingChange() async throws {
+        let client = FakeBitcoinIndexerClient()
+        let sameBlock = BitcoinEsploraTxStatus(confirmed: true, blockHash: nil, blockHeight: 90, blockTime: 900)
+        let change = BitcoinTestWallet.recipient
+        let rows = (1...25).map { index in
+            Self.transaction(
+                txid: Self.txid(at: index), fee: 100, status: sameBlock,
+                vin: [Self.input(Self.mainnetAddress, 1_100)], vout: [Self.output(change, 1_000)]
+            )
+        }
+        let receipt = Self.transaction(
+            txid: Self.txid1, fee: 100, status: sameBlock,
+            vin: [Self.input(Self.counterparty, 2_100)], vout: [Self.output(change, 2_000)]
+        )
+        client.feed = { source, cursor in
+            if let cursor {
+                XCTAssertEqual(cursor, rows.last?.txid)
+                return source == change ? [receipt] : []
+            }
+            return rows
+        }
+        let sync = BitcoinTransactionHistorySync(client: client)
+        let first = try await sync.accountPage(
+            .init(
+                address: Self.mainnetAddress, network: .mainnet, baseURL: nil,
+                discovery: Self.discovery(change), scope: "scope"
+            ),
+            cursor: nil, limit: 100
+        )
+        XCTAssertTrue(first.entries.isEmpty)
+        XCTAssertEqual(client.calls, 2)
+        let next = try await sync.accountPage(
+            .init(
+                address: Self.mainnetAddress, network: .mainnet, baseURL: nil,
+                discovery: Self.discovery(change), scope: "scope"
+            ),
+            cursor: XCTUnwrap(first.nextLastSeenTxid), limit: 100
+        )
+        XCTAssertEqual(next.entries.map(\.txid), [Self.txid1])
+        XCTAssertEqual(next.entries.first?.amountSats, 2_000)
+        XCTAssertNil(next.nextLastSeenTxid)
+        XCTAssertEqual(client.calls, 4)
+    }
+
+    func testConflictingCopiesAndInvalidOwnershipNeverInventAccountTransfers() async throws {
+        let change = BitcoinTestWallet.recipient
+        let status = BitcoinEsploraTxStatus(confirmed: true, blockHash: nil, blockHeight: 9, blockTime: 90)
+        let receipt = Self.transaction(
+            txid: Self.txid1, fee: 100, status: status,
+            vin: [Self.input(Self.counterparty, 1_100)],
+            vout: [Self.output(change, 500), Self.output(Self.mainnetAddress, 500)]
+        )
+        let conflicting = Self.transaction(
+            txid: Self.txid1, fee: 100, status: status,
+            vin: [Self.input(Self.counterparty, 2_100)],
+            vout: [Self.output(change, 1_500), Self.output(Self.mainnetAddress, 500)]
+        )
+        let client = FakeBitcoinIndexerClient()
+        client.feed = { source, _ in source == change ? [receipt] : [conflicting] }
+        let sync = BitcoinTransactionHistorySync(client: client)
+        do {
+            _ = try await sync.accountPage(
+                .init(
+                    address: Self.mainnetAddress, network: .mainnet, baseURL: nil,
+                    discovery: Self.discovery(change), scope: "account"
+                ),
+                cursor: nil, limit: 20
+            )
+            XCTFail("Inconsistent copies of a transaction cannot define the same history row")
+        } catch {
+            XCTAssertEqual(error as? BitcoinTransactionHistoryError, .inconsistentPage)
+        }
+
+        let joint = Self.transaction(
+            txid: Self.txid2, fee: 100, status: status,
+            vin: [Self.input(Self.mainnetAddress, 1_000), Self.input(Self.counterparty, 2_000)],
+            vout: [Self.output(Self.counterparty, 2_900)]
+        )
+        let wrongFee = Self.transaction(
+            txid: Self.txid3, fee: Int64.max, status: status,
+            vin: [Self.input(Self.mainnetAddress, 1_000)], vout: [Self.output(Self.counterparty, 900)]
+        )
+        client.feed = { source, _ in source == change ? [receipt] : [joint, wrongFee, receipt] }
+        let safe = try await sync.accountPage(
+            .init(
+                address: Self.mainnetAddress, network: .mainnet, baseURL: nil,
+                discovery: Self.discovery(change), scope: "account"
+            ),
+            cursor: nil, limit: 20
+        )
+        XCTAssertEqual(safe.entries.map(\.amountSats), [1_000])
+        XCTAssertNil(safe.nextLastSeenTxid)
+    }
+
+    private static func discovery(_ address: String) -> BitcoinReceiveDiscoveryResult {
+        let item = BitcoinReceiveDiscoveredAddress(
+            address: address, index: 0, path: "", confirmedSats: 0,
+            mempoolSats: 0, totalSats: 0, txCount: 1, used: true
+        )
+        return BitcoinReceiveDiscoveryResult(
+            addresses: [item], gapLimit: 20, lastUsedIndex: 0, nextReceiveAddress: mainnetAddress,
+            nextReceiveIndex: 1, usedAddresses: [item]
+        )
+    }
+}
+
+extension BitcoinTransactionHistorySyncTests {
     private final class FakeBitcoinIndexerClient: BitcoinIndexerClientProtocol {
         private let transactionsResponse: [BitcoinEsploraTransaction]
         private let transactionProvider: ((String?) -> [BitcoinEsploraTransaction])?
+        var feed: ((String, String?) -> [BitcoinEsploraTransaction])?
         private(set) var calls = 0
         private(set) var lastAddress: String?
         private(set) var lastBaseURL: String?
@@ -234,7 +409,7 @@ final class BitcoinTransactionHistorySyncTests: XCTestCase {
             self.lastSeenTxid = lastSeenTxid
             lastSeenTxids.append(lastSeenTxid)
 
-            return transactionProvider?(lastSeenTxid) ?? transactionsResponse
+            return feed?(address, lastSeenTxid) ?? transactionProvider?(lastSeenTxid) ?? transactionsResponse
         }
 
         func feeEstimates(

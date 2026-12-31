@@ -262,6 +262,110 @@ final class IOSReceiveKeychainProjectionTests: XCTestCase {
         }
     }
 
+    func testCurrentAndLegacySubstrateRootsMustHoldTheSameKey() throws {
+        // Both roots share one Keychain item, so different keys cannot both be installed.
+        let tag = KeystoreTagV2.substrateSecretKeyTagForMetaId(destinationID)
+        for binding: UInt8 in [1, 2] {
+            var differing = wallet(slots: [
+                substrateRoot(secret: [0xA1]), legacySubstrate(secret: [0xB2]),
+                source("0000", role: 1, binding: binding, bytes: [0xA1])
+            ])
+            defer { differing.clearSecrets() }
+            let differingBytes = try Codec.encode(differing)
+            let differingRecord = journal(differingBytes, wallet: differing.wallets[0], keys: [(tag, Data([0xA1]))])
+            XCTAssertThrowsError(try Projection.project(semantic: differingBytes, journal: differingRecord)) { error in
+                XCTAssertEqual(error as? Projection.ProjectionError, .invalidSource)
+            }
+
+            var matching = wallet(slots: [
+                substrateRoot(secret: [0xA1]), legacySubstrate(secret: [0xA1]),
+                source("0000", role: 1, binding: binding, bytes: [0xA1])
+            ])
+            defer { matching.clearSecrets() }
+            let matchingBytes = try Codec.encode(matching)
+            let matchingRecord = journal(matchingBytes, wallet: matching.wallets[0], keys: [(tag, Data([0xA1]))])
+            var projected = try Projection.project(semantic: matchingBytes, journal: matchingRecord)
+            XCTAssertEqual(projected.map(\.tag), [tag])
+            for index in projected.indices { projected[index].clearSecret() }
+        }
+    }
+
+    func testChainAccountWithoutAnySigningSourceIsRefused() throws {
+        let accountID = Data(repeating: 0xAB, count: 20)
+        let rootTag = KeystoreTagV2.ethereumSecretKeyTagForMetaId(destinationID)
+        var snapshot = wallet(slots: [
+            evmRoot(), chain("chain-a", accountID: accountID),
+            source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2])
+        ])
+        defer { snapshot.clearSecrets() }
+        let encoded = try Codec.encode(snapshot)
+        let record = journal(encoded, wallet: snapshot.wallets[0], keys: [(rootTag, Data([0xA1, 0xB2]))])
+        XCTAssertThrowsError(try Projection.project(semantic: encoded, journal: record)) { error in
+            XCTAssertEqual(error as? Projection.ProjectionError, .missingRequiredKey)
+        }
+    }
+
+    func testDerivedNetworkChainAccountNeedsTheWalletPhrase() throws {
+        // Networks the app derives itself sign with the wallet phrase, not a scoped key.
+        let accountID = Data(repeating: 0xAB, count: 32)
+        let solana = chain(UniversalWalletRegistry.solanaMainnet.chainId, accountID: accountID)
+        let rootTag = KeystoreTagV2.ethereumSecretKeyTagForMetaId(destinationID)
+        let entropyTag = KeystoreTagV2.entropyTagForMetaId(destinationID)
+        var withoutPhrase = wallet(slots: [
+            evmRoot(), solana, source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2])
+        ])
+        defer { withoutPhrase.clearSecrets() }
+        let bare = try Codec.encode(withoutPhrase)
+        let bareRecord = journal(bare, wallet: withoutPhrase.wallets[0], keys: [(rootTag, Data([0xA1, 0xB2]))])
+        XCTAssertThrowsError(try Projection.project(semantic: bare, journal: bareRecord)) { error in
+            XCTAssertEqual(error as? Projection.ProjectionError, .missingRequiredKey)
+        }
+
+        var withPhrase = wallet(slots: [
+            evmRoot(), solana,
+            source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2]),
+            source("0001", role: 4, binding: 1, bytes: [0xC3])
+        ])
+        defer { withPhrase.clearSecrets() }
+        let encoded = try Codec.encode(withPhrase)
+        let record = journal(encoded, wallet: withPhrase.wallets[0], keys: [
+            (rootTag, Data([0xA1, 0xB2])), (entropyTag, Data([0xC3]))
+        ])
+        var projected = try Projection.project(semantic: encoded, journal: record)
+        XCTAssertEqual(projected.map(\.tag), [rootTag, entropyTag].sorted())
+        for index in projected.indices { projected[index].clearSecret() }
+    }
+
+    func testChainScopedTonKeyMustMatchItsChainAccount() throws {
+        let accountID = Data(repeating: 0xAB, count: 20)
+        let rootTag = KeystoreTagV2.ethereumSecretKeyTagForMetaId(destinationID)
+        let tonTag = KeystoreTagV2.tonSecretKeyTagForMetaId(destinationID, accountId: accountID)
+        var snapshot = wallet(slots: [
+            evmRoot(), chain("chain-a", accountID: accountID),
+            source("0000", role: 2, binding: 3, bytes: [0xA1, 0xB2]),
+            source("0001", role: 3, binding: 5, bytes: [0xEE], chainID: "chain-a", accountID: accountID)
+        ])
+        defer { snapshot.clearSecrets() }
+        var encoded = try Codec.encode(snapshot)
+        var record = journal(encoded, wallet: snapshot.wallets[0], keys: [
+            (rootTag, Data([0xA1, 0xB2])), (tonTag, Data([0xEE]))
+        ])
+        XCTAssertThrowsError(try Projection.project(semantic: encoded, journal: record)) { error in
+            XCTAssertEqual(error as? Projection.ProjectionError, .invalidSource)
+        }
+
+        snapshot.wallets[0].slots[3] = source(
+            "0001", role: 3, binding: 5, bytes: [0xF1], chainID: "chain-a", accountID: accountID
+        )
+        encoded = try Codec.encode(snapshot)
+        record = journal(encoded, wallet: snapshot.wallets[0], keys: [
+            (rootTag, Data([0xA1, 0xB2])), (tonTag, Data([0xF1]))
+        ])
+        var projected = try Projection.project(semantic: encoded, journal: record)
+        XCTAssertEqual(projected.first(where: { $0.tag == tonTag })?.value, Data([0xF1]))
+        for index in projected.indices { projected[index].clearSecret() }
+    }
+
     func testChainExportFieldsRequireMatchingScopedOriginalSources() throws {
         let accountID = Data(repeating: 0xAB, count: 20)
         let cases: [ExportSourceCase] = [
@@ -305,6 +409,22 @@ private extension IOSReceiveKeychainProjectionTests {
         Codec.Slot(role: Codec.Role.evmRoot, key: "", fields: [
             field(FieldID.publicKey, [1]), field(FieldID.privateKey, secret),
             field(FieldID.accountIDOrAddress, [2]), field(FieldID.sourceRecipe, [0])
+        ])
+    }
+
+    private func substrateRoot(secret: [UInt8]) -> Codec.Slot {
+        Codec.Slot(role: Codec.Role.substrateRoot, key: "", fields: [
+            field(FieldID.publicKey, [1]), field(FieldID.privateKey, secret),
+            field(FieldID.accountIDOrAddress, [2]), field(FieldID.cryptoType, [1]),
+            field(FieldID.sourceRecipe, [0])
+        ])
+    }
+
+    private func legacySubstrate(secret: [UInt8]) -> Codec.Slot {
+        Codec.Slot(role: Codec.Role.legacySubstrate, key: "", fields: [
+            field(FieldID.publicKey, [1]), field(FieldID.privateKey, secret),
+            field(FieldID.accountIDOrAddress, Array("5Legacy".utf8)), field(FieldID.cryptoType, [1]),
+            field(FieldID.sourceRecipe, [2])
         ])
     }
 

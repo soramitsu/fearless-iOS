@@ -27,17 +27,25 @@ extension AssetTransactionData {
 
         let status: AssetTransactionStatus = transfer.success == true ? .commited : .rejected
 
+        let rawFees = [transfer.feeAmount.flatMap { BigUInt(string: $0) }, transfer.signedData?.fee?.partialFee]
+        let fees: [AssetTransactionFee] = rawFees.compactMap { rawFee in
+            guard let rawFee, let amount = Decimal.fromSubstrateAmount(rawFee, precision: Int16(asset.precision)) else {
+                return nil
+            }
+            return AssetTransactionFee(identifier: asset.id, assetId: asset.id, amount: AmountDecimal(value: amount), context: nil)
+        }
+
         return AssetTransactionData(
             transactionId: transfer.identifier,
             status: status,
-            assetId: "",
+            assetId: asset.id,
             peerId: "",
             peerFirstName: nil,
             peerLastName: nil,
             peerName: peerAddress,
             details: "",
             amount: AmountDecimal(value: amount),
-            fees: [],
+            fees: fees,
             timestamp: timestamp,
             type: type.rawValue,
             reason: nil,
@@ -69,7 +77,7 @@ extension AssetTransactionData {
         return AssetTransactionData(
             transactionId: reward.identifier,
             status: .commited,
-            assetId: "",
+            assetId: asset.id,
             peerId: peerId,
             peerFirstName: reward.validator,
             peerLastName: nil,
@@ -108,7 +116,7 @@ extension AssetTransactionData {
         return AssetTransactionData(
             transactionId: bond.id,
             status: .commited,
-            assetId: "",
+            assetId: asset.id,
             peerId: peerId,
             peerFirstName: bond.accountId,
             peerLastName: nil,
@@ -147,7 +155,7 @@ extension AssetTransactionData {
         return AssetTransactionData(
             transactionId: slash.id,
             status: .commited,
-            assetId: "",
+            assetId: asset.id,
             peerId: peerId,
             peerFirstName: slash.accountId,
             peerLastName: nil,

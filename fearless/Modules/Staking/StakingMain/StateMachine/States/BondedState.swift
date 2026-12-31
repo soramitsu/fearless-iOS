@@ -53,7 +53,8 @@ final class BondedState: BaseStashNextState {
                 commonData: commonData,
                 stashItem: stashItem,
                 ledgerInfo: nil,
-                totalReward: totalReward
+                totalReward: totalReward,
+                payee: payee
             )
         }
 

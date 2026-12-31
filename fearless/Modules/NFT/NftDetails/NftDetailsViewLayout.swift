@@ -214,6 +214,7 @@ final class NftDetailsViewLayout: UIView {
         creatorView.isHidden = viewModel.creator == nil
         tokenIdView.isHidden = viewModel.tokenId == nil
         networkView.isHidden = viewModel.chain == nil
+        tokenTypeView.isHidden = viewModel.tokenType == nil
         priceView.isHidden = viewModel.priceString == nil
 
         navigationTitleLabel.text = viewModel.nftName
@@ -229,7 +230,8 @@ final class NftDetailsViewLayout: UIView {
         if let imageUrl = viewModel.nft.thumbnailURL {
             mediaView.bind(mediaURL: imageUrl, animating: true)
         } else {
-            mediaView.setGIFImage(name: "animatedIcon")
+            mediaView.contentMode = .scaleAspectFit
+            mediaView.image = R.image.fwCrestBadgeGlow()
         }
 
         switch viewModel.nftType {

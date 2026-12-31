@@ -66,7 +66,8 @@ for source, digest in hashes.items():
 if result.returncode:
     sys.exit(result.returncode)
 passed = re.findall(r"^Test Case (.+) passed \(", result.stdout, re.MULTILINE)
-if len(passed) != 37 or len(set(passed)) != 37 or re.search(r"^Test Case .+ (?:failed|skipped) \(", result.stdout, re.MULTILINE):
-    sys.exit('Expected exactly 37 distinct passing XCTest cases, no skips')
-print('PASS: 37 distinct cases; app-owned RPC and transport source hashes bound')
+expected = 71
+if len(passed) != expected or len(set(passed)) != expected or re.search(r"^Test Case .+ (?:failed|skipped) \(", result.stdout, re.MULTILINE):
+    sys.exit(f'Expected exactly {expected} distinct passing XCTest cases, no skips')
+print(f'PASS: {expected} distinct cases; app-owned RPC and transport source hashes bound')
 print('Contract evidence:', out)

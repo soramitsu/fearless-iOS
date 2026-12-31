@@ -70,7 +70,7 @@ final class StakingRebondConfirmationRelaychainViewModelState: StakingRebondConf
         stashItem?.controller
     }
 
-    var stateListener: StakingRebondConfirmationModelStateListener?
+    weak var stateListener: StakingRebondConfirmationModelStateListener?
 
     func setStateListener(_ stateListener: StakingRebondConfirmationModelStateListener?) {
         self.stateListener = stateListener
@@ -162,6 +162,8 @@ extension StakingRebondConfirmationRelaychainViewModelState: StakingRebondConfir
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             logger?.error("Did receive fee error: \(error)")
         }
     }
