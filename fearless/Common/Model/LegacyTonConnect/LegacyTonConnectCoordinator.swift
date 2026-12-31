@@ -42,6 +42,8 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
     /// The remote signing veto (`RemoteKillSwitch.tonDappSigning`): transactions and `ton_proof` sign-ins, as on
     /// Android. An absent key keeps signing on.
     private let isSigningEnabled: () -> Bool
+    /// The switch the Send screen obeys: without it, only a native TON account sends on the mainnet.
+    private let isMainnetSendingEnabled: () -> Bool
     /// How long a disconnect notice may take to reach the application's bridge before it is given up.
     private let disconnectNoticeNanoseconds: UInt64
     private let logger: LoggerProtocol
@@ -106,6 +108,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         },
         isEnabled: @escaping () -> Bool = { MultiChainFeaturePolicy.current.tonConnectEnabled },
         isSigningEnabled: @escaping () -> Bool = { MultiChainFeaturePolicy.current.tonDappSigningEnabled },
+        isMainnetSendingEnabled: @escaping () -> Bool = { TonProductionSendReleasePolicy.production.isEnabled },
         disconnectNoticeNanoseconds: UInt64 = 5_000_000_000,
         replyRetryNanoseconds: [UInt64] = [1, 2, 4, 8, 16].map { $0 * 1_000_000_000 },
         replyRetryWait: @escaping (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) },
@@ -134,6 +137,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         self.walletLoader = walletLoader
         self.isEnabled = isEnabled
         self.isSigningEnabled = isSigningEnabled
+        self.isMainnetSendingEnabled = isMainnetSendingEnabled
         self.disconnectNoticeNanoseconds = disconnectNoticeNanoseconds
         self.replyRetryNanoseconds = replyRetryNanoseconds
         self.replyRetryWait = replyRetryWait
@@ -305,7 +309,6 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             throw LegacyTonConnectError.invalidRequest
         }
         let wallet = try await walletLoader(walletId)
-        guard let account = wallet.legacyTonAccount else { throw LegacyTonConnectError.unavailableWallet }
         let existing = try await service.sessions(walletId: walletId).first {
             $0.connectionType == connectionType && LegacyTonConnectProtocol.origin($0.appUrl) == LegacyTonConnectProtocol.origin(appURL) &&
                 ($0.clientId.lowercased() == clientId.lowercased() || connectionType == "js")
@@ -330,6 +333,9 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
                 bridgeURL: connectionType == "http" ? try await store.bridgeURL(network: selectedNetwork) : session.appUrl,
                 network: selectedNetwork, lastEventId: nil
             )
+        }
+        guard let account = TonConnectAccount(wallet: wallet, network: context.network) else {
+            throw LegacyTonConnectError.unavailableWallet
         }
         let requestsProof = request.items.contains(where: { $0.name == "ton_proof" })
         // A sign-in proof is a signature: the signing veto refuses it before any prompt.
@@ -358,11 +364,17 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             )
             headline = "Application: \(appURL.absoluteString)\n\(warning)"
         }
-        let choice = existing == nil && approval == nil ? TonConnectNetworkChoice(network: context.network) : nil
+        // The prompt names one account, so the network is a choice only while both networks use that account.
+        let sharesAccount = [TonChainSelection.mainnetChainId, TonChainSelection.testnetChainId]
+            .allSatisfy { TonConnectAccount(wallet: wallet, network: $0) == account }
+        let choice = existing == nil && approval == nil && sharesAccount
+            ? TonConnectNetworkChoice(network: context.network) : nil
         let pinnedNetwork = context.network == "-3" ? "TON Testnet" : "TON Mainnet"
         let details = "\(headline)\nWallet: \(wallet.name)\nAccount: \(account.address)" +
             (choice == nil ? "\nNetwork: \(pinnedNetwork)" : "") +
-            (requestsProof ? "\nThe application also requests proof of wallet ownership." : "")
+            (requestsProof ? "\nThe application also requests proof of wallet ownership." : "") +
+            (canSend(from: account, network: TonChainSelection.mainnetChainId)
+                ? "" : "\nThis version cannot send from this account on TON Mainnet.")
         guard try await approve(title: "Connect TON wallet", details: details, networkChoice: choice) else {
             let declined = try JSONSerialization.data(withJSONObject: ["event": "connect_error", "id": UInt64(Date().timeIntervalSince1970), "payload": ["code": 300, "message": "Connection declined"]])
             if connectionType == "http" {
@@ -377,16 +389,16 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         }
         let network = context.network
         let current = try await walletLoader(walletId)
-        guard ready, current.legacyTonAccount == account else { throw LegacyTonConnectError.unavailableWallet }
+        guard ready, TonConnectAccount(wallet: current, network: network) == account else {
+            throw LegacyTonConnectError.unavailableWallet
+        }
         guard isEnabled() else { throw LegacyTonConnectError.disabled }
         guard !requestsProof || isSigningEnabled() else { throw LegacyTonConnectError.signingPaused }
         // An address-only connection shares public data: the spending key is read only to sign
         // the ownership proof the user just approved.
-        let privateKey = requestsProof
-            ? try account.signingCredentials(keystore: keystore, metaId: walletId).legacyNativePrivateKey
-            : nil
+        let privateKey = requestsProof ? try account.proofKey(for: current, walletId: walletId, keystore: keystore) : nil
         let response = try LegacyTonConnectProtocol.connectEvent(
-            account: account, privateKey: privateKey,
+            account: account.identity, privateKey: privateKey,
             network: network, request: request, manifest: manifest, timestamp: UInt64(Date().timeIntervalSince1970),
             vouchedBy: pageOrigin
         )
@@ -405,12 +417,14 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
     @MainActor
     func restoreJS(origin: URL) async throws -> Data {
         guard ready, let wallet = selectedWallet(),
-              let account = wallet.legacyTonAccount,
               let session = try await service.sessions(walletId: wallet.metaId).first(where: {
                   $0.connectionType == "js" && LegacyTonConnectProtocol.origin($0.appUrl) == LegacyTonConnectProtocol.origin(origin)
               }) else { throw LegacyTonConnectError.invalidSession }
         _ = try session.validated()
         let context = try await service.context(for: session, selectedNetwork: selectedNetwork)
+        guard let account = TonConnectAccount(wallet: wallet, network: context.network) else {
+            throw LegacyTonConnectError.invalidSession
+        }
         let request = LegacyTonConnectConnectRequest(manifestUrl: session.appUrl, items: [.init(name: "ton_addr", payload: nil)])
         // Released sessions accepted empty/long names and non-HTTPS icons.
         // This public reply uses only the validated origin; cosmetic metadata
@@ -418,7 +432,7 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         let manifest = LegacyTonConnectManifest(url: session.appUrl, name: "Connected application", iconUrl: nil)
         // Restoring a connection never creates a fresh ownership proof or signs a transaction.
         return try LegacyTonConnectProtocol.connectEvent(
-            account: account,
+            account: account.identity,
             privateKey: nil,
             network: context.network,
             request: request,
@@ -444,13 +458,23 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
         guard isSigningEnabled() else { throw LegacyTonConnectError.signingPaused }
         guard ready, let encoded = request.params.first else { throw LegacyTonConnectError.unavailableWallet }
         let wallet = try await walletLoader(session.walletId)
-        guard let account = wallet.legacyTonAccount else { throw LegacyTonConnectError.unavailableWallet }
-        let transfer = try transferRequest(parameters: Data(encoded.utf8), session: session, requestId: request.id, network: network, account: account)
+        guard let account = TonConnectAccount(wallet: wallet, network: network) else {
+            throw LegacyTonConnectError.unavailableWallet
+        }
+        // As on the Send screen, before anything is read, shown or signed.
+        guard canSend(from: account, network: network) else { throw LegacyTonConnectError.mainnetSendingUnavailable }
+        let transfer = try transferRequest(
+            parameters: Data(encoded.utf8), session: session, requestId: request.id, network: network,
+            account: account.identity
+        )
         let sender = try sendService(network: network)
         let quote = try await sender.quoteTonConnect(transfer)
         let descriptions = transfer.messages.enumerated().map { index, message in
             var details = "\(index + 1). To: \(message.recipientAddress)\nTON: \(Self.formatTon(message.amountNanotons))"
-            if let payload = message.payloadBocBase64 { details += "\nContract payload SHA-256: \(Self.digest(payload))" }
+            if let payload = message.payloadBocBase64 {
+                if let memo = TonMemo.text(inBody: payload) { details += "\nMemo: \(memo)" }
+                details += "\nContract payload SHA-256: \(Self.digest(payload))"
+            }
             if let stateInit = message.stateInitBocBase64 { details += "\nContract deployment SHA-256: \(Self.digest(stateInit))" }
             return details
         }.joined(separator: "\n\n")
@@ -460,20 +484,22 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
             return LegacyTonConnectRPCOutcome(response: try LegacyTonConnectProtocol.response(id: request.id, errorCode: 300, message: "Transaction declined"), messageHashHex: nil)
         }
         let current = try await walletLoader(session.walletId)
-        guard ready, current.legacyTonAccount == account,
+        guard ready, TonConnectAccount(wallet: current, network: network) == account,
               try await store.sessions().contains(session) else { throw LegacyTonConnectError.invalidSession }
         guard isEnabled() else { throw LegacyTonConnectError.disabled }
         guard isSigningEnabled() else { throw LegacyTonConnectError.signingPaused }
         let result: TonSentTransferTransaction
         do {
-            result = try await sender.sendTonConnect(transfer, feeQuote: quote, legacyAccount: account) { [keystore] in
-                try account.signingCredentials(keystore: keystore, metaId: session.walletId)
+            result = try await sender.sendTonConnect(
+                transfer, feeQuote: quote, legacyAccount: account.nativeAccount
+            ) { [keystore] in
+                try account.signingCredentials(for: current, walletId: session.walletId, keystore: keystore)
             }
         } catch let TonSendServiceError.priorIntentConfirmed(identity, messageHashHex) {
-            await tell(.priorSendSucceeded(hash: messageHashHex), about: identity, account: account, sender: sender)
+            await tell(.priorSendSucceeded(hash: messageHashHex), about: identity, account: account.identity, sender: sender)
             throw LegacyTonConnectError.earlierPaymentFirst
         } catch let TonSendServiceError.priorIntentUnverified(identity, messageHashHex) {
-            await tell(.priorSendUnverified(hash: messageHashHex), about: identity, account: account, sender: sender)
+            await tell(.priorSendUnverified(hash: messageHashHex), about: identity, account: account.identity, sender: sender)
             let isThisRequest = try TonTransferIntentIdentity(request: transfer.estimateRequest) == identity
             throw isThisRequest ? LegacyTonConnectError.unverifiedOutcome : .earlierPaymentFirst
         }
@@ -486,17 +512,23 @@ final class LegacyTonConnectCoordinator: NSObject, AuthorizationPresentable, Leg
     @MainActor
     func acknowledge(session: LegacyTonConnectSession, network: String, request: LegacyTonConnectRPCRequest, messageHashHex: String) async throws {
         guard let encoded = request.params.first,
-              let account = try await walletLoader(session.walletId).legacyTonAccount else { throw LegacyTonConnectError.unavailableWallet }
+              let account = try await TonConnectAccount(wallet: walletLoader(session.walletId), network: network) else {
+            throw LegacyTonConnectError.unavailableWallet
+        }
         // The journal validates the immutable request/hash; acknowledgement does not re-sign.
         let transfer = try transferRequest(
             parameters: Data(encoded.utf8),
             session: session,
             requestId: request.id,
             network: network,
-            account: account,
+            account: account.identity,
             allowExpired: true
         )
         try await sendService(network: network).acknowledgeTonConnect(request: transfer, messageHashHex: messageHashHex)
+    }
+
+    private func canSend(from account: TonConnectAccount, network: String) -> Bool {
+        account.isNative || network == TonChainSelection.testnetChainId || isMainnetSendingEnabled()
     }
 
     private func transferRequest(parameters: Data, session: LegacyTonConnectSession, requestId: String, network: String, account: LegacyTonAccount, allowExpired: Bool = false) throws -> TonConnectTransferRequest {

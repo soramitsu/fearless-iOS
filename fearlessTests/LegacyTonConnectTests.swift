@@ -3,9 +3,11 @@ import WebKit
 import CoreData
 import CryptoKit
 import Foundation
+import IrohaCrypto
 import RobinHood
 import SoraFoundation
 import SoraKeystore
+import struct SSFModels.ChainAccountModel
 import TonSwift
 import TweetNacl
 import SQLite3
@@ -5147,6 +5149,260 @@ final class LegacyTonConnectEarlierPaymentTests: XCTestCase {
         await fulfillment(of: [stopped], timeout: 10)
         XCTAssertNil(try held.recordedHash())
         XCTAssertEqual(held.server.signedHashes, [hash])
+        coordinator.throttle()
+    }
+}
+
+/// A wallet made from a recovery phrase uses TON Connect with the V4R2 account that the phrase derives.
+final class TonConnectPhraseWalletTests: XCTestCase {
+    /// A published BIP-39 test vector.
+    private static let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+
+    private let keys = TonConnectFixtureKeychain()
+    private var details: [String] = []
+    private var requestedNetworks: [TonTransferNetwork] = []
+
+    private func phraseWallet(storedPhrase: String = phrase) throws -> MetaAccountModel {
+        let account = try TonKeyDerivation.deriveAccount(mnemonic: Self.phrase)
+        let wallet = AccountGenerator.generateMetaAccount(with: [ChainAccountModel(
+            chainId: TonChainSelection.mainnetChainId, accountId: account.publicKey, publicKey: account.publicKey,
+            cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false
+        )])
+        XCTAssertNil(wallet.legacyTonAccount)
+        keys.values[KeystoreTagV2.entropyTagForMetaId(wallet.metaId)] = try IRMnemonicCreator()
+            .mnemonic(fromList: storedPhrase).entropy()
+        return wallet
+    }
+
+    @MainActor
+    private func coordinator(
+        _ wallet: MetaAccountModel, sessions: [LegacyTonConnectSession] = [], network: String = "-239",
+        keystore: KeystoreProtocol? = nil, server: TonHeldWallet? = nil, switchedOn: Bool? = nil
+    ) async -> LegacyTonConnectCoordinator {
+        let approval: (String, String) async throws -> Bool = { [unowned self] _, text in
+            details.append(text)
+            return true
+        }
+        let makeSendService: (TonTransferNetwork) throws -> TonSendService = { [unowned self] network in
+            requestedNetworks.append(network)
+            return try XCTUnwrap(server).service()
+        }
+        let coordinator: LegacyTonConnectCoordinator
+        if let switchedOn {
+            coordinator = LegacyTonConnectCoordinator(
+                store: TonConnectFakeSessionStore(values: sessions), transport: TonConnectFakeTransport(),
+                replies: .init(keystore: keys), keystore: keystore ?? keys, selectedWallet: { wallet },
+                networkSelection: { network }, approval: approval, walletLoader: { _ in wallet }, isEnabled: { true },
+                isMainnetSendingEnabled: { switchedOn }, makeSendService: makeSendService
+            )
+        } else {
+            coordinator = LegacyTonConnectCoordinator(
+                store: TonConnectFakeSessionStore(values: sessions), transport: TonConnectFakeTransport(),
+                replies: .init(keystore: keys), keystore: keystore ?? keys, selectedWallet: { wallet },
+                networkSelection: { network }, approval: approval, walletLoader: { _ in wallet }, isEnabled: { true },
+                makeSendService: makeSendService
+            )
+        }
+        await coordinator.activate()
+        return coordinator
+    }
+
+    private func connectRequest(proof: String? = nil) -> LegacyTonConnectConnectRequest {
+        .init(
+            manifestUrl: URL(string: "https://example.org/manifest.json")!,
+            items: [.init(name: "ton_addr", payload: nil)] + (proof.map { [.init(name: "ton_proof", payload: $0)] } ?? [])
+        )
+    }
+
+    private let manifest = LegacyTonConnectManifest(url: URL(string: "https://example.org/app")!, name: "Application", iconUrl: nil)
+
+    private func session(of wallet: MetaAccountModel) throws -> LegacyTonConnectSession {
+        try tonConnectTestSession(id: "phrase-session", walletId: wallet.metaId, host: "example.org")
+    }
+
+    private func payment(id: String, network: String, body: String? = nil) throws -> LegacyTonConnectRPCRequest {
+        var message = ["address": "0:" + String(repeating: "22", count: 32), "amount": "123"]
+        message["payload"] = body
+        let parameters: [String: Any] = [
+            "valid_until": UInt64(Date().timeIntervalSince1970) + 200, "network": network,
+            "messages": [message]
+        ]
+        let text = try String(decoding: JSONSerialization.data(withJSONObject: parameters), as: UTF8.self)
+        return try LegacyTonConnectRPCRequest.decode(
+            JSONSerialization.data(withJSONObject: ["id": id, "method": "sendTransaction", "params": [text]])
+        )
+    }
+
+    private func server(testnet: Bool = false) throws -> TonHeldWallet {
+        let held = try TonHeldWallet(start: UInt64(Date().timeIntervalSince1970))
+        if testnet {
+            held.server.reviewedSignedOperationOrigin = TonAPIClientFactory.canonicalTestnetOrigin.absoluteString
+        }
+        return held
+    }
+
+    private func items(_ response: Data) throws -> [[String: Any]] {
+        let event = try tonConnectEvent(response)
+        XCTAssertEqual(event["event"] as? String, "connect")
+        return try XCTUnwrap((event["payload"] as? [String: Any])?["items"] as? [[String: Any]])
+    }
+
+    @MainActor
+    func testConnectingSharesTheDerivedAccountAndReadsNoSecret() async throws {
+        let wallet = try phraseWallet()
+        let account = try TonKeyDerivation.deriveAccount(mnemonic: Self.phrase)
+        for network in ["-239", "-3"] {
+            let spy = TonConnectSecretReadSpy(keys)
+            let coordinator = await coordinator(wallet, network: network, keystore: spy)
+            let response = try await coordinator.connect(
+                walletId: wallet.metaId, clientId: "", request: connectRequest(), manifest: manifest, connectionType: "js"
+            )
+            let address = try XCTUnwrap(items(response).first)
+            XCTAssertEqual(address["address"] as? String, "0:" + account.accountHash.hexString())
+            XCTAssertEqual(address["network"] as? String, network)
+            XCTAssertEqual(address["publicKey"] as? String, account.publicKeyHex)
+            XCTAssertNotNil(address["walletStateInit"] as? String)
+            XCTAssertEqual(spy.reads, [], "An address is public")
+            coordinator.throttle()
+        }
+    }
+
+    @MainActor
+    func testTheProofIsSignedByTheDerivedKey() async throws {
+        let wallet = try phraseWallet()
+        let account = try TonKeyDerivation.deriveAccount(mnemonic: Self.phrase)
+        let coordinator = await coordinator(wallet)
+        let response = try await coordinator.connect(
+            walletId: wallet.metaId, clientId: "", request: connectRequest(proof: "challenge"), manifest: manifest,
+            connectionType: "js"
+        )
+        let proof = try XCTUnwrap(items(response).last?["proof"] as? [String: Any])
+        let digest = try LegacyTonConnectProtocol.proofDigest(
+            address: TonSwift.Address.parse(raw: "0:" + account.accountHash.hexString()), domain: "example.org",
+            payload: "challenge", timestamp: XCTUnwrap((proof["timestamp"] as? NSNumber)?.uint64Value)
+        )
+        let signature = try XCTUnwrap((proof["signature"] as? String).flatMap { Data(base64Encoded: $0) })
+        XCTAssertTrue(try Curve25519.Signing.PublicKey(rawRepresentation: account.publicKey).isValidSignature(signature, for: digest))
+        coordinator.throttle()
+    }
+
+    @MainActor
+    func testTheTestnetSendsWithTheDerivedAccount() async throws {
+        let wallet = try phraseWallet(), held = try server(testnet: true)
+        let session = try session(of: wallet)
+        let coordinator = await coordinator(wallet, sessions: [session], network: "-3", server: held)
+        let outcome = try await coordinator.process(session: session, network: "-3", request: payment(id: "1", network: "-3"))
+        XCTAssertEqual(outcome.messageHashHex, held.server.executed.first)
+        XCTAssertEqual(held.server.executed.count, 1)
+        XCTAssertEqual(requestedNetworks, [.testnet])
+        let result = try XCTUnwrap(tonConnectEvent(outcome.response)["result"] as? String)
+        let signed = try TonTransferTransactionBuilder.tonConnectBoc(result)
+        XCTAssertEqual(signed.hash.lowercased(), outcome.messageHashHex)
+        coordinator.throttle()
+    }
+
+    /// The Send screen's switch is off in this version, and a website does not get around it.
+    /// An exchange credits a deposit by its memo, so the prompt shows the memo itself and not only a hash.
+    @MainActor
+    func testThePromptShowsTheMemoOfAPayment() async throws {
+        let wallet = try phraseWallet(), session = try session(of: wallet), server = try server(testnet: true)
+        let coordinator = await coordinator(wallet, sessions: [session], server: server)
+        let body = try Builder().store(int: 0, bits: 32).writeSnakeData(Data("104577 \u{202E}語".utf8)).endCell()
+        _ = try await coordinator.process(session: session, network: "-3", request: payment(
+            id: "with-memo", network: "-3", body: body.toBoc().base64EncodedString()
+        ))
+        let shown = try XCTUnwrap(details.first)
+        XCTAssertTrue(shown.contains("\nMemo: 104577 \\u{202E}語\n"), shown)
+        XCTAssertTrue(shown.contains("Contract payload SHA-256: "))
+    }
+
+    @MainActor
+    func testTheMainnetObeysTheSwitchOfTheSendScreen() async throws {
+        let wallet = try phraseWallet()
+        let session = try session(of: wallet)
+        XCTAssertFalse(TonProductionSendReleasePolicy.production.isEnabled)
+        for switchedOn in [nil, false] {
+            let held = try server()
+            let coordinator = await coordinator(wallet, sessions: [session], server: held, switchedOn: switchedOn)
+            do {
+                _ = try await coordinator.process(session: session, network: "-239", request: payment(id: "1", network: "-239"))
+                XCTFail("Sent around the switch")
+            } catch LegacyTonConnectError.mainnetSendingUnavailable {}
+            XCTAssertEqual(requestedNetworks, [], "Refused before anything is read")
+            XCTAssertEqual(details, [], "and before anything is asked")
+            XCTAssertEqual(held.server.signedHashes, [])
+            coordinator.throttle()
+        }
+
+        let held = try server()
+        let coordinator = await coordinator(wallet, sessions: [session], server: held, switchedOn: true)
+        let outcome = try await coordinator.process(session: session, network: "-239", request: payment(id: "1", network: "-239"))
+        XCTAssertEqual([outcome.messageHashHex], held.server.executed)
+        XCTAssertEqual(requestedNetworks, [.mainnet])
+        coordinator.throttle()
+    }
+
+    @MainActor
+    func testThePromptSaysWhenThisVersionCannotSendFromTheAccount() async throws {
+        let note = "This version cannot send from this account on TON Mainnet."
+        let phrase = try phraseWallet(), native = try tonConnectNativeWallet(keys)
+        for (wallet, switchedOn, says) in [(phrase, false, true), (phrase, true, false), (native, false, false)] {
+            details = []
+            let coordinator = await coordinator(wallet, switchedOn: switchedOn)
+            _ = try await coordinator.connect(
+                walletId: wallet.metaId, clientId: "", request: connectRequest(), manifest: manifest, connectionType: "js"
+            )
+            XCTAssertEqual(details.count, 1)
+            XCTAssertEqual(details.first?.contains(note), says)
+            coordinator.throttle()
+        }
+    }
+
+    @MainActor
+    func testANativeAccountKeepsSendingWithTheSwitchOff() async throws {
+        let wallet = try LegacyNativeTonFixture.wallet(), held = try server()
+        let session = try tonConnectTestSession()
+        keys.values[KeystoreTagV2.tonSecretKeyTagForMetaId(session.walletId)] = try LegacyNativeTonFixture.privateKey()
+        let coordinator = await coordinator(wallet, sessions: [session], server: held, switchedOn: false)
+        let outcome = try await coordinator.process(session: session, network: "-239", request: payment(id: "1", network: "-239"))
+        XCTAssertEqual([outcome.messageHashHex], held.server.executed)
+        coordinator.throttle()
+    }
+
+    /// The phrase in the Keychain does not derive the account that the application knows.
+    @MainActor
+    func testAnotherPhraseSignsNothing() async throws {
+        let other = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        let wallet = try phraseWallet(storedPhrase: other), held = try server(testnet: true)
+        let session = try session(of: wallet)
+        let coordinator = await coordinator(wallet, sessions: [session], network: "-3", server: held)
+        do {
+            _ = try await coordinator.process(session: session, network: "-3", request: payment(id: "1", network: "-3"))
+            XCTFail("Signed with a key of another account")
+        } catch {
+            XCTAssertEqual(held.server.signedHashes, [])
+        }
+        do {
+            _ = try await coordinator.connect(
+                walletId: wallet.metaId, clientId: "", request: connectRequest(proof: "challenge"), manifest: manifest,
+                connectionType: "js"
+            )
+            XCTFail("Proved an account it does not hold the key of")
+        } catch {}
+        coordinator.throttle()
+    }
+
+    @MainActor
+    func testAWalletWithoutATonAccountIsNotOffered() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let coordinator = await coordinator(wallet)
+        do {
+            _ = try await coordinator.connect(
+                walletId: wallet.metaId, clientId: "", request: connectRequest(), manifest: manifest, connectionType: "js"
+            )
+            XCTFail("It has no TON account")
+        } catch LegacyTonConnectError.unavailableWallet {}
+        XCTAssertEqual(details, [])
         coordinator.throttle()
     }
 }

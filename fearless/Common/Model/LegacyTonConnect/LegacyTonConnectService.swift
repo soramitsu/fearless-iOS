@@ -220,7 +220,7 @@ actor LegacyTonConnectService {
             switch error {
             case .invalidRequest, .expiredRequest: code = 1
             // A remote veto answers once and for good, so the bridge does not redeliver it.
-            case .unsupportedRequest, .disabled, .signingPaused: code = 400
+            case .unsupportedRequest, .disabled, .signingPaused, .mainnetSendingUnavailable: code = 400
             // The user was told. The application may ask again with a new request, which is approved like any other.
             case .earlierPaymentFirst, .unverifiedOutcome: code = 0
             default: throw error

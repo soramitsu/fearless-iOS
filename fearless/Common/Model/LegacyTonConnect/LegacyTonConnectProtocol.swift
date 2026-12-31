@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SoraFoundation
+import SoraKeystore
 import TonSwift
 import TweetNacl
 
@@ -21,6 +22,8 @@ enum LegacyTonConnectError: LocalizedError {
     case earlierPaymentFirst
     /// This request was signed earlier, and nobody can say whether it went through.
     case unverifiedOutcome
+    /// This version sends on TON Mainnet only from a native TON account (`TonProductionSendReleasePolicy`).
+    case mainnetSendingUnavailable
     /// A sign-in proof was requested for a site that the host serving the manifest does not vouch for.
     case unverifiedApplication(claimedHost: String, sourceHost: String)
 
@@ -38,6 +41,8 @@ enum LegacyTonConnectError: LocalizedError {
             return "An earlier transaction from this account had to be checked first. Nothing was sent."
         case .unverifiedOutcome:
             return "This transaction may have gone through. Check the account before requesting it again."
+        case .mainnetSendingUnavailable:
+            return "This version of the wallet cannot send from this account on TON Mainnet. Nothing was sent."
         case .disabled:
             return R.string.localizable.tonconnectDisabled(preferredLanguages: LegacyTonConnectProtocol.languages)
         case .signingPaused:
@@ -71,6 +76,69 @@ enum LegacyTonConnectApplicationReply {
             return unverifiedApplication
         }
         return error.errorDescription ?? internalError
+    }
+}
+
+/// The TON account a wallet shows to applications and signs with: its native TON account, or the Wallet V4R2 account
+/// that its recovery phrase derives.
+struct TonConnectAccount: Equatable {
+    let identity: LegacyTonAccount
+    /// Kept from a release before 4.2, whose sending never depended on `TonProductionSendReleasePolicy`.
+    let isNative: Bool
+
+    var address: String {
+        identity.address
+    }
+
+    init?(wallet: MetaAccountModel, network: String) {
+        if let native = wallet.legacyTonAccount {
+            identity = native
+            isNative = true
+            return
+        }
+        guard let row = UniversalWalletSlot.ton.storedAccount(in: wallet) else { return nil }
+        if network == TonChainSelection.testnetChainId {
+            // A wallet holding another account for the testnet would show one account and sign with the other.
+            let request = UniversalWalletRegistry.tonTestnetChainModel.accountRequest()
+            guard wallet.fetch(for: request)?.publicKey == row.publicKey else { return nil }
+        }
+        guard let address = try? WalletV4R2(publicKey: row.publicKey).address(),
+              let serialized = try? JSONEncoder().encode(address),
+              let derived = try? LegacyTonAccount(
+                  serializedAddress: serialized, publicKey: row.publicKey, contractVersion: "v4R2"
+              ) else { return nil }
+        identity = derived
+        isNative = false
+    }
+
+    /// The account `TonSendService` must find to be a native one; nil for a derived account.
+    var nativeAccount: LegacyTonAccount? {
+        isNative ? identity : nil
+    }
+
+    /// - Parameter walletId: The id under which the session keeps its wallet; a native key is stored under it.
+    func signingCredentials(
+        for wallet: MetaAccountModel, walletId: String, keystore: KeystoreProtocol
+    ) throws -> TonSigningCredentials {
+        if isNative {
+            return try identity.signingCredentials(keystore: keystore, metaId: walletId)
+        }
+        // Only the secret that derives the stored account's own key is returned.
+        guard let secret = try KeychainUniversalWalletMnemonicProvider(keystore: keystore)
+            .secret(for: wallet, slot: .ton) else { throw TonSendServiceError.invalidAccount }
+        return TonSigningCredentials(mnemonic: secret.mnemonic, passphrase: secret.passphrase)
+    }
+
+    /// The 64-byte key that signs a proof of ownership.
+    func proofKey(for wallet: MetaAccountModel, walletId: String, keystore: KeystoreProtocol) throws -> Data {
+        let credentials = try signingCredentials(for: wallet, walletId: walletId, keystore: keystore)
+        if let native = credentials.legacyNativePrivateKey {
+            return try identity.validatedPrivateKey(native)
+        }
+        let derived = try TonKeyDerivation.deriveAccount(
+            mnemonic: credentials.mnemonic, passphrase: credentials.passphrase, derivationPath: credentials.derivationPath
+        )
+        return try identity.validatedPrivateKey(derived.privateKey + derived.publicKey)
     }
 }
 
