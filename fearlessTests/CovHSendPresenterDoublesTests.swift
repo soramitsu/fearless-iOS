@@ -66,7 +66,7 @@ final class CovHSendPresenterInteractorStub: SendInteractorInput {
         completionBlock(nil)
     }
 
-    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) { estimates.append(amount) }
+    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, memo _: String?, chainAsset _: ChainAsset) { estimates.append(amount) }
     func validate(address: String?, for _: ChainModel) -> AddressValidationResult {
         guard let address, !address.isEmpty else { return .invalid(address) }
         return .valid(address)
@@ -187,6 +187,7 @@ final class CovHSendViewSpy: UIViewController, SendViewInput {
     func didStopTipCalculation() { tipStops += 1 }
     func didReceive(viewModel: RecipientViewModel) { recipients.append(viewModel) }
     func didReceive(recipientAddress _: String) {}
+    func didReceive(memo _: String?) {}
     func didBlockUserInteractive(isUserInteractiveAmount: Bool) { blocked.append(isUserInteractiveAmount) }
     func setInputAccessoryView(visible _: Bool) {}
     func setHistoryButton(isVisible _: Bool) {}

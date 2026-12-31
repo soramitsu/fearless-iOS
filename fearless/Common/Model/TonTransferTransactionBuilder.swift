@@ -22,7 +22,8 @@ private struct TonExternalMessageEnvelope {
 enum TonTransferTransactionBuilder {
     static let minimumLifetimeSeconds: UInt64 = 30
     static let maximumLifetimeSeconds: UInt64 = 300
-    static let maximumCommentBytes = 256
+    /// What one cell holds after the four bytes that say it is text.
+    static let maximumCommentBytes = 123
     static let maximumAddressInputBytes = 128
     static let maximumAmountDigits = 37
 
@@ -337,9 +338,10 @@ enum TonTransferTransactionBuilder {
         }
 
         if let jetton = request.jetton {
-            guard request.amountNanotons == TonJettonTransferDetails.attachedNanotons,
-                  request.bounce, recipient.address.workchain == 0,
-                  recipient.address.toRaw() != jetton.masterAddress
+            guard [TonJettonTransferDetails.attachedNanotons, TonJettonTransferDetails.formerAttachedNanotons]
+                .contains(request.amountNanotons),
+                request.bounce, recipient.address.workchain == 0,
+                recipient.address.toRaw() != jetton.masterAddress
             else { throw TonTransferTransactionBuilderError.unsupportedAsset }
         }
         let amount = try parseAmount(request.amountNanotons)
@@ -514,7 +516,7 @@ extension TonTransferTransactionBuilder {
         }
     }
 
-    private static func validateComment(_ comment: String?) throws {
+    static func validateComment(_ comment: String?) throws {
         guard let comment else {
             return
         }

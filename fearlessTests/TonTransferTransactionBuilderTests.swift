@@ -603,8 +603,8 @@ final class TonSendServiceTests: XCTestCase {
             request: makeRequest(),
             quote: quote
         )
-        XCTAssertEqual(expired as? TonSendServiceError, .feeQuoteExpired)
-        XCTAssertTrue(expiredRemote.callOrder.isEmpty)
+        XCTAssertEqual(expired as? TonSendServiceError, .walletStateChangedSinceQuote)
+        XCTAssertEqual(expiredRemote.signedEmulationCount, 0, "Nothing is signed for a review that no longer holds")
 
         let driftRemote = FakeRemote()
         driftRemote.walletState = TonWalletRemoteState(sequenceNumber: 8, isInitialized: true)
@@ -618,9 +618,12 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertEqual(driftRemote.signedEmulationCount, 0)
         XCTAssertTrue(driftRemote.broadcastBocs.isEmpty)
 
+        // The rent of a few seconds is not a change of the fee (`TonLiveAnswerTests`); anything above it is.
         let feeDriftRemote = FakeRemote()
         feeDriftRemote.walletState = quote.walletState
-        feeDriftRemote.emulation = TonEmulationResult(accepted: true, totalFeeNanotons: 101)
+        feeDriftRemote.emulation = TonEmulationResult(
+            accepted: true, totalFeeNanotons: 100 + 100 / TonTransferFeeQuote.maximumFeeIncreaseDivisor + 1
+        )
         let feeDrift = await sendError(
             quotedService: makeService(remote: feeDriftRemote),
             request: makeRequest(),
@@ -630,6 +633,55 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertEqual(feeDriftRemote.signedEmulationCount, 1)
         XCTAssertTrue(feeDriftRemote.broadcastBocs.isEmpty)
         XCTAssertEqual(feeDriftRemote.reconciledBocs.count, 3)
+    }
+
+    /// Comparing a memo and unlocking the wallet often takes longer than a quote lives. The very payment that was reviewed
+    /// still goes out, and nothing else does.
+    func testALongReviewSendsTheReviewedPaymentAndNoOther() async throws {
+        let state = TonWalletRemoteState(sequenceNumber: 7, isInitialized: true)
+        let quoteRemote = FakeRemote()
+        quoteRemote.walletState = state
+        quoteRemote.emulation = TonEmulationResult(accepted: true, totalFeeNanotons: 389_164)
+        let quote = try await makeService(remote: quoteRemote).quote(makeEstimateRequest())
+        func service(_ remote: FakeRemote) -> TonSendService {
+            TonSendService(remote: remote, pendingCoordinator: TonPendingIntentCoordinator(), clock: { Self.now + 600 })
+        }
+
+        let remote = FakeRemote()
+        remote.walletState = state
+        remote.emulation = TonEmulationResult(accepted: true, totalFeeNanotons: 389_164 + 3891)
+        let sent = try await service(remote).send(makeRequest(), feeQuote: quote)
+        XCTAssertEqual(remote.unsignedEmulationCount, 1, "The payment was quoted again")
+        XCTAssertEqual(remote.broadcastBocs.count, 1)
+        let message = try TonTransferTransactionBuilder.inspectSignedMessage(XCTUnwrap(Data(base64Encoded: remote.broadcastBocs[0])))
+        XCTAssertEqual(message.amountNanotons, "100000000")
+        XCTAssertEqual(message.messageBodyHashHex, quote.intent.messageBodyHashHex)
+        XCTAssertEqual(try sent.prepared.signedMessage.sequenceNumber, 7)
+
+        let dearer = FakeRemote()
+        dearer.walletState = state
+        dearer.emulation = TonEmulationResult(accepted: true, totalFeeNanotons: 389_164 + 3892)
+        let raised = await sendError(quotedService: service(dearer), request: makeRequest(), quote: quote)
+        XCTAssertEqual(
+            raised as? TonSendServiceError, .feeChangedAfterConfirmation(quoted: 389_164, signedEmulation: 393_056)
+        )
+
+        let moved = FakeRemote()
+        moved.walletState = TonWalletRemoteState(sequenceNumber: 8, isInitialized: true)
+        let another = await sendError(quotedService: service(moved), request: makeRequest(), quote: quote)
+        XCTAssertEqual(another as? TonSendServiceError, .walletStateChangedSinceQuote)
+
+        let changed = FakeRemote()
+        changed.walletState = state
+        for request in [makeRequest(amountNanotons: "100000001"), makeRequest(comment: "Another memo")] {
+            let error = await sendError(quotedService: service(changed), request: request, quote: quote)
+            XCTAssertEqual(error as? TonSendServiceError, .feeQuoteMismatch)
+        }
+        XCTAssertTrue(changed.callOrder.isEmpty)
+        for remote in [dearer, moved, changed] {
+            XCTAssertEqual(remote.signedEmulationCount, 0)
+            XCTAssertTrue(remote.broadcastBocs.isEmpty)
+        }
     }
 
     func testProcessRestartLoadsJournalAndReconcilesBeforeAnyRebroadcast() async throws {
@@ -957,6 +1009,23 @@ final class TonSendServiceTests: XCTestCase {
         XCTAssertTrue(remote.callOrder.isEmpty)
         XCTAssertTrue(remote.emulatedBocs.isEmpty)
         XCTAssertTrue(remote.broadcastBocs.isEmpty)
+    }
+
+    func testARecipientThatNeedsAMemoGetsThePaymentThatHasOne() async throws {
+        let remote = FakeRemote()
+        remote.memoRequired = true
+        let service = makeService(remote: remote)
+        do {
+            _ = try await service.quote(makeEstimateRequest())
+            XCTFail("Without its memo an exchange can't credit the payment")
+        } catch {
+            XCTAssertEqual(error as? TonSendServiceError, .recipientMemoRequired)
+        }
+        remote.walletState = TonWalletRemoteState(sequenceNumber: 7, isInitialized: true)
+        remote.emulation = TonEmulationResult(accepted: true, totalFeeNanotons: 100)
+        let quote = try await service.quote(makeEstimateRequest(comment: "104577"))
+        XCTAssertEqual(quote.identity.comment, "104577")
+        XCTAssertEqual(quote.intent.messageBodyHashHex, try TonTransferTransactionBuilder.messageBodyHashHex(comment: "104577"))
     }
 
     func testUnsupportedJettonAndMismatchedTestnetEndpointFailBeforeAnyRemoteCall() async {
@@ -1645,7 +1714,7 @@ final class TonSendServiceTests: XCTestCase {
 
         XCTAssertEqual(
             result,
-            TonEmulationResult(accepted: true, totalFeeNanotons: 123_456)
+            TonEmulationResult(accepted: true, totalFeeNanotons: 123_457)
         )
     }
 
@@ -1879,7 +1948,7 @@ final class TonSendServiceTests: XCTestCase {
 
         XCTAssertEqual(
             result,
-            TonEmulationResult(accepted: true, totalFeeNanotons: 123_456_789)
+            TonEmulationResult(accepted: true, totalFeeNanotons: 123_456_790)
         )
     }
 
@@ -1890,7 +1959,7 @@ final class TonSendServiceTests: XCTestCase {
 
         XCTAssertEqual(
             result,
-            TonEmulationResult(accepted: true, totalFeeNanotons: 123_456)
+            TonEmulationResult(accepted: true, totalFeeNanotons: 123_457)
         )
     }
 
@@ -1907,7 +1976,7 @@ final class TonSendServiceTests: XCTestCase {
             let result = try await emulateTonAPIFixture(fixtureData: fixture)
 
             XCTAssertFalse(result.accepted)
-            XCTAssertEqual(result.totalFeeNanotons, 123_456)
+            XCTAssertEqual(result.totalFeeNanotons, 123_457)
         }
     }
 
@@ -1929,7 +1998,7 @@ final class TonSendServiceTests: XCTestCase {
             let result = try await emulateTonAPIFixture(fixtureData: fixture)
 
             XCTAssertFalse(result.accepted)
-            XCTAssertEqual(result.totalFeeNanotons, 123_456)
+            XCTAssertEqual(result.totalFeeNanotons, 123_457)
         }
     }
 
@@ -2126,6 +2195,7 @@ final class TonSendServiceTests: XCTestCase {
         includeActionPhase: Bool = true,
         skippedActionCount: Int32 = 0,
         computePhaseSkipped: Bool = false,
+        // The message in the fixture has a forward fee of one nanoton, which the sender pays as well.
         totalFeeNanotons: Int64 = 123_456,
         includeTraceChildren: Bool = true,
         traceHasChild: Bool = false,

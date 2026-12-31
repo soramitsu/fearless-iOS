@@ -306,7 +306,9 @@ final class SendDepencyContainer: SendDependencyPreparing {
             guard network == .testnet || tonSendReleasePolicy.isEnabled || wallet.legacyTonAccount != nil else {
                 throw UniversalWalletSendRoutingError.tonProductionSendDisabled
             }
-            guard TonTransferService.supportsAsset(chainAsset, allowLegacyJettons: wallet.legacyTonAccount != nil) else {
+            guard TonTransferService.supportsAsset(
+                chainAsset, allowJettons: wallet.legacyTonAccount != nil || tonSendReleasePolicy.isEnabled
+            ) else {
                 throw UniversalWalletSendRoutingError.unsupported(
                     chainId: "\(chainAsset.chain.chainId)/\(chainAsset.asset.id)"
                 )
@@ -332,7 +334,8 @@ final class SendDepencyContainer: SendDependencyPreparing {
                         chain: chainAsset.chain,
                         remote: remote,
                         mnemonicProvider: tonMnemonicProvider,
-                        pendingCoordinator: tonPendingCoordinator
+                        pendingCoordinator: tonPendingCoordinator,
+                        releasePolicy: tonSendReleasePolicy
                     )
                 }
             #endif
@@ -341,7 +344,8 @@ final class SendDepencyContainer: SendDependencyPreparing {
                 wallet: wallet,
                 chain: chainAsset.chain,
                 remote: remote,
-                mnemonicProvider: tonMnemonicProvider
+                mnemonicProvider: tonMnemonicProvider,
+                releasePolicy: tonSendReleasePolicy
             )
         }
 

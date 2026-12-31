@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUDIT="$ROOT_DIR/scripts/audit-ton-production-send-readiness.sh"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ton-send-readiness-test.XXXXXX")"
 CASES=0
-EXPECTED_CASES=90
+EXPECTED_CASES=107
 
 cleanup() {
   rm -rf "$TMP_DIR"
@@ -44,6 +44,8 @@ make_fixture() {
   cp "$ROOT_DIR/fearless/Common/Model/TonSendService.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearless/Common/Model/TonAPIRemoteClient.swift" "$fixture/fearless/Common/Model/"
   cp "$ROOT_DIR/fearless/Common/Model/TonKeyDerivation.swift" "$fixture/fearless/Common/Model/"
+  cp "$ROOT_DIR/fearless/Common/Model/TonTransferFeeQuote.swift" "$fixture/fearless/Common/Model/"
+  [[ ! -d "$ROOT_DIR/docs/evidence" ]] || cp -R "$ROOT_DIR/docs/evidence" "$fixture/docs/"
   cp "$ROOT_DIR/scripts/ci/run-pr.sh" "$fixture/scripts/ci/"
   cp "$ROOT_DIR/.github/workflows/codecov.yml" "$fixture/.github/workflows/"
 }
@@ -194,6 +196,60 @@ expect_failure_with_digest() {
   echo "[ton-send-readiness-test] rejected $label"
 }
 
+HASH="$(printf 'ab%.0s' {1..32})"
+STAGES="unsigned-emulation signed-emulation broadcast on-chain-reconciliation exact-fee-verification recipient-credit-verification"
+
+# Writes an evidence file and names it in the manifest, as a real record would.
+record_evidence() {
+  local fixture="$1" section="$2" file="$3" text="$4"
+  local manifest="$fixture/config/ton-production-send-readiness.json"
+  mkdir -p "$fixture/docs/evidence"
+  printf '%s\n' "$text" > "$fixture/docs/evidence/$file"
+  set_json "$manifest" "$section.evidence" \
+    "{\"path\":\"docs/evidence/$file\",\"sha256\":\"$(sha256_file "$fixture/docs/evidence/$file")\",\"recordedAt\":\"2026-12-31\"}"
+  set_json "$manifest" "$section.criterionSatisfied" true
+}
+
+clear_evidence() {
+  local manifest="$1/config/ton-production-send-readiness.json" section
+  for section in feeEvidence expiredIntentRecoveryEvidence; do
+    set_json "$manifest" "$section.evidence" null
+    set_json "$manifest" "$section.criterionSatisfied" false
+  done
+  set_json "$manifest" missingEvidence \
+    '["wallet-v4r2-fee-parity","endpoint-credential-attestation","funded-mainnet-transfer","expired-message-recovery"]'
+}
+
+record_everything() {
+  local manifest="$1/config/ton-production-send-readiness.json"
+  record_evidence "$1" feeEvidence parity.md "fees"
+  record_evidence "$1" endpointCredentialEvidence key.md "release-provisioning registry-origin exposure-review"
+  record_evidence "$1" fundedMainnetEvidence transfer.md "$STAGES $HASH"
+  record_evidence "$1" expiredIntentRecoveryEvidence recovery.md "recovery"
+  set_json "$manifest" fundedMainnetEvidence.transactionHash "\"$HASH\""
+  set_json "$manifest" missingEvidence '[]'
+  set_json "$manifest" releaseEvidenceBundle '{"reviewers":["A. Reviewer"],"reviewedAt":"2026-12-31","allCriteriaSatisfied":true}'
+}
+
+enable_switch() {
+  local manifest="$1/config/ton-production-send-readiness.json"
+  set_json "$manifest" status '"ready"'
+  set_json "$manifest" releaseEnabled true
+  set_json "$manifest" runtimeGuard.productionInitializer '"isEnabled: true"'
+  perl -0pi -e 's/static let production = TonProductionSendReleasePolicy\(isEnabled: false\)/static let production = TonProductionSendReleasePolicy(isEnabled: true)/' \
+    "$1/fearless/Modules/Send/SendDependencyContainer.swift"
+  perl -0pi -e 's/Status: \*\*BLOCKED \/ fail closed\*\*\./Status: **READY**./' "$1/docs/ton-production-send-readiness.md"
+}
+
+accept() {
+  local label="$1" fixture="$2"
+  TON_SEND_AUDIT_ROOT="$fixture" \
+  TON_SEND_AUDIT_EXPECTED_MANIFEST_SHA256="$(sha256_file "$fixture/config/ton-production-send-readiness.json")" \
+    bash "$AUDIT" >/dev/null || fail "$label was rejected"
+  CASES=$((CASES + 1))
+  echo "[ton-send-readiness-test] accepted $label"
+}
+
 baseline="$(new_fixture baseline)"
 TON_SEND_AUDIT_ROOT="$baseline" bash "$AUDIT" >/dev/null ||
   fail "valid blocked baseline was rejected"
@@ -210,23 +266,11 @@ expect_failure "ready status claim" "$fixture" "status must remain blocked"
 
 fixture="$(new_fixture runtime-initializer-enabled)"
 set_json "$fixture/config/ton-production-send-readiness.json" runtimeGuard.productionInitializer '"isEnabled: true"'
-expect_failure "enabled manifest runtime initializer" "$fixture" "production initializer must remain disabled"
+expect_failure "enabled manifest runtime initializer" "$fixture" "production initializer must follow releaseEnabled"
 
 fixture="$(new_fixture runtime-override)"
 set_json "$fixture/config/ton-production-send-readiness.json" runtimeGuard.runtimeOverrideAllowed true
 expect_failure "runtime override claim" "$fixture" "runtime override must remain forbidden"
-
-fixture="$(new_fixture parity-claim)"
-set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.tonApiParityEvidence '"fixture-only"'
-expect_failure "unreviewed fee-parity claim" "$fixture" "independent TonAPI fee parity evidence must remain missing until review"
-
-fixture="$(new_fixture replacement-claim)"
-set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.reviewedAttestedReplacement '"local-tvm"'
-expect_failure "unattested local replacement claim" "$fixture" "a local replacement must not be claimed without reviewed attestation"
-
-fixture="$(new_fixture fee-criterion)"
-set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.criterionSatisfied true
-expect_failure "fee criterion claim" "$fixture" "fee evidence criterion must remain unsatisfied"
 
 fixture="$(new_fixture unsigned-endpoint)"
 set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.unsignedEndpoint '"/v2/wallet/emulate"'
@@ -244,73 +288,149 @@ fixture="$(new_fixture credential-origin)"
 set_json "$fixture/config/ton-production-send-readiness.json" endpointCredentialEvidence.requiredOrigin '"https://evil.example"'
 expect_failure "authenticated origin drift" "$fixture" "required authenticated origin drifted"
 
-fixture="$(new_fixture credential-provisioned)"
-set_json "$fixture/config/ton-production-send-readiness.json" endpointCredentialEvidence.releaseProvisioningAttestation '"provisioned"'
-expect_failure "unreviewed credential provisioning claim" "$fixture" "release credential provisioning must remain unattested"
+fixture="$(new_fixture funded-criterion)"
+set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.criterionSatisfied true
+expect_failure "funded criterion claim" "$fixture" "funded mainnet criterion must remain unsatisfied without evidence"
 
-fixture="$(new_fixture registry-attested)"
-set_json "$fixture/config/ton-production-send-readiness.json" endpointCredentialEvidence.registryOriginAttestation '"reviewed"'
-expect_failure "unreviewed registry-origin claim" "$fixture" "registry origin must remain unattested"
+fixture="$(new_fixture fee-criterion)"
+clear_evidence "$fixture"
+set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.criterionSatisfied true
+expect_failure "fee criterion claim" "$fixture" "fee parity criterion must remain unsatisfied without evidence"
 
 fixture="$(new_fixture credential-criterion)"
 set_json "$fixture/config/ton-production-send-readiness.json" endpointCredentialEvidence.criterionSatisfied true
-expect_failure "credential criterion claim" "$fixture" "endpoint credential criterion must remain unsatisfied"
+expect_failure "credential criterion claim" "$fixture" "endpoint credential criterion must remain unsatisfied without evidence"
 
-fixture="$(new_fixture funded-bundle)"
-set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.evidenceBundle '"screenshot.zip"'
-expect_failure "fixture funded bundle claim" "$fixture" "funded mainnet evidence must remain missing"
+fixture="$(new_fixture recovery-criterion)"
+clear_evidence "$fixture"
+set_json "$fixture/config/ton-production-send-readiness.json" expiredIntentRecoveryEvidence.criterionSatisfied true
+expect_failure "recovery criterion claim" "$fixture" "expired-message recovery criterion must remain unsatisfied without evidence"
+
+fixture="$(new_fixture evidence-in-words)"
+set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.evidence '"reviewed"'
+expect_failure "evidence claimed in words" "$fixture" "fee parity evidence must be an object"
+
+fixture="$(new_fixture evidence-outside)"
+set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.evidence '{"path":"docs/evidence/../../secret.md","sha256":"0000000000000000000000000000000000000000000000000000000000000000","recordedAt":"2026-12-31"}'
+expect_failure "evidence outside the repository" "$fixture" "fee parity evidence must be a file in docs/evidence"
+
+fixture="$(new_fixture evidence-missing)"
+record_evidence "$fixture" feeEvidence parity.md "fees"
+rm "$fixture/docs/evidence/parity.md"
+expect_failure "missing evidence file" "$fixture" "fee parity evidence file is missing or is not a regular file"
+
+fixture="$(new_fixture evidence-symlink)"
+record_evidence "$fixture" feeEvidence parity.md "fees"
+mv "$fixture/docs/evidence/parity.md" "$fixture/docs/evidence/other.md"
+ln -s other.md "$fixture/docs/evidence/parity.md"
+expect_failure "symlinked evidence file" "$fixture" "fee parity evidence file is missing or is not a regular file"
+
+fixture="$(new_fixture evidence-changed)"
+record_evidence "$fixture" feeEvidence parity.md "fees"
+printf "more\n" >> "$fixture/docs/evidence/parity.md"
+expect_failure "evidence changed after its record" "$fixture" "fee parity evidence file changed after it was recorded"
+
+fixture="$(new_fixture evidence-date)"
+record_evidence "$fixture" feeEvidence parity.md "fees"
+set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.evidence.recordedAt '"2026-02-31"'
+expect_failure "evidence without a real date" "$fixture" "fee parity evidence needs the date it was recorded"
+
+fixture="$(new_fixture evidence-unclaimed)"
+record_evidence "$fixture" feeEvidence parity.md "fees"
+set_json "$fixture/config/ton-production-send-readiness.json" feeEvidence.criterionSatisfied false
+expect_failure "recorded evidence without its criterion" "$fixture" "fee parity evidence is recorded, so its criterion must say so"
+
+fixture="$(new_fixture credential-attestations)"
+set_json "$fixture/config/ton-production-send-readiness.json" endpointCredentialEvidence.requiredAttestations '["registry-origin"]'
+expect_failure "dropped credential attestation" "$fixture" "endpoint credential attestations drifted"
+
+fixture="$(new_fixture credential-incomplete)"
+record_evidence "$fixture" endpointCredentialEvidence key.md "release-provisioning registry-origin"
+expect_failure "incomplete credential attestation" "$fixture" "endpoint credential evidence does not cover exposure-review"
 
 fixture="$(new_fixture funded-hash)"
 set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.transactionHash '"0000000000000000000000000000000000000000000000000000000000000000"'
-expect_failure "placeholder funded transaction hash" "$fixture" "no funded-mainnet transaction hash may be claimed"
+expect_failure "placeholder funded transaction hash" "$fixture" "no funded-mainnet transaction hash may be claimed without evidence"
 
 fixture="$(new_fixture funded-stages)"
 set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.requiredStages '["broadcast"]'
 expect_failure "incomplete funded evidence stages" "$fixture" "funded mainnet required stages drifted"
 
-fixture="$(new_fixture funded-criterion)"
-set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.criterionSatisfied true
-expect_failure "funded criterion claim" "$fixture" "funded mainnet criterion must remain unsatisfied"
+fixture="$(new_fixture funded-no-hash)"
+record_evidence "$fixture" fundedMainnetEvidence transfer.md "$STAGES"
+expect_failure "funded evidence without a hash" "$fixture" "funded mainnet evidence needs the transaction hash"
 
-fixture="$(new_fixture finalized-procedure)"
-set_json "$fixture/config/ton-production-send-readiness.json" expiredIntentRecoveryEvidence.finalizedChainAbsenceProcedure '"draft"'
-expect_failure "unreviewed finalized-absence procedure claim" "$fixture" "finalized-chain absence procedure must remain missing"
+fixture="$(new_fixture funded-other-hash)"
+record_evidence "$fixture" fundedMainnetEvidence transfer.md "$STAGES"
+set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.transactionHash "\"$HASH\""
+expect_failure "funded evidence for another transaction" "$fixture" "funded mainnet evidence does not name its transaction"
 
-fixture="$(new_fixture quarantine-procedure)"
-set_json "$fixture/config/ton-production-send-readiness.json" expiredIntentRecoveryEvidence.auditedQuarantineProcedure '"draft"'
-expect_failure "unreviewed quarantine procedure claim" "$fixture" "audited quarantine procedure must remain missing"
+fixture="$(new_fixture funded-no-credit)"
+record_evidence "$fixture" fundedMainnetEvidence transfer.md "${STAGES/recipient-credit-verification/} $HASH"
+set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.transactionHash "\"$HASH\""
+expect_failure "funded evidence without the recipient credit" "$fixture" "funded mainnet evidence does not cover recipient-credit-verification"
 
 fixture="$(new_fixture selected-procedure)"
 set_json "$fixture/config/ton-production-send-readiness.json" expiredIntentRecoveryEvidence.selectedProcedure '"quarantine"'
-expect_failure "unreviewed recovery selection" "$fixture" "no unreviewed expired-intent procedure may be selected"
+expect_failure "unselected recovery procedure" "$fixture" "expired-intent recovery procedure drifted"
 
-fixture="$(new_fixture sender-unblock)"
-set_json "$fixture/config/ton-production-send-readiness.json" expiredIntentRecoveryEvidence.senderUnblockAllowed true
-expect_failure "sender unblock claim" "$fixture" "sender unblock must remain forbidden"
-
-fixture="$(new_fixture recovery-criterion)"
-set_json "$fixture/config/ton-production-send-readiness.json" expiredIntentRecoveryEvidence.criterionSatisfied true
-expect_failure "recovery criterion claim" "$fixture" "expired-intent recovery criterion must remain unsatisfied"
-
-fixture="$(new_fixture evidence-bundle-id)"
-set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.immutableBundleId '"unreviewed"'
-expect_failure "unreviewed immutable bundle claim" "$fixture" "immutable evidence bundle ID must remain absent"
+fixture="$(new_fixture missing-list)"
+set_json "$fixture/config/ton-production-send-readiness.json" missingEvidence '[]'
+expect_failure "hidden missing evidence" "$fixture" "list of missing evidence drifted"
 
 fixture="$(new_fixture evidence-reviewers)"
-set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.reviewers '["self"]'
-expect_failure "self-reviewed evidence claim" "$fixture" "release evidence reviewers drifted"
+set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.reviewers '["A. Reviewer"]'
+set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.reviewedAt '"2026-12-31"'
+expect_failure "review of incomplete evidence" "$fixture" "incomplete release evidence cannot have been reviewed"
 
 fixture="$(new_fixture all-criteria)"
 set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.allCriteriaSatisfied true
 expect_failure "all-criteria claim" "$fixture" "release evidence bundle must remain incomplete"
 
-fixture="$(new_fixture blocker-code)"
-set_json "$fixture/config/ton-production-send-readiness.json" blocker.code '"ready"'
-expect_failure "blocker-code removal" "$fixture" "blocker code drifted"
+# Everything recorded and reviewed, with the switch on: the only state that may ship it.
+fixture="$(new_fixture enabled)"
+record_everything "$fixture"
+enable_switch "$fixture"
+accept "complete evidence with the switch on" "$fixture"
 
-fixture="$(new_fixture exit-criteria)"
-set_json "$fixture/config/ton-production-send-readiness.json" exitCriteria '[]'
-expect_failure "removed exit criteria" "$fixture" "exit criteria drifted"
+fixture="$(new_fixture complete-but-off)"
+record_everything "$fixture"
+accept "complete evidence with the switch still off" "$fixture"
+
+fixture="$(new_fixture enabled-unreviewed)"
+record_everything "$fixture"
+enable_switch "$fixture"
+set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.reviewers '[]'
+set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.reviewedAt null
+set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle.allCriteriaSatisfied false
+expect_failure "enabled switch without a review" "$fixture" "releaseEnabled must remain false: missing review"
+
+for section in feeEvidence:wallet-v4r2-fee-parity endpointCredentialEvidence:endpoint-credential-attestation \
+  fundedMainnetEvidence:funded-mainnet-transfer expiredIntentRecoveryEvidence:expired-message-recovery; do
+  fixture="$(new_fixture "enabled-without-${section%%:*}")"
+  record_everything "$fixture"
+  enable_switch "$fixture"
+  set_json "$fixture/config/ton-production-send-readiness.json" "${section%%:*}.evidence" null
+  set_json "$fixture/config/ton-production-send-readiness.json" "${section%%:*}.criterionSatisfied" false
+  set_json "$fixture/config/ton-production-send-readiness.json" fundedMainnetEvidence.transactionHash \
+    "$([[ "$section" == funded* ]] && echo null || echo "\"$HASH\"")"
+  set_json "$fixture/config/ton-production-send-readiness.json" missingEvidence "[\"${section##*:}\"]"
+  set_json "$fixture/config/ton-production-send-readiness.json" releaseEvidenceBundle \
+    '{"reviewers":[],"reviewedAt":null,"allCriteriaSatisfied":false}'
+  expect_failure "enabled switch without ${section##*:}" "$fixture" "releaseEnabled must remain false: missing ${section##*:}"
+done
+
+fixture="$(new_fixture enabled-manifest-only)"
+record_everything "$fixture"
+enable_switch "$fixture"
+cp "$ROOT_DIR/fearless/Modules/Send/SendDependencyContainer.swift" "$fixture/fearless/Modules/Send/"
+expect_failure "enabled manifest with a disabled policy" "$fixture" "TON production policy must have exactly one active true initializer"
+
+fixture="$(new_fixture enabled-document)"
+record_everything "$fixture"
+enable_switch "$fixture"
+cp "$ROOT_DIR/docs/ton-production-send-readiness.md" "$fixture/docs/"
+expect_failure "enabled switch with a blocked document" "$fixture" "TON readiness status"
 
 fixture="$(new_fixture unknown-key)"
 set_json "$fixture/config/ton-production-send-readiness.json" unexpected '"decoy"'
@@ -325,7 +445,7 @@ dd if=/dev/zero bs=33000 count=1 2>/dev/null | tr '\0' ' ' >> "$fixture/config/t
 expect_failure "oversized manifest" "$fixture" "readiness manifest exceeds 32 KiB"
 
 fixture="$(new_fixture digest-mismatch)"
-set_json "$fixture/config/ton-production-send-readiness.json" assessedAt '"2026-07-17"'
+set_json "$fixture/config/ton-production-send-readiness.json" assessedAt '"2026-12-30"'
 expect_failure_with_digest "unpinned manifest mutation" "$fixture" \
   "$(sha256_file "$ROOT_DIR/config/ton-production-send-readiness.json")" \
   "readiness manifest digest mismatch"
@@ -483,8 +603,32 @@ perl -0pi -e 's/(func emulateSigned\([\s\S]{0,300}?)try requireTrustedSignedOper
 expect_failure "removed signed-emulation endpoint guard" "$fixture" "TonAPI signed Wallet V4R2 emulation seam drifted"
 
 fixture="$(new_fixture signed-fee-drift)"
-perl -0pi -e 's/emulation\.totalFeeNanotons != feeQuote\.feeNanotons/emulation.totalFeeNanotons == feeQuote.feeNanotons/' "$fixture/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/!feeQuote\.covers\(signedFeeNanotons: emulation\.totalFeeNanotons\)/feeQuote.covers(signedFeeNanotons: emulation.totalFeeNanotons)/' "$fixture/fearless/Common/Model/TonSendService.swift"
 expect_failure "reversed signed fee-drift guard" "$fixture" "signed-emulation fee drift must fail closed"
+
+fixture="$(new_fixture wide-fee-allowance)"
+perl -0pi -e 's/maximumFeeIncreaseDivisor: UInt64 = 100/maximumFeeIncreaseDivisor: UInt64 = 10/' "$fixture/fearless/Common/Model/TonTransferFeeQuote.swift"
+expect_failure "widened fee allowance" "$fixture" "signed-emulation fee may exceed its quote by at most one hundredth"
+
+fixture="$(new_fixture unbounded-fee)"
+perl -0pi -e 's/signedFeeNanotons - feeNanotons <= feeNanotons \/ Self\.maximumFeeIncreaseDivisor/true/' "$fixture/fearless/Common/Model/TonTransferFeeQuote.swift"
+expect_failure "unbounded signed fee" "$fixture" "signed-emulation fee may exceed its quote by at most one hundredth"
+
+fixture="$(new_fixture renewed-quote-any-fee)"
+perl -0pi -e 's/reviewed\.covers\(signedFeeNanotons: renewed\.feeNanotons\)/true/' "$fixture/fearless/Common/Model/TonSendService.swift"
+expect_failure "renewed quote with any fee" "$fixture" "a renewed quote must match the reviewed payment, wallet state and fee"
+
+fixture="$(new_fixture renewed-quote-any-state)"
+perl -0pi -e 's/renewed\.walletState == reviewed\.walletState/true/' "$fixture/fearless/Common/Model/TonSendService.swift"
+expect_failure "renewed quote with another wallet state" "$fixture" "a renewed quote must match the reviewed payment, wallet state and fee"
+
+fixture="$(new_fixture replaced-without-lookup)"
+perl -0pi -e 's/lookUp == \.notFound/true/' "$fixture/fearless/Common/Model/TonSendService.swift"
+expect_failure "expired message replaced without a look-up" "$fixture" "an expired TON message may be replaced only when the chain proves that it was not sent"
+
+fixture="$(new_fixture unswitched-derived-account)"
+perl -0pi -e 's/guard TonProductionSendReleasePolicy\.production\.isEnabled else/guard true else/' "$fixture/fearless/Common/Model/TonSendService.swift"
+expect_failure "derived account around the switch" "$fixture" "TON Release send without a native account must obey the production policy"
 
 fixture="$(new_fixture unsigned-builder)"
 perl -0pi -e 's/static func buildForFeeEstimation\(/static func buildAdvisoryEstimate\(/' "$fixture/fearless/Common/Model/TonTransferTransactionBuilder.swift"
@@ -568,4 +712,4 @@ expect_failure "missing TonConnect network binding" "$fixture" "legacy TonConnec
 if ((CASES != EXPECTED_CASES)); then
   fail "executed $CASES fixtures; expected exactly $EXPECTED_CASES"
 fi
-echo "[ton-send-readiness-test] all $CASES blocked-contract and adversarial fixtures passed"
+echo "[ton-send-readiness-test] all $CASES fixtures passed"

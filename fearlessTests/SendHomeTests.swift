@@ -633,9 +633,11 @@ final class WalletAddressQRMatcherTests: XCTestCase {
             "bitcoin:\(Self.bitcoin)?req-new=1", String(Self.bitcoin.dropLast()), String(Self.ton.dropLast()),
             // A token payment link names the token contract first. Paying that would lose the coins.
             "ethereum:0xdAC17F958D2ee523a2206206994597C13D831ec7/transfer?address=0x0&uint256=1",
-            "ton://transfer/\(Self.ton)?text=memo", "solana:\(Self.solana)?memo=1", "wc:1@2"
+            "solana:\(Self.solana)?memo=1", "wc:1@2"
         ]
         for code in refused { XCTAssertNil(WalletAddressQRMatcher.address(in: code), code) }
+        let link = "ton://transfer/\(Self.ton)?text=memo"
+        XCTAssertEqual(WalletAddressQRMatcher.address(in: " \(link)"), link, "The memo must not get lost on the way")
     }
 
     func testTheScannerReadsTheCodesReceiveShows() async throws {

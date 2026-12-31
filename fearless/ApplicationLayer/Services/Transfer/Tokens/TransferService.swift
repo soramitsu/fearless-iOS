@@ -96,6 +96,8 @@ struct Transfer {
     let receiver: String
     let tip: BigUInt?
     let appId: BigUInt?
+    /// The memo of a TON payment. Nil sends no comment.
+    var comment: String?
 }
 
 protocol TransferServiceProtocol {
@@ -1028,6 +1030,7 @@ final class TonTransferService: TransferServiceProtocol {
         let recipientAddress: String
         let amountNanotons: String
         let bounce: Bool
+        let comment: String?
         let jetton: TonJettonTransferDetails?
         var network: TonTransferNetwork = .mainnet
 
@@ -1040,6 +1043,7 @@ final class TonTransferService: TransferServiceProtocol {
                 recipientAddress: recipientAddress,
                 amountNanotons: amountNanotons,
                 bounce: bounce,
+                comment: comment,
                 jetton: jetton
             )
         }
@@ -1049,6 +1053,7 @@ final class TonTransferService: TransferServiceProtocol {
     private let chain: ChainModel
     private let sendService: TonSendService
     private let mnemonicProvider: UniversalWalletMnemonicProviding
+    private let releasePolicy: TonProductionSendReleasePolicy
     private let feeQuoteStore = TonTransferFeeQuoteStore()
     private var feeTask: Task<Void, Never>?
 
@@ -1058,10 +1063,12 @@ final class TonTransferService: TransferServiceProtocol {
         remote: TonTransferRemoteProtocol,
         mnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider(),
         pendingCoordinator: TonPendingIntentCoordinator = .shared,
+        releasePolicy: TonProductionSendReleasePolicy = .production,
         clock: @escaping @Sendable() -> UInt64 = { UInt64(Date().timeIntervalSince1970) }
     ) {
         self.wallet = wallet
         self.chain = chain
+        self.releasePolicy = releasePolicy
         self.mnemonicProvider = mnemonicProvider
         sendService = TonSendService(
             remote: remote,
@@ -1114,6 +1121,8 @@ final class TonTransferService: TransferServiceProtocol {
             }
         } catch let error as TransferServiceError {
             throw error
+        } catch TonSendServiceError.recipientMemoRequired {
+            throw TonTransferRefusal.memoRequired
         } catch {
             throw TransferServiceError.cannotEstimateFee(reason: "TON transfer validation or emulation failed")
         }
@@ -1121,7 +1130,8 @@ final class TonTransferService: TransferServiceProtocol {
 
     func submit(transfer: Transfer) async throws -> String {
         #if !DEBUG
-            guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil else {
+            guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil ||
+                releasePolicy.isEnabled else {
                 throw TransferServiceError.tonProductionSendDisabled
             }
         #endif
@@ -1147,6 +1157,8 @@ final class TonTransferService: TransferServiceProtocol {
                     try self.mnemonicProvider.tonSigningCredentials(for: self.wallet, chain: self.chain)
                 }
             ).messageHashHex
+        } catch TonSendServiceError.recipientMemoRequired {
+            throw TonTransferRefusal.memoRequired
         } catch let error as TonSendServiceError {
             if case let .priorIntentConfirmed(identity, messageHashHex) = error {
                 throw TransferServiceError.tonPriorTransferConfirmed(
@@ -1269,13 +1281,13 @@ final class TonTransferService: TransferServiceProtocol {
         }
     }
 
-    static func supportsAsset(_ chainAsset: ChainAsset, allowLegacyJettons: Bool) -> Bool {
+    static func supportsAsset(_ chainAsset: ChainAsset, allowJettons: Bool) -> Bool {
         let asset = chainAsset.asset
         if chainAsset.isNative, asset.isNative, asset.isUtility,
            asset.id == UniversalWalletRegistry.tonNativeAssetId || asset.id.uppercased() == "TON",
            asset.symbol.uppercased() == "TON", asset.precision == 9,
            asset.type == nil || asset.type == .normal { return true }
-        return TonChainSelection.network(for: chainAsset.chain) == .mainnet && allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
+        return TonChainSelection.network(for: chainAsset.chain) == .mainnet && allowJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
             asset.type != .normal && asset.ethereumType == nil && asset.precision <= 255 &&
             (try? TonTransferTransactionBuilder.canonicalMainnetAddress(asset.id, basechainOnly: true)) != nil
     }
@@ -1298,7 +1310,9 @@ final class TonTransferService: TransferServiceProtocol {
         }
 
         let asset = transfer.chainAsset.asset
-        guard Self.supportsAsset(transfer.chainAsset, allowLegacyJettons: wallet.legacyTonAccount != nil) else {
+        guard Self.supportsAsset(
+            transfer.chainAsset, allowJettons: wallet.legacyTonAccount != nil || releasePolicy.isEnabled
+        ) else {
             throw failure("Unsupported TON asset")
         }
 
@@ -1311,6 +1325,7 @@ final class TonTransferService: TransferServiceProtocol {
             throw failure("TON public key is unavailable for \(chain.chainId)")
         }
 
+        let comment = try TonMemo.comment(from: transfer.comment ?? "")
         if !transfer.chainAsset.isNative {
             let recipient = try TonTransferTransactionBuilder.canonicalMainnetAddress(transfer.receiver)
             let tokenWallet = try await sendService.resolveJettonWallet(
@@ -1331,6 +1346,7 @@ final class TonTransferService: TransferServiceProtocol {
                 recipientAddress: tokenWallet.walletAddress,
                 amountNanotons: TonJettonTransferDetails.attachedNanotons,
                 bounce: true,
+                comment: comment,
                 jetton: details
             )
         }
@@ -1350,6 +1366,7 @@ final class TonTransferService: TransferServiceProtocol {
             recipientAddress: transfer.receiver,
             amountNanotons: transfer.amount.description,
             bounce: bounce,
+            comment: comment,
             jetton: nil,
             network: network
         )
@@ -2717,6 +2734,8 @@ private struct SolanaTokenTransferContext: Equatable {
     let recipient: String
     let destination: String
     let destinationExists: Bool
+    /// The size of the account that the transfer opens when the recipient has none.
+    let newAccountSize: Int
     let budget: SolanaComputeBudget
 }
 
@@ -2734,8 +2753,6 @@ private struct IrohaTransferContext {
     let signingRequest: IrohaTransferSigningRequest
 }
 
-    /// The size of the account that the transfer opens when the recipient has none.
-    let newAccountSize: Int
 private final class SolanaTransferBalanceProvider: SolanaSendBalanceProvider {
     private let balanceSync: SolanaBalanceSyncing
     private let network: UniversalWalletRegistry.SolanaNetwork
@@ -2759,14 +2776,6 @@ private final class SolanaTransferBalanceProvider: SolanaSendBalanceProvider {
             includeTokenMetadata: false
         )
     }
-}
-
-private extension String {
-    var nonEmpty: String? {
-        let normalized = trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
-    }
-}
 
     func balances(wallet: String, mint: String) async throws -> SolanaBalanceSyncResult {
         try await balanceSync.balances(wallet: wallet, network: network, mint: mint)
@@ -2775,3 +2784,11 @@ private extension String {
     func nativeBalance(wallet: String) async throws -> UniversalWalletIndexedAssetBalance {
         try await balanceSync.nativeBalance(wallet: wallet, network: network)
     }
+}
+
+private extension String {
+    var nonEmpty: String? {
+        let normalized = trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
+    }
+}

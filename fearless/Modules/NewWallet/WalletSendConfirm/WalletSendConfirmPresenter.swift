@@ -195,7 +195,8 @@ final class WalletSendConfirmPresenter {
                 scamInfo: scamInfo,
                 assetModel: chainAsset.asset,
                 chain: chainAsset.chain,
-                accountCreationDepositViewModel: provideAccountCreationDepositViewModel()
+                accountCreationDepositViewModel: provideAccountCreationDepositViewModel(),
+                memo: call.comment
             )
             let viewModel = walletSendConfirmViewModelFactory.buildViewModel(
                 parameters: parameters

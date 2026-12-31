@@ -89,6 +89,30 @@ final class SendPresenterFeeUnitTests: XCTestCase {
         XCTAssertNil(fixture.view.scam)
     }
 
+    /// A TON wallet refuses a payment of its whole balance, so a first fee can only be quoted for a little less.
+    func testTheLargestTonPaymentAsksForAFeeItCanGet() throws {
+        let ton = SendPresenterFixture.chainAsset(chainId: "-239", symbol: "TON", precision: 9)
+        let fixture = try SendPresenterFixture(asset: ton)
+        fixture.loadBalance(75_351_345_026)
+        fixture.presenter.searchTextDidChanged("recipient")
+        fixture.presenter.selectAmountPercentage(1, validate: false)
+        XCTAssertEqual(fixture.interactor.estimates.last?.amount, 75_341_345_026)
+        fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 389_823)))
+        fixture.presenter.selectAmountPercentage(1, validate: false)
+        XCTAssertEqual(fixture.interactor.estimates.last?.amount, 75_350_935_203, "The fee and 0.00002 TON stay")
+    }
+
+    func testTheLargestJettonPaymentIsTheWholeBalance() throws {
+        let jetton = SendPresenterFixture.chainAsset(chainId: "-239", symbol: "USDT", precision: 6, assetId: "1", utility: false)
+        let native = SendPresenterFixture.chainAsset(chainId: "-239", symbol: "TON", precision: 9).asset
+        jetton.chain.assets.insert(native)
+        let fixture = try SendPresenterFixture(asset: jetton, feeAsset: ChainAsset(chain: jetton.chain, asset: native))
+        fixture.loadBalance(12_000_000)
+        fixture.presenter.searchTextDidChanged("recipient")
+        fixture.presenter.selectAmountPercentage(1, validate: false)
+        XCTAssertEqual(fixture.interactor.estimates.last?.amount, 12_000_000)
+    }
+
     private func mixedAssetFixture() throws -> SendPresenterFixture {
         let token = SendPresenterFixture.chainAsset(
             chainId: "mixed",

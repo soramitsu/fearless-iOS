@@ -88,6 +88,8 @@ final class SendGlowScreen {
         func selectAmountPercentage(_: Float, validate _: Bool) {}
         func didEditAmount(_: Decimal) -> () -> Void { {} }
         func updateAmount(_: Decimal) {}
+        func didEditMemo(_: String) {}
+        func updateMemo() {}
         func didSwitchSendAll(_: Bool) {}
     }
 

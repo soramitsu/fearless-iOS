@@ -6209,9 +6209,8 @@ components:
           example: 4294967295
           format: uint32
         shard:
-          type: integer
-          example: 9223372036854775808
-          format: uint64
+          type: string
+          example: 8000000000000000
         seqno:
           type: integer
           example: 30699640

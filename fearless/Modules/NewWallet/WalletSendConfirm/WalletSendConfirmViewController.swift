@@ -137,7 +137,9 @@ extension WalletSendConfirmViewLayout {
         amountLabel.numberOfLines = 0
         amountLabel.lineBreakMode = .byCharWrapping
         amountLabel.snp.makeConstraints { $0.width.equalTo(safeAreaLayoutGuide).offset(-2 * UIConstants.bigOffset) }
-        [senderView, receiverView, amountView, feeView, tipView, accountCreationView].forEach { $0.snp.removeConstraints() }
+        [senderView, receiverView, memoView, amountView, feeView, tipView, accountCreationView].forEach {
+            $0.snp.removeConstraints()
+        }
         receiverStack.alignment = .top
         receiverWarningButton.snp.makeConstraints { $0.size.equalTo(44) }
         navigationBar.titleLabel.numberOfLines = 0
@@ -152,6 +154,7 @@ extension WalletSendConfirmViewLayout {
         updateNavigationTitleLayout()
         senderView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .bodyL, bottomStyle: .monoM)
         receiverView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .monoM, bottomStyle: .monoM)
+        memoView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .monoM, bottomStyle: .monoM)
         [amountView, feeView, tipView, accountCreationView].forEach {
             $0.configureSendReview(locale: locale, traits: traitCollection, topStyle: .numberL, bottomStyle: .numberM)
         }
@@ -187,6 +190,7 @@ extension WalletSendConfirmViewLayout {
         navigationBar.setTitle(R.string.localizable.commonPreview(
             preferredLanguages: locale.rLanguages
         ))
+        memoView.titleLabel.text = SendMemoView.title(for: locale)
         amountView.titleLabel.text = R.string.localizable.walletSendAmountTitle(
             preferredLanguages: locale.rLanguages
         )

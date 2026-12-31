@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 AUDIT_SCRIPT="$SCRIPT_DIR/audit-transaction-builder-tests.sh"
-EXPECTED_DESTRUCTIVE_FIXTURES=150
+EXPECTED_DESTRUCTIVE_FIXTURES=152
 executed_destructive_fixtures=0
 
 fail() {
@@ -45,7 +45,7 @@ write_valid_fixture() {
   write_file "$root/fearless/Common/Model/TonTransferTransactionBuilder.swift" \
     "let maximumAddressInputBytes = 128" \
     "let maximumAmountDigits = 37" \
-    "let maximumCommentBytes = 256" \
+    "let maximumCommentBytes = 123" \
     "enum TonTransferTransactionBuilder {" \
     "  static func buildForFeeEstimation() {}" \
     "  static func rebuildSignedMessage() {}" \
@@ -145,6 +145,7 @@ write_valid_fixture() {
     "try requireTrustedSignedOperationEndpoint()" \
     "try requireTrustedSignedOperationEndpoint()" \
     "try requireTrustedSignedOperationEndpoint()" \
+    "try requireTrustedSignedOperationEndpoint()" \
     "#if DEBUG" \
     "init(trustedTestClient client: any APIProtocol) {}" \
     "#endif"
@@ -171,7 +172,7 @@ write_valid_fixture() {
     "guard rebuiltUnsigned == feeQuote.unsignedMessage else { return }" \
     "guard walletState == feeQuote.walletState else { return }" \
     "guard signedMessage.signingPayloadHashHex == feeQuote.unsignedMessage.signingPayloadHashHex else { return }" \
-    "guard emulation.totalFeeNanotons != feeQuote.feeNanotons else { return }" \
+    "if !feeQuote.covers(signedFeeNanotons: emulation.totalFeeNanotons) { return }" \
     "#if DEBUG" \
     "/// Explicitly test-only compatibility seam." \
     "/// Application integration requires a quote." \
@@ -183,10 +184,14 @@ write_valid_fixture() {
     "}" \
     "#endif" \
     "#if !DEBUG" \
-    "if request.network != .testnet || request.asset != .nativeTon || legacyAccount != nil {" \
-    "guard let nativeAccount = legacyAccount, nativeAccount.publicKey == request.publicKey," \
+    "if let nativeAccount = legacyAccount {" \
+    "guard nativeAccount.publicKey == request.publicKey," \
     "      try TonSwift.Address.parse(nativeAccount.address).toRaw() == TonSwift.Address.parse(request.senderAddress).toRaw()" \
     "else { throw TonSendServiceError.productionSendDisabled }" \
+    "} else if request.network != .testnet || request.asset != .nativeTon {" \
+    "guard TonProductionSendReleasePolicy.production.isEnabled else {" \
+    "  throw TonSendServiceError.productionSendDisabled" \
+    "}" \
     "}" \
     "#endif" \
     "guard let key = credentials.legacyNativePrivateKey else { throw TonSendServiceError.invalidAccount }" \
@@ -335,7 +340,7 @@ write_valid_fixture() {
     "  feeTask?.cancel()" \
     "}" \
     "#if !DEBUG" \
-    "guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil else { throw TransferServiceError.tonProductionSendDisabled }" \
+    "guard TonChainSelection.network(for: chain) == .testnet || wallet.legacyTonAccount != nil || releasePolicy.isEnabled else { throw TransferServiceError.tonProductionSendDisabled }" \
     "#endif"
 
   write_file "$root/fearlessTests/ApplicationLayer/Services/FeatureToggle/TonChainSelectionTests.swift" \
@@ -937,10 +942,10 @@ write_valid_fixture "$missing_ton_wallet_state_drift_gate"
 perl -0pi -e 's/walletState == feeQuote\.walletState/true/' "$missing_ton_wallet_state_drift_gate/fearless/Common/Model/TonSendService.swift"
 expect_failure "missing TON wallet state drift gate" "$missing_ton_wallet_state_drift_gate" "TON quote wallet-state drift rejection"
 
-missing_ton_exact_fee_equality="$tmp_dir/missing-ton-exact-fee-equality"
-write_valid_fixture "$missing_ton_exact_fee_equality"
-perl -0pi -e 's/emulation\.totalFeeNanotons != feeQuote\.feeNanotons/emulation.totalFeeNanotons == feeQuote.feeNanotons/' "$missing_ton_exact_fee_equality/fearless/Common/Model/TonSendService.swift"
-expect_failure "missing TON exact fee equality" "$missing_ton_exact_fee_equality" "TON exact signed-emulation fee equality"
+missing_ton_signed_fee_bound="$tmp_dir/missing-ton-signed-fee-bound"
+write_valid_fixture "$missing_ton_signed_fee_bound"
+perl -0pi -e 's/!feeQuote\.covers\(/feeQuote.covers(/' "$missing_ton_signed_fee_bound/fearless/Common/Model/TonSendService.swift"
+expect_failure "missing TON signed fee bound" "$missing_ton_signed_fee_bound" "TON signed-emulation fee bound to its quote"
 
 missing_ton_quote_binding_test="$tmp_dir/missing-ton-quote-binding-test"
 write_valid_fixture "$missing_ton_quote_binding_test"
@@ -1196,7 +1201,7 @@ expect_failure "bypassed legacy key requirement" "$bypassed_legacy_key_requireme
 
 bypassed_legacy_account_release_guard="$tmp_dir/bypassed-legacy-account-release-guard"
 write_valid_fixture "$bypassed_legacy_account_release_guard"
-perl -0pi -e 's/#if !DEBUG\nif request.network != .testnet/#if DEBUG\nif request.network != .testnet/' "$bypassed_legacy_account_release_guard/fearless/Common/Model/TonSendService.swift"
+perl -0pi -e 's/#if !DEBUG\nif let nativeAccount/#if DEBUG\nif let nativeAccount/' "$bypassed_legacy_account_release_guard/fearless/Common/Model/TonSendService.swift"
 expect_failure "bypassed second legacy Release service guard" "$bypassed_legacy_account_release_guard" "TON Release service matching legacy-account guard"
 
 wrong_service_network="$tmp_dir/wrong-service-network"
@@ -1223,6 +1228,16 @@ bypassed_legacy_sender="$tmp_dir/bypassed-legacy-sender"
 write_valid_fixture "$bypassed_legacy_sender"
 perl -0pi -e 's/try TonSwift\.Address\.parse\(nativeAccount\.address\)\.toRaw\(\) == TonSwift\.Address\.parse\(request\.senderAddress\)\.toRaw\(\)/true/' "$bypassed_legacy_sender/fearless/Common/Model/TonSendService.swift"
 expect_failure "bypassed legacy sender equality" "$bypassed_legacy_sender" "TON Release service matching legacy-account guard"
+
+bypassed_service_release_policy="$tmp_dir/bypassed-service-release-policy"
+write_valid_fixture "$bypassed_service_release_policy"
+perl -0pi -e 's/TonProductionSendReleasePolicy\.production\.isEnabled/true/' "$bypassed_service_release_policy/fearless/Common/Model/TonSendService.swift"
+expect_failure "bypassed TON switch in the Release service" "$bypassed_service_release_policy" "TON Release service matching legacy-account guard"
+
+bypassed_integration_release_policy="$tmp_dir/bypassed-integration-release-policy"
+write_valid_fixture "$bypassed_integration_release_policy"
+perl -0pi -e 's/releasePolicy\.isEnabled/true/' "$bypassed_integration_release_policy/fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"
+expect_failure "bypassed TON switch in the Release integration" "$bypassed_integration_release_policy" "TON Release integration mainnet legacy-account guard"
 
 bypassed_legacy_private_key_validation="$tmp_dir/bypassed-legacy-private-key-validation"
 write_valid_fixture "$bypassed_legacy_private_key_validation"

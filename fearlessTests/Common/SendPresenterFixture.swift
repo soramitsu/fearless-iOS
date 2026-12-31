@@ -73,6 +73,7 @@ final class SendPresenterInteractor: SendInteractorInput {
     var feeAsset: ChainAsset?
     var validationInputs: [String?] = []
     var estimates: [(amount: BigUInt, tip: BigUInt?)] = []
+    var memos: [String?] = []
     var scamAddresses: [String] = []
     var availableChains: [ChainModel]?
     var availableChainsCompletion: (([ChainModel]?) -> Void)?
@@ -104,8 +105,9 @@ final class SendPresenterInteractor: SendInteractorInput {
         completionBlock(availableChains)
     }
 
-    func estimateFee(for amount: BigUInt, tip: BigUInt?, for _: String?, chainAsset _: ChainAsset) {
+    func estimateFee(for amount: BigUInt, tip: BigUInt?, for _: String?, memo: String?, chainAsset _: ChainAsset) {
         estimates.append((amount, tip))
+        memos.append(memo)
     }
 
     func validate(address: String?, for _: ChainModel) -> AddressValidationResult {

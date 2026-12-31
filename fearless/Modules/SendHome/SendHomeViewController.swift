@@ -184,6 +184,18 @@ final class SendHomeViewController: UIViewController, HiddableBarWhenPushed, Scr
             return
         }
         view.endEditing(true)
+        take(text)
+    }
+
+    /// A pasted or scanned address. A TON payment link that can't be paid as it asks is refused with the reason.
+    private func take(_ text: String) {
+        do {
+            _ = try TonPaymentLink(text)
+        } catch {
+            let refusal = (error as? ErrorContentConvertible)?.toErrorContent(for: selectedLocale)
+            router.showMessage(refusal?.message ?? "", from: self, locale: selectedLocale)
+            return
+        }
         setRecipient(SendHomeRecipient(address: WalletAddressQRMatcher.address(in: text) ?? text))
     }
 
@@ -192,7 +204,7 @@ final class SendHomeViewController: UIViewController, HiddableBarWhenPushed, Scr
         router.showSend(
             from: self, wallet: wallet,
             initialData: recipient.isEmpty ? .chainAsset(coin.chainAsset) :
-                .transfer(coin.chainAsset, recipient: recipient.address)
+                .transfer(coin.chainAsset, recipient: recipient.sendText)
         )
     }
 
@@ -332,7 +344,7 @@ extension SendHomeViewController: ScanQRModuleOutput {
     func didFinishWith(scanType: QRMatcherType) {
         switch scanType {
         case let .qrInfo(.cex(info)):
-            setRecipient(SendHomeRecipient(address: info.address))
+            take(info.address)
         case let .qrInfo(info):
             // A SORA payment code names its own coin and amount.
             router.showSend(from: self, wallet: wallet, initialData: SendFlowInitialData(qrInfoType: info))

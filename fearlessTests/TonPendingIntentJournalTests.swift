@@ -646,6 +646,114 @@ final class TonRecordedMessageTests: XCTestCase {
         XCTAssertEqual(try own.recordedHash(), payment)
     }
 
+    // MARK: - Expired messages that the chain proves unsent
+
+    func testExpiredMessageThatTheChainProvesUnsentMakesWayWithoutAnyQuestion() async throws {
+        for restarts in [false, true] {
+            for isWebsites in [false, true] {
+                let wallet = try TonHeldWallet()
+                wallet.server.executesAtOnce = false
+                let hash = isWebsites
+                    ? try await wallet.lose(wallet.websiteRequest(validUntil: wallet.start + 120))
+                    : try await wallet.lose(wallet.payment())
+                let validUntil = try XCTUnwrap(wallet.record()).message.validUntil
+                wallet.now = validUntil + 1
+                wallet.server.blockTime = validUntil + 61
+                wallet.server.executesAtOnce = true
+                if restarts { wallet.restart() }
+
+                guard case let .sent(next) = try await wallet.confirm(wallet.payment()) else {
+                    return XCTFail("Nothing left the account, so the new payment needs no question")
+                }
+                XCTAssertNotEqual(next, hash)
+                XCTAssertEqual(wallet.server.broadcasts, [hash, next], "The old message was never handed in again")
+                XCTAssertEqual(wallet.server.executed, [next], "Exactly one payment left the account")
+                XCTAssertEqual(wallet.server.askedAfter, [validUntil + 60], "A minute past the message's own time")
+            }
+        }
+    }
+
+    func testMessageThatLandedIsNeverPaidAgainHoweverFarBehindTheIndexIs() async throws {
+        for restarts in [false, true] {
+            let wallet = try TonHeldWallet()
+            // It landed, the index of messages doesn't show it, and the usual reads still show the old number.
+            let hash = try await wallet.lose(wallet.payment())
+            XCTAssertEqual(wallet.server.executed, [hash])
+            wallet.server.showsMessages = false
+            wallet.server.shownSequenceNumber = 7
+            wallet.server.blockTime = wallet.start + 100_000
+            wallet.now += 100_000
+            if restarts { wallet.restart() }
+            for request in try [wallet.payment(), wallet.payment(amount: "2000000"), wallet.jetton()] {
+                let answer = try await wallet.confirm(request)
+                XCTAssertEqual(answer, .unverified(hash))
+            }
+            XCTAssertEqual(wallet.server.signedHashes, [hash], "Nothing else was signed")
+            XCTAssertEqual(wallet.server.executed, [hash])
+        }
+    }
+
+    func testMessageThatWasFoundIsNotTakenForUnsentWhateverTheNumberSays() async throws {
+        // A wallet that was deleted after its first message counts from the same number again.
+        for sameAgain in [true, false] {
+            let wallet = try TonHeldWallet()
+            let hash = try await wallet.lose(wallet.payment())
+            wallet.server.provenSequenceNumber = 7
+            wallet.server.shownSequenceNumber = 7
+            wallet.server.blockTime = wallet.start + 1000
+            wallet.now += 1000
+            let answer = try await wallet.confirm(wallet.payment(amount: sameAgain ? "1000000" : "2000000"))
+            XCTAssertEqual(answer, sameAgain ? .sent(hash) : .wentThrough(hash))
+            XCTAssertEqual(wallet.server.signedHashes, [hash])
+        }
+    }
+
+    func testWithoutProofTheRecordStaysAsItWas() async throws {
+        let cases: [(String, (TonHeldWallet) -> Void, TonHeldWallet.Settled)] = [
+            ("no newer block", { $0.server.blockTime = $0.start + 180 }, .unverified),
+            ("the node does not answer", { $0.server.failsProof = true }, .unverified),
+            ("the look-up fails", { $0.server.failsLookUps = true }, .unknown)
+        ]
+        for (name, prepare, expected) in cases {
+            let wallet = try TonHeldWallet()
+            wallet.server.executesAtOnce = false
+            let hash = try await wallet.lose(wallet.payment())
+            let record = try wallet.recordedBytes()
+            wallet.now += 1000
+            wallet.server.blockTime = wallet.start + 1000
+            prepare(wallet)
+            let answer = try await wallet.confirm(wallet.payment())
+            XCTAssertEqual(answer, expected == .unverified ? .unverified(hash) : .unknown(hash), name)
+            XCTAssertEqual(try wallet.recordedBytes(), record, name)
+            XCTAssertEqual(wallet.server.signedHashes, [hash], name)
+        }
+    }
+
+    func testPhonesClockAloneNeverProvesThatAMessageExpired() async throws {
+        let wallet = try TonHeldWallet()
+        wallet.server.executesAtOnce = false
+        let hash = try await wallet.lose(wallet.payment())
+        // The phone runs an hour ahead. By the chain's time the message can still land.
+        wallet.now += 3600
+        wallet.server.blockTime = wallet.start + 30
+        let answer = try await wallet.confirm(wallet.payment())
+        XCTAssertEqual(answer, .unverified(hash))
+        XCTAssertEqual(wallet.server.signedHashes, [hash])
+        wallet.server.execute()
+        XCTAssertEqual(wallet.server.executed, [hash])
+    }
+
+    func testMessageThatIsStillGoodIsNotEvenAskedAbout() async throws {
+        let wallet = try TonHeldWallet()
+        wallet.server.executesAtOnce = false
+        let hash = try await wallet.lose(wallet.payment())
+        wallet.now += 100
+        wallet.server.blockTime = wallet.start + 100_000
+        let answer = try await wallet.confirm(wallet.payment())
+        XCTAssertEqual(answer, .unknown(hash))
+        XCTAssertEqual(wallet.server.askedAfter, [])
+    }
+
     func testAnAcknowledgementBeforeTheUserWasToldChangesNothing() async throws {
         let wallet = try TonHeldWallet()
         wallet.server.executesAtOnce = false
@@ -663,6 +771,11 @@ final class TonHeldWallet: @unchecked Sendable {
     enum Request {
         case own(TonNativeEstimateRequest)
         case website(TonConnectTransferRequest)
+    }
+
+    enum Settled {
+        case unknown
+        case unverified
     }
 
     enum Answer: Equatable {
@@ -880,7 +993,7 @@ private final class TonRecordKeystore: KeystoreProtocol {
 
 /// A chain that executes each sequence number once, behind a server that may show an older state.
 final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
-    let reviewedSignedOperationOrigin: String? = TonAPIClientFactory.canonicalAuthenticatedOrigin.absoluteString
+    var reviewedSignedOperationOrigin: String? = TonAPIClientFactory.canonicalAuthenticatedOrigin.absoluteString
 
     private(set) var sequenceNumber: UInt64 = 7
     /// The hashes of the messages that landed, in order.
@@ -898,6 +1011,13 @@ final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
     var refusesMessages = false
     var failsLookUps = false
     var failsWallet = false
+    /// The time of the newest block whose state can be read; nil when the server offers no such read.
+    var blockTime: UInt64?
+    /// The sequence number in that block, when it is not the account's own.
+    var provenSequenceNumber: UInt64?
+    var failsProof = false
+    /// The times that a block was asked to be past.
+    private(set) var askedAfter: [UInt64] = []
     /// Runs as the account is read, with the number of reads so far.
     var readsWallet: ((TonLaggingServer, Int) -> Void)?
     private var walletReads = 0
@@ -941,6 +1061,19 @@ final class TonLaggingServer: TonTransferRemoteProtocol, @unchecked Sendable {
     }
 
     func recipientRequiresMemo(address _: String) async throws -> Bool { false }
+
+    func sequenceNumber(
+        ofSenderOf _: TonSignedExternalMessage, inBlockAfter time: UInt64
+    ) async throws -> UInt64? {
+        askedAfter.append(time)
+        guard !failsProof else {
+            throw URLError(.timedOut)
+        }
+        guard let blockTime, blockTime > time else {
+            return nil
+        }
+        return provenSequenceNumber ?? sequenceNumber
+    }
 
     func emulateUnsigned(
         message _: TonUnsignedEmulationMessage, intent: TonEmulationIntent

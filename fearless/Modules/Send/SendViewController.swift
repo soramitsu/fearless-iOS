@@ -61,6 +61,7 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         cancelPendingAmountUpdate()
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(updateMemo), object: nil)
         formLifecycle.willDisappear()
     }
 
@@ -98,6 +99,8 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
         }, for: .touchUpInside)
         rootView.searchView.textField.delegate = self
         rootView.amountView.textField.delegate = self
+        rootView.memoView.textField.delegate = self
+        rootView.memoView.textField.addTarget(self, action: #selector(memoChanged), for: .editingChanged)
 
         rootView.actionButton.addTarget(
             self,
@@ -143,6 +146,17 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
         output.didTapContinueButton()
     }
 
+    @objc private func memoChanged() {
+        output.didEditMemo(rootView.memoView.textField.text ?? "")
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(updateMemo), object: nil)
+        perform(#selector(updateMemo), with: nil, afterDelay: 0.75)
+    }
+
+    @objc private func updateMemo() {
+        guard allowsSendFormContinuation else { return }
+        output.updateMemo()
+    }
+
     @objc private func backButtonClicked() {
         cancelPendingAmountUpdate()
         output.didTapBackButton()
@@ -180,6 +194,7 @@ extension SendViewController: SendViewInput {
 
     func didBlockUserInteractive(isUserInteractiveAmount: Bool) {
         rootView.searchView.isUserInteractionEnabled = false
+        rootView.memoView.isUserInteractionEnabled = false
         rootView.selectNetworkView.isUserInteractionEnabled = false
         rootView.amountView.selectHandler = nil
         rootView.amountView.textField.isUserInteractionEnabled = isUserInteractiveAmount
@@ -241,6 +256,10 @@ extension SendViewController: SendViewInput {
         updateActionButton()
     }
 
+    func didReceive(memo: String?) {
+        rootView.bind(memo: memo)
+    }
+
     func didStartLoading() {
         rootView.actionButton.set(loading: true)
     }
@@ -271,6 +290,7 @@ extension SendViewController: UITextFieldDelegate {
         shouldChangeCharactersIn range: NSRange,
         replacementString string: String
     ) -> Bool {
+        if textField == rootView.memoView.textField { return true }
         if textField == rootView.amountView.textField {
             return amountInputViewModel?.didReceiveReplacement(string, for: range) ?? false
         } else if textField == rootView.searchView.textField {
@@ -310,6 +330,7 @@ extension SendViewController: UITextFieldDelegate {
     func textFieldDidBeginEditing(_ textField: UITextField) {
         let amountIsFirstResponder = textField == rootView.amountView.textField
         rootView.amountView.set(highlighted: amountIsFirstResponder, animated: false)
+        rootView.memoView.backgroundView.set(highlighted: textField == rootView.memoView.textField, animated: false)
         let searchIsFirstResponder = textField == rootView.searchView.textField
         rootView.searchView.set(highlighted: searchIsFirstResponder, animated: false)
         if searchIsFirstResponder {
@@ -319,6 +340,7 @@ extension SendViewController: UITextFieldDelegate {
 
     func textFieldDidEndEditing(_: UITextField) {
         rootView.amountView.set(highlighted: false, animated: false)
+        rootView.memoView.backgroundView.set(highlighted: false, animated: false)
         rootView.searchView.set(highlighted: false, animated: false)
     }
 }
@@ -379,11 +401,10 @@ extension SendViewController: KeyboardViewAdoptable {
         let overlap = frame.isEmpty ? 0 : max(0, view.bounds.maxY - localFrame.minY - view.safeAreaInsets.bottom)
         rootView.keyboardAdoptableConstraint?.update(inset: overlap)
         view.layoutIfNeeded()
-        if !frame.isEmpty, rootView.amountView.textField.isFirstResponder {
+        let fields = [rootView.amountView.textField, rootView.memoView.textField]
+        if !frame.isEmpty, let field = fields.first(where: \.isFirstResponder) {
             let scroll = rootView.contentView.scrollView
-            scroll.scrollRectToVisible(
-                rootView.amountView.textField.convert(rootView.amountView.textField.bounds, to: scroll), animated: false
-            )
+            scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll), animated: false)
         }
     }
 

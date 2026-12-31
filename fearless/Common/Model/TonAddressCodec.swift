@@ -16,7 +16,7 @@ struct TonV4R2AddressSet: Equatable {
 
 enum TonAddressCodec {
     private static let workchain = 0
-    private static let walletId: UInt32 = 698_983_191
+    static let walletId: UInt32 = 698_983_191
     private static let publicKeyLength = 32
     private static let accountHashLength = 32
     private static let cellHashLength = 32

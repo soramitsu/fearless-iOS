@@ -29,6 +29,16 @@ enum SendConfirmTransferCall {
         }
     }
 
+    /// The memo of a TON payment.
+    var comment: String? {
+        switch self {
+        case let .transfer(transfer):
+            return transfer.comment
+        case .xorlessTransfer:
+            return nil
+        }
+    }
+
     var tip: BigUInt? {
         switch self {
         case let .transfer(transfer):

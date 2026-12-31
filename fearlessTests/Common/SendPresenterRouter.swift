@@ -20,6 +20,12 @@ final class SendPresenterRouter: SendRouterInput {
     var networkSelections = 0
     var selectedChain: String?
     var alerts: [SheetAlertPresentableViewModel] = []
+    var errors: [Error] = []
+
+    func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool {
+        errors.append(error)
+        return true
+    }
 
     // swiftlint:disable:next function_parameter_count
     func presentConfirm(

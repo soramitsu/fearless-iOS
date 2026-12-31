@@ -47,7 +47,20 @@ final class SendPresenter {
         }
     }
 
-    /// The Solana recipient refusal last shown, so it is explained once per address.
+    /// The text of the memo field, as it was typed or as a payment link gave it. Only TON has one.
+    private var memo = "" {
+        didSet {
+            if oldValue != memo { formScope.invalidate() }
+        }
+    }
+
+    private var memoIsFromLink = false
+    /// The token that the last payment link asked for.
+    private var linkedJetton: String?
+    /// The recipient that TonAPI says needs a memo.
+    private var memoRequiredRecipient: String?
+
+    /// The Solana or TON refusal last shown, so it is explained once per address.
     private var presentedTransferRefusal: String?
     private var selectionGeneration = 0
     private let conversionScope = SendRequestScope()
@@ -84,6 +97,7 @@ final class SendPresenter {
             }
             DispatchQueue.main.async {
                 self.checkSendAllVisibility()
+                self.provideMemo()
                 self.view?.setInputAccessoryView(visible: self.selectedChainAsset?.isBokolo == false)
             }
         }
@@ -195,6 +209,9 @@ final class SendPresenter {
         let feePaymentChainAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset)
         if feePaymentChainAsset?.identifier != selectedChainAsset?.identifier {
             return (balance ?? 0) - (frozenBalance ?? 0)
+        }
+        if let selected = selectedChainAsset, selected.isUtility, TonChainSelection.network(for: selected.chain) != nil {
+            return freeBalance - TonSendReserve.amount(balance: freeBalance, fee: fee)
         }
         return (balance ?? 0) - (fee ?? 0) - (tip ?? 0) - (frozenBalance ?? 0)
     }
@@ -411,6 +428,12 @@ final class SendPresenter {
                 return
             }
 
+            guard tonRefusal(for: chainAsset) == nil else {
+                // The person reads the reason on Continue; until then there is no fee to show.
+                fee = nil
+                provideFeeViewModel()
+                return
+            }
             view?.didStartFeeCalculation()
 
             fee = nil
@@ -423,7 +446,9 @@ final class SendPresenter {
                     validateAmountInput(with: chainAsset)
                 }
             }
-            interactor.estimateFee(for: amount, tip: tipValue, for: address, chainAsset: chainAsset)
+            interactor.estimateFee(
+                for: amount, tip: tipValue, for: address, memo: comment(for: chainAsset), chainAsset: chainAsset
+            )
         }
     }
 
@@ -432,7 +457,8 @@ final class SendPresenter {
         didReceive(scamInfo: nil)
     }
 
-    private func handle(newAddress: String) {
+    private func handle(newAddress text: String) {
+        guard let newAddress = recipient(in: text) else { return }
         if selectedChainAsset != nil {
             DispatchQueue.main.async {
                 self.view?.didReceive(recipientAddress: newAddress)
@@ -505,8 +531,8 @@ final class SendPresenter {
     }
 
     private func defineOrSelectAsset(for chain: ChainModel) {
-        if chain.chainAssets.count == 1,
-           let selectedChainAsset = chain.chainAssets.first {
+        let linked = linkedJetton.flatMap { jetton in chain.chainAssets.first { TonPaymentLink.isToken(jetton, $0) } }
+        if let selectedChainAsset = linked ?? (chain.chainAssets.count == 1 ? chain.chainAssets.first : nil) {
             self.selectedChainAsset = selectedChainAsset
             handle(selectedChainAsset: selectedChainAsset)
         } else {
@@ -582,15 +608,16 @@ final class SendPresenter {
         router.presentFormWarning(viewModel: model, from: view)
     }
 
-    private func showIncorrectAddressAlert() {
+    private func showIncorrectAddressAlert(_ refusal: ErrorContent? = nil) {
         let dissmissAction = SheetAlertPresentableAction(
             title: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages)
         ) { [weak self] in
             self?.router.dismiss(view: self?.view)
         }
         let alertViewModel = SheetAlertPresentableViewModel(
-            title: R.string.localizable.commonWarning(preferredLanguages: selectedLocale.rLanguages),
-            message: R.string.localizable.errorInvalidAddress(preferredLanguages: selectedLocale.rLanguages),
+            title: refusal?.title ?? R.string.localizable.commonWarning(preferredLanguages: selectedLocale.rLanguages),
+            message: refusal?.message ??
+                R.string.localizable.errorInvalidAddress(preferredLanguages: selectedLocale.rLanguages),
             actions: [dissmissAction],
             closeAction: nil,
             dismissCompletion: { [weak self] in
@@ -876,7 +903,8 @@ final class SendPresenter {
                     amount: amount,
                     receiver: address,
                     tip: strongSelf.tipValue,
-                    appId: appId
+                    appId: appId,
+                    comment: strongSelf.comment(for: chainAsset)
                 )
                 strongSelf.router.presentConfirm(
                     from: strongSelf.view,
@@ -1104,7 +1132,8 @@ extension SendPresenter: SendViewOutput {
             provideInputViewModel()
             // The same path as a typed address: validation, the scam list and the fee all follow from it.
             handle(newAddress: recipient)
-        case let .address(address):
+        case let .address(text):
+            guard let address = recipient(in: text) else { return }
             recipientAddress = address
             Task {
                 let possibleChains = await interactor.getPossibleChains(for: address)
@@ -1159,6 +1188,19 @@ extension SendPresenter: SendViewOutput {
         refreshFee(for: chainAsset, address: recipientAddress, validatingAmount: true)
     }
 
+    func didEditMemo(_ text: String) {
+        memo = text
+        memoIsFromLink = false
+        // The fee on the screen is for another payment now.
+        amountFeeRefreshPending = true
+    }
+
+    func updateMemo() {
+        guard amountFeeRefreshPending, let chainAsset = selectedChainAsset else { return }
+        amountFeeRefreshPending = false
+        refreshFee(for: chainAsset, address: recipientAddress)
+    }
+
     func didTapBackButton() {
         formScope.suspend()
         router.dismiss(view: view)
@@ -1166,6 +1208,10 @@ extension SendPresenter: SendViewOutput {
 
     func didTapContinueButton() {
         guard let chainAsset = selectedChainAsset else { return }
+        if let refusal = tonRefusal(for: chainAsset) {
+            router.present(error: refusal, from: view, locale: selectedLocale)
+            return
+        }
         if chainAsset.isBokolo {
             validateXorlessTransfer()
         } else {
@@ -1368,20 +1414,21 @@ extension SendPresenter: SendInteractorOutput {
         }
     }
 
-    /// Solana refuses some recipients before anything is signed (a token account, a program).
-    /// The fee quote finds out first, so the reason is shown here, once per address, instead
+    /// Solana refuses some recipients before anything is signed (a token account, a program), and TON one that needs a
+    /// memo. The fee quote finds out first, so the reason is shown here, once per address, instead
     /// of leaving the fee empty with no explanation.
     private func presentTransferRefusalIfNeeded(_ error: Error) {
-        guard let refusal = error as? SolanaTransferRefusal else {
+        guard error is SolanaTransferRefusal || error is TonTransferRefusal else {
             return
         }
+        if error as? TonTransferRefusal == .memoRequired { memoRequiredRecipient = recipientAddress }
 
-        let key = "\(recipientAddress ?? "")|\(refusal)"
+        let key = "\(recipientAddress ?? "")|\(error)"
         guard presentedTransferRefusal != key else {
             return
         }
         presentedTransferRefusal = key
-        router.present(error: refusal, from: view, locale: selectedLocale)
+        router.present(error: error, from: view, locale: selectedLocale)
     }
 
     func didReceiveTip(result: Result<BigUInt, Error>) {
@@ -1547,6 +1594,68 @@ extension IrohaRecipientProblem {
             return NSLocalizedString("iroha.recipient.newer.message", bundle: bundle, value: reason, comment: "")
         case .invalid, .unsupported:
             return nil
+        }
+    }
+}
+
+// MARK: - TON memo and payment links
+
+private extension SendPresenter {
+    /// The address in `text`. A TON payment link also brings its memo and its token; one that can't be paid as it asks
+    /// changes nothing and is refused with the reason.
+    func recipient(in text: String) -> String? {
+        do {
+            guard let link = try TonPaymentLink(text) else {
+                if text != recipientAddress { take(memo: nil, jetton: nil) }
+                return text
+            }
+            take(memo: link.memo, jetton: link.jetton)
+            if let chainAsset = selectedChainAsset, tonRefusal(for: chainAsset) == .linkAsksForAnotherToken {
+                router.present(error: TonTransferRefusal.linkAsksForAnotherToken, from: view, locale: selectedLocale)
+            }
+            return link.address
+        } catch {
+            guard selectedChainAsset != nil else {
+                // Nothing else is on the screen yet, so it closes with the message.
+                let refusal = (error as? ErrorContentConvertible)?.toErrorContent(for: selectedLocale)
+                DispatchQueue.main.async { [weak self] in self?.showIncorrectAddressAlert(refusal) }
+                return nil
+            }
+            router.present(error: error, from: view, locale: selectedLocale)
+            return nil
+        }
+    }
+
+    /// A memo that was typed stays when only the address changes; the memo of an earlier link does not.
+    func take(memo linked: String?, jetton: String?) {
+        linkedJetton = jetton
+        guard linked != nil || memoIsFromLink else { return }
+        memo = linked ?? ""
+        memoIsFromLink = linked != nil
+        provideMemo()
+    }
+
+    func provideMemo() {
+        view?.didReceive(memo: selectedChainAsset.flatMap { hasMemo($0) ? memo : nil })
+    }
+
+    func hasMemo(_ chainAsset: ChainAsset) -> Bool {
+        TonChainSelection.network(for: chainAsset.chain) != nil
+    }
+
+    func comment(for chainAsset: ChainAsset) -> String? {
+        hasMemo(chainAsset) ? (try? TonMemo.comment(from: memo)) ?? nil : nil
+    }
+
+    /// Why this payment can't go on as the form stands.
+    func tonRefusal(for chainAsset: ChainAsset) -> TonTransferRefusal? {
+        guard hasMemo(chainAsset) else { return nil }
+        if let linkedJetton, !TonPaymentLink.isToken(linkedJetton, chainAsset) { return .linkAsksForAnotherToken }
+        do {
+            let comment = try TonMemo.comment(from: memo)
+            return comment == nil && recipientAddress != nil && recipientAddress == memoRequiredRecipient ? .memoRequired : nil
+        } catch {
+            return error as? TonTransferRefusal
         }
     }
 }

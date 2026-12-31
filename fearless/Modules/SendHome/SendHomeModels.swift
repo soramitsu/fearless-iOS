@@ -35,12 +35,17 @@ struct SendHomeRecipient: Equatable {
     let address: String
     /// Set only when the person picked a contact, which was saved for one network.
     let contact: Contact?
+    /// The TON payment link that the address came from. It goes on to the send form whole, with its memo.
+    let paymentLink: String?
 
     static let none = SendHomeRecipient(address: "", contact: nil)
 
     init(address: String, contact: Contact? = nil) {
-        self.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let link = (try? TonPaymentLink(text)) ?? nil
+        self.address = link?.address ?? text
         self.contact = contact
+        paymentLink = link == nil ? nil : text
     }
 
     init(contact: Contact) {
@@ -48,6 +53,8 @@ struct SendHomeRecipient: Equatable {
     }
 
     var isEmpty: Bool { address.isEmpty }
+    /// What the send form starts with.
+    var sendText: String { paymentLink ?? address }
 }
 
 enum SendHomeRecipientStatus: Equatable {

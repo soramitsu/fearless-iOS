@@ -103,5 +103,9 @@ final class CovHSendViewOutputSpy: SendViewOutput {
     func selectAmountPercentage(_ percentage: Float, validate _: Bool) { percentages.append(percentage) }
     func didEditAmount(_ newValue: Decimal) -> () -> Void { { [weak self] in self?.amounts.append(newValue) } }
     func updateAmount(_ newValue: Decimal) { amounts.append(newValue) }
+    var memos: [String] = []
+    var memoUpdates = 0
+    func didEditMemo(_ text: String) { memos.append(text) }
+    func updateMemo() { memoUpdates += 1 }
     func didSwitchSendAll(_: Bool) {}
 }

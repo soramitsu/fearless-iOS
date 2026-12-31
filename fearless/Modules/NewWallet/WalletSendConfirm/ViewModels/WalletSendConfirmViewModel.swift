@@ -21,4 +21,6 @@ struct WalletSendConfirmViewModel {
     /// when the transfer opens no account.
     var accountCreationAmountString: String = ""
     var accountCreationPriceString: String = ""
+    /// The memo that is signed with a TON payment; empty when there is none.
+    var memoString: String = ""
 }

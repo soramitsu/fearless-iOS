@@ -8,6 +8,9 @@ final class SendPresenterView: UIViewController, SendViewInput, Localizable {
 
     func didReceive(recipientAddress: String) { self.recipientAddress = recipientAddress }
 
+    private(set) var memo: String?
+    func didReceive(memo: String?) { self.memo = memo }
+
     var assetModel: AssetBalanceViewModelProtocol?
     var inputModel: IAmountInputViewModel?
     var network: SelectNetworkViewModel?

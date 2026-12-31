@@ -1346,7 +1346,7 @@ private final class SendInteractorStub: SendInteractorInput {
 
     private(set) var estimatedAmounts: [BigUInt] = []
     var onEstimateFee: (() -> Void)?
-    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) {
+    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, memo _: String?, chainAsset _: ChainAsset) {
         estimatedAmounts.append(amount)
         onEstimateFee?()
     }
@@ -1499,6 +1499,7 @@ private final class SendViewStub: UIViewController, SendViewInput {
     func didStopTipCalculation() {}
     func didReceive(viewModel _: RecipientViewModel) {}
     func didReceive(recipientAddress _: String) {}
+    func didReceive(memo _: String?) {}
     func didBlockUserInteractive(isUserInteractiveAmount _: Bool) {}
     func setInputAccessoryView(visible _: Bool) {}
     func setHistoryButton(isVisible _: Bool) {}

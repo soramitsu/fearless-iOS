@@ -98,6 +98,11 @@ final class SendViewLayout: UIView {
     }()
 
     let searchView = SearchTriangularedView(withPasteButton: true)
+    let memoView: SendMemoView = {
+        let view = SendMemoView()
+        view.isHidden = true
+        return view
+    }()
 
     let sendAllContainerView: UIView = {
         let view = UIView()
@@ -203,6 +208,11 @@ final class SendViewLayout: UIView {
         searchView.bind(address: recipientAddress)
     }
 
+    func bind(memo: String?) {
+        memoView.isHidden = memo == nil
+        if memoView.textField.text != memo { memoView.textField.text = memo }
+    }
+
     func bind(viewModel: RecipientViewModel) {
         searchView.textField.text = viewModel.address
         searchView.updateState(icon: viewModel.icon, clearButtonIsHidden: !viewModel.canEditing)
@@ -218,6 +228,7 @@ private extension SendViewLayout {
     /// screens' cards do. The rim lies inside each card, so the scroll view cannot clip it.
     func applyCardGlow() {
         searchView.backgroundView.fwLitRim = true
+        memoView.backgroundView.fwLitRim = true
         amountView.triangularedBackgroundView.fwLitRim = true
         selectNetworkView.triangularedBackgroundView?.fwLitRim = true
     }
@@ -234,7 +245,7 @@ private extension SendViewLayout {
             keyboardAdoptableConstraint = make.bottom.equalTo(safeAreaLayoutGuide).constraint
         }
         contentView.stackView.layoutMargins.bottom = UIConstants.bigOffset
-        for item in [searchView as UIView, amountView, selectNetworkView, feeView, tipView] {
+        for item in [searchView as UIView, memoView, amountView, selectNetworkView, feeView, tipView] {
             item.snp.remakeConstraints { $0.width.equalTo(safeAreaLayoutGuide).offset(-2 * UIConstants.bigOffset) }
         }
         sendAllContainerView.snp.remakeConstraints { make in
@@ -299,6 +310,11 @@ private extension SendViewLayout {
         searchView.snp.makeConstraints { make in
             make.width.equalTo(safeAreaLayoutGuide).offset(viewOffset)
             make.height.equalTo(LayoutConstants.stackSubviewHeight)
+        }
+
+        contentView.stackView.addArrangedSubview(memoView)
+        memoView.snp.makeConstraints { make in
+            make.width.equalTo(safeAreaLayoutGuide).offset(viewOffset)
         }
 
         contentView.stackView.addArrangedSubview(amountView)
@@ -377,6 +393,7 @@ private extension SendViewLayout {
         amountView.locale = locale
         scamWarningView.locale = locale
         searchView.locale = locale
+        memoView.locale = locale
 
         searchView.textField.attributedPlaceholder = NSAttributedString(
             string: R.string.localizable.searchTextfieldPlaceholder(

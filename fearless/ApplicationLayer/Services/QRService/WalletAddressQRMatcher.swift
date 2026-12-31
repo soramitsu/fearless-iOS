@@ -11,12 +11,14 @@ final class WalletAddressQRMatcher: QRMatcher {
     }
 
     /// The address in `code` when it is one, or a Bitcoin payment link (BIP21) to one. The amount in a link is not
-    /// taken over: the person types and sees every amount in the send form.
+    /// taken over: the person types and sees every amount in the send form. A TON link comes back whole, because its
+    /// memo must reach the payment: `TonPaymentLink` reads it, or says why it can't be paid.
     static func address(in code: String) -> String? {
         let text = code.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.lowercased().hasPrefix(bitcoinScheme) {
             return bitcoinLinkAddress(text)
         }
+        if TonPaymentLink.isLink(text) { return text }
         guard isBitcoin(text) || isSolana(text) || isTon(text) else { return nil }
         return text
     }

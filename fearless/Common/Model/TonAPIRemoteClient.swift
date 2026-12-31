@@ -37,6 +37,36 @@ enum TonAccountSafetyPolicy {
         }
     }
 
+    /// The sequence number in an account's raw state. Wallet V4R2 keeps it in front of its wallet ID and public key, in
+    /// a cell of 321 bits. An account that holds TON and was never used has none, so its first message still has number
+    /// zero. No account at all proves nothing: what sent the message held TON, so something emptied it since.
+    static func sequenceNumber(inRawState state: String, of message: TonSignedExternalMessage) throws -> UInt64 {
+        guard let bytes = Data(hex: state), let root = try? TonTransferTransactionBuilder.parseBoundedBoc(
+            bytes,
+            maximumBytes: TonTransferTransactionBuilder.maximumTonConnectBocBytes
+        ) else { throw TonTransferRemoteError.unsupportedAccountState }
+        if root.refs.isEmpty, message.includesStateInit { return 0 }
+        var found = Set<UInt64>()
+        func visit(_ cell: Cell, depth: Int) throws {
+            if cell.bits.length == 321 {
+                let slice = try cell.beginParse()
+                let number = try slice.loadUint(bits: 32), walletID = try slice.loadUint(bits: 32)
+                if walletID == UInt64(TonAddressCodec.walletId), try slice.loadBytes(32) == message.publicKey {
+                    found.insert(number)
+                }
+            }
+            guard depth < 8 else { return }
+            for child in cell.refs {
+                try visit(child, depth: depth + 1)
+            }
+        }
+        try visit(root, depth: 0)
+        guard found.count == 1, let number = found.first else {
+            throw TonTransferRemoteError.unsupportedAccountState
+        }
+        return number
+    }
+
     static func recipientRequiresMemo(
         status: String,
         isScam: Bool?,
@@ -88,6 +118,25 @@ enum TonEmulationPolicy {
             throw TonTransferRemoteError.invalidFee
         }
         return fee
+    }
+
+    /// What the transfer costs the sender. The transaction's own fees hold only the part of each forward fee that the
+    /// sender's validators take; the rest leaves the account with the message.
+    static func senderFeeNanotons(
+        _ transaction: Components.Schemas.Transaction,
+        sent messages: [Components.Schemas.Message],
+        maximum: UInt64 = TonSendService.defaultMaximumFeeNanotons
+    ) throws -> UInt64 {
+        // Checked by itself first: a transaction without fees of its own was not executed.
+        var total = Int64(try feeNanotons(transaction.total_fees, maximum: maximum))
+        for message in messages {
+            for part in [message.fwd_fee, message.ihr_fee] {
+                let sum = total.addingReportingOverflow(part)
+                guard part >= 0, !sum.overflow else { throw TonTransferRemoteError.invalidFee }
+                total = sum.partialValue
+            }
+        }
+        return try feeNanotons(total, maximum: maximum)
     }
 
     static func acceptsExecution(_ context: ExecutionEvidence) -> Bool {
@@ -293,7 +342,7 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
             )
         )
         let trace = try output.ok.body.json
-        let feeNanotons = try TonEmulationPolicy.feeNanotons(trace.transaction.total_fees)
+        let feeNanotons = try TonEmulationPolicy.senderFeeNanotons(trace.transaction, sent: sentMessages(trace))
         let effects = intent.tonConnect == nil ? nil : try await tonConnectEffects(
             bocBase64: message.bocBase64,
             unsigned: true
@@ -325,7 +374,7 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
         let consequences = try output.ok.body.json
         let transaction = consequences.trace.transaction
         let risk = consequences.risk
-        let feeNanotons = try TonEmulationPolicy.feeNanotons(transaction.total_fees)
+        let feeNanotons = try TonEmulationPolicy.senderFeeNanotons(transaction, sent: sentMessages(consequences.trace))
         if intent.tonConnect != nil {
             let effects = try await tonConnectEffects(bocBase64: message.bocBase64, unsigned: false)
             let accepted = executionAccepted(
@@ -384,6 +433,7 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
             let transaction = try ok.body.json
             guard transactionAccepted(
                 transaction,
+                sent: transaction.out_msgs,
                 intent: intent,
                 externalMessageBoc: message.boc
             ) else {
@@ -396,6 +446,32 @@ final class TonAPIRemoteClient: TonTransferRemoteProtocol, @unchecked Sendable {
             }
             return .notFound
         }
+    }
+
+    /// Reads the account as one named block of the masterchain holds it. The service's usual answers don't say which
+    /// block they come from, so one of them can be older than the message.
+    func sequenceNumber(
+        ofSenderOf message: TonSignedExternalMessage,
+        inBlockAfter time: UInt64
+    ) async throws -> UInt64? {
+        try requireTrustedSignedOperationEndpoint()
+        let head = try await client.getBlockchainMasterchainHead().ok.body.json
+        guard head.workchain_id == -1, head.gen_utime > 0 else {
+            throw TonTransferRemoteError.unsupportedAccountState
+        }
+        guard UInt64(head.gen_utime) > time else { return nil }
+        let block = [
+            String(head.workchain_id), head.shard, String(head.seqno), head.root_hash, head.file_hash
+        ].joined(separator: ",")
+        let answer = try await client.getRawAccountState(.init(
+            path: .init(account_id: TonSwift.Address.parse(message.walletAddress).toRaw()),
+            query: .init(target_block: "(\(block))")
+        )).ok.body.json
+        guard answer.id.workchain == -1, answer.id.seqno == Int(head.seqno),
+              answer.id.root_hash.lowercased() == head.root_hash.lowercased(),
+              answer.id.file_hash.lowercased() == head.file_hash.lowercased()
+        else { throw TonTransferRemoteError.unsupportedAccountState }
+        return try TonAccountSafetyPolicy.sequenceNumber(inRawState: answer.state, of: message)
     }
 }
 
@@ -423,9 +499,15 @@ extension TonAPIRemoteClient {
         if intent.tonConnect != nil {
             return trace.emulated == true && trace.interfaces.contains("wallet_v4r2") &&
                 linkedChildrenAccepted(trace, intent: intent) &&
-                transactionAccepted(trace.transaction, intent: intent, externalMessageBoc: externalMessageBoc)
+                transactionAccepted(
+                    trace.transaction,
+                    sent: sentMessages(trace),
+                    intent: intent,
+                    externalMessageBoc: externalMessageBoc
+                )
         }
         let transaction = trace.transaction
+        let sent = sentMessages(trace)
         let computePhase = transaction.compute_phase
         let actionPhase = transaction.action_phase
         let accepted = TonEmulationPolicy.acceptsExecution(.init(
@@ -449,14 +531,14 @@ extension TonAPIRemoteClient {
             actionPhaseSucceeded: actionPhase?.success == true,
             actionCountIsOne: actionPhase?.total_actions == 1,
             skippedActionCountIsZero: actionPhase?.skipped_actions == 0,
-            outMessageCountIsOne: transaction.out_msgs.count == 1,
+            outMessageCountIsOne: sent.count == 1,
             inboundMessageMatches: inboundMessageMatches(
                 transaction.in_msg,
                 senderAddress: intent.senderAddress,
                 externalMessageBoc: externalMessageBoc
             ),
             outboundMessageMatches: outboundMessageMatches(
-                transaction.out_msgs.first,
+                sent.first,
                 intent: intent
             )
         ))
@@ -486,15 +568,20 @@ extension TonAPIRemoteClient {
 
     /// Delivered native transfers and TEP-74 transfers have child transactions. Bind
     /// every returned child to one unique internal message of its parent, with bounded
-    /// depth/size. A token notification to an uninitialized owner may skip computation;
-    /// token delivery itself must still appear as the exact successful Jetton event.
+    /// depth/size: to the copy in the parent's list when there is one, else to the parent's
+    /// address, time and number of actions. A token notification to an uninitialized owner may
+    /// skip computation; token delivery itself must still appear as the exact successful Jetton event.
     private func linkedChildrenAccepted(_ trace: Components.Schemas.Trace, intent: TonEmulationIntent) -> Bool {
         if intent.jetton != nil, trace.children?.isEmpty != false { return false }
         var count = 0
         func visit(_ parent: Components.Schemas.Trace, depth: Int) -> Bool {
             let children = parent.children ?? []
             guard depth <= 8, children.count <= 16 else { return false }
-            var consumed = Set<Int>()
+            var consumed = Set<Int64>()
+            let listed = parent.transaction.out_msgs
+            guard children.isEmpty ||
+                sentMessages(parent).count <= Int(parent.transaction.action_phase?.total_actions ?? 0)
+            else { return false }
             for child in children {
                 count += 1
                 let transaction = child.transaction
@@ -503,18 +590,18 @@ extension TonAPIRemoteClient {
                       let inbound = transaction.in_msg, inbound.msg_type == .int_msg,
                       inbound.value >= 0, inbound.destination?.is_scam == false,
                       addressesMatch(inbound.destination?.address, transaction.account.address),
-                      let index = parent.transaction.out_msgs.indices.first(where: { index in
-                          let outbound = parent.transaction.out_msgs[index]
-                          return !consumed.contains(index) && outbound.msg_type == .int_msg &&
-                              outbound.created_lt == inbound.created_lt && outbound.value == inbound.value &&
+                      addressesMatch(inbound.source?.address, parent.transaction.account.address),
+                      inbound.created_lt > parent.transaction.lt ||
+                      listed.contains(where: { $0.created_lt == inbound.created_lt }),
+                      consumed.insert(inbound.created_lt).inserted,
+                      listed.filter({ $0.created_lt == inbound.created_lt }).allSatisfy({ outbound in
+                          outbound.msg_type == .int_msg && outbound.value == inbound.value &&
                               outbound.bounce == inbound.bounce && outbound.bounced == inbound.bounced &&
                               outbound.raw_body?.lowercased() == inbound.raw_body?.lowercased() &&
                               outbound._init == inbound._init &&
                               addressesMatch(outbound.source?.address, parent.transaction.account.address) &&
-                              addressesMatch(inbound.source?.address, parent.transaction.account.address) &&
                               addressesMatch(outbound.destination?.address, transaction.account.address)
                       }) else { return false }
-                consumed.insert(index)
                 let target = intent.jetton?.recipientAddress ?? intent.recipientAddress
                 let value = intent.jetton == nil ? intent.amountNanotons : 1
                 let connectReceipt = intent.tonConnect?.messages.contains { message in
@@ -539,6 +626,7 @@ extension TonAPIRemoteClient {
 
     private func transactionAccepted(
         _ transaction: Components.Schemas.Transaction,
+        sent: [Components.Schemas.Message],
         intent: TonEmulationIntent,
         externalMessageBoc: Data
     ) -> Bool {
@@ -558,13 +646,13 @@ extension TonAPIRemoteClient {
             actionPhase?.success == true &&
             actionPhase?.total_actions == Int32(intent.tonConnect?.messages.count ?? 1) &&
             actionPhase?.skipped_actions == 0 &&
-            transaction.out_msgs.count == (intent.tonConnect?.messages.count ?? 1) &&
+            sent.count == (intent.tonConnect?.messages.count ?? 1) &&
             inboundMessageMatches(
                 transaction.in_msg,
                 senderAddress: intent.senderAddress,
                 externalMessageBoc: externalMessageBoc
             ) &&
-            outboundMessagesMatch(transaction.out_msgs, intent: intent)
+            outboundMessagesMatch(sent, intent: intent)
     }
 
     private func inboundMessageMatches(
@@ -603,10 +691,23 @@ extension TonAPIRemoteClient {
         else {
             return false
         }
-        return rawBodyMatches(
-            message.raw_body,
-            expectedHashHex: intent.messageBodyHashHex
-        )
+        return sentBodyMatches(message.raw_body, expectedHashHex: intent.messageBodyHashHex)
+    }
+
+    /// TonAPI leaves `raw_body` out for a message with an empty body, which is what a plain transfer sends.
+    private func sentBodyMatches(_ rawBody: String?, expectedHashHex: String) -> Bool {
+        guard rawBody == nil else { return rawBodyMatches(rawBody, expectedHashHex: expectedHashHex) }
+        return (try? TonTransferTransactionBuilder.messageBodyHashHex(comment: nil)) == expectedHashHex.lowercased()
+    }
+
+    /// The messages the traced transaction sent, in order. TonAPI moves each delivered one out of `out_msgs`: it is
+    /// then only the inbound message of the child transaction it caused. A transaction read on its own lists them all.
+    private func sentMessages(_ trace: Components.Schemas.Trace) -> [Components.Schemas.Message] {
+        let listed = trace.transaction.out_msgs
+        let delivered = (trace.children ?? []).compactMap(\.transaction.in_msg).filter { inbound in
+            !listed.contains { $0.created_lt == inbound.created_lt }
+        }
+        return (listed + delivered).sorted { $0.created_lt < $1.created_lt }
     }
 
     private func externalMessageBodyHashHex(_ boc: Data) -> String? {
@@ -724,7 +825,7 @@ extension TonAPIRemoteClient {
                   let bodyHash = try? expected.payloadBocBase64
                   .map({ try TonTransferTransactionBuilder.tonConnectBoc($0).hash }) ?? TonTransferTransactionBuilder
                   .messageBodyHashHex(comment: nil),
-                  rawBodyMatches(actual.raw_body, expectedHashHex: bodyHash) else { return false }
+                  sentBodyMatches(actual.raw_body, expectedHashHex: bodyHash) else { return false }
             if let stateHash = expected.stateInitHashHex {
                 guard let actualState = actual._init?.boc else { return false }
                 let candidates = [Data(base64Encoded: actualState), Data(hex: actualState)].compactMap { $0 }

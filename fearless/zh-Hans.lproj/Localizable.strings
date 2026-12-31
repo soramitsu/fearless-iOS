@@ -1775,3 +1775,13 @@
 "connection.review.send" = "请求签署并发送交易";
 "connection.review.accounts" = "接收账户变更通知";
 "connection.review.network" = "接收网络变更通知";
+"send.memo.title" = "备注";
+"send.memo.hint" = "向交易所转账时通常需要备注。如果对方没有提供，请留空。";
+"ton.transfer.memo_required.title" = "收款人需要备注";
+"ton.transfer.memo_required.message" = "请填写收款人提供的备注（memo）。没有备注，付款可能会丢失。未发送任何资产。";
+"ton.transfer.memo_invalid.title" = "无法发送此备注";
+"ton.transfer.memo_invalid.message" = "备注最多可包含123个字母和数字，中文等文字会更少，且不能包含隐藏字符。未发送任何资产。";
+"ton.transfer.link_unsupported.title" = "无法使用此付款链接";
+"ton.transfer.link_unsupported.message" = "链接可能已过期，或要求了此版本无法发送的内容。请向收款人索取地址和备注。未发送任何资产。";
+"ton.transfer.link_token.title" = "此链接要求的是另一种代币";
+"ton.transfer.link_token.message" = "请选择收款人要求的代币。未发送任何资产。";

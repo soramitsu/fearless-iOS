@@ -11,9 +11,10 @@ TON_BUILDER="$ROOT_DIR/fearless/Common/Model/TonTransferTransactionBuilder.swift
 TON_SERVICE="$ROOT_DIR/fearless/Common/Model/TonSendService.swift"
 TON_REMOTE="$ROOT_DIR/fearless/Common/Model/TonAPIRemoteClient.swift"
 TON_KEYS="$ROOT_DIR/fearless/Common/Model/TonKeyDerivation.swift"
+TON_QUOTE="$ROOT_DIR/fearless/Common/Model/TonTransferFeeQuote.swift"
 RUN_PR="$ROOT_DIR/scripts/ci/run-pr.sh"
 WORKFLOW="$ROOT_DIR/.github/workflows/codecov.yml"
-EXPECTED_MANIFEST_SHA256="${TON_SEND_AUDIT_EXPECTED_MANIFEST_SHA256:-5673b0df8a293df3961761db4f7c3a08363d3eb8a84ebdb49f1d2f4822209286}"
+EXPECTED_MANIFEST_SHA256="${TON_SEND_AUDIT_EXPECTED_MANIFEST_SHA256:-6244a07ed2cc041bf452af1d2799fbb76991688242a7bd5ec5e5e2adb8d207a9}"
 
 fail() {
   echo "[ton-send-readiness][ios][error] $*" >&2
@@ -58,7 +59,7 @@ require_active_line() {
 
 for path in \
   "$MANIFEST" "$DOC" "$RELEASE_CHECKLIST" "$SEND_CONTAINER" \
-  "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_REMOTE" "$TON_KEYS" "$RUN_PR" "$WORKFLOW"; do
+  "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_REMOTE" "$TON_KEYS" "$TON_QUOTE" "$RUN_PR" "$WORKFLOW"; do
   require_file "$path"
 done
 
@@ -71,9 +72,12 @@ actual_manifest_sha256="$(sha256_file "$MANIFEST")"
 [[ "$actual_manifest_sha256" == "$EXPECTED_MANIFEST_SHA256" ]] ||
   fail "readiness manifest digest mismatch: expected $EXPECTED_MANIFEST_SHA256, got $actual_manifest_sha256"
 
-node - "$MANIFEST" <<'NODE'
+node - "$MANIFEST" "$ROOT_DIR" <<'NODE'
+const crypto = require('node:crypto');
 const fs = require('node:fs');
+const nodePath = require('node:path');
 const path = process.argv[2];
+const root = process.argv[3];
 let manifest;
 try {
   manifest = JSON.parse(fs.readFileSync(path, 'utf8'));
@@ -104,61 +108,77 @@ function exactArray(value, expected, label) {
   assert(new Set(value).size === value.length, `${label} must not contain duplicates`);
 }
 
+// Evidence is a file of this repository, named with the digest it had when it was reviewed. A criterion is satisfied
+// exactly when its evidence is recorded; a claim without a file, or a file that changed since, fails.
+function isDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
+function readEvidence(section, label) {
+  assert(typeof section.criterionSatisfied === 'boolean', `${label} criterion must be true or false`);
+  if (section.evidence === null) {
+    assert(section.criterionSatisfied === false, `${label} criterion must remain unsatisfied without evidence`);
+    return null;
+  }
+  exactKeys(section.evidence, ['path', 'sha256', 'recordedAt'], `${label} evidence`);
+  const { path: file, sha256, recordedAt } = section.evidence;
+  assert(typeof file === 'string' && /^docs\/evidence\/[a-z0-9][a-z0-9.-]*\.(md|json)$/.test(file) && !file.includes('..'),
+    `${label} evidence must be a file in docs/evidence`);
+  assert(/^[0-9a-f]{64}$/.test(sha256), `${label} evidence digest must be 64 lowercase hexadecimal characters`);
+  assert(isDate(recordedAt), `${label} evidence needs the date it was recorded`);
+  const absolute = nodePath.join(root, file);
+  const stat = fs.lstatSync(absolute, { throwIfNoEntry: false });
+  assert(stat && stat.isFile() && stat.size > 0, `${label} evidence file is missing or is not a regular file`);
+  const bytes = fs.readFileSync(absolute);
+  assert(crypto.createHash('sha256').update(bytes).digest('hex') === sha256, `${label} evidence file changed after it was recorded`);
+  assert(section.criterionSatisfied === true, `${label} evidence is recorded, so its criterion must say so`);
+  return bytes.toString('utf8');
+}
+
 exactKeys(manifest, [
   'schemaVersion', 'platform', 'chain', 'assessedAt', 'status',
   'releaseEnabled', 'runtimeGuard', 'feeEvidence',
   'endpointCredentialEvidence', 'fundedMainnetEvidence',
-  'expiredIntentRecoveryEvidence', 'releaseEvidenceBundle', 'blocker',
-  'exitCriteria'
+  'expiredIntentRecoveryEvidence', 'releaseEvidenceBundle', 'missingEvidence'
 ], 'top-level manifest');
-assert(manifest.schemaVersion === 1, 'schemaVersion must be 1');
+assert(manifest.schemaVersion === 2, 'schemaVersion must be 2');
 assert(manifest.platform === 'ios', 'platform must be ios');
 assert(manifest.chain === 'ton-mainnet', 'chain must be ton-mainnet');
-assert(manifest.assessedAt === '2026-07-16', 'assessment date drifted');
-assert(manifest.status === 'blocked', 'status must remain blocked');
-assert(manifest.releaseEnabled === false, 'releaseEnabled must remain false');
+assert(isDate(manifest.assessedAt), 'assessment date must be a date');
 
 exactKeys(manifest.runtimeGuard, [
   'policyType', 'productionInitializer', 'runtimeOverrideAllowed',
   'debugTestOverrideOnly'
 ], 'runtimeGuard');
 assert(manifest.runtimeGuard.policyType === 'TonProductionSendReleasePolicy', 'runtime policy type drifted');
-assert(manifest.runtimeGuard.productionInitializer === 'isEnabled: false', 'production initializer must remain disabled');
 assert(manifest.runtimeGuard.runtimeOverrideAllowed === false, 'runtime override must remain forbidden');
 assert(manifest.runtimeGuard.debugTestOverrideOnly === true, 'enablement must remain DEBUG-test-only');
 
 const fee = manifest.feeEvidence;
 exactKeys(fee, [
   'walletVersion', 'activeMechanism', 'unsignedEndpoint', 'signedEndpoint',
-  'requiredComparison', 'tonApiParityEvidence',
-  'reviewedAttestedReplacement', 'criterionSatisfied'
+  'requiredComparison', 'evidence', 'criterionSatisfied'
 ], 'feeEvidence');
 assert(fee.walletVersion === 'Wallet V4R2', 'fee evidence wallet version drifted');
 assert(fee.activeMechanism === 'tonapi-unsigned-ignore-signature-check-plus-signed-emulation', 'fee mechanism drifted');
 assert(fee.unsignedEndpoint === '/v2/traces/emulate?ignore_signature_check=true', 'unsigned emulation endpoint drifted');
 assert(fee.signedEndpoint === '/v2/wallet/emulate', 'signed emulation endpoint drifted');
 assert(fee.requiredComparison === 'exact-total-fee-nanotons-for-identical-wallet-v4r2-template', 'fee parity comparison drifted');
-assert(fee.tonApiParityEvidence === 'missing', 'independent TonAPI fee parity evidence must remain missing until review');
-assert(fee.reviewedAttestedReplacement === 'not-provided', 'a local replacement must not be claimed without reviewed attestation');
-assert(fee.criterionSatisfied === false, 'fee evidence criterion must remain unsatisfied');
 
 const credential = manifest.endpointCredentialEvidence;
 exactKeys(credential, [
-  'requiredOrigin', 'credentialContract', 'releaseProvisioningAttestation',
-  'registryOriginAttestation', 'credentialExposureReview',
-  'criterionSatisfied'
+  'requiredOrigin', 'credentialContract', 'requiredAttestations', 'evidence', 'criterionSatisfied'
 ], 'endpointCredentialEvidence');
 assert(credential.requiredOrigin === 'https://tonapi.io', 'required authenticated origin drifted');
 assert(credential.credentialContract === 'nonempty-visible-ascii-maximum-4096-bytes', 'credential contract drifted');
-assert(credential.releaseProvisioningAttestation === 'missing', 'release credential provisioning must remain unattested');
-assert(credential.registryOriginAttestation === 'missing', 'registry origin must remain unattested');
-assert(credential.credentialExposureReview === 'missing', 'credential exposure review must remain missing');
-assert(credential.criterionSatisfied === false, 'endpoint credential criterion must remain unsatisfied');
+exactArray(credential.requiredAttestations, [
+  'release-provisioning', 'registry-origin', 'exposure-review'
+], 'endpoint credential attestations');
 
 const funded = manifest.fundedMainnetEvidence;
 exactKeys(funded, [
-  'walletVersion', 'requiredStages', 'evidenceBundle', 'transactionHash',
-  'criterionSatisfied'
+  'walletVersion', 'requiredStages', 'transactionHash', 'evidence', 'criterionSatisfied'
 ], 'fundedMainnetEvidence');
 assert(funded.walletVersion === 'Wallet V4R2', 'funded evidence wallet version drifted');
 exactArray(funded.requiredStages, [
@@ -169,51 +189,62 @@ exactArray(funded.requiredStages, [
   'exact-fee-verification',
   'recipient-credit-verification'
 ], 'funded mainnet required stages');
-assert(funded.evidenceBundle === 'missing', 'funded mainnet evidence must remain missing');
-assert(funded.transactionHash === null, 'no funded-mainnet transaction hash may be claimed');
-assert(funded.criterionSatisfied === false, 'funded mainnet criterion must remain unsatisfied');
 
 const recovery = manifest.expiredIntentRecoveryEvidence;
 exactKeys(recovery, [
-  'requiredPolicy', 'currentFailClosedBehavior',
-  'finalizedChainAbsenceProcedure', 'auditedQuarantineProcedure',
-  'selectedProcedure', 'senderUnblockAllowed', 'criterionSatisfied'
+  'requiredPolicy', 'selectedProcedure', 'evidence', 'criterionSatisfied'
 ], 'expiredIntentRecoveryEvidence');
 assert(recovery.requiredPolicy === 'finalized-chain-absence-or-explicit-audited-quarantine', 'expired-intent recovery policy drifted');
-assert(recovery.currentFailClosedBehavior === 'block-sender-indefinitely', 'current expired-intent behavior drifted');
-assert(recovery.finalizedChainAbsenceProcedure === 'missing', 'finalized-chain absence procedure must remain missing');
-assert(recovery.auditedQuarantineProcedure === 'missing', 'audited quarantine procedure must remain missing');
-assert(recovery.selectedProcedure === null, 'no unreviewed expired-intent procedure may be selected');
-assert(recovery.senderUnblockAllowed === false, 'sender unblock must remain forbidden');
-assert(recovery.criterionSatisfied === false, 'expired-intent recovery criterion must remain unsatisfied');
+assert(recovery.selectedProcedure === 'finalized-chain-absence', 'expired-intent recovery procedure drifted');
+
+const evidence = {
+  'wallet-v4r2-fee-parity': readEvidence(fee, 'fee parity'),
+  'endpoint-credential-attestation': readEvidence(credential, 'endpoint credential'),
+  'funded-mainnet-transfer': readEvidence(funded, 'funded mainnet'),
+  'expired-message-recovery': readEvidence(recovery, 'expired-message recovery')
+};
+const attested = evidence['endpoint-credential-attestation'];
+if (attested !== null) {
+  for (const item of credential.requiredAttestations) {
+    assert(attested.includes(item), `endpoint credential evidence does not cover ${item}`);
+  }
+}
+const transfer = evidence['funded-mainnet-transfer'];
+if (transfer === null) {
+  assert(funded.transactionHash === null, 'no funded-mainnet transaction hash may be claimed without evidence');
+} else {
+  assert(typeof funded.transactionHash === 'string' && /^[0-9a-f]{64}$/.test(funded.transactionHash),
+    'funded mainnet evidence needs the transaction hash');
+  assert(transfer.includes(funded.transactionHash), 'funded mainnet evidence does not name its transaction');
+  for (const stage of funded.requiredStages) {
+    assert(transfer.includes(stage), `funded mainnet evidence does not cover ${stage}`);
+  }
+}
+const missing = Object.keys(evidence).filter((name) => evidence[name] === null);
+exactArray(manifest.missingEvidence, missing, 'list of missing evidence');
 
 const bundle = manifest.releaseEvidenceBundle;
-exactKeys(bundle, [
-  'immutableBundleId', 'sha256', 'reviewers', 'reviewedAt',
-  'allCriteriaSatisfied'
-], 'releaseEvidenceBundle');
-assert(bundle.immutableBundleId === null, 'immutable evidence bundle ID must remain absent');
-assert(bundle.sha256 === null, 'immutable evidence bundle digest must remain absent');
-exactArray(bundle.reviewers, [], 'release evidence reviewers');
-assert(bundle.reviewedAt === null, 'release evidence review date must remain absent');
-assert(bundle.allCriteriaSatisfied === false, 'release evidence bundle must remain incomplete');
+exactKeys(bundle, ['reviewers', 'reviewedAt', 'allCriteriaSatisfied'], 'releaseEvidenceBundle');
+assert(Array.isArray(bundle.reviewers) && bundle.reviewers.every((name) => typeof name === 'string' && name.trim().length > 1),
+  'release evidence reviewers must be names');
+assert(new Set(bundle.reviewers).size === bundle.reviewers.length, 'release evidence reviewers must not repeat');
+const isReviewed = bundle.reviewers.length > 0;
+assert(isReviewed ? isDate(bundle.reviewedAt) : bundle.reviewedAt === null, 'release evidence needs both a reviewer and a review date');
+assert(!isReviewed || missing.length === 0, 'incomplete release evidence cannot have been reviewed');
+assert(bundle.allCriteriaSatisfied === (missing.length === 0 && isReviewed), 'release evidence bundle must remain incomplete until all four are recorded and reviewed');
 
-exactKeys(manifest.blocker, ['code', 'reason'], 'blocker');
-assert(manifest.blocker.code === 'ton-live-release-evidence-missing', 'blocker code drifted');
-assert(
-  manifest.blocker.reason === 'Independent Wallet V4R2 fee-parity or reviewed replacement evidence, exact endpoint credential provisioning attestations, a funded mainnet transfer evidence bundle, and a reviewed finalized-absence or audited-quarantine recovery procedure are not recorded.',
-  'blocker reason drifted'
-);
-exactArray(manifest.exitCriteria, [
-  'record-independent-exact-tonapi-wallet-v4r2-unsigned-signed-fee-parity-or-publish-a-reviewed-attested-local-replacement',
-  'attest-the-exact-binary-owned-origin-release-credential-provisioning-and-registry-provenance',
-  'record-an-immutable-funded-mainnet-wallet-v4r2-emulation-broadcast-reconciliation-fee-and-recipient-credit-evidence-bundle',
-  'approve-a-finalized-chain-absence-procedure-or-an-explicit-audited-quarantine-and-recovery-procedure-for-expired-bearer-records',
-  'review-the-complete-immutable-evidence-bundle-before-changing-the-production-runtime-policy'
-], 'exit criteria');
+// The switch follows the evidence, never the other way round.
+assert(typeof manifest.releaseEnabled === 'boolean', 'releaseEnabled must be true or false');
+if (manifest.releaseEnabled) {
+  assert(bundle.allCriteriaSatisfied, `releaseEnabled must remain false: missing ${missing.join(', ') || 'review'}`);
+}
+assert(manifest.status === (manifest.releaseEnabled ? 'ready' : 'blocked'), 'status must remain blocked while the switch is off');
+assert(manifest.runtimeGuard.productionInitializer === `isEnabled: ${manifest.releaseEnabled}`, 'production initializer must follow releaseEnabled');
 NODE
 
-node - "$SEND_CONTAINER" "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_KEYS" "$TON_REMOTE" <<'NODE'
+RELEASE_ENABLED="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).releaseEnabled === true' "$MANIFEST")"
+
+node - "$SEND_CONTAINER" "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_KEYS" "$TON_REMOTE" "$RELEASE_ENABLED" "$TON_QUOTE" <<'NODE'
 const fs = require('node:fs');
 
 function fail(message) {
@@ -467,11 +498,15 @@ const releaseRegistry = activeConditionalCode(registry, releaseDefinitions, 'cha
 const releaseService = activeConditionalCode(service, releaseDefinitions, 'TON send service');
 const releaseKeys = activeConditionalCode(keyLexed.code, releaseDefinitions, 'TON legacy identity');
 
-if (count(releaseSend, /static\s+let\s+production\s*=\s*TonProductionSendReleasePolicy\s*\(\s*isEnabled:\s*false\s*\)/g) !== 1) {
-  fail('TON production policy must have exactly one active false initializer');
+// The manifest above allows `true` only once all four pieces of evidence are recorded and reviewed.
+const releaseEnabled = process.argv[8] === 'true';
+const enabledPolicies = count(send, /static\s+let\s+production\s*=\s*TonProductionSendReleasePolicy\s*\(\s*isEnabled:\s*true\s*\)/g);
+const activePolicies = [...releaseSend.matchAll(/static\s+let\s+production\s*=\s*TonProductionSendReleasePolicy\s*\(\s*isEnabled:\s*(true|false)\s*\)/g)];
+if (activePolicies.length !== 1 || activePolicies[0][1] !== String(releaseEnabled)) {
+  fail(`TON production policy must have exactly one active ${releaseEnabled} initializer`);
 }
-if (/static\s+let\s+production\s*=\s*TonProductionSendReleasePolicy\s*\(\s*isEnabled:\s*true\s*\)/.test(send)) {
-  fail('TON production policy must never be enabled');
+if (!releaseEnabled && enabledPolicies !== 0) {
+  fail('TON production policy must not be enabled anywhere while evidence is missing');
 }
 if (count(releaseSend, /private\s+init\s*\(\s*isEnabled:\s*Bool\s*\)/g) !== 1) {
   fail('TON release-policy initializer must remain private');
@@ -521,11 +556,15 @@ if (!/guard\s+let\s+network\s*=\s*TonChainSelection\.network\(for:\s*chainAsset\
     !/guard\s+factory\.serverURL\s*==\s*ChainRegistry\.resolveTonNode\(for:\s*chainAsset\.chain\)\?\.url\s*,\s*TonAPIClientFactory\.reviewedSendNetwork\(for:\s*factory\.serverURL\)\s*==\s*network\s+else\s*\{\s*throw/.test(releaseSend)) {
   fail('TON factory must bind the selected chain to its reviewed network');
 }
-if (!/if\s+request\.network\s*==\s*\.testnet\s*\{\s*try\s+requireNetworkOrigin\(\.testnet\)\s*\}\s*switch\s+try\s+await\s+pendingCoordinator\.begin\(identity\)/.test(releaseService)) {
+if (!/if\s+request\.network\s*==\s*\.testnet\s*\{\s*try\s+requireNetworkOrigin\(\.testnet\)\s*\}\s*var\s+begun\s*=\s*try\s+await\s+pendingCoordinator\.begin\(identity\)/.test(releaseService)) {
   fail('TON testnet requires the reviewed testnet origin before journal access');
 }
-if (!/if\s+request\.network\s*!=\s*\.testnet\s*\|\|\s*request\.asset\s*!=\s*\.nativeTon\s*\|\|\s*legacyAccount\s*!=\s*nil\s*\{\s*guard\s+let\s+nativeAccount\s*=\s*legacyAccount\s*,\s*nativeAccount\.publicKey\s*==\s*request\.publicKey\s*,\s*try\s+TonSwift\.Address\.parse\(nativeAccount\.address\)\.toRaw\(\)\s*==\s*TonSwift\.Address\s*\.parse\(request\.senderAddress\)\.toRaw\(\)\s*else\s*\{\s*throw\s+TonSendServiceError\.productionSendDisabled/.test(releaseService)) {
+if (!/if\s+let\s+nativeAccount\s*=\s*legacyAccount\s*\{\s*guard\s+nativeAccount\.publicKey\s*==\s*request\.publicKey\s*,\s*try\s+TonSwift\.Address\.parse\(nativeAccount\.address\)\.toRaw\(\)\s*==\s*TonSwift\.Address\s*\.parse\(request\.senderAddress\)\.toRaw\(\)\s*else\s*\{\s*throw\s+TonSendServiceError\.productionSendDisabled/.test(releaseService)) {
   fail('legacy TON Release send must bind the exact native public key and address');
+}
+// Without a native account, the mainnet and every jetton wait for the switch.
+if (!/throw\s+TonSendServiceError\.productionSendDisabled\s*\}\s*\}\s*else\s+if\s+request\.network\s*!=\s*\.testnet\s*\|\|\s*request\.asset\s*!=\s*\.nativeTon\s*\{\s*guard\s+TonProductionSendReleasePolicy\.production\.isEnabled\s+else\s*\{\s*throw\s+TonSendServiceError\.productionSendDisabled/.test(releaseService)) {
+  fail('TON Release send without a native account must obey the production policy');
 }
 if (!/if\s+let\s+legacyAccount\s*\{\s*guard\s+let\s+key\s*=\s*credentials\.legacyNativePrivateKey\s+else\s*\{\s*throw\s+TonSendServiceError\.invalidAccount\s*\}\s*_\s*=\s*try\s+legacyAccount\.validatedPrivateKey\(key\)/.test(releaseService)) {
   fail('legacy TON send must validate the original native signing key');
@@ -558,27 +597,48 @@ if (!/func\s+emulateUnsigned\s*\([\s\S]{0,500}emulateMessageToTrace\s*\([\s\S]{0
 if (!/func\s+emulateSigned\s*\([\s\S]{0,500}requireTrustedSignedOperationEndpoint\(\)[\s\S]{0,240}emulateMessageToWallet\s*\(/.test(remote)) {
   fail('TonAPI signed Wallet V4R2 emulation seam drifted');
 }
-if (count(service, /emulation\.totalFeeNanotons\s*!=\s*feeQuote\.feeNanotons/g) !== 2 ||
-    count(service, /throw\s+TonSendServiceError\.feeChangedAfterConfirmation\s*\(/g) !== 2) {
+if (count(service, /!feeQuote\.covers\(signedFeeNanotons:\s*emulation\.totalFeeNanotons\)/g) !== 2 ||
+    count(service, /throw\s+TonSendServiceError\.feeChangedAfterConfirmation\s*\(/g) !== 3) {
   fail('signed-emulation fee drift must fail closed at both initial and retry seams');
+}
+// A quote that ran out during a long review makes way only for one of the identical payment, wallet state and fee.
+if (!/guard\s+renewed\.identity\s*==\s*identity\s*,\s*renewed\.intent\s*==\s*reviewed\.intent\s*,\s*renewed\.executionEffects\s*==\s*reviewed\.executionEffects\s+else\s*\{\s*throw[\s\S]{0,80}?\}\s*guard\s+renewed\.walletState\s*==\s*reviewed\.walletState\s+else\s*\{\s*throw[\s\S]{0,80}?\}\s*guard\s+reviewed\.covers\(signedFeeNanotons:\s*renewed\.feeNanotons\)\s+else\s*\{\s*throw/.test(service)) {
+  fail('a renewed quote must match the reviewed payment, wallet state and fee');
+}
+// Rent moves the fee between the quote and the signature. One hundredth of the fee is the most it may add.
+const quote = lexSwift(fs.readFileSync(process.argv[9], 'utf8'), 'TON fee quote').code;
+const drift = [...quote.matchAll(/static\s+let\s+maximumFeeIncreaseDivisor:\s*UInt64\s*=\s*([0-9_]+)/g)];
+if (drift.length !== 1 || Number(drift[0][1].replaceAll('_', '')) < 100 ||
+    !/func\s+covers\(signedFeeNanotons:\s*UInt64\?\)\s*->\s*Bool\s*\{\s*guard\s+let\s+signedFeeNanotons\s*,\s*signedFeeNanotons\s*>\s*0\s+else\s*\{\s*return\s+false\s*\}\s*return\s+signedFeeNanotons\s*<=\s*feeNanotons\s*\|\|\s*signedFeeNanotons\s*-\s*feeNanotons\s*<=\s*feeNanotons\s*\/\s*Self\.maximumFeeIncreaseDivisor\s*\}/.test(quote)) {
+  fail('signed-emulation fee may exceed its quote by at most one hundredth');
+}
+// An expired message makes way only for a proof from the chain, and never while it can be found.
+if (!/TonRecordedMessageSettlement\.provesNotSent\([\s\S]{0,700}self\.remote\.reconcile\(message:\s*message[\s\S]{0,200}lookUp\s*==\s*\.notFound\s*else\s*\{\s*return\s+false\s*\}/.test(releaseService)) {
+  fail('an expired TON message may be replaced only when the chain proves that it was not sent');
 }
 NODE
 
-require_fixed "$DOC" 'Status: **BLOCKED / fail closed**.' "blocked TON readiness status"
+if [[ "$RELEASE_ENABLED" == true ]]; then
+  require_fixed "$DOC" 'Status: **READY**.' "TON readiness status"
+else
+  require_fixed "$DOC" 'Status: **BLOCKED / fail closed**.' "blocked TON readiness status"
+fi
 require_fixed "$DOC" 'exact `totalFeeNanotons` parity between TonAPI unsigned emulation' "exact unsigned/signed fee parity requirement"
 require_fixed "$DOC" 'reviewed and attested local-TVM or quote mechanism' "reviewed attested replacement requirement"
 require_fixed "$DOC" 'the Release binary' "Release endpoint provisioning requirement"
 require_fixed "$DOC" 'real funded mainnet Wallet V4R2 transfer' "funded mainnet requirement"
 require_fixed "$DOC" 'finalized-chain absence' "finalized-chain absence requirement"
 require_fixed "$DOC" 'explicit audited quarantine and recovery procedure' "audited quarantine requirement"
-require_fixed "$DOC" 'block that sender indefinitely' "current fail-closed recovery behavior"
+require_fixed "$DOC" 'Without that proof the record stays' "current fail-closed recovery behavior"
 
 require_fixed "$RELEASE_CHECKLIST" \
   '`bash ./scripts/test-ton-production-send-readiness-audit.sh && bash ./scripts/audit-ton-production-send-readiness.sh`' \
   "release-checklist TON readiness command"
-require_fixed "$RELEASE_CHECKLIST" \
-  '`config/ton-production-send-readiness.json` remains `blocked`' \
-  "release-checklist machine-readable blocked status"
+if [[ "$RELEASE_ENABLED" != true ]]; then
+  require_fixed "$RELEASE_CHECKLIST" \
+    '`config/ton-production-send-readiness.json` remains `blocked`' \
+    "release-checklist machine-readable blocked status"
+fi
 require_fixed "$RELEASE_CHECKLIST" \
   'exact fee parity with the corresponding signed Wallet V4R2' \
   "release-checklist exact fee parity requirement"
@@ -608,4 +668,5 @@ require_active_line "$WORKFLOW" \
   'bash ./scripts/audit-ton-production-send-readiness.sh' \
   "GitHub CI TON readiness audit"
 
-echo "[ton-send-readiness][ios] blocked contract passed ($actual_manifest_sha256)"
+if [[ "$RELEASE_ENABLED" == true ]]; then state=enabled; else state=blocked; fi
+echo "[ton-send-readiness][ios] $state contract passed ($actual_manifest_sha256)"

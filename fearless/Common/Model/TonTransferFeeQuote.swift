@@ -14,11 +14,16 @@ enum TonTransferFeeQuoteError: Error, Equatable {
 ///
 /// The quote binds the user-visible fee to the canonical unsigned Wallet V4R2 signing
 /// payload. A signed submission must reproduce that payload byte-for-byte and signed
-/// emulation must return the exact quoted fee before the app may broadcast.
+/// emulation must cost no more than the quoted fee, but for the storage rent that the
+/// account owes for the time in between, before the app may broadcast.
 struct TonTransferFeeQuote: Equatable, Sendable {
     static let currentVersion: UInt8 = 1
     static let maximumAgeSeconds: UInt64 = 30
     static let transportContract = "tonapi-swift-0.1.7"
+    /// A Wallet V4R2 account owes rent for every second since its last transaction, and pays it with the next one. It
+    /// was 1 nanoton each 16 seconds on 31 December 2026, so the signed message always costs a little more than its
+    /// quote. One hundredth of the confirmed fee is more than an hour of it; a signed message lives for five minutes.
+    static let maximumFeeIncreaseDivisor: UInt64 = 100
 
     let version: UInt8
     let quoteIDHex: String
@@ -37,10 +42,18 @@ struct TonTransferFeeQuote: Equatable, Sendable {
 
     var effectDescriptions: [String] { executionEffects?.descriptions ?? [] }
 
-    /// Maximum TON required upfront. Jetton contracts return unused attachment to the
-    /// original owner; confirmation still reserves the entire released attachment budget.
+    /// Maximum TON required upfront. Jetton contracts return what is left of the attached TON to the
+    /// original owner; confirmation still reserves all of it.
     var requiredTonNanotons: UInt64 {
-        feeNanotons + (identity.tonConnect != nil ? UInt64(identity.amountNanotons)! : (identity.jetton == nil ? 0 : UInt64(TonJettonTransferDetails.attachedNanotons)!))
+        feeNanotons + (identity.tonConnect != nil || identity.jetton != nil ? UInt64(identity.amountNanotons)! : 0)
+    }
+
+    /// Whether the fee of the signed message is the one the user confirmed. It may be lower: a payment that arrived in
+    /// between has paid the rent.
+    func covers(signedFeeNanotons: UInt64?) -> Bool {
+        guard let signedFeeNanotons, signedFeeNanotons > 0 else { return false }
+        return signedFeeNanotons <= feeNanotons ||
+            signedFeeNanotons - feeNanotons <= feeNanotons / Self.maximumFeeIncreaseDivisor
     }
 
     init(

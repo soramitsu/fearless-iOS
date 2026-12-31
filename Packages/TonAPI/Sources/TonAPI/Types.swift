@@ -7584,7 +7584,7 @@ public enum Components {
             /// - Remark: Generated from `#/components/schemas/BlockRaw/workchain`.
             public var workchain: Swift.Int
             /// - Remark: Generated from `#/components/schemas/BlockRaw/shard`.
-            public var shard: Swift.Int
+            public var shard: Swift.String
             /// - Remark: Generated from `#/components/schemas/BlockRaw/seqno`.
             public var seqno: Swift.Int
             /// - Remark: Generated from `#/components/schemas/BlockRaw/root_hash`.
@@ -7601,7 +7601,7 @@ public enum Components {
             ///   - file_hash:
             public init(
                 workchain: Swift.Int,
-                shard: Swift.Int,
+                shard: Swift.String,
                 seqno: Swift.Int,
                 root_hash: Swift.String,
                 file_hash: Swift.String

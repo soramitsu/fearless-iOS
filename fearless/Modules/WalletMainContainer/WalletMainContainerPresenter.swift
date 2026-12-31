@@ -760,6 +760,13 @@ extension WalletMainContainerPresenter: ScanQRModuleOutput {
     func didFinishWith(scanType: QRMatcherType) {
         switch scanType {
         case let .qrInfo(qrInfoType):
+            do {
+                // A link that can't be paid as it asks is refused before the send form opens.
+                if case let .cex(info) = qrInfoType { _ = try TonPaymentLink(info.address) }
+            } catch {
+                router.present(error: error, from: view, locale: selectedLocale)
+                return
+            }
             router.showSendFlow(
                 from: view,
                 wallet: wallet,

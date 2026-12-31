@@ -16,6 +16,8 @@ protocol SendViewInput: ControllerBackedProtocol, LoadableViewProtocol {
     func didStopTipCalculation()
     func didReceive(viewModel: RecipientViewModel)
     func didReceive(recipientAddress: String)
+    /// The text of the memo field; nil hides it, on networks without a memo.
+    func didReceive(memo: String?)
     func didBlockUserInteractive(isUserInteractiveAmount: Bool)
     func setInputAccessoryView(visible: Bool)
     func setHistoryButton(isVisible: Bool)
@@ -36,6 +38,9 @@ protocol SendViewOutput: AnyObject {
     func selectAmountPercentage(_ percentage: Float, validate: Bool)
     func didEditAmount(_ newValue: Decimal) -> () -> Void
     func updateAmount(_ newValue: Decimal)
+    func didEditMemo(_ text: String)
+    /// The person stopped typing the memo, so the fee is asked for again.
+    func updateMemo()
     func didSwitchSendAll(_ enabled: Bool)
 }
 
@@ -47,7 +52,7 @@ protocol SendInteractorInput: AnyObject {
         wallet: MetaAccountModel,
         completionBlock: @escaping ([ChainModel]?) -> Void
     )
-    func estimateFee(for amount: BigUInt, tip: BigUInt?, for address: String?, chainAsset: ChainAsset)
+    func estimateFee(for amount: BigUInt, tip: BigUInt?, for address: String?, memo: String?, chainAsset: ChainAsset)
     func validate(address: String?, for chain: ChainModel) -> AddressValidationResult
     func invalidateScamInfo()
     func fetchScamInfo(for address: String, chain: ChainModel)

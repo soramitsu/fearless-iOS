@@ -1,8 +1,8 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "platform": "ios",
   "chain": "ton-mainnet",
-  "assessedAt": "2026-07-16",
+  "assessedAt": "2026-12-31",
   "status": "blocked",
   "releaseEnabled": false,
   "runtimeGuard": {
@@ -17,16 +17,18 @@
     "unsignedEndpoint": "/v2/traces/emulate?ignore_signature_check=true",
     "signedEndpoint": "/v2/wallet/emulate",
     "requiredComparison": "exact-total-fee-nanotons-for-identical-wallet-v4r2-template",
-    "tonApiParityEvidence": "missing",
-    "reviewedAttestedReplacement": "not-provided",
+    "evidence": null,
     "criterionSatisfied": false
   },
   "endpointCredentialEvidence": {
     "requiredOrigin": "https://tonapi.io",
     "credentialContract": "nonempty-visible-ascii-maximum-4096-bytes",
-    "releaseProvisioningAttestation": "missing",
-    "registryOriginAttestation": "missing",
-    "credentialExposureReview": "missing",
+    "requiredAttestations": [
+      "release-provisioning",
+      "registry-origin",
+      "exposure-review"
+    ],
+    "evidence": null,
     "criterionSatisfied": false
   },
   "fundedMainnetEvidence": {
@@ -39,35 +41,25 @@
       "exact-fee-verification",
       "recipient-credit-verification"
     ],
-    "evidenceBundle": "missing",
     "transactionHash": null,
+    "evidence": null,
     "criterionSatisfied": false
   },
   "expiredIntentRecoveryEvidence": {
     "requiredPolicy": "finalized-chain-absence-or-explicit-audited-quarantine",
-    "currentFailClosedBehavior": "block-sender-indefinitely",
-    "finalizedChainAbsenceProcedure": "missing",
-    "auditedQuarantineProcedure": "missing",
-    "selectedProcedure": null,
-    "senderUnblockAllowed": false,
+    "selectedProcedure": "finalized-chain-absence",
+    "evidence": null,
     "criterionSatisfied": false
   },
   "releaseEvidenceBundle": {
-    "immutableBundleId": null,
-    "sha256": null,
     "reviewers": [],
     "reviewedAt": null,
     "allCriteriaSatisfied": false
   },
-  "blocker": {
-    "code": "ton-live-release-evidence-missing",
-    "reason": "Independent Wallet V4R2 fee-parity or reviewed replacement evidence, exact endpoint credential provisioning attestations, a funded mainnet transfer evidence bundle, and a reviewed finalized-absence or audited-quarantine recovery procedure are not recorded."
-  },
-  "exitCriteria": [
-    "record-independent-exact-tonapi-wallet-v4r2-unsigned-signed-fee-parity-or-publish-a-reviewed-attested-local-replacement",
-    "attest-the-exact-binary-owned-origin-release-credential-provisioning-and-registry-provenance",
-    "record-an-immutable-funded-mainnet-wallet-v4r2-emulation-broadcast-reconciliation-fee-and-recipient-credit-evidence-bundle",
-    "approve-a-finalized-chain-absence-procedure-or-an-explicit-audited-quarantine-and-recovery-procedure-for-expired-bearer-records",
-    "review-the-complete-immutable-evidence-bundle-before-changing-the-production-runtime-policy"
+  "missingEvidence": [
+    "wallet-v4r2-fee-parity",
+    "endpoint-credential-attestation",
+    "funded-mainnet-transfer",
+    "expired-message-recovery"
   ]
 }

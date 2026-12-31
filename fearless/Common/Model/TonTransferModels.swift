@@ -34,7 +34,11 @@ enum TonTransferAsset: Equatable, Hashable, Sendable {
 /// One standard TEP-74 transfer. There is no caller-controlled contract payload,
 /// response address, attached TON amount, or forwarding amount.
 struct TonJettonTransferDetails: Equatable, Hashable, Sendable {
-    static let attachedNanotons = "640000000" // Released TON wallet attachment budget.
+    /// 0.064 TON for the token contracts, in nanotons, whatever the token's own decimals are. On 31 December 2026 they
+    /// used 0.0005 to 0.022 TON of it; the rest comes back to the sender.
+    static let attachedNanotons = "64000000"
+    /// What versions up to 4.2.7 attached. A payment that they stored is still read, looked up and settled.
+    static let formerAttachedNanotons = "640000000"
     let masterAddress: String
     let recipientAddress: String
     let amount: String

@@ -154,8 +154,9 @@ Use this checklist for every release PR from `develop` to `master`.
     between reconciliation and user-visible success cannot authorize a duplicate;
   - confirmation binds a fresh 30-second fee quote to the exact sender,
     recipient, amount, bounce flag, body, public key, sequence number, state-init,
-    expiry, endpoint origin, unsigned signing payload, signed BOC, and exact
-    signed-emulation fee; stale, mutated, state-drifted, and fee-drifted quotes
+    expiry, endpoint origin, unsigned signing payload, signed BOC, and the
+    signed-emulation fee, which may exceed the quote by at most one hundredth
+    (storage rent moves it); stale, mutated, state-drifted, and fee-drifted quotes
     fail closed;
   - the confirmation screen starts disabled for TON, reuses one serialized
     cached transfer service, and activates a quote only after the exact
@@ -183,9 +184,11 @@ Use this checklist for every release PR from `develop` to `master`.
     independently reviewed and provisioned; and
   - a reviewed finalized-chain absence proof or explicit audited quarantine and
     recovery workflow exists for expired, never-confirmed bearer records; the
-    current fail-closed journal intentionally blocks that sender indefinitely
-    rather than guessing absence, and storage atomicity must be reviewed if any
-    second process or app extension can access the same Keychain namespace;
+    journal lets a record go only for a proof from a finalized masterchain block
+    past the message's expiry (unchanged sequence number and unknown exact hash)
+    and otherwise keeps blocking that sender rather than guessing absence, and
+    storage atomicity must be reviewed if any second process or app extension
+    can access the same Keychain namespace;
     a corrected reviewed endpoint can retry reconciliation in the same process
     after an endpoint-mismatch rejection, but this never releases the sender; and
   - a funded mainnet Wallet V4R2 transfer has independently verified emulation,

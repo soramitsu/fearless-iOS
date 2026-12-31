@@ -912,6 +912,8 @@ private final class SendPresentationOutput: SendViewOutput {
     func selectAmountPercentage(_: Float, validate _: Bool) {}
     func didEditAmount(_: Decimal) -> () -> Void { {} }
     func updateAmount(_: Decimal) {}
+    func didEditMemo(_: String) {}
+    func updateMemo() {}
     func didSwitchSendAll(_ enabled: Bool) { all.append(enabled) }
 }
 

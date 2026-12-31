@@ -22,6 +22,12 @@ protocol TonTransferRemoteProtocol: Sendable {
         message: TonSignedExternalMessage,
         intent: TonEmulationIntent
     ) async throws -> TonReconciliationResult
+    /// The sender's sequence number as a block made after `time` holds it, by the chain's own clock. Nil while the
+    /// newest block is older than that.
+    func sequenceNumber(
+        ofSenderOf message: TonSignedExternalMessage,
+        inBlockAfter time: UInt64
+    ) async throws -> UInt64?
 }
 
 extension TonTransferRemoteProtocol {
@@ -33,6 +39,13 @@ extension TonTransferRemoteProtocol {
         precision _: Int
     ) async throws -> TonResolvedJettonWallet {
         throw TonTransferTransactionBuilderError.unsupportedAsset
+    }
+
+    func sequenceNumber(
+        ofSenderOf _: TonSignedExternalMessage,
+        inBlockAfter _: UInt64
+    ) async throws -> UInt64? {
+        nil
     }
 }
 
@@ -253,6 +266,7 @@ enum TonSendServiceError: Error, Equatable {
 
 /// What becomes of a recorded message whose outcome was unknown, before another one may be signed. A message that
 /// was not found is never taken for one that did not land: the server can be behind, or the phone's clock ahead.
+/// Only the chain can say that: see `provesNotSent`.
 enum TonRecordedMessageSettlement: Equatable, Sendable {
     /// What the chain answered when it was asked for the message by its hash.
     enum LookUp: Equatable, Sendable {
@@ -285,6 +299,18 @@ enum TonRecordedMessageSettlement: Equatable, Sendable {
         }
         return now - signedAt > maximumHoldSeconds + clockAllowanceSeconds ||
             (now > validUntil && now - validUntil > clockAllowanceSeconds)
+    }
+
+    /// The time that a block must be past before its state says that the message never landed. Every block after it is
+    /// later still, and Wallet V4R2 refuses a message past its time, so the message can't land any more either.
+    static func proofTime(validUntil: UInt64) -> UInt64 {
+        validUntil + clockAllowanceSeconds
+    }
+
+    /// Whether the message was not sent, given the sequence number that a block past `proofTime` holds. A message that
+    /// lands uses its number, whether its transfer succeeds or not, and nothing brings a number back.
+    static func provesNotSent(recorded: UInt64, inBlockPastItsTime current: UInt64?) -> Bool {
+        current == recorded
     }
 
     /// - Parameter current: The account's sequence number, read after the look-up; nil when that failed.
@@ -390,5 +416,19 @@ extension TonConnectTransferRequest {
             bounce: messages[0].bounce,
             tonConnect: self
         )
+    }
+}
+
+/// What a payment of the largest amount leaves in a TON wallet for the network. A wallet that is asked to send more than
+/// it can pay for sends nothing and still pays the fee, so a quote for such an amount is refused.
+enum TonSendReserve {
+    /// About 25 times the usual fee, only to get a first quote.
+    static let unquoted = Decimal(string: "0.01")!
+    /// A larger amount takes more bytes, 533 nanotons for each, and the fee may grow by a hundredth.
+    static let margin = Decimal(string: "0.00002")!
+
+    static func amount(balance: Decimal, fee: Decimal?) -> Decimal {
+        guard let fee else { return max(min(unquoted, balance / 2), 0) }
+        return fee + margin
     }
 }

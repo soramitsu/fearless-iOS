@@ -3201,6 +3201,7 @@
 		E0F41139EC4377BDB543C12A /* ValidatorSearchIndexContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F4FD36F0D52A7E5EBC78D46 /* ValidatorSearchIndexContractTests.swift */; };
 		E0F7FAAFAC2B35DCE5FDA162 /* EthereumBalanceBatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1DADEBB99CB49CF62436BE /* EthereumBalanceBatchTests.swift */; };
 		E12D99141A09B945E12351DA /* TonTransferModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD09A5B251ED28E77260F71E /* TonTransferModels.swift */; };
+		E7D9659025E56AD24935A94C /* TonMemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9050A5D45BE54F1DF759DC5B /* TonMemo.swift */; };
 		E1417F3903A8684E416A2CCA /* NetworkIssueContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0F736D840F8BBAFB5A9C5 /* NetworkIssueContractFixture.swift */; };
 		E14F809C3917EFA4B5388AC8 /* AccountConfirmViewFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14CA4551FCC2EBD078E2242 /* AccountConfirmViewFactory.swift */; };
 		E1772980B5A4EB33D1801204 /* PolkaswapAdjustmentViewLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FF82C2FD912021A1F20876 /* PolkaswapAdjustmentViewLayout.swift */; };
@@ -4290,6 +4291,7 @@
 		FAC0BBD5291D0EB000E6F106 /* SendProtocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC0BBBB291D0EAF00E6F106 /* SendProtocols.swift */; };
 		FAC0BBD6291D0EB000E6F106 /* SendFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC0BBBC291D0EAF00E6F106 /* SendFlow.swift */; };
 		FAC0BBD7291D0EB000E6F106 /* SendViewLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC0BBBD291D0EAF00E6F106 /* SendViewLayout.swift */; };
+		748301FEEF96E22E23991B36 /* SendMemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117D409322A5DE0806CF91C9 /* SendMemoView.swift */; };
 		FAC0BBD8291D0EB000E6F106 /* SendAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC0BBBE291D0EAF00E6F106 /* SendAssembly.swift */; };
 		FAC0BBD9291D0EB000E6F106 /* SendViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC0BBBF291D0EAF00E6F106 /* SendViewController.swift */; };
 		FAC0BBDA291D0EB000E6F106 /* SendRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC0BBC0291D0EAF00E6F106 /* SendRouter.swift */; };
@@ -4529,11 +4531,11 @@
 		FAE601342ECA700100000001 /* IrohaToriiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601352ECA700100000001 /* IrohaToriiClient.swift */; };
 		FAE601362ECA700100000001 /* IrohaToriiClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601372ECA700100000001 /* IrohaToriiClientTests.swift */; };
 		FAE601382ECA700100000001 /* TonIndexerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601392ECA700100000001 /* TonIndexerClient.swift */; };
-		FAE6013A2ECA700100000001 /* TonIndexerClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6013B2ECA700100000001 /* TonIndexerClientTests.swift */; };
-		FAE6013C2ECA700100000001 /* SolanaIndexerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6013D2ECA700100000001 /* SolanaIndexerClient.swift */; };
 		3A012E8A133CC83987A362E5 /* TonIndexerBalances.swift in Sources */ = {isa = PBXBuildFile; fileRef = 072B80508FF9F84B64574EB6 /* TonIndexerBalances.swift */; };
-		FAE6013E2ECA700100000001 /* SolanaIndexerClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6013F2ECA700100000001 /* SolanaIndexerClientTests.swift */; };
+		FAE6013A2ECA700100000001 /* TonIndexerClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6013B2ECA700100000001 /* TonIndexerClientTests.swift */; };
 		E82B1D9D6AD68A96C12DF8F5 /* TonIndexerBalancesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47450E5B723251D6206F8C4A /* TonIndexerBalancesTests.swift */; };
+		FAE6013C2ECA700100000001 /* SolanaIndexerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6013D2ECA700100000001 /* SolanaIndexerClient.swift */; };
+		FAE6013E2ECA700100000001 /* SolanaIndexerClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6013F2ECA700100000001 /* SolanaIndexerClientTests.swift */; };
 		FAE601402ECA700100000001 /* BitcoinIndexerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601412ECA700100000001 /* BitcoinIndexerClient.swift */; };
 		FAE601422ECA700100000001 /* BitcoinIndexerClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601432ECA700100000001 /* BitcoinIndexerClientTests.swift */; };
 		FAE601442ECA700100000001 /* UniversalWalletHTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601452ECA700100000001 /* UniversalWalletHTTPTransport.swift */; };
@@ -4568,15 +4570,15 @@
 		FAE6018A2ECA700100000001 /* BitcoinSendService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6018B2ECA700100000001 /* BitcoinSendService.swift */; };
 		FAE6018C2ECA700100000001 /* BitcoinSendServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6018D2ECA700100000001 /* BitcoinSendServiceTests.swift */; };
 		FAE6018E2ECA700100000001 /* SolanaBalanceSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6018F2ECA700100000001 /* SolanaBalanceSync.swift */; };
+		116796BAAC9A38A109EB5FC2 /* SolanaToken2022Policy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */; };
+		775BC2E2F3003F64487586EC /* SolanaTokenListing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */; };
 		FAE601902ECA700100000001 /* SolanaBalanceSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601912ECA700100000001 /* SolanaBalanceSyncTests.swift */; };
+		699DBD7A8578CCC31D599813 /* SolanaToken2022PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */; };
+		DD87493454B4D58AAADA3253 /* SolanaTokenListingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */; };
 		FAE601922ECA700100000001 /* SolanaTransactionHistorySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601932ECA700100000001 /* SolanaTransactionHistorySync.swift */; };
 		B1202E5C064D4D4A8964A764 /* SolanaTokenMovement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 422317648A3240248D0C782B /* SolanaTokenMovement.swift */; };
 		70D41E4002C0459AA647E63B /* SolanaTokenPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C95C8B5D67449419D2C663F /* SolanaTokenPlan.swift */; };
-		116796BAAC9A38A109EB5FC2 /* SolanaToken2022Policy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */; };
-		775BC2E2F3003F64487586EC /* SolanaTokenListing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */; };
 		FAE601942ECA700100000001 /* SolanaTransactionHistorySyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601952ECA700100000001 /* SolanaTransactionHistorySyncTests.swift */; };
-		699DBD7A8578CCC31D599813 /* SolanaToken2022PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */; };
-		DD87493454B4D58AAADA3253 /* SolanaTokenListingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */; };
 		FAE601962ECA700100000001 /* SolanaRpcClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601972ECA700100000001 /* SolanaRpcClient.swift */; };
 		FAE601982ECA700100000001 /* SolanaRpcClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601992ECA700100000001 /* SolanaRpcClientTests.swift */; };
 		FAE6019A2ECA700100000001 /* SolanaTransferTransactionBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6019B2ECA700100000001 /* SolanaTransferTransactionBuilder.swift */; };
@@ -4597,6 +4599,9 @@
 		FAE602022ECA700100000001 /* FeatureToggleProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE602032ECA700100000001 /* FeatureToggleProviderTests.swift */; };
 		FAE602042ECA710100000001 /* TonTransferTransactionBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE602052ECA710100000001 /* TonTransferTransactionBuilder.swift */; };
 		FAE602062ECA710100000001 /* TonTransferTransactionBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE602072ECA710100000001 /* TonTransferTransactionBuilderTests.swift */; };
+		DCB6949B3C33C5669FD8C805 /* TonLiveAnswerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 393E1503CEF76FEA6C294DC8 /* TonLiveAnswerTests.swift */; };
+		B34B2C20DC4B23BDC1F2189D /* TonMemoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59ABA879C7C4683DE2E6EC11 /* TonMemoTests.swift */; };
+		DB153110F99C5D193DD51F4A /* TonLiveAnswers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D2A36AF9D81EF68C1D9EFEF /* TonLiveAnswers.swift */; };
 		FAE602082ECA710100000001 /* TonSendService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE602092ECA710100000001 /* TonSendService.swift */; };
 		FAE6020A2ECA710100000001 /* TonTransferFeeQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6020B2ECA710100000001 /* TonTransferFeeQuote.swift */; };
 		FAE6020C2ECA710100000001 /* TonPendingIntentJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6020D2ECA710100000001 /* TonPendingIntentJournal.swift */; };
@@ -7799,6 +7804,7 @@
 		CCD5B7BF5970A27242379FBD /* CovCUBLayoutsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovCUBLayoutsTests.swift; sourceTree = "<group>"; };
 		CD098B40697FD6CC08F9A6AC /* UsernameSetupProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UsernameSetupProtocols.swift; sourceTree = "<group>"; };
 		CD09A5B251ED28E77260F71E /* TonTransferModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonTransferModels.swift; sourceTree = "<group>"; };
+		9050A5D45BE54F1DF759DC5B /* TonMemo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonMemo.swift; sourceTree = "<group>"; };
 		CD13450566D251FE1F7157F2 /* ReviewedPoolFixture.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReviewedPoolFixture.swift; sourceTree = "<group>"; };
 		CD17B22E01565DDDB1B8CCD6 /* CovEModalPickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CovEModalPickerTests.swift; sourceTree = "<group>"; };
 		CD18E103CBA337D8EFCC7D2F /* ValidatorSearchPresenterActionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ValidatorSearchPresenterActionTests.swift; sourceTree = "<group>"; };
@@ -9073,6 +9079,7 @@
 		FAC0BBBB291D0EAF00E6F106 /* SendProtocols.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendProtocols.swift; sourceTree = "<group>"; };
 		FAC0BBBC291D0EAF00E6F106 /* SendFlow.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendFlow.swift; sourceTree = "<group>"; };
 		FAC0BBBD291D0EAF00E6F106 /* SendViewLayout.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendViewLayout.swift; sourceTree = "<group>"; };
+		117D409322A5DE0806CF91C9 /* SendMemoView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendMemoView.swift; sourceTree = "<group>"; };
 		FAC0BBBE291D0EAF00E6F106 /* SendAssembly.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendAssembly.swift; sourceTree = "<group>"; };
 		FAC0BBBF291D0EAF00E6F106 /* SendViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendViewController.swift; sourceTree = "<group>"; };
 		FAC0BBC0291D0EAF00E6F106 /* SendRouter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendRouter.swift; sourceTree = "<group>"; };
@@ -9319,16 +9326,16 @@
 		FAE601352ECA700100000001 /* IrohaToriiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrohaToriiClient.swift; sourceTree = "<group>"; };
 		FAE601372ECA700100000001 /* IrohaToriiClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrohaToriiClientTests.swift; sourceTree = "<group>"; };
 		FAE601392ECA700100000001 /* TonIndexerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonIndexerClient.swift; sourceTree = "<group>"; };
+		072B80508FF9F84B64574EB6 /* TonIndexerBalances.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonIndexerBalances.swift; sourceTree = "<group>"; };
 		FAE6013B2ECA700100000001 /* TonIndexerClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonIndexerClientTests.swift; sourceTree = "<group>"; };
+		47450E5B723251D6206F8C4A /* TonIndexerBalancesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonIndexerBalancesTests.swift; sourceTree = "<group>"; };
 		FAE6013D2ECA700100000001 /* SolanaIndexerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaIndexerClient.swift; sourceTree = "<group>"; };
 		FAE6013F2ECA700100000001 /* SolanaIndexerClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaIndexerClientTests.swift; sourceTree = "<group>"; };
 		FAE601412ECA700100000001 /* BitcoinIndexerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinIndexerClient.swift; sourceTree = "<group>"; };
 		FAE601432ECA700100000001 /* BitcoinIndexerClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinIndexerClientTests.swift; sourceTree = "<group>"; };
 		FAE601452ECA700100000001 /* UniversalWalletHTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletHTTPTransport.swift; sourceTree = "<group>"; };
 		FAE601472ECA700100000001 /* UniversalWalletIndexerClientFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletIndexerClientFactory.swift; sourceTree = "<group>"; };
-		072B80508FF9F84B64574EB6 /* TonIndexerBalances.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonIndexerBalances.swift; sourceTree = "<group>"; };
 		FAE601492ECA700100000001 /* UniversalWalletIndexerClientFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletIndexerClientFactoryTests.swift; sourceTree = "<group>"; };
-		47450E5B723251D6206F8C4A /* TonIndexerBalancesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonIndexerBalancesTests.swift; sourceTree = "<group>"; };
 		FAE6014B2ECA700100000001 /* UniversalWalletIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletIdentity.swift; sourceTree = "<group>"; };
 		FAE6014D2ECA700100000001 /* UniversalWalletIdentityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletIdentityTests.swift; sourceTree = "<group>"; };
 		FAE6014F2ECA700100000001 /* UniversalWalletIndexerContract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletIndexerContract.swift; sourceTree = "<group>"; };
@@ -9358,7 +9365,11 @@
 		FAE6018B2ECA700100000001 /* BitcoinSendService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinSendService.swift; sourceTree = "<group>"; };
 		FAE6018D2ECA700100000001 /* BitcoinSendServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinSendServiceTests.swift; sourceTree = "<group>"; };
 		FAE6018F2ECA700100000001 /* SolanaBalanceSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaBalanceSync.swift; sourceTree = "<group>"; };
+		F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaToken2022Policy.swift; sourceTree = "<group>"; };
+		0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTokenListing.swift; sourceTree = "<group>"; };
 		FAE601912ECA700100000001 /* SolanaBalanceSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaBalanceSyncTests.swift; sourceTree = "<group>"; };
+		6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaToken2022PolicyTests.swift; sourceTree = "<group>"; };
+		2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTokenListingTests.swift; sourceTree = "<group>"; };
 		FAE601932ECA700100000001 /* SolanaTransactionHistorySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransactionHistorySync.swift; sourceTree = "<group>"; };
 		422317648A3240248D0C782B /* SolanaTokenMovement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = macOS/Packages/FearlessMacEngine/Sources/WalletEngine/Solana/SolanaTokenMovement.swift; sourceTree = SOURCE_ROOT; };
 		2C95C8B5D67449419D2C663F /* SolanaTokenPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = macOS/Packages/FearlessMacEngine/Sources/WalletEngine/Solana/SolanaTokenPlan.swift; sourceTree = SOURCE_ROOT; };
@@ -9369,11 +9380,7 @@
 		FAE6019D2ECA700100000001 /* SolanaSendService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendService.swift; sourceTree = "<group>"; };
 		FAE6019F2ECA700100000001 /* SolanaTransferTransactionBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransferTransactionBuilderTests.swift; sourceTree = "<group>"; };
 		FAE601A12ECA700100000001 /* SolanaSendServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendServiceTests.swift; sourceTree = "<group>"; };
-		F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaToken2022Policy.swift; sourceTree = "<group>"; };
-		0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTokenListing.swift; sourceTree = "<group>"; };
 		FAE601A32ECA700100000001 /* BitcoinHistoryOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinHistoryOperationFactory.swift; sourceTree = "<group>"; };
-		6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaToken2022PolicyTests.swift; sourceTree = "<group>"; };
-		2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTokenListingTests.swift; sourceTree = "<group>"; };
 		FAE601A52ECA700100000001 /* BitcoinHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinHistoryOperationFactoryTests.swift; sourceTree = "<group>"; };
 		FAE601A72ECA700100000001 /* UniversalWalletAccountAddressResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletAccountAddressResolver.swift; sourceTree = "<group>"; };
 		FAE601A92ECA700100000001 /* UniversalWalletAccountAddressResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalWalletAccountAddressResolverTests.swift; sourceTree = "<group>"; };
@@ -9387,6 +9394,9 @@
 		FAE602032ECA700100000001 /* FeatureToggleProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureToggleProviderTests.swift; sourceTree = "<group>"; };
 		FAE602052ECA710100000001 /* TonTransferTransactionBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonTransferTransactionBuilder.swift; sourceTree = "<group>"; };
 		FAE602072ECA710100000001 /* TonTransferTransactionBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonTransferTransactionBuilderTests.swift; sourceTree = "<group>"; };
+		393E1503CEF76FEA6C294DC8 /* TonLiveAnswerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonLiveAnswerTests.swift; sourceTree = "<group>"; };
+		59ABA879C7C4683DE2E6EC11 /* TonMemoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonMemoTests.swift; sourceTree = "<group>"; };
+		1D2A36AF9D81EF68C1D9EFEF /* TonLiveAnswers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonLiveAnswers.swift; sourceTree = "<group>"; };
 		FAE602092ECA710100000001 /* TonSendService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonSendService.swift; sourceTree = "<group>"; };
 		FAE6020B2ECA710100000001 /* TonTransferFeeQuote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonTransferFeeQuote.swift; sourceTree = "<group>"; };
 		FAE6020D2ECA710100000001 /* TonPendingIntentJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonPendingIntentJournal.swift; sourceTree = "<group>"; };
@@ -10682,6 +10692,7 @@
 			isa = PBXGroup;
 			children = (
 				CD09A5B251ED28E77260F71E /* TonTransferModels.swift */,
+				9050A5D45BE54F1DF759DC5B /* TonMemo.swift */,
 				349CCEC0EEA88DBB88F3B05F /* TonSendModels.swift */,
 				BD5DE50D6F6CDA1D3DC60FCD /* TonPendingIntentCoordinator.swift */,
 				68E16B83727A84C498F3665F /* TonCanonicalBoc.swift */,
@@ -14130,8 +14141,11 @@
 				FAE601332ECA700100000001 /* IrohaToriiContractTests.swift */,
 				FAE601372ECA700100000001 /* IrohaToriiClientTests.swift */,
 				FAE6013B2ECA700100000001 /* TonIndexerClientTests.swift */,
+				47450E5B723251D6206F8C4A /* TonIndexerBalancesTests.swift */,
 				FAE6013F2ECA700100000001 /* SolanaIndexerClientTests.swift */,
 				FAE601912ECA700100000001 /* SolanaBalanceSyncTests.swift */,
+				6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */,
+				2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */,
 				FAE601952ECA700100000001 /* SolanaTransactionHistorySyncTests.swift */,
 				FAE601992ECA700100000001 /* SolanaRpcClientTests.swift */,
 				FAE6019F2ECA700100000001 /* SolanaTransferTransactionBuilderTests.swift */,
@@ -14141,7 +14155,6 @@
 				FAE6016D2ECA700100000001 /* BitcoinReceiveDiscoveryTests.swift */,
 				FAE601712ECA700100000001 /* BitcoinBalanceSyncTests.swift */,
 				ACD631578A4D4C1D484AD3BF /* PassiveSecretReadTests.swift */,
-				47450E5B723251D6206F8C4A /* TonIndexerBalancesTests.swift */,
 				782908978AAED22D7CC70B80 /* ProtectedWalletSecretMigrationTests.swift */,
 				F452E41F669B5C578B7E1429 /* ProtectedKeychainRecoveryCheckTests.swift */,
 				FAE601752ECA700100000001 /* BitcoinFeeEstimatorTests.swift */,
@@ -14149,8 +14162,6 @@
 				FAE6017D2ECA700100000001 /* BitcoinSendPlannerTests.swift */,
 				FAE601812ECA700100000001 /* BitcoinTransactionBuilderTests.swift */,
 				FAE601852ECA700100000001 /* BitcoinTransactionBroadcasterTests.swift */,
-				6788C1A5B7BDCBC83279A7CC /* SolanaToken2022PolicyTests.swift */,
-				2C2A91979F5BDADF78505E08 /* SolanaTokenListingTests.swift */,
 				FAE601892ECA700100000001 /* BitcoinTransactionHistorySyncTests.swift */,
 				FAE601A52ECA700100000001 /* BitcoinHistoryOperationFactoryTests.swift */,
 				FAE601A92ECA700100000001 /* UniversalWalletAccountAddressResolverTests.swift */,
@@ -14189,6 +14200,9 @@
 				A5092200AA00000000000007 /* MutationAuthorizationTests.swift */,
 				A5092200AB00000000000001 /* XcmReadOnlyServicesTests.swift */,
 				FAE602072ECA710100000001 /* TonTransferTransactionBuilderTests.swift */,
+				393E1503CEF76FEA6C294DC8 /* TonLiveAnswerTests.swift */,
+				59ABA879C7C4683DE2E6EC11 /* TonMemoTests.swift */,
+				1D2A36AF9D81EF68C1D9EFEF /* TonLiveAnswers.swift */,
 				FAE6020F2ECA710100000001 /* TonPendingIntentJournalTests.swift */,
 				299634897EC3CFDCD2852AD0 /* ProjectResourcesTests.swift */,
 				461A7C77CDD00E861E9D6B08 /* ApplicationLayer */,
@@ -14484,8 +14498,11 @@
 				FAE601312ECA700100000001 /* IrohaToriiContract.swift */,
 				FAE601352ECA700100000001 /* IrohaToriiClient.swift */,
 				FAE601392ECA700100000001 /* TonIndexerClient.swift */,
+				072B80508FF9F84B64574EB6 /* TonIndexerBalances.swift */,
 				FAE6013D2ECA700100000001 /* SolanaIndexerClient.swift */,
 				FAE6018F2ECA700100000001 /* SolanaBalanceSync.swift */,
+				F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */,
+				0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */,
 				FAE601932ECA700100000001 /* SolanaTransactionHistorySync.swift */,
 				422317648A3240248D0C782B /* SolanaTokenMovement.swift */,
 				2C95C8B5D67449419D2C663F /* SolanaTokenPlan.swift */,
@@ -14498,7 +14515,6 @@
 				FAE6016B2ECA700100000001 /* BitcoinReceiveDiscovery.swift */,
 				FAE6016F2ECA700100000001 /* BitcoinBalanceSync.swift */,
 				F2F153FAE0AB48287F1315D9 /* WalletAuthorizedMaintenance.swift */,
-				072B80508FF9F84B64574EB6 /* TonIndexerBalances.swift */,
 				5ABA7D6946D828C51206A77D /* ProtectedKeychainRecoveryCheck.swift */,
 				216524911B747C81A3201F0C /* PincodeVerifier.swift */,
 				153B5787DAAA65550654377F /* ProtectedWalletSecretCoordinator.swift */,
@@ -14507,8 +14523,6 @@
 				8E4C73DEB7BAB7DBF32A7C42 /* ProtectedKeychainPolicy.swift */,
 				397267BB9E4B2AFE5A554872 /* BitcoinAccountDescriptorStore.swift */,
 				FAE601732ECA700100000001 /* BitcoinFeeEstimator.swift */,
-				F301A6AB59D9116D121CBF81 /* SolanaToken2022Policy.swift */,
-				0FC216BFE63B66234DE6DA6D /* SolanaTokenListing.swift */,
 				FAE601772ECA700100000001 /* BitcoinUtxoSelector.swift */,
 				FAE6017B2ECA700100000001 /* BitcoinSendPlanner.swift */,
 				FAE6017F2ECA700100000001 /* BitcoinTransactionBuilder.swift */,
@@ -21134,6 +21148,7 @@
 				FAF04A710000000000000001 /* SolanaSendFormScope.swift */,
 				FAC0BBBC291D0EAF00E6F106 /* SendFlow.swift */,
 				FAC0BBBD291D0EAF00E6F106 /* SendViewLayout.swift */,
+				117D409322A5DE0806CF91C9 /* SendMemoView.swift */,
 				FAC0BBBE291D0EAF00E6F106 /* SendAssembly.swift */,
 				FAC0BBBF291D0EAF00E6F106 /* SendViewController.swift */,
 				FAC0BBC0291D0EAF00E6F106 /* SendRouter.swift */,
@@ -22709,6 +22724,7 @@
 				FA74359529C0733E0085A47E /* Array+Difference.swift in Sources */,
 				AEFC6D6F2600D7CD000BD310 /* NetworkInfoViewModelFactory.swift in Sources */,
 				FAC0BBD7291D0EB000E6F106 /* SendViewLayout.swift in Sources */,
+				748301FEEF96E22E23991B36 /* SendMemoView.swift in Sources */,
 				8490147424A94A37008F705E /* RootProtocol.swift in Sources */,
 				842876A424AE049B00D91AD8 /* SelectableSubtitleListViewModel.swift in Sources */,
 				AEE5FB1426457A98002B8FDC /* StakingRewardDestSetupInteractor.swift in Sources */,
@@ -23658,8 +23674,11 @@
 				FAE601302ECA700100000001 /* IrohaToriiContract.swift in Sources */,
 				FAE601342ECA700100000001 /* IrohaToriiClient.swift in Sources */,
 				FAE601382ECA700100000001 /* TonIndexerClient.swift in Sources */,
+				3A012E8A133CC83987A362E5 /* TonIndexerBalances.swift in Sources */,
 				FAE6013C2ECA700100000001 /* SolanaIndexerClient.swift in Sources */,
 				FAE6018E2ECA700100000001 /* SolanaBalanceSync.swift in Sources */,
+				116796BAAC9A38A109EB5FC2 /* SolanaToken2022Policy.swift in Sources */,
+				775BC2E2F3003F64487586EC /* SolanaTokenListing.swift in Sources */,
 				FAE601922ECA700100000001 /* SolanaTransactionHistorySync.swift in Sources */,
 				B1202E5C064D4D4A8964A764 /* SolanaTokenMovement.swift in Sources */,
 				70D41E4002C0459AA647E63B /* SolanaTokenPlan.swift in Sources */,
@@ -23674,7 +23693,6 @@
 				62C738269B320CDD22F94707 /* WalletAuthorizedMaintenance.swift in Sources */,
 				E472EE14610FDDA1141B0A63 /* ProtectedKeychainRecoveryCheck.swift in Sources */,
 				2BAC38B7338A0E8B0253C841 /* PincodeVerifier.swift in Sources */,
-				3A012E8A133CC83987A362E5 /* TonIndexerBalances.swift in Sources */,
 				49C988B9317DC93BE3288ACC /* ProtectedWalletSecretCoordinator.swift in Sources */,
 				5B467B7F5D34C77BA7981EB6 /* ProtectedWalletSecretMigrator.swift in Sources */,
 				0F883D69CB2064BB0B42E55C /* ProtectedWalletSecretStore.swift in Sources */,
@@ -23684,8 +23702,6 @@
 				FAE601762ECA700100000001 /* BitcoinUtxoSelector.swift in Sources */,
 				FAE6017A2ECA700100000001 /* BitcoinSendPlanner.swift in Sources */,
 				FAE6017E2ECA700100000001 /* BitcoinTransactionBuilder.swift in Sources */,
-				116796BAAC9A38A109EB5FC2 /* SolanaToken2022Policy.swift in Sources */,
-				775BC2E2F3003F64487586EC /* SolanaTokenListing.swift in Sources */,
 				FAE601822ECA700100000001 /* BitcoinTransactionBroadcaster.swift in Sources */,
 				FAE601862ECA700100000001 /* BitcoinTransactionHistorySync.swift in Sources */,
 				FAE6018A2ECA700100000001 /* BitcoinSendService.swift in Sources */,
@@ -25435,6 +25451,7 @@
 				17B842AFBACB0E633D15B403 /* WalletConnectVerification.swift in Sources */,
 				302EF15A7F5FB1D5C0EBE439 /* ChainSyncService+IdenticalRecords.swift in Sources */,
 				E12D99141A09B945E12351DA /* TonTransferModels.swift in Sources */,
+				E7D9659025E56AD24935A94C /* TonMemo.swift in Sources */,
 				8317081F6D1C6CB77A2CFDB8 /* TonSendModels.swift in Sources */,
 				A72B2F0C40DFD6D607AD7D6B /* TonPendingIntentCoordinator.swift in Sources */,
 				558962891718211B294939C9 /* TonCanonicalBoc.swift in Sources */,
@@ -25996,8 +26013,11 @@
 				FAE601322ECA700100000001 /* IrohaToriiContractTests.swift in Sources */,
 				FAE601362ECA700100000001 /* IrohaToriiClientTests.swift in Sources */,
 				FAE6013A2ECA700100000001 /* TonIndexerClientTests.swift in Sources */,
+				E82B1D9D6AD68A96C12DF8F5 /* TonIndexerBalancesTests.swift in Sources */,
 				FAE6013E2ECA700100000001 /* SolanaIndexerClientTests.swift in Sources */,
 				FAE601902ECA700100000001 /* SolanaBalanceSyncTests.swift in Sources */,
+				699DBD7A8578CCC31D599813 /* SolanaToken2022PolicyTests.swift in Sources */,
+				DD87493454B4D58AAADA3253 /* SolanaTokenListingTests.swift in Sources */,
 				FAE601942ECA700100000001 /* SolanaTransactionHistorySyncTests.swift in Sources */,
 				FAE601982ECA700100000001 /* SolanaRpcClientTests.swift in Sources */,
 				FAE6019E2ECA700100000001 /* SolanaTransferTransactionBuilderTests.swift in Sources */,
@@ -26013,7 +26033,6 @@
 				FAE601782ECA700100000001 /* BitcoinUtxoSelectorTests.swift in Sources */,
 				FAE6017C2ECA700100000001 /* BitcoinSendPlannerTests.swift in Sources */,
 				FAE601802ECA700100000001 /* BitcoinTransactionBuilderTests.swift in Sources */,
-				E82B1D9D6AD68A96C12DF8F5 /* TonIndexerBalancesTests.swift in Sources */,
 				FAE601842ECA700100000001 /* BitcoinTransactionBroadcasterTests.swift in Sources */,
 				FAE601882ECA700100000001 /* BitcoinTransactionHistorySyncTests.swift in Sources */,
 				FAE601A42ECA700100000001 /* BitcoinHistoryOperationFactoryTests.swift in Sources */,
@@ -26024,8 +26043,6 @@
 				FAE6018C2ECA700100000001 /* BitcoinSendServiceTests.swift in Sources */,
 				FAE601482ECA700100000001 /* UniversalWalletIndexerClientFactoryTests.swift in Sources */,
 				FAE6014C2ECA700100000001 /* UniversalWalletIdentityTests.swift in Sources */,
-				699DBD7A8578CCC31D599813 /* SolanaToken2022PolicyTests.swift in Sources */,
-				DD87493454B4D58AAADA3253 /* SolanaTokenListingTests.swift in Sources */,
 				FAE601502ECA700100000001 /* UniversalWalletIndexerContractTests.swift in Sources */,
 				FAE601542ECA700100000001 /* UniversalWalletSigningContractTests.swift in Sources */,
 				FAE601582ECA700100000001 /* UniversalWalletMigrationContractTests.swift in Sources */,
@@ -26055,6 +26072,9 @@
 				A5092200AA00000000000008 /* MutationAuthorizationTests.swift in Sources */,
 				A5092200AB00000000000002 /* XcmReadOnlyServicesTests.swift in Sources */,
 				FAE602062ECA710100000001 /* TonTransferTransactionBuilderTests.swift in Sources */,
+				DCB6949B3C33C5669FD8C805 /* TonLiveAnswerTests.swift in Sources */,
+				B34B2C20DC4B23BDC1F2189D /* TonMemoTests.swift in Sources */,
+				DB153110F99C5D193DD51F4A /* TonLiveAnswers.swift in Sources */,
 				FAE6020E2ECA710100000001 /* TonPendingIntentJournalTests.swift in Sources */,
 				8467FD3924EACE08005D486C /* AccountCreationHelper.swift in Sources */,
 				8476CA0625EFB072003EEAE1 /* SingleValueProviderFactoryStub.swift in Sources */,

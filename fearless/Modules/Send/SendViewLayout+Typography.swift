@@ -9,6 +9,7 @@ extension SendViewLayout {
         crossNetworkButton.titleLabel?.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
         amountView.configureSendPresentation(locale: locale, traits: traitCollection)
         searchView.configureSendPresentation(locale: locale, traits: traitCollection)
+        memoView.updateTypography(locale: locale, traits: traitCollection)
         selectNetworkView.configureWrapping(locale: locale, compatibleWith: traitCollection, reservesAction: true)
         [feeView, tipView].forEach { $0.configureSendPresentation(locale: locale, traits: traitCollection) }
         for item in [actionButton, historyButton] {

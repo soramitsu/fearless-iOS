@@ -8,6 +8,13 @@ actor TonPendingIntentCoordinator {
         case fresh
         case retry(TonPendingSignedIntent)
         case recoverDifferent(TonPendingSignedIntent)
+
+        var earlier: TonPendingSignedIntent? {
+            switch self {
+            case .fresh: return nil
+            case let .retry(pending), let .recoverDifferent(pending): return pending
+            }
+        }
     }
 
     static let shared = TonPendingIntentCoordinator(
@@ -163,6 +170,24 @@ actor TonPendingIntentCoordinator {
         }
         statesBySender[key] = .pending(stored)
         unverifiedHashes.insert(stored.message.messageHashHex)
+    }
+
+    /// The chain has proved that `pending` was not sent and never will be. Its record goes, and `identity` is next.
+    func replaceUnsent(
+        _ pending: TonPendingSignedIntent,
+        with identity: TonTransferIntentIdentity
+    ) throws {
+        let key = pending.identity.coordinationKey
+        guard case let .retrying(stored) = statesBySender[key],
+              !stored.confirmed,
+              stored.message == pending.message,
+              identity.coordinationKey == key
+        else {
+            throw TonSendServiceError.differentPendingIntent(senderAddress: pending.identity.sender)
+        }
+        try journal.delete(senderRaw: key, expectedMessageHashHex: stored.message.messageHashHex)
+        unverifiedHashes.remove(stored.message.messageHashHex)
+        statesBySender[key] = .preparing(identity)
     }
 
     func abortBeforeExposure(_ identity: TonTransferIntentIdentity) {

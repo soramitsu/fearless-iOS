@@ -2068,7 +2068,7 @@ final class TonLegacyJettonTransferTests: XCTestCase {
             let inspected = try TonTransferTransactionBuilder.inspectSignedMessage(signed.boc)
             XCTAssertEqual(inspected.messageBodyHashHex, expected)
             XCTAssertEqual(inspected.recipientAddress, Self.tokenWallet)
-            XCTAssertEqual(inspected.amountNanotons, "640000000")
+            XCTAssertEqual(inspected.amountNanotons, "64000000")
             XCTAssertEqual(signed.publicKey, try LegacyNativeTonFixture.account().publicKey)
             XCTAssertEqual(try TonEmulationIntent(request: input).messageBodyHashHex, expected)
         }
@@ -2101,7 +2101,7 @@ final class TonLegacyJettonTransferTests: XCTestCase {
         let journal = TonKeychainPendingIntentJournal(keystore: DictionaryKeystore(keys: [:]))
         let service = TonSendService(remote: remote, pendingCoordinator: TonPendingIntentCoordinator(journal: journal), clock: { Self.now })
         let quote = try await service.quote(input)
-        XCTAssertEqual(quote.requiredTonNanotons, 640_001_000)
+        XCTAssertEqual(quote.requiredTonNanotons, 64_001_000)
         let anotherAmount = try await service.quote(request(amount: "123456788"))
         let anotherMaster = try await service.quote(request(master: "0:" + String(repeating: "33", count: 32)))
         XCTAssertNotEqual(quote.quoteIDHex, anotherAmount.quoteIDHex)
@@ -2152,9 +2152,69 @@ final class TonLegacyJettonTransferTests: XCTestCase {
                 color: nil, isUtility: false, isNative: false, staking: nil, purchaseProviders: nil,
                 type: .xcm, ethereumType: nil, priceProvider: nil, coingeckoPriceId: nil)
             let chainAsset = ChainAsset(chain: chain, asset: asset)
-            XCTAssertTrue(TonTransferService.supportsAsset(chainAsset, allowLegacyJettons: true))
-            XCTAssertFalse(TonTransferService.supportsAsset(chainAsset, allowLegacyJettons: false))
+            XCTAssertTrue(TonTransferService.supportsAsset(chainAsset, allowJettons: true))
+            XCTAssertFalse(TonTransferService.supportsAsset(chainAsset, allowJettons: false))
         }
+    }
+
+    /// 0.064 TON goes along whatever the token's decimals are, and the memo is the forward payload.
+    func testEveryJettonPaymentAttachesTheSameTonAndCarriesItsMemo() async throws {
+        let wallet = try LegacyNativeTonFixture.wallet()
+        let chain = UniversalWalletAccountAddressResolverTests.chain("-239")
+        for (precision, memo) in [(0, nil), (6, "104577"), (9, " legacy memo "), (18, nil)] as [(UInt16, String?)] {
+            let asset = AssetModel(id: Self.master, name: "Synthetic token", symbol: "TEST", precision: precision,
+                icon: nil, price: nil, fiatDayChange: nil, currencyId: Self.master, existentialDeposit: nil,
+                color: nil, isUtility: false, isNative: false, staking: nil, purchaseProviders: nil,
+                type: .xcm, ethereumType: nil, priceProvider: nil, coingeckoPriceId: nil)
+            let transfer = Transfer(chainAsset: ChainAsset(chain: chain, asset: asset), amount: BigUInt(123456789),
+                receiver: Self.recipient, tip: nil, appId: nil, comment: memo)
+            let keystore = DictionaryKeystore(keys: [
+                fearless.KeystoreTagV2.tonSecretKeyTagForMetaId(wallet.metaId): try LegacyNativeTonFixture.privateKey()
+            ])
+            let remote = LegacyTonTestRemote()
+            let service = TonTransferService(wallet: wallet, chain: chain, remote: remote,
+                mnemonicProvider: KeychainUniversalWalletMnemonicProvider(keystore: keystore),
+                pendingCoordinator: TonPendingIntentCoordinator(journal: TonKeychainPendingIntentJournal(keystore: keystore)),
+                clock: { Self.now })
+            let ready = expectation(description: "token fee")
+            let listener = LegacyJettonFeeListener { ready.fulfill() }
+            service.subscribeForFee(transfer: transfer, listener: listener)
+            await fulfillment(of: [ready], timeout: 10)
+            let fee = try XCTUnwrap(listener.fee), id = try XCTUnwrap(listener.id)
+            XCTAssertEqual(fee, 64_001_000, "\(precision) decimals")
+            let shown = await service.confirmFeePresentation(id: id, fee: fee)
+            XCTAssertTrue(shown)
+            _ = try await service.submit(transfer: transfer)
+            let sent = await remote.broadcasts
+            let message = try TonTransferTransactionBuilder.inspectSignedMessage(XCTUnwrap(sent.first))
+            XCTAssertEqual(message.amountNanotons, "64000000", "\(precision) decimals")
+
+            let envelope = try Message.loadFrom(slice: Cell.fromBoc(src: XCTUnwrap(sent.first))[0].beginParse())
+            let body = try MessageRelaxed.loadFrom(slice: envelope.body.refs[0].beginParse()).body.beginParse()
+            XCTAssertEqual(try body.loadUint(bits: 32), 0x0F8A_7EA5)
+            _ = try body.loadUint(bits: 64)
+            XCTAssertEqual(try body.loadCoins().rawValue, 123_456_789)
+            let recipient: TonSwift.Address = try body.loadType()
+            XCTAssertEqual(recipient.toRaw(), Self.recipient)
+            let _: TonSwift.Address = try body.loadType()
+            XCTAssertFalse(try body.loadBoolean(), "No custom payload")
+            XCTAssertEqual(try body.loadCoins().rawValue, 1, "One nanoton brings the notice to the recipient")
+            XCTAssertEqual(try body.loadBoolean(), memo != nil)
+            if let memo {
+                let payload = try body.loadRef().beginParse()
+                XCTAssertEqual(try payload.loadUint(bits: 32), 0)
+                let text = try payload.loadBytes(payload.remainingBits / 8)
+                XCTAssertEqual(String(decoding: text, as: UTF8.self), memo.trimmingCharacters(in: .whitespaces))
+            }
+        }
+    }
+
+    /// Versions up to 4.2.7 attached 0.64 TON. A payment that they stored must still be read and settled.
+    func testAStoredPaymentWithTheFormerAttachmentIsStillRead() throws {
+        let former = transaction(try request(), attached: "640000000")
+        let signed = try TonTransferTransactionBuilder.buildAndSign(request: former,
+            privateKeySeed: LegacyNativeTonFixture.privateKey().prefix(32), now: Self.now)
+        XCTAssertEqual(try TonTransferTransactionBuilder.inspectSignedMessage(signed.boc).amountNanotons, "640000000")
     }
 
     func testLegacyJettonWalletFlowRequiresRenderedFeeAndSubmitsExactTokenIntent() async throws {
@@ -2178,7 +2238,7 @@ final class TonLegacyJettonTransferTests: XCTestCase {
         await fulfillment(of: [ready], timeout: 10)
         XCTAssertNil(listener.error)
         let fee = try XCTUnwrap(listener.fee), id = try XCTUnwrap(listener.id)
-        XCTAssertEqual(fee, BigUInt(640_001_000))
+        XCTAssertEqual(fee, BigUInt(64_001_000))
         let wrongFeeAccepted = await service.confirmFeePresentation(id: id, fee: 1)
         XCTAssertFalse(wrongFeeAccepted)
         let acknowledged = await service.confirmFeePresentation(id: id, fee: fee)

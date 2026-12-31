@@ -15,6 +15,7 @@ struct WalletSendConfirmViewModelFactoryParameters {
     let assetModel: AssetModel
     let chain: ChainModel
     var accountCreationDepositViewModel: BalanceViewModelProtocol?
+    var memo: String?
 }
 
 protocol WalletSendConfirmViewModelFactoryProtocol {
@@ -72,7 +73,8 @@ class WalletSendConfirmViewModelFactory: WalletSendConfirmViewModelFactoryProtoc
             showWarning: parameters.scamInfo != nil,
             symbolViewModel: symbolViewModel,
             accountCreationAmountString: parameters.accountCreationDepositViewModel?.amount ?? "",
-            accountCreationPriceString: parameters.accountCreationDepositViewModel?.price ?? ""
+            accountCreationPriceString: parameters.accountCreationDepositViewModel?.price ?? "",
+            memoString: parameters.memo ?? ""
         )
     }
 

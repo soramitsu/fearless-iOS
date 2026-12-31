@@ -212,11 +212,15 @@ final class TonSendService: @unchecked Sendable {
         signingCredentials: @escaping () throws -> TonSigningCredentials
     ) async throws -> TonSentTransferTransaction {
         #if !DEBUG
-            if request.network != .testnet || request.asset != .nativeTon || legacyAccount != nil {
-                guard let nativeAccount = legacyAccount, nativeAccount.publicKey == request.publicKey,
+            if let nativeAccount = legacyAccount {
+                guard nativeAccount.publicKey == request.publicKey,
                       try TonSwift.Address.parse(nativeAccount.address).toRaw() == TonSwift.Address
                       .parse(request.senderAddress).toRaw()
                 else { throw TonSendServiceError.productionSendDisabled }
+            } else if request.network != .testnet || request.asset != .nativeTon {
+                guard TonProductionSendReleasePolicy.production.isEnabled else {
+                    throw TonSendServiceError.productionSendDisabled
+                }
             }
         #endif
         return try await performSend(
@@ -265,7 +269,11 @@ final class TonSendService: @unchecked Sendable {
     ) async throws -> TonSentTransferTransaction {
         let identity = try TonTransferIntentIdentity(request: request)
         if request.network == .testnet { try requireNetworkOrigin(.testnet) }
-        switch try await pendingCoordinator.begin(identity) {
+        var begun = try await pendingCoordinator.begin(identity)
+        if requiresFeeQuote, let earlier = begun.earlier, try await releaseUnsent(earlier, for: identity) {
+            begun = .fresh
+        }
+        switch begun {
         case let .retry(pending):
             try await requireStoredEndpointForRecovery(pending)
             if requiresFeeQuote {
@@ -284,9 +292,14 @@ final class TonSendService: @unchecked Sendable {
             throw TonSendServiceError.feeQuoteRequired
         }
 
+        let reviewed = feeQuote
+        var feeQuote = feeQuote
         let built: BuiltSignedTransfer
         let emulatedPending: TonPendingSignedIntent
         do {
+            if let reviewed {
+                feeQuote = try await currentQuote(for: reviewed, request: request, identity: identity)
+            }
             let credentials = try signingCredentials()
             let signingRequest = TonNativeSendRequest(
                 asset: request.asset,
@@ -334,9 +347,10 @@ final class TonSendService: @unchecked Sendable {
             guard emulation.executionEffects == feeQuote?.executionEffects
             else { throw TonSendServiceError.feeQuoteMismatch }
             if let feeQuote,
-               emulation.totalFeeNanotons != feeQuote.feeNanotons {
+               !feeQuote.covers(signedFeeNanotons: emulation.totalFeeNanotons) ||
+               reviewed?.covers(signedFeeNanotons: emulation.totalFeeNanotons) == false {
                 throw TonSendServiceError.feeChangedAfterConfirmation(
-                    quoted: feeQuote.feeNanotons,
+                    quoted: reviewed?.feeNanotons ?? feeQuote.feeNanotons,
                     signedEmulation: emulation.totalFeeNanotons ?? 0
                 )
             }
@@ -393,6 +407,48 @@ final class TonSendService: @unchecked Sendable {
 // MARK: - Signed transfer construction
 
 extension TonSendService {
+    /// Reading the review can take longer than a quote lives. The same payment is then quoted again, before anything is
+    /// signed, and goes on only if everything that the user saw still holds.
+    private func currentQuote(
+        for reviewed: TonTransferFeeQuote,
+        request: any TonNativeTransferDetails,
+        identity: TonTransferIntentIdentity
+    ) async throws -> TonTransferFeeQuote {
+        do {
+            try reviewed.validate(at: clock(), endpointOrigin: remote.reviewedSignedOperationOrigin)
+            return reviewed
+        } catch TonTransferFeeQuoteError.invalidTiming {
+            guard reviewed.identity == identity else { throw TonSendServiceError.feeQuoteMismatch }
+        } catch {
+            throw TonSendServiceError.feeQuoteMismatch
+        }
+        let renewed = try await quote(TonNativeEstimateRequest(
+            asset: request.asset,
+            network: request.network,
+            publicKey: reviewed.publicKey,
+            senderAddress: request.senderAddress,
+            recipientAddress: request.recipientAddress,
+            amountNanotons: request.amountNanotons,
+            bounce: request.bounce,
+            comment: request.comment,
+            jetton: request.jetton,
+            tonConnect: request.tonConnect
+        ))
+        guard renewed.identity == identity, renewed.intent == reviewed.intent,
+              renewed.executionEffects == reviewed.executionEffects
+        else { throw TonSendServiceError.feeQuoteMismatch }
+        guard renewed.walletState == reviewed.walletState else {
+            throw TonSendServiceError.walletStateChangedSinceQuote
+        }
+        guard reviewed.covers(signedFeeNanotons: renewed.feeNanotons) else {
+            throw TonSendServiceError.feeChangedAfterConfirmation(
+                quoted: reviewed.feeNanotons,
+                signedEmulation: renewed.feeNanotons
+            )
+        }
+        return renewed
+    }
+
     private func buildSignedTransfer(
         _ request: TonNativeSendRequest,
         identity: TonTransferIntentIdentity,
@@ -598,7 +654,7 @@ extension TonSendService {
                     }
                     try validateEmulation(emulation)
                     if let feeQuote = pending.feeQuote,
-                       emulation.totalFeeNanotons != feeQuote.feeNanotons {
+                       !feeQuote.covers(signedFeeNanotons: emulation.totalFeeNanotons) {
                         throw TonSendServiceError.feeChangedAfterConfirmation(
                             quoted: feeQuote.feeNanotons,
                             signedEmulation: emulation.totalFeeNanotons ?? 0
@@ -632,6 +688,43 @@ extension TonSendService {
             throw TonSendServiceError.broadcastOutcomeUnknown(
                 messageHashHex: pending.message.messageHashHex
             )
+        }
+    }
+
+    /// Whether the chain proves that an earlier message was not sent, and its record made way for `identity`. That
+    /// needs no word from the user: nothing left the account, and what they confirm now is the only payment.
+    private func releaseUnsent(
+        _ earlier: TonPendingSignedIntent,
+        for identity: TonTransferIntentIdentity
+    ) async throws -> Bool {
+        try await requireStoredEndpointForRecovery(earlier)
+        let message = earlier.message
+        // A clock that reads earlier than the signing was set back and can't tell; the chain's own time decides anyway.
+        guard !earlier.confirmed,
+              let signedAt = earlier.feeQuote?.templateCreatedAt,
+              clock() > message.validUntil || clock() < signedAt,
+              let current = try? await withRemoteTimeout(error: .walletStateTimedOut, operation: {
+                  try await self.remote.sequenceNumber(
+                      ofSenderOf: message,
+                      inBlockAfter: TonRecordedMessageSettlement.proofTime(validUntil: message.validUntil)
+                  )
+              }),
+              TonRecordedMessageSettlement.provesNotSent(
+                  recorded: message.sequenceNumber,
+                  inBlockPastItsTime: current
+              ),
+              // An account that was deleted after its first message counts from zero again: the message must be unknown too.
+              let lookUp = try? await withRemoteTimeout(error: .reconciliationTimedOut, operation: {
+                  try await self.remote.reconcile(message: message, intent: earlier.intent)
+              }),
+              lookUp == .notFound
+        else { return false }
+        do {
+            try await pendingCoordinator.replaceUnsent(earlier, with: identity)
+            return true
+        } catch {
+            // The record could not be removed: it stays, and the usual recovery answers.
+            return false
         }
     }
 
@@ -798,11 +891,11 @@ extension TonSendService {
 // MARK: - Remote validation, timing and cancellation
 
 extension TonSendService {
-    private func rejectMemoRequiredRecipient(_ recipientAddress: String) async throws {
+    private func inspectRecipient(_ recipientAddress: String, hasMemo: Bool) async throws {
         let memoRequired = try await withRemoteTimeout(error: .recipientInspectionTimedOut) {
             try await self.remote.recipientRequiresMemo(address: recipientAddress)
         }
-        guard !memoRequired else {
+        guard hasMemo || !memoRequired else {
             throw TonSendServiceError.recipientMemoRequired
         }
     }
@@ -996,7 +1089,7 @@ extension TonSendService {
     }
 
     func sendTonConnect(
-        _ request: TonConnectTransferRequest, feeQuote: TonTransferFeeQuote?, legacyAccount: LegacyTonAccount,
+        _ request: TonConnectTransferRequest, feeQuote: TonTransferFeeQuote?, legacyAccount: LegacyTonAccount?,
         signingCredentials: @escaping () throws -> TonSigningCredentials
     ) async throws -> TonSentTransferTransaction {
         _ = try TonConnectTransferRequest.decodeCanonical(request.canonicalData())
@@ -1031,11 +1124,16 @@ extension TonSendService {
         }
     }
 
+    /// A recipient that needs a memo, usually an exchange, can't tell whose payment came without one.
     private func inspectRecipients(_ request: TonNativeTransferDetails) async throws {
         if let connect = request.tonConnect {
             for message in connect.messages where message.payloadBocBase64 == nil && message.stateInitBocBase64 == nil {
-                try await rejectMemoRequiredRecipient(message.recipientAddress)
+                try await inspectRecipient(message.recipientAddress, hasMemo: false)
             }
-        } else { try await rejectMemoRequiredRecipient(request.jetton?.recipientAddress ?? request.recipientAddress) }
+        } else {
+            try await inspectRecipient(
+                request.jetton?.recipientAddress ?? request.recipientAddress, hasMemo: request.comment != nil
+            )
+        }
     }
 }

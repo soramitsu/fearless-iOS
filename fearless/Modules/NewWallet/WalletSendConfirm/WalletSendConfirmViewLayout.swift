@@ -72,6 +72,21 @@ final class WalletSendConfirmViewLayout: UIView {
         return button
     }()
 
+    /// The memo that is signed with a TON payment, in full.
+    let memoView: TitleMultiValueView = {
+        let view = TitleMultiValueView()
+        view.titleLabel.font = .h5Title
+        view.titleLabel.textColor = R.color.colorStrokeGray()
+        view.valueTop.font = .h5Title
+        view.valueTop.textColor = R.color.colorWhite()
+        view.valueTop.numberOfLines = 0
+        view.valueBottom.isHidden = true
+        view.borderView.isHidden = true
+        view.isHidden = true
+        view.accessibilityIdentifier = "send.confirm.memo"
+        return view
+    }()
+
     let amountView: TitleMultiValueView = {
         let view = TitleMultiValueView()
         view.titleLabel.font = .h5Title
@@ -188,6 +203,7 @@ final class WalletSendConfirmViewLayout: UIView {
         infoViewsStackView.addArrangedSubview(networkView)
         infoViewsStackView.addArrangedSubview(senderView)
         infoViewsStackView.addArrangedSubview(receiverStack)
+        infoViewsStackView.addArrangedSubview(memoView)
         infoViewsStackView.addArrangedSubview(amountView)
         infoViewsStackView.addArrangedSubview(feeView)
         infoViewsStackView.addArrangedSubview(accountCreationView)
@@ -229,6 +245,11 @@ final class WalletSendConfirmViewLayout: UIView {
 
         receiverView.snp.makeConstraints { make in
             make.height.equalTo(UIConstants.cellHeight)
+        }
+
+        memoView.snp.makeConstraints { make in
+            make.leading.trailing.equalToSuperview()
+            make.height.greaterThanOrEqualTo(UIConstants.cellHeight)
         }
 
         amountView.snp.makeConstraints { make in
@@ -309,6 +330,8 @@ extension WalletSendConfirmViewLayout {
         senderView.valueTop.text = confirmViewModel.senderNameString
         senderView.valueBottom.text = confirmViewModel.senderAddressString
         receiverView.valueTop.text = confirmViewModel.receiverAddressString
+        memoView.valueTop.text = confirmViewModel.memoString
+        memoView.isHidden = confirmViewModel.memoString.isEmpty
         amountView.valueTop.text = confirmViewModel.amountString
         amountView.valueBottom.text = confirmViewModel.priceString
         feeView.valueTop.text = confirmViewModel.feeAmountString

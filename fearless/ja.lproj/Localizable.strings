@@ -1797,3 +1797,13 @@
 "connection.review.send" = "トランザクションへの署名と送信を要求";
 "connection.review.accounts" = "アカウント変更通知を受信";
 "connection.review.network" = "ネットワーク変更通知を受信";
+"send.memo.title" = "メモ";
+"send.memo.hint" = "取引所への送金では、多くの場合メモが必要です。指定されていない場合は空欄のままにしてください。";
+"ton.transfer.memo_required.title" = "受取人にはメモが必要です";
+"ton.transfer.memo_required.message" = "受取人から指定されたメモを入力してください。メモがないと、送金が失われる可能性があります。何も送信されていません。";
+"ton.transfer.memo_invalid.title" = "このメモは送信できません";
+"ton.transfer.memo_invalid.message" = "メモに使えるのは英数字で123文字までです（日本語などはより少なくなります）。見えない文字は使えません。何も送信されていません。";
+"ton.transfer.link_unsupported.title" = "この支払いリンクは使用できません";
+"ton.transfer.link_unsupported.message" = "有効期限が切れているか、このバージョンでは送信できない内容が含まれている可能性があります。受取人にアドレスとメモを確認してください。何も送信されていません。";
+"ton.transfer.link_token.title" = "このリンクは別のトークンを指定しています";
+"ton.transfer.link_token.message" = "受取人が指定したトークンを選択してください。何も送信されていません。";

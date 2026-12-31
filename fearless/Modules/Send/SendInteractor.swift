@@ -231,7 +231,7 @@ extension SendInteractor: SendInteractorInput {
         }
     }
 
-    func estimateFee(for amount: BigUInt, tip: BigUInt?, for address: String?, chainAsset: ChainAsset) {
+    func estimateFee(for amount: BigUInt, tip: BigUInt?, for address: String?, memo: String?, chainAsset: ChainAsset) {
         guard let dependencies = dependencies, let request = dependenciesRequest, requestScope.isCurrent(request) else {
             return
         }
@@ -251,7 +251,8 @@ extension SendInteractor: SendInteractorInput {
             amount: amount,
             receiver: address,
             tip: tip,
-            appId: appId
+            appId: appId,
+            comment: memo
         )
 
         guard dependencies.chainAsset.assetKey == chainAsset.assetKey else { return }

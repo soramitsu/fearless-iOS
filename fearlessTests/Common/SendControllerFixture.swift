@@ -104,6 +104,14 @@ final class SendControllerOutputSpy: SendViewOutput {
         ))
     }
 
+    func didEditMemo(_ text: String) {
+        actions.append("memo \(text)")
+    }
+
+    func updateMemo() {
+        actions.append("memo fee")
+    }
+
     func updateAmount(_ newValue: Decimal) {
         amounts.append(newValue)
     }
