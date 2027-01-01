@@ -121,6 +121,28 @@ final class SolanaHeldTokensTests: XCTestCase {
         XCTAssertEqual(ledger.state.value.reads.first?.count, 25)
     }
 
+    /// PublicNode answers about 90 requests, then refuses with 429 and answers a few each second.
+    func testManyTokensLoadFromABackupThatAsksForPauses() async throws {
+        for index in 0..<60 {
+            let mint = Stub.key(UInt8(60 + index))
+            ledger.addMint(mint, decimals: 2)
+            try ledger.addTokens(mint, UInt64(1000 + index), at: Stub.key(UInt8(150 + index)))
+        }
+        ledger.state.mutate {
+            $0.faults[Stub.main] = .down
+            $0.faults[Stub.public2 + " getTokenAccountsByOwner"] = .status(403, headers: [:])
+            $0.allowance[Stub.public2] = 7
+        }
+        let held = await read(ledger.network())
+        XCTAssertNil(held.problem)
+        for index in 0..<60 {
+            let balance = held.balances[id(Stub.key(UInt8(60 + index)))]
+            XCTAssertEqual(balance?.total.units, String(1000 + index))
+            XCTAssertEqual(balance?.isCurrent, true)
+        }
+        XCTAssertGreaterThan(ledger.state.value.refusals, 0)
+    }
+
     func testAllPartsOfOneReadComeFromTheSameNode() async throws {
         let keys = (0..<25).map { Stub.key(UInt8(100 + $0)) }
         for key in keys { ledger.addMint(key, decimals: 2) }

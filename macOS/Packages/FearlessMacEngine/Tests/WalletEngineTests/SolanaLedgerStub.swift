@@ -32,6 +32,11 @@ final class SolanaLedgerStub {
         /// Keyed by host, or by host and method ("host getTokenAccountsByOwner").
         var faults: [String: Fault] = [:]
         var calls: [Call] = []
+        /// A host that gives so many answers, then refuses for a second, by host.
+        var allowance: [String: Int] = [:]
+        var given: [String: Int] = [:]
+        var resumes: [String: Date] = [:]
+        var refusals = 0
         /// How many accounts each getMultipleAccounts asked for.
         var reads: [(host: String, count: Int)] = []
         var slot = 1000
@@ -148,6 +153,18 @@ final class SolanaLedgerStub {
         let body = host == jupiter ? [:] : try EngineStubURLProtocol.body(request)
         let method = body["method"] as? String ?? "holdings"
         state.mutate { $0.calls.append(Call(host: host, method: method)) }
+        var isRefused = false
+        state.mutate {
+            guard let allowance = $0.allowance[host] else { return }
+            if ($0.resumes[host] ?? .distantPast) > Date() { isRefused = true } else if $0.given[host, default: 0] == allowance {
+                ($0.given[host], $0.resumes[host], isRefused) = (0, Date().addingTimeInterval(1), true)
+            } else { $0.given[host, default: 0] += 1 }
+            if isRefused { $0.refusals += 1 }
+        }
+        if isRefused {
+            return EngineStubURLProtocol.Response(status: 429, body: ["jsonrpc": "2.0", "error": ["code": -32005, "message": "Rate limit exceeded."]],
+                                                  headers: ["Retry-After": "1"])
+        }
         let now = state.value
         switch now.faults[host + " " + method] ?? now.faults[host] {
         case .down?: throw URLError(.cannotConnectToHost)
