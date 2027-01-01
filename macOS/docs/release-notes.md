@@ -1,8 +1,8 @@
 # Fearless for macOS release notes
 
-## Next release
+## 1.0.4 (2027.1.1)
 
-Status: in development. Not submitted.
+Status: local release candidate. Not signed, uploaded or submitted.
 
 - See every SPL and Token-2022 token your Solana account holds. Tokens that Fearless has not
   verified say so. If a lookup fails, the last known amount stays and says it was not updated.
