@@ -11,6 +11,8 @@ actor TonGateway {
     private var kept: [String: (data: Data, at: ContinuousClock.Instant)] = [:]
     /// Part of every key, so that nothing read before a payment landed answers after it.
     private var round = 0
+    /// Whether TI proved to serve TON mainnet, and how long that answer is believed.
+    private var indexer: (servesMainnet: Bool, expires: ContinuousClock.Instant)?
 
     /// Identical requests that overlap share one answer, and `maxAge` accepts an earlier one.
     /// Nil when the service says that it does not know the resource.
@@ -55,5 +57,70 @@ actor TonGateway {
             }
             return data
         }
+    }
+
+    /// Asks TI at most every ten minutes what it serves.
+    func indexerServesMainnet(session: URLSession) async -> Bool {
+        if let indexer, indexer.expires > .now { return indexer.servesMainnet }
+        let info = try? await read(TonIndexer.request("service-info"), session: session, pauses: [])
+        let serves = info.flatMap { try? JSONDecoder().decode(TonIndexer.ServiceInfo.self, from: $0) }?.servesMainnet == true
+        indexer = (serves, .now.advanced(by: .seconds(600)))
+        return serves
+    }
+
+    /// TI failed or answered for something else. Leave it alone for a while.
+    func distrustIndexer() { indexer = (false, .now.advanced(by: .seconds(600))) }
+}
+
+/// TI (ti.soramitsu.io) is the TON service that Fearless intends to use. It is read only while its
+/// service-info names TON mainnet, and every answer has to name mainnet again. Otherwise tonapi.io
+/// is used. TI is read-only and does not run test transactions, so payments always go through tonapi.io.
+enum TonIndexer {
+    static let base = "https://ti.soramitsu.io"
+
+    struct ServiceInfo: Decodable {
+        let schemaVersion: Int
+        let serviceId, ecosystem, chainId, network, publicBaseUrl: String
+        let readOnly: Bool
+        let capabilities: [String]
+
+        var servesMainnet: Bool {
+            schemaVersion == 1 && serviceId == "ti.soramitsu.io" && ecosystem == "ton" && chainId == "ton:mainnet" &&
+                network == "mainnet" && publicBaseUrl == TonIndexer.base && readOnly && capabilities.contains("account-balance")
+        }
+    }
+
+    struct Balance: Decodable {
+        struct Native: Decodable { let balance: String }
+        struct Jetton: Decodable {
+            let master, wallet, balance: String
+            let decimals: Int?
+            let symbol, name: String?
+        }
+        let ton: Native
+        let jettons: [Jetton]
+        let network: String
+        /// Absent or false while TI lists only the jettons that it indexes.
+        let jettons_complete: Bool?
+    }
+
+    static func request(_ path: String) -> URLRequest {
+        var request = URLRequest(url: URL(string: base + "/api/indexer/v1/" + path) ?? URL(fileURLWithPath: "/"),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+}
+
+extension TonNode {
+    /// The account as TI reports it, or nil when TI cannot be used for it now.
+    func indexed(_ raw: String) async -> TonIndexer.Balance? {
+        guard network == .mainnet, await gateway.indexerServesMainnet(session: session) else { return nil }
+        guard let data = try? await gateway.read(TonIndexer.request("accounts/" + raw + "/balance"), session: session, pauses: []),
+              let answer = try? JSONDecoder().decode(TonIndexer.Balance.self, from: data), answer.network == "mainnet" else {
+            await gateway.distrustIndexer()
+            return nil
+        }
+        return answer
     }
 }

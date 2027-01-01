@@ -36,6 +36,10 @@ extension TonNode {
     func funds(_ address: String) async throws -> Funds {
         let owner = try TonTransferTransactionBuilder.tonConnectAddress(address)
         guard owner.testOnly == (network == .testnet) else { throw WalletError.unsupportedChain }
+        // A zero from TI is checked with TonAPI: TI may not have seen the account yet.
+        if let indexed = await indexed(owner.raw), let value = BigUInt(indexed.ton.balance), value > 0 {
+            return Funds(free: value, total: value, transferable: value, minimum: 0, exists: true)
+        }
         let info = try await account(owner.raw)
         let value = BigUInt(info.balance)
         return Funds(free: value, total: value, transferable: info.is_suspended == true || info.status == "frozen" ? 0 : value,

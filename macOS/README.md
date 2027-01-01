@@ -89,8 +89,9 @@ carries 0.1 TON, or 0.05 TON when the wallet has less, and most of it comes back
 app reads from the token's master contract where the wallet's tokens are held, and
 simulates every payment before you approve it.
 
-TonAPI (tonapi.io) supplies TON data. Activity links open the corresponding Tonviewer
-network.
+TonAPI (tonapi.io) supplies TON data. The app asks ti.soramitsu.io first for balances
+as soon as that service proves that it serves TON mainnet. Activity links open the
+corresponding Tonviewer network.
 
 ## Connect a TON website
 

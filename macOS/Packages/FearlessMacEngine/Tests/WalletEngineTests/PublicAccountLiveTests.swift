@@ -76,6 +76,8 @@ final class PublicAccountLiveTests: XCTestCase {
 
     func testTonBalancesTokensAndHistory() async throws {
         let node = await network.tonNode(.mainnet), shown = try TonSwift.Address.parse(raw: tonOwner).toString(testOnly: false, bounceable: false)
+        let service = await store.tonGateway.indexerServesMainnet(session: session)
+        print("LIVE ti.soramitsu.io serves mainnet: \(service)")
         let funds = try await node.funds(shown)
         print("LIVE Toncoin: \(funds.total)")
         XCTAssertGreaterThan(funds.total, 0)

@@ -145,9 +145,15 @@ extension NetworkServices {
         var isComplete = false
         do {
             let raw = try TonTransferTransactionBuilder.tonConnectAddress(owner).raw
-            let found = try await node.jettons(raw, at: now)
-            records = found.records.map { ($0, true) }
-            isComplete = found.isComplete
+            do {
+                let found = try await node.jettons(raw, at: now)
+                records = found.records.map { ($0, true) }
+                isComplete = found.isComplete
+            } catch {
+                guard let backup = await node.indexed(raw) else { throw error }
+                records = backup.jettons.compactMap { Self.record($0, before: before, at: now) }.map { ($0, true) }
+                isComplete = backup.jettons_complete == true && records.count == backup.jettons.count
+            }
             if !isComplete { problem = .network("The full list of TON tokens is unavailable, so some may be missing here.") }
         } catch { problem = error as? WalletError ?? .network("Could not list the TON tokens of this account.") }
         if !isComplete {
@@ -166,5 +172,18 @@ extension NetworkServices {
         }
         assets.removeAll { asset in balances[asset.id] == nil && !listed.contains { $0.id == asset.id } }
         return HeldTokens(assets: assets, balances: balances, problem: problem)
+    }
+
+    /// TI gives no labels, so a token that was not seen before is unverified. Nothing is shown without its decimals.
+    private static func record(_ row: TonIndexer.Balance.Jetton, before: [TokenRecord], at now: Date) -> TokenRecord? {
+        guard let master = try? TonTransferTransactionBuilder.tonConnectAddress(row.master).raw,
+              let wallet = try? TonTransferTransactionBuilder.tonConnectAddress(row.wallet).raw,
+              let units = BigUInt(row.balance), let decimals = row.decimals, (0...255).contains(decimals) else { return nil }
+        let key = TonJetton.prefix + master, old = before.first { $0.key == key }, entry = TonVerifiedJettons.entries[master]
+        guard old == nil || old?.decimals == decimals else { return nil }
+        let symbol = TokenLabel.clean(row.symbol ?? "", limit: 12), name = TokenLabel.clean(row.name ?? row.symbol ?? "", limit: 40)
+        return TokenRecord(key: key, name: entry?.name ?? old?.name ?? name, symbol: entry?.symbol ?? old?.symbol ?? symbol, decimals: decimals,
+                           trust: entry != nil ? .verified : old?.trust ?? .unverified, accounts: [wallet], units: String(units),
+                           transferable: String(units), readAt: now)
     }
 }
