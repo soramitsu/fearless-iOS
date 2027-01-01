@@ -41,15 +41,32 @@ extension NetworkServices: SolanaDAppSigning {
         return try plan.review(wallet: address, accounts: accounts, writable: tx.writableKeys(all), networkFee: Self.solanaInteger(value), rent: rent, rent2022: rent2022)
     }
 
+    /// The most accounts a node reads at once. PublicNode answers more with HTTP 403 (seen on 2026-12-31).
+    static func accountLimit(of node: URL) -> Int { node.host == "solana-rpc.publicnode.com" ? 10 : 100 }
+
+    /// Reads these accounts from one node, in parts if it does not read as many at once. With `inOneAnswer` they
+    /// all have to be from the same moment, so a node that would need several answers is passed over.
     func accountData(
-        _ keys: [String], length: Int, minContextSlot: UInt64? = nil
+        _ keys: [String], length: Int, minContextSlot: UInt64? = nil, inOneAnswer: Bool = false
     ) async throws -> [String: SolanaChainAccount] {
+        guard !keys.isEmpty else { return [:] }
         var found = [String: SolanaChainAccount]()
         var options: [String: Any] = ["commitment": "confirmed", "encoding": "base64", "dataSlice": ["offset": 0, "length": length]]
         if let minContextSlot { options["minContextSlot"] = minContextSlot }
-        for start in stride(from: 0, to: keys.count, by: 100) {
-            let batch = Array(keys[start..<min(start + 100, keys.count)])
-            let result = try await rpc(.solanaMainnet, "getMultipleAccounts", [batch, options]) as? [String: Any]
+        let answers: [(params: [Any], answer: Any)]
+        do {
+            answers = try await rpc(.solanaMainnet, "getMultipleAccounts") { node in
+                let limit = Self.accountLimit(of: node)
+                guard !inOneAnswer || keys.count <= limit else { return nil }
+                return stride(from: 0, to: keys.count, by: limit).map { [Array(keys[$0..<min($0 + limit, keys.count)]), options] }
+            }
+        } catch let failure as NodesReadTooLittle {
+            throw WalletError.network("This payment needs \(keys.count) accounts read at once, and the Solana node in use reads fewer. Nothing was sent. " +
+                (failure.isPinned ? "Choose another Solana node in Networks." : "Try again in a few minutes."))
+        }
+        for (params, answer) in answers {
+            guard let batch = params.first as? [String] else { throw SolanaSwapError.accounts }
+            let result = answer as? [String: Any]
             if let minContextSlot {
                 let slot = try Self.solanaInteger((result?["context"] as? [String: Any])?["slot"])
                 guard slot >= minContextSlot else {

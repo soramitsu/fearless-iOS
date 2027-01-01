@@ -185,7 +185,7 @@ extension NetworkServices {
             throw WalletError.invalidAddress("Invalid Solana payment accounts.")
         }
         // A second node can lag behind the one that listed the token accounts.
-        let rows = try await accountData(keys, length: 165, minContextSlot: known.slot)
+        let rows = try await accountData(keys, length: 165, minContextSlot: known.slot, inOneAnswer: true)
         try payment.verifyMint(rows[payment.mint])
         var total = BigUInt(0)
         var free = BigUInt(0)

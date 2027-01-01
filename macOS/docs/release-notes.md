@@ -6,6 +6,8 @@ Status: in development. Not submitted.
 
 - See every SPL and Token-2022 token your Solana account holds. Tokens that Fearless has not
   verified say so. If a lookup fails, the last known amount stays and says it was not updated.
+- Wallets with many Solana tokens load, and website swaps can be reviewed, while the first Solana
+  node is down.
 
 ## 1.0.3 (2026.12.26)
 

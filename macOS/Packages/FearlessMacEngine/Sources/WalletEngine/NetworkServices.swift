@@ -41,6 +41,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+/// The accounts have to come from one answer, and no node that reads so many at once is up.
+struct NodesReadTooLittle: Error { let isPinned: Bool }
+
 struct SubmissionNotSent: Error {
     let reason: WalletError
 }
@@ -198,6 +201,25 @@ actor NetworkServices: NodeServicing {
         return result
     }
 
+    /// Asks one node several questions, at most four at a time, and returns the answers in the same order.
+    private func calls(_ url: URL, _ chain: ChainID, _ method: String, _ parts: [[Any]], until deadline: Date, _ limit: TimeInterval,
+                       write: Bool) async throws -> [Any] {
+        if parts.count == 1 { return try await [call(url, chain, method, parts[0], min(deadline.timeIntervalSinceNow, limit), write: write)] }
+        return try await withThrowingTaskGroup(of: (index: Int, answer: Any).self) { group in
+            var answers = [Int: Any](), next = 0
+            while answers.count < parts.count {
+                while next < parts.count, next - answers.count < 4 {
+                    let index = next, time = min(deadline.timeIntervalSinceNow, limit)
+                    guard time > 0 else { throw URLError(.timedOut) }
+                    group.addTask { try await (index, self.call(url, chain, method, parts[index], time)) }
+                    next += 1
+                }
+                if let done = try await group.next() { answers[done.index] = done.answer }
+            }
+            return parts.indices.compactMap { answers[$0] }
+        }
+    }
+
     private func check(_ url: URL, _ chain: Catalog.Network, isolated: Bool = false) async throws {
         let method: String
         let params: [Any]
@@ -229,6 +251,13 @@ actor NetworkServices: NodeServicing {
 
     func rpc(_ id: ChainID, _ method: String, _ params: [Any] = [], write: Bool = false,
              beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws -> Any {
+        try await rpc(id, method, write: write, beforeWrite: beforeWrite) { _ in [params] }[0].answer
+    }
+
+    /// One question in as many requests as a node needs. All answers are from the same node:
+    /// if it fails one of them, the next node is asked everything. Nil passes a node over.
+    func rpc(_ id: ChainID, _ method: String, write: Bool = false, beforeWrite: (@Sendable () async throws -> Void)? = nil,
+             parts: (URL) -> [[Any]]?) async throws -> [(params: [Any], answer: Any)] {
         let chain = try Catalog.chain(id)
         let deadline = Date().addingTimeInterval(15)
         let route = await ordered(id)
@@ -238,9 +267,14 @@ actor NetworkServices: NodeServicing {
         if method == "state_getMetadata", !route.pinned {
             endpoints = endpoints.filter { $0.url.scheme == "https" } + endpoints.filter { $0.url.scheme != "https" }
         }
+        var wasPassedOver = false
         for (index, node) in endpoints.enumerated() {
             try Task.checkCancellation()
             guard deadline.timeIntervalSinceNow > 0 else { break }
+            guard let requests = parts(node.url) else {
+                wasPassedOver = true
+                continue
+            }
             var startedRequest = false
             do {
                 if write || (verified[id]?[node.url] ?? .distantPast) < Date() {
@@ -252,17 +286,16 @@ actor NetworkServices: NodeServicing {
                     catch { throw SubmissionNotSent(reason: .transferRejected("The website request is no longer approved.")) }
                 }
                 startedRequest = true
-                return try await call(
+                let answers = try await calls(
                     node.url,
                     id,
                     method,
-                    params,
-                    min(
-                        deadline.timeIntervalSinceNow,
-                        index == endpoints.count - 1 || method == "state_getMetadata" ? 15 : 6
-                    ),
+                    requests,
+                    until: deadline,
+                    index == endpoints.count - 1 || method == "state_getMetadata" ? 15 : 6,
                     write: write
                 )
+                return zip(requests, answers).map { (params: $0, answer: $1) }
             } catch let unsent as SubmissionNotSent { throw unsent }
             catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
@@ -274,9 +307,11 @@ actor NetworkServices: NodeServicing {
                         continue
                     }
                     if method == "getMultipleAccounts", fault.code == -32016,
-                       (params.last as? [String: Any])?["minContextSlot"] != nil {
+                       (requests.first?.last as? [String: Any])?["minContextSlot"] != nil {
                         continue
                     }
+                    // Another node may read more accounts at once.
+                    if method == "getMultipleAccounts", fault.code == -32602 { continue }
                 }
                 if write, method == "eth_sendRawTransaction" || method == "sendTransaction" {
                     throw fault
@@ -294,6 +329,7 @@ actor NetworkServices: NodeServicing {
                 }
             }
         }
+        if wasPassedOver { throw NodesReadTooLittle(isPinned: route.pinned) }
         let error = WalletError.network("No responding node for \(chain.name).")
         if write {
             throw SubmissionNotSent(reason: error)

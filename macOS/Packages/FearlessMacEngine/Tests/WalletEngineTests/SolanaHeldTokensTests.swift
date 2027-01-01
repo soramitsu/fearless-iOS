@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import WalletCore
 import XCTest
@@ -89,6 +90,82 @@ final class SolanaHeldTokensTests: XCTestCase {
         let again = await read(network)
         XCTAssertEqual(again.balances[id(Stub.usdc)]?.total.plainString, "9")
         XCTAssertEqual(ledger.calls(Stub.molt, "getTokenAccountsByOwner"), 2)
+    }
+
+    /// PublicNode reads at most 10 accounts at once and answers more with an error.
+    func testManyTokensLoadFromTheSecondNodeWhileTheFirstIsDown() async throws {
+        for index in 0..<25 {
+            let mint = Stub.key(UInt8(100 + index))
+            ledger.addMint(mint, decimals: 2)
+            try ledger.addTokens(mint, UInt64(1000 + index), at: Stub.key(UInt8(150 + index)))
+        }
+        ledger.state.mutate {
+            $0.faults[Stub.main] = .down
+            $0.faults[Stub.public2 + " getTokenAccountsByOwner"] = .status(403, headers: [:])
+        }
+        let held = await read(ledger.network())
+        XCTAssertNil(held.problem)
+        for index in 0..<25 {
+            let balance = held.balances[id(Stub.key(UInt8(100 + index)))]
+            XCTAssertEqual(balance?.total.units, String(1000 + index))
+            XCTAssertEqual(balance?.isCurrent, true)
+        }
+        let reads = ledger.state.value.reads.filter { $0.host == Stub.public2 }.map(\.count)
+        XCTAssertEqual(reads.filter { $0 > 10 }, [])
+        XCTAssertEqual(reads.prefix(3).reduce(0, +), 25)
+        // The first node limits how often it is asked, and reads 100 at once.
+        ledger.state.mutate { $0.faults = [:]; $0.reads = [] }
+        let again = await read(ledger.network())
+        XCTAssertNil(again.problem)
+        XCTAssertEqual(ledger.state.value.reads.first?.host, Stub.main)
+        XCTAssertEqual(ledger.state.value.reads.first?.count, 25)
+    }
+
+    func testAllPartsOfOneReadComeFromTheSameNode() async throws {
+        let keys = (0..<25).map { Stub.key(UInt8(100 + $0)) }
+        for key in keys { ledger.addMint(key, decimals: 2) }
+        // The first node is asked first, and a node that has just failed is asked last.
+        ledger.state.mutate { $0.faults[Stub.main] = .down }
+        let network = ledger.network()
+        let rows = try await network.accountData(keys, length: 82)
+        XCTAssertEqual(Set(rows.keys), Set(keys))
+        XCTAssertEqual(ledger.state.value.reads.map(\.count).sorted(), [5, 10, 10])
+        ledger.state.mutate { $0.faults = [Stub.public2 + " getMultipleAccounts": .status(503, headers: [:])]; $0.reads = [] }
+        let fallback = try await network.accountData(keys, length: 82)
+        XCTAssertEqual(Set(fallback.keys), Set(keys))
+        XCTAssertEqual(ledger.state.value.reads.map(\.count), [25], "The next node is asked everything")
+        let none = try await network.accountData([], length: 82)
+        XCTAssertTrue(none.isEmpty)
+    }
+
+    /// A payment is decided from accounts of one moment, so its read is never split.
+    func testAPaymentThatNeedsMoreAccountsThanTheNodeReadsSaysSo() async throws {
+        let password = "Solana-Fixture-Only-2026", recipient = SolanaWire.base58(Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
+        try await ledger.store.initialize(password: password)
+        let wallet = try await ledger.store.addWallet(name: "Published vector", source: .mnemonic(
+            words: Array(repeating: "abandon", count: 11) + ["about"], options: .standard
+        )).id
+        try ledger.addTokens(Stub.usdc, 100)
+        for index in 0..<8 { try ledger.addTokens(Stub.usdc, 100, at: Stub.key(UInt8(100 + index))) }
+        let request = TransferRequest(walletID: wallet, assetID: id(Stub.usdc), recipient: recipient, amount: try XCTUnwrap(TokenAmount(units: "50", decimals: 6)))
+        ledger.state.mutate {
+            $0.faults[Stub.main] = .down
+            $0.faults[Stub.public2 + " getTokenAccountsByOwner"] = .status(403, headers: [:])
+        }
+        let network = ledger.network(), late = await network.prepare(request)
+        XCTAssertFalse(late.canSubmit)
+        XCTAssertEqual(late.issues, [.network("Network problem: This payment needs 12 accounts read at once, and the Solana node in use reads fewer. Nothing was sent. Try again in a few minutes.")])
+        // Fewer accounts fit into one answer.
+        for index in 1..<8 { ledger.state.mutate { $0.accounts[Stub.key(UInt8(100 + index))] = nil } }
+        await network.forgetSolanaListing(of: Stub.owner)
+        let small = await network.prepare(request)
+        XCTAssertTrue(small.canSubmit, "\(small.issues)")
+        XCTAssertEqual(ledger.state.value.reads.filter { $0.host == Stub.public2 && $0.count > 10 }.count, 0)
+        for index in 1..<8 { try ledger.addTokens(Stub.usdc, 100, at: Stub.key(UInt8(100 + index))) }
+        ledger.state.mutate { $0.faults = [:]; $0.reads = [] }
+        let whole = await ledger.network().prepare(request)
+        XCTAssertTrue(whole.canSubmit, "\(whole.issues)")
+        XCTAssertTrue(ledger.state.value.reads.contains { $0.host == Stub.main && $0.count == 12 })
     }
 
     func testAServiceThatRefusesIsAskedLastAndRetryAfterIsRespected() async throws {

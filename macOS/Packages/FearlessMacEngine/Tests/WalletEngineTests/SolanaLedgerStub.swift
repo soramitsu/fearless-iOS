@@ -32,6 +32,8 @@ final class SolanaLedgerStub {
         /// Keyed by host, or by host and method ("host getTokenAccountsByOwner").
         var faults: [String: Fault] = [:]
         var calls: [Call] = []
+        /// How many accounts each getMultipleAccounts asked for.
+        var reads: [(host: String, count: Int)] = []
         var slot = 1000
         /// Overrides the list a host gives, by host.
         var lists: [String: [(account: String, program: String)]] = [:]
@@ -182,7 +184,14 @@ final class SolanaLedgerStub {
         case "getAccountInfo": result = value(row(try XCTUnwrap(params.first as? String), slice))
         case "getMultipleAccounts":
             let keys = try XCTUnwrap(params.first as? [String])
+            state.mutate { $0.reads.append((host, keys.count)) }
             XCTAssertLessThanOrEqual(keys.count, 100)
+            // The answer of the real node on 2026-12-31.
+            if host == public2, keys.count > 10 {
+                return EngineStubURLProtocol.Response(status: 403, body: ["jsonrpc": "2.0", "id": 1, "error": [
+                    "code": -32602, "message": "A maximum of 10 accounts is allowed. No limit on a dedicated node: https://www.allnodes.com/sol/host/full-node"
+                ] as [String: Any]] as [String: Any])
+            }
             result = value(keys.map { row($0, slice) })
         case "getTokenAccountsByOwner":
             let filter = try XCTUnwrap(params[1] as? [String: String])

@@ -13,17 +13,23 @@ final class SolanaSwapSigningTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
     }
 
-    private func install(_ fixture: [String: Any], fee: UInt64 = 5000, onSend: ((String) throws -> Any)? = nil) throws {
+    private func install(_ fixture: [String: Any], fee: UInt64 = 5000, down: String? = nil, onSend: ((String) throws -> Any)? = nil) throws {
         let tables = try XCTUnwrap(fixture["tables"] as? [String: [String: String]])
         let accounts = try XCTUnwrap(fixture["accounts"] as? [String: Any])
         EngineStubURLProtocol.install { request in
             let body = try EngineStubURLProtocol.body(request)
             let params = body["params"] as? [Any] ?? []
-            let result: Any
+            let result: Any, host = request.url?.host
+            if let down, host == down { throw URLError(.cannotConnectToHost) }
             switch body["method"] as? String {
             case "getGenesisHash": result = NetworkServices.solanaMainnetGenesis
             case "getMultipleAccounts":
                 let keys = try XCTUnwrap(params[0] as? [String])
+                if host == "solana-rpc.publicnode.com", keys.count > 10 {
+                    return EngineStubURLProtocol.Response(status: 403, body: ["jsonrpc": "2.0", "id": 1, "error": [
+                        "code": -32602, "message": "A maximum of 10 accounts is allowed."
+                    ] as [String: Any]] as [String: Any])
+                }
                 let rows: [Any] = try keys.map { key in
                     if let table = tables[key], let data = table["data"] {
                         return ["owner": try XCTUnwrap(table["owner"]), "data": [data, "base64"], "executable": false,
@@ -113,6 +119,22 @@ final class SolanaSwapSigningTests: XCTestCase {
                 _ = try await signer.sign(payload, address: address, walletID: wallet.id, approval: .password(password), review: review)
                 XCTFail("Signed with a different fee")
             } catch SolanaSwapError.stale {}
+        }
+    }
+
+    /// A swap names more accounts than the second node reads at once.
+    func testASwapIsReviewedWhileTheFirstNodeIsDown() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["jupiter-sol-usdc", "raydium-sol-usdc", "orca-sol-usdc"] {
+            let sample = try fixture(name), address = try XCTUnwrap(sample["wallet"] as? String)
+            let payload = SolanaDAppPayload.transaction(base64: try XCTUnwrap(sample["transaction"] as? String))
+            try install(sample)
+            let usual = try await XCTUnwrap(services(folder).solanaDApps).prepareReview(payload, address: address)
+            try install(sample, down: "api.mainnet-beta.solana.com")
+            let backup = try await XCTUnwrap(services(folder).solanaDApps).prepareReview(payload, address: address)
+            guard case .swap = backup else { return XCTFail("Expected a swap") }
+            XCTAssertEqual(backup, usual, name)
         }
     }
 

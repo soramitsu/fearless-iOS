@@ -100,8 +100,8 @@ struct HeldTokensUITests {
         await store.refresh(wallet: main, fiat: .usd, includeTestnets: true)
         #expect(store.balances[bonk.id]?.balance?.total == amount("12", 5))
         #expect(store.balances[bonk.id]?.balance?.isCurrent == false)
-        #expect(store.balances[copy.id] == .failed("No list."))
-        #expect(store.chainSync[.solanaMainnet] == .failed("No list."))
+        #expect(store.balances[copy.id] == .failed("Network problem: No list."))
+        #expect(store.chainSync[.solanaMainnet] == .failed("Network problem: No list."))
         #expect(store.balances[PreviewCatalog.sol.id]?.balance?.isCurrent == true, "SOL loads without the token list")
         #expect(store.assets.contains(bonk))
     }
@@ -111,8 +111,8 @@ struct HeldTokensUITests {
         let failing = services(held, failsNative: true), store = PortfolioStore(services: failing), main = try await wallet(failing)
         await store.refresh(wallet: main, fiat: .usd, includeTestnets: true)
         #expect(store.balances[bonk.id]?.balance?.isCurrent == true)
-        #expect(store.balances[PreviewCatalog.sol.id]?.errorMessage == "No node answered.")
-        #expect(store.chainSync[.solanaMainnet] == .failed("No node answered."))
+        #expect(store.balances[PreviewCatalog.sol.id]?.errorMessage == "Network problem: No node answered.")
+        #expect(store.chainSync[.solanaMainnet] == .failed("Network problem: No node answered."))
     }
 
     @Test func pricesOfNewlyFoundTokensAreAskedForOnce() async throws {
