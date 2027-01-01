@@ -193,6 +193,73 @@ final class BitcoinTests: XCTestCase {
         XCTAssertTrue(page.unavailable.isEmpty)
     }
 
+    func testTheSecondIndexerServesEverythingWhileTheFirstIsDown() async throws {
+        for fault in [BitcoinTestIndexer.Fault.unreachable, .status(503), .status(429), .garbage] {
+            let wallet = try await fixture()
+            wallet.indexer.fail("blockstream.info", with: fault)
+            let id = BitcoinNetworkService.assetID
+            let balances = await wallet.network.balances(of: wallet.id, assets: [id])
+            XCTAssertEqual(try balances[id]?.get().transferable.units, "100000", "\(fault)")
+            // Two branches of five addresses are asked at once. Then the failed service rests.
+            XCTAssertLessThanOrEqual(wallet.indexer.requests(to: "blockstream.info"), 10)
+            XCTAssertGreaterThan(wallet.indexer.requests(to: "mempool.space"), 40)
+            let history = try await wallet.network.activity(of: wallet.id, assets: [id], before: nil, limit: 5)
+            XCTAssertEqual(history.items.map(\.hash), [Self.sourceTx])
+            XCTAssertTrue(history.unavailable.isEmpty)
+            let request = try payment(wallet.id)
+            let prepared = await wallet.network.prepare(request)
+            XCTAssertTrue(prepared.canSubmit, "\(prepared.issues)")
+            let stream = try await wallet.network.submit(request, approval: .password(password))
+            let progress = try await collect(stream)
+            XCTAssertEqual(progress.last, .finalized)
+            XCTAssertLessThanOrEqual(wallet.indexer.requests(to: "blockstream.info"), 12)
+            try removeStorage(directory)
+        }
+    }
+
+    func testFailedIndexersAreAnErrorAndNeverAZeroBalance() async throws {
+        let wallet = try await fixture()
+        let id = BitcoinNetworkService.assetID
+        for host in ["blockstream.info", "mempool.space"] { wallet.indexer.fail(host, with: .status(500)) }
+        let balances = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertThrowsError(try XCTUnwrap(balances[id]).get())
+        let history = try await wallet.network.activity(of: wallet.id, assets: [id], before: nil, limit: 5)
+        XCTAssertNotNil(history.unavailable[Catalog.bitcoinID])
+        let prepared = await wallet.network.prepare(try payment(wallet.id))
+        XCTAssertFalse(prepared.canSubmit)
+        XCTAssertNil(prepared.maxSendable)
+        // Both services rest now. They are still asked.
+        for host in ["blockstream.info", "mempool.space"] { wallet.indexer.fail(host, with: nil) }
+        let again = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertEqual(try again[id]?.get().total.units, "100000")
+    }
+
+    /// Blockstream lists 25 payments on a page. On 2026-12-31 mempool.space listed 50 on one of its first pages.
+    func testHistoryIsReadToTheEndWhateverThePageSize() async throws {
+        for sizes in [[25, 25, 25, 5], [50, 25, 5], [10, 10, 10], [25], [3]] {
+            let wallet = try await fixture()
+            wallet.indexer.list(pages: sizes)
+            let page = try await wallet.network.activity(of: wallet.id, assets: [BitcoinNetworkService.assetID], before: nil, limit: 200)
+            XCTAssertEqual(Set(page.items.compactMap(\.hash)).count, sizes.reduce(0, +), "Pages of \(sizes)")
+            XCTAssertTrue(page.unavailable.isEmpty)
+            try removeStorage(directory)
+        }
+    }
+
+    func testAFailedIndexerIsAskedLastForAWhile() {
+        let order = BitcoinIndexerOrder(), now = ContinuousClock.now
+        let usual = BitcoinIndexerNetwork.mainnet.baseURLs
+        XCTAssertEqual(usual.compactMap(\.host), ["blockstream.info", "mempool.space"])
+        XCTAssertEqual(order.endpoints(at: now), usual)
+        order.failed(usual[0], at: now)
+        XCTAssertEqual(order.endpoints(at: now), usual.reversed())
+        XCTAssertEqual(order.endpoints(at: now.advanced(by: BitcoinIndexerOrder.rest)), usual)
+        order.failed(usual[1], at: now)
+        XCTAssertEqual(order.endpoints(at: now), usual)
+        order.answered(usual[1])
+        XCTAssertEqual(order.endpoints(at: now), usual.reversed())
+    }
+
     func testImmatureCoinbaseIsExcludedUntilSpendable() async throws {
         let wallet = try await fixture()
         wallet.indexer.fundWithCoinbase()
@@ -329,6 +396,15 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
     var submittedBytes: [Data] { lock.withLock { broadcasts } }
     var hasBroadcast: Bool { !submittedBytes.isEmpty }
 
+    private var pages: [Int] = []
+    func list(pages: [Int]) { lock.withLock { self.pages = pages } }
+
+    enum Fault { case unreachable, garbage, status(Int) }
+    private var faults: [String: Fault] = [:]
+    private var hosts: [String: Int] = [:]
+    func fail(_ host: String, with fault: Fault?) { lock.withLock { faults[host] = fault } }
+    func requests(to host: String) -> Int { lock.withLock { hosts[host] ?? 0 } }
+
     func makeBroadcastAmbiguous() { lock.withLock { ambiguous = true } }
     func acceptBroadcasts() { lock.withLock { ambiguous = false } }
     func confirmConflict() { lock.withLock { conflict = true } }
@@ -336,10 +412,16 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
     func advanceTip() { lock.withLock { tip = 900_098 } }
 
     func respond(_ request: URLRequest) throws -> (Int, Data) {
-        let path = try XCTUnwrap(request.url).path
+        let path = try XCTUnwrap(request.url).path, host = try XCTUnwrap(request.url?.host)
+        switch lock.withLock({ hosts[host, default: 0] += 1; return faults[host] }) {
+        case .unreachable?: throw URLError(.timedOut)
+        case .garbage?: return (200, Data("<html>".utf8))
+        case let .status(code)?: return (code, Data())
+        case nil: break
+        }
         let parts = path.split(separator: "/").map(String.init)
         let hash = String(repeating: "aa", count: 32)
-        let (coinbase, tip, funded) = lock.withLock { (coinbase, tip, funded) }
+        let (coinbase, tip, funded, pages) = lock.withLock { (coinbase, tip, funded, pages) }
         let confirmed: [String: Any] = [
             "confirmed": true, "block_hash": BitcoinTests.block,
             "block_height": coinbase ? 899_999 : 800_000, "block_time": 1_700_000_000
@@ -360,11 +442,20 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
         if path.hasSuffix("/fee-estimates") { return (200, try json(["1": 2.5, "2": 2])) }
         if parts.count >= 3, parts[1] == "address" {
             let active = parts[2] == funded
+            if active, !pages.isEmpty, parts.dropFirst(3).starts(with: ["txs", "chain"]) {
+                let ids = (0 ..< pages.reduce(0, +)).map { String(format: "%064x", 9999 - $0) }
+                let start = parts.count == 6 ? (ids.firstIndex(of: parts[5]) ?? ids.count) + 1 : 0
+                var end = 0
+                for size in pages where end <= start { end += size }
+                return (200, try json(ids[min(start, ids.count) ..< max(end, min(start, ids.count))].map { id in
+                    incoming.merging(["txid": id]) { $1 }
+                }))
+            }
             switch parts.dropFirst(3).joined(separator: "/") {
             case "":
                 let empty = stats(tx: 0, funded: 0)
                 return (200, try json([
-                    "address": parts[2], "chain_stats": active ? stats(tx: 1, funded: 100_000) : empty,
+                    "address": parts[2], "chain_stats": active ? stats(tx: max(1, pages.reduce(0, +)), funded: 100_000) : empty,
                     "mempool_stats": empty
                 ]))
             case "utxo":

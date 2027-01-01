@@ -1,9 +1,32 @@
 import Foundation
+import os
 import WalletCore
+
+/// Which indexer to ask first. One that did not answer is asked last for a while, so that a
+/// service that hangs does not cost its time limit again on each of a wallet's addresses.
+final class BitcoinIndexerOrder: Sendable {
+    static let rest: Duration = .seconds(120)
+    private let resting = OSAllocatedUnfairLock(initialState: [URL: ContinuousClock.Instant]())
+
+    func endpoints(at now: ContinuousClock.Instant = .now) -> [URL] {
+        let all = BitcoinIndexerNetwork.mainnet.baseURLs
+        let late = resting.withLock { $0 }.filter { $0.value > now }
+        return all.filter { late[$0] == nil } + all.filter { late[$0] != nil }
+    }
+
+    func failed(_ endpoint: URL, at now: ContinuousClock.Instant = .now) {
+        resting.withLock { $0[endpoint] = now.advanced(by: Self.rest) }
+    }
+
+    func answered(_ endpoint: URL) {
+        resting.withLock { $0[endpoint] = nil }
+    }
+}
 
 /// Esplora requests use only public addresses, outpoints and signed transactions.
 struct BitcoinIndexer: Sendable {
     let session: URLSession
+    let order = BitcoinIndexerOrder()
 
     func address(_ address: String) async throws -> BitcoinEsploraAddress {
         try await json { try BitcoinIndexerRoutes.addressURL(address: address, baseURL: $0) }
@@ -94,7 +117,7 @@ struct BitcoinIndexer: Sendable {
     /// refusal by every endpoint proves that none accepted the payment.
     func broadcast(_ hex: String, txid: String) async throws {
         let body = try BitcoinIndexerRoutes.normalizeBroadcastTransactionBody(hex)
-        let endpoints = BitcoinIndexerNetwork.mainnet.baseURLs
+        let endpoints = order.endpoints()
         var refusals: [String] = []
         for endpoint in endpoints {
             let url = try BitcoinIndexerRoutes.broadcastTransactionURL(baseURL: endpoint.absoluteString)
@@ -125,18 +148,21 @@ struct BitcoinIndexer: Sendable {
     }
 
     private func get<Value>(_ route: (String) throws -> URL, decode: (Data) throws -> Value) async throws -> Value {
-        let endpoints = BitcoinIndexerNetwork.mainnet.baseURLs
+        let endpoints = order.endpoints()
         var missing = 0
         for endpoint in endpoints {
             try Task.checkCancellation()
             let url = try route(endpoint.absoluteString)
             do {
                 let bytes = try await response(URLRequest(url: url, timeoutInterval: 7))
-                return try decode(bytes)
+                let value = try decode(bytes)
+                order.answered(endpoint)
+                return value
             } catch HTTPFailure.notFound {
                 missing += 1
             } catch {
                 try Task.checkCancellation()
+                order.failed(endpoint)
             }
         }
         if missing == endpoints.count { throw HTTPFailure.notFound }

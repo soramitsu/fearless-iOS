@@ -219,7 +219,7 @@ indexers may link the additional addresses. New deposits and change stay on BIP8
 A payment can combine both kinds of coins after a fresh fee review.
 
 The Mac uses the public Blockstream and mempool.space Esplora endpoints for
-Bitcoin. Balance and history requests send individual public addresses.
+Bitcoin. When one does not answer, the other is asked first for two minutes. Balance and history requests send individual public addresses.
 Recovery phrases and private keys stay in the wallet engine.
 
 ## Build and run

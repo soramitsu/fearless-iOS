@@ -106,7 +106,8 @@ extension BitcoinNetworkService {
                     rows.append(entry)
                 }
             }
-            guard page.count == 25, let tail else { return rows }
+            // Services differ in how many rows they put on a page, and may change it.
+            guard let tail, page.count >= 25 || seen.count < source.stats.chainStats.txCount else { return rows }
             // Finish reading transactions sharing the last included median time.
             if let cutoff, tail.timestamp < cutoff { return rows }
             cursor = tail.id
