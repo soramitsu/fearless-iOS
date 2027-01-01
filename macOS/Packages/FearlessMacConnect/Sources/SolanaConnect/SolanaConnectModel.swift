@@ -411,8 +411,8 @@ public final class SolanaConnectModel {
     }
 
     public func selectableEVMNetworks(for proposal: Session.Proposal, addresses: [Ecosystem: String]) -> [Chain] {
-        guard let all = try? grants(for: proposal, addresses: addresses), let grant = all["eip155"], grant.accounts.count > 1 else { return [] }
-        return networks.evmChains.filter { (try? grants(for: proposal, addresses: addresses, evmNetwork: $0.id)) != nil }
+        networks.selectableEVM(for: proposal, addresses: addresses,
+                               transactions: services.evmTransactions != nil, permits: services.evmDApps != nil)
     }
 
     public func approve(_ prompt: WebsitePrompt, walletID: WalletID, addresses reviewed: [Ecosystem: String],
