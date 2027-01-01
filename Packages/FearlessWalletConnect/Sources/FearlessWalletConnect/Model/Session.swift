@@ -49,7 +49,7 @@ public struct Session: Hashable, Sendable {
     /// Require the original request and the exact approved method and account in the same grant.
     /// Older sessions may contain merged permissions or lack the original optional proposal.
     public func signingAccounts(for method: String, on chain: Blockchain) -> [Account] {
-        guard !requiresReconnect, WalletConnectSigningMethod(rawValue: method)?.namespace == chain.namespace else { return [] }
+        guard !requiresReconnect, WalletConnectMethodFamily.namespace(of: method) == chain.namespace else { return [] }
         let requested = ProposalNamespace.requestedMethods(
             on: chain, required: requiredNamespaces, optional: optionalNamespaces
         )

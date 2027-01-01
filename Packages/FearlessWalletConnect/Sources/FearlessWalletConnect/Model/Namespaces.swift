@@ -21,6 +21,27 @@ public enum WalletConnectSigningMethod: String, CaseIterable, Sendable {
     }
 }
 
+/// The Solana methods, which only the Mac app offers. They are not in `WalletConnectSigningMethod`, because the iPhone app
+/// offers every method of that list.
+public enum WalletConnectSolanaMethod: String, CaseIterable, Sendable {
+    case signTransaction = "solana_signTransaction"
+    case signAllTransactions = "solana_signAllTransactions"
+    case signAndSendTransaction = "solana_signAndSendTransaction"
+    case signMessage = "solana_signMessage"
+}
+
+enum WalletConnectMethodFamily {
+    /// The namespace whose accounts a method may use. Nil for a method that no wallet of this package handles.
+    static func namespace(of method: String) -> String? {
+        if let signing = WalletConnectSigningMethod(rawValue: method) { return signing.namespace }
+        if WalletConnectSolanaMethod(rawValue: method) != nil { return "solana" }
+        return ethereumQuestions.contains(method) ? "eip155" : nil
+    }
+
+    /// The Mac app answers these from the approved account. They sign nothing.
+    private static let ethereumQuestions: Set<String> = ["eth_accounts", "eth_chainId"]
+}
+
 /// What a proposal asks for in one namespace, or in one chain when its key is a chain id (CAIP-25).
 public struct ProposalNamespace: Hashable, Sendable, Codable {
     public let chains: [Blockchain]?
@@ -69,7 +90,7 @@ public struct ProposalNamespace: Hashable, Sendable, Codable {
             for key in [chain.namespace, chain.absoluteString] {
                 guard let entry = entries[key], entry.coveredChains(key: key).contains(chain) else { continue }
                 methods.formUnion(entry.methods.filter {
-                    WalletConnectSigningMethod(rawValue: $0)?.namespace == chain.namespace
+                    WalletConnectMethodFamily.namespace(of: $0) == chain.namespace
                 })
             }
         }
@@ -166,7 +187,7 @@ public enum AutoNamespaces {
                     throw AutoNamespacesError.requiredChainsNotSatisfied
                 }
                 let granted = entry.methods.intersection(supportedMethods).filter {
-                    WalletConnectSigningMethod(rawValue: $0)?.namespace == family
+                    WalletConnectMethodFamily.namespace(of: $0) == family
                         || (required && family == "eip155" && ProposalNamespace.networkCommands.contains($0))
                 }
                 if required && granted != entry.methods {
