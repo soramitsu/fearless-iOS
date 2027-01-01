@@ -34,6 +34,8 @@ final class SolanaTransferTests: XCTestCase {
         var wrongMint = false
         var submissions = 0
         var calls: [String] = []
+        var simulationError: Any = NSNull()
+        var simulationLogs: [String] = []
     }
 
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -133,6 +135,12 @@ final class SolanaTransferTests: XCTestCase {
                 node.mutate { $0.feeMessage = msg }
                 result = ["context": ["slot": node.value.height], "value": node.value.fee] as [String: Any]
             case "getMinimumBalanceForRentExemption": result = 890_880
+            case "simulateTransaction":
+                // The unsigned form of the quoted payment.
+                let wire = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(params.first as? String)))
+                XCTAssertEqual(wire.prefix(65), Data([1]) + Data(count: 64))
+                XCTAssertEqual(Data(wire.dropFirst(65)), node.value.feeMessage)
+                result = ["context": ["slot": node.value.height], "value": ["err": node.value.simulationError, "logs": node.value.simulationLogs] as [String: Any]] as [String: Any]
             case "sendTransaction":
                 let base64 = try XCTUnwrap(params.first as? String)
                 let wire = try XCTUnwrap(Data(base64Encoded: base64))
@@ -457,6 +465,27 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(rows.first?.status, .success)
         XCTAssertEqual(rows.first?.amount.units, "123456789")
         XCTAssertEqual(rows.first?.fee?.units, "5000")
+    }
+
+    func testAFailedTestRunStopsThePaymentBeforeItIsSigned() async throws {
+        let req = try await request()
+        node.mutate {
+            $0.simulationError = ["InstructionError": [0, ["Custom": 1]]] as [String: Any]
+            $0.simulationLogs = ["Program 11111111111111111111111111111111 invoke [1]", "Program log: Error: insufficient funds"]
+        }
+        let refused = await network.prepare(req)
+        XCTAssertEqual(refused.issues, [.refused("A test run of this transfer failed, so nothing was sent. Error: insufficient funds")])
+        XCTAssertFalse(refused.canSubmit)
+        node.mutate { $0.simulationError = NSNull() }
+        let ready = await network.prepare(req)
+        XCTAssertTrue(ready.canSubmit, "\(ready.issues)")
+        // It is run again right before signing.
+        node.mutate { $0.simulationError = "AccountNotFound"; $0.simulationLogs = [] }
+        do {
+            _ = try await network.submit(req, approval: .password(password))
+            XCTFail("Signed a payment that a test run refused")
+        } catch { XCTAssertEqual(error as? WalletError, .unknown("A test run of this transfer failed, so nothing was sent. Check the recipient and the amount.")) }
+        XCTAssertEqual(node.value.submissions, 0)
     }
 
     func testProgramOwnedSenderShowsItsBalanceButCannotSpendIt() async throws {

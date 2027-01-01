@@ -8,6 +8,8 @@ Status: in development. Not submitted.
   verified say so. If a lookup fails, the last known amount stays and says it was not updated.
 - Wallets with many Solana tokens load, and website swaps can be reviewed, while the first Solana
   node is down.
+- Send any SPL or Token-2022 token you hold. Review shows the token's own transfer fee, if it has
+  one, and the deposit for a recipient who does not have an account for the token yet.
 
 ## 1.0.3 (2026.12.26)
 

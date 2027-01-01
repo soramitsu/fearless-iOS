@@ -306,6 +306,23 @@ struct SendFormView: View {
     }
 
     private var feeSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            networkFee
+            if let kept = model.tokenFeeText, let rest = model.recipientGetsText {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Token fee").foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(kept) · recipient gets \(rest)").monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.callout)
+        .padding(12)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private var networkFee: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(model.feeTitle)
                 .foregroundStyle(.secondary)
@@ -322,9 +339,6 @@ struct SendFormView: View {
                 Text("—").foregroundStyle(.tertiary)
             }
         }
-        .font(.callout)
-        .padding(12)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

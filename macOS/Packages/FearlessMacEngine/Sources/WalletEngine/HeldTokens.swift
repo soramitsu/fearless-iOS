@@ -129,6 +129,13 @@ extension NetworkServices: HeldTokenServicing {
         return record
     }
 
+    /// The symbol for Activity of a token that no catalog lists.
+    func heldSymbol(_ asset: AssetID, of address: String) async throws -> String? {
+        guard heldTokenChains.contains(asset.chainID), try !Catalog.chain(asset.chainID).assets.contains(where: { $0.key == asset.key }) else { return nil }
+        let symbol = try await token(asset, of: address).symbol
+        return symbol.isEmpty ? TokenLabel.short(asset.key.split(separator: ":").last.map(String.init) ?? asset.key) : symbol
+    }
+
     /// Puts the catalog's tokens first, then verified ones, then those only the chain names.
     static func listing(_ records: [(record: TokenRecord, isCurrent: Bool)], listed: [Asset], on chain: ChainID,
                         describe: (TokenRecord) -> Asset) -> (assets: [Asset], balances: [AssetID: AssetBalance]) {

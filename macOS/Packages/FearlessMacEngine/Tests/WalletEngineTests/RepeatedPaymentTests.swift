@@ -452,6 +452,7 @@ final class RepeatedPaymentTests: XCTestCase {
                                                                   "lamports": 5_000_000_000] as [String: Any]] as [String: Any]
             case "getMinimumBalanceForRentExemption": result = 890_880
             case "getFeeForMessage": result = ["context": ["slot": height], "value": 5000] as [String: Any]
+            case "simulateTransaction": result = ["context": ["slot": height], "value": ["err": NSNull(), "logs": [String]()] as [String: Any]] as [String: Any]
             case "isBlockhashValid": result = ["context": ["slot": height], "value": state.validBlockhash] as [String: Any]
             case "getLatestBlockhash":
                 result = ["context": ["slot": height], "value": ["blockhash": state.blockhash, "lastValidBlockHeight": height + 150] as [String: Any]]

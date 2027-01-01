@@ -34,6 +34,9 @@ public struct FeeEstimate: Hashable, Sendable {
     /// If present this is the part of the total SOL cost used to fund the recipient’s associated token account.
     public var accountDeposit: TokenAmount? = nil
 
+    /// What the token's issuer keeps from the sent amount. The recipient gets the rest.
+    public var tokenFee: TokenAmount? = nil
+
     public init(assetID: AssetID, amount: TokenAmount) {
         self.assetID = assetID
         self.amount = amount
@@ -55,6 +58,8 @@ public enum TransferIssue: Hashable, Sendable {
     /// The send would leave the sender below the existential deposit.
     case wouldReapSender(minimumRemaining: TokenAmount)
     case network(String)
+    /// The rules of the asset or of an account do not allow this transfer. Trying again does not help.
+    case refused(String)
 
     /// Blocking issues stop the Send button; others are warnings.
     public var isBlocking: Bool { true }

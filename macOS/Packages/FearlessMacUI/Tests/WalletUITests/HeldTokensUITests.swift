@@ -165,6 +165,32 @@ struct HeldTokensUITests {
         #expect(model.warning.hasPrefix("Send only DOT on the Polkadot network"))
     }
 
+    @Test func theReviewShowsWhatTheIssuerKeepsAndThatTheTokenIsUnverified() async throws {
+        let kept = amount("0.5", 6), base = PreviewWalletServices.make(scenario: PreviewScenario.standard.instant())
+        let (services, _, _) = Fix101UIServices.make(preparing: { preparation in
+            var result = preparation
+            result.issues = []
+            result.fee = FeeEstimate(assetID: PreviewCatalog.sol.id, amount: amount("0.000005", 9))
+            result.fee?.tokenFee = kept
+            return result
+        })
+        let held = balance(copy, "40")
+        let row = AssetRow(asset: copy, chain: PreviewCatalog.solana, balance: .loaded(held))
+        let model = SendModel(wallet: try await wallet(base), rows: [row], initialAssetID: copy.id, fiat: .usd, services: services,
+                              locale: Locale(identifier: "en_US"), debounce: .zero)
+        model.recipientText = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+        model.amountText = "20"
+        await model.review()
+        #expect(model.stage == .review)
+        #expect(model.tokenFeeText == "0.5 USDC")
+        #expect(model.recipientGetsText == "19.5 USDC")
+        let sheet = CovM2Host(SendSheet(model: model) {}, size: CGSize(width: 540, height: 760))
+        defer { sheet.close() }
+        #expect(await sheet.waitFor { $0.hasFragment("Token fee") && $0.hasFragment("The recipient gets 19.5 USDC") })
+        #expect(sheet.tree.hasFragment("Unverified token: USD Coin"))
+        try await CovM2.WebsiteGalleryTests.capture(SendSheet(model: model) {}, state: "solana-token-fee-review", height: 900)
+    }
+
     @Test func theAgeOfABalanceNamesTheDayWhenItIsNotToday() throws {
         let now = Date(timeIntervalSince1970: 1_798_700_000)
         let today = balance(bonk, "1", at: now.addingTimeInterval(-60)), old = balance(bonk, "1", isCurrent: false, at: now.addingTimeInterval(-200_000))

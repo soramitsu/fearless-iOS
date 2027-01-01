@@ -218,16 +218,21 @@ struct SolanaHolding: Equatable {
         isWhole = row.space == UInt64(bytes.count) && extensions.isWhole
     }
 
-    /// The same rule for the account that pays and the one that receives.
-    func requireUsable() throws {
+    /// What an account needs in order to receive does not matter when it pays.
+    func requireUsable(toReceive: Bool) throws {
         guard isWhole else { throw TransferRefusal("A token account of this transfer carries more data than Fearless can check.") }
         for (tag, value) in extensions {
             switch SolanaExtensions.Kind(rawValue: tag) {
-            case .immutableOwner, .transferFeeAmount, .transferHookAccount, .pausableAccount, .cpiGuard, .confidentialTransferAccount:
+            case .immutableOwner, .transferFeeAmount, .transferHookAccount, .pausableAccount, .cpiGuard:
                 continue
+            case .confidentialTransferAccount:
+                // Byte 262 is allow_non_confidential_credits.
+                guard !toReceive || (value.count == 295 && value.dropFirst(262).first == 1) else {
+                    throw TransferRefusal("The recipient’s account accepts only confidential payments of this token, which Fearless cannot make.")
+                }
             case .memoTransfer:
-                guard value == Data([0]) else {
-                    throw TransferRefusal("A token account of this transfer only accepts payments with a memo, which Fearless cannot add for Solana yet.")
+                guard !toReceive || value == Data([0]) else {
+                    throw TransferRefusal("The recipient’s account only accepts payments with a memo, which Fearless cannot add for Solana yet.")
                 }
             default:
                 throw TransferRefusal("A token account of this transfer uses a feature (extension \(tag)) that Fearless does not know.")

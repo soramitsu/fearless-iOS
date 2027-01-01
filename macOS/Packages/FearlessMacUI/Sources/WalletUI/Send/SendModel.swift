@@ -438,6 +438,17 @@ final class SendModel: Identifiable {
         return Money.token(deposit, symbol: "SOL", maximumFractionDigits: 9, locale: locale)
     }
 
+    /// What the token's issuer keeps from the amount, and what the recipient gets then.
+    var tokenFeeText: String? {
+        guard let kept = preparation?.fee?.tokenFee, let asset else { return nil }
+        return Money.token(kept, symbol: asset.symbol, maximumFractionDigits: asset.decimals, locale: locale)
+    }
+
+    var recipientGetsText: String? {
+        guard let preparation, let kept = preparation.fee?.tokenFee, let asset, let rest = preparation.request.amount.subtracting(kept) else { return nil }
+        return Money.token(rest, symbol: asset.symbol, maximumFractionDigits: asset.decimals, locale: locale)
+    }
+
     var feeText: String? {
         guard let fee = preparation?.fee, let feeAsset else { return nil }
         let precision = feeAsset.chainID == .solanaMainnet || TonNetwork.allCases.contains(where: { $0.chainID == feeAsset.chainID }) ? feeAsset.decimals : 8

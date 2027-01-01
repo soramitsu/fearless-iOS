@@ -8,6 +8,8 @@ struct SolanaBlockhashValidity: Codable {
     let lastValidBlockHeight: UInt64
     let sender: String?
     var accountDeposit: UInt64? = nil
+    /// Token units that a Token-2022 mint withholds from the recipient.
+    var tokenFee: UInt64? = nil
 }
 
 struct SolanaRPCAccount {
@@ -40,7 +42,7 @@ extension NetworkServices {
         }
     }
 
-    func solanaMessageQuote(_ chain: ChainID, sender: String, deposit: UInt64, build: (String) throws -> Data) async throws -> Quote {
+    func solanaMessageQuote(_ chain: ChainID, sender: String, deposit: UInt64, tokenFee: UInt64? = nil, build: (String) throws -> Data) async throws -> Quote {
         let commitment = ["commitment": "confirmed"]
         let latest = try await rpc(chain, "getLatestBlockhash", [commitment]) as? [String: Any]
         guard let value = latest?["value"] as? [String: Any], let hash = value["blockhash"] as? String else {
@@ -51,10 +53,25 @@ extension NetworkServices {
         let context = latest?["context"] as? [String: Any]
         let validity = try SolanaBlockhashValidity(slot: Self.solanaInteger(context?["slot"]),
                                                  lastValidBlockHeight: Self.solanaInteger(value["lastValidBlockHeight"]), sender: sender,
-                                                 accountDeposit: deposit == 0 ? nil : deposit)
+                                                 accountDeposit: deposit == 0 ? nil : deposit, tokenFee: tokenFee)
         let (total, overflow) = try Self.solanaInteger(response?["value"]).addingReportingOverflow(deposit)
         guard !overflow else { throw WalletError.network("Invalid Solana account deposit.") }
         return .solana(message: message, fee: total, validity: validity)
+    }
+
+    /// Runs the payment on a node without sending it. Only the app's own nodes are asked.
+    func simulateSolana(_ message: Data, on chain: ChainID) async throws {
+        let unsigned = Data([1]) + Data(count: 64) + message
+        let options: [String: Any] = ["encoding": "base64", "sigVerify": false, "replaceRecentBlockhash": true, "commitment": "confirmed"]
+        let result = try await rpc(chain, "simulateTransaction", [unsigned.base64EncodedString(), options]) as? [String: Any]
+        guard let value = result?["value"] as? [String: Any], let fault = value["err"] else {
+            throw WalletError.network("The test run of this transfer gave no result.")
+        }
+        guard fault is NSNull else {
+            let logs = value["logs"] as? [String] ?? []
+            let detail = logs.last { $0.hasPrefix("Program log: Error") }?.dropFirst("Program log: ".count)
+            throw TransferRefusal("A test run of this transfer failed, so nothing was sent. " + (detail.map(String.init) ?? "Check the recipient and the amount."))
+        }
     }
 
     func solanaAccount(_ address: String, on chain: ChainID) async throws -> SolanaRPCAccount? {

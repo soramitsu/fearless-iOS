@@ -52,6 +52,8 @@ enum TransferIssueText {
                 return IssueMessage(field: .amount, text: "Send the full available balance or leave at least \(amount(minimumRemaining, asset.symbol)) for rent exemption.")
             }
             return IssueMessage(field: .amount, text: "This would leave less than \(amount(minimumRemaining, asset.symbol)), the minimum \(chain.name) keeps an account open with. Send less, or turn off \u{201C}Keep my account open\u{201D}.")
+        case .refused(let reason):
+            return IssueMessage(field: .general, text: reason)
         case .network(let reason):
             return IssueMessage(field: .general, text: reason.isEmpty ? "The network did not answer. Try again." : reason, isRetryable: true)
         }

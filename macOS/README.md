@@ -18,7 +18,11 @@ then Jupiter for the accounts' addresses, which tells them the wallet's public
 address, and checks each account with a node. If nobody lists them, the last known
 amounts stay on screen marked **Not updated**, and SOL still loads.
 
-Send USDC and USDT to a Solana wallet address. A payment can draw from up to 16 token accounts for
+Send any of them to a Solana wallet address. The app reads the token's rules from
+the network before each payment. It refuses, with the reason, a token that cannot be
+moved, is paused, runs another program on each transfer, or shows an amount that
+differs from the one on the network. A token's own transfer fee is shown beside the
+network fee, with what the recipient gets. A payment can draw from up to 16 token accounts for
 the same mint. Max uses the largest spendable balances and excludes frozen funds.
 Review shows one SOL network fee and any deposit needed to open the recipient’s
 associated token account. A change to the source accounts or costs requires

@@ -47,6 +47,16 @@ struct SendReviewView: View {
                                     }
                                 }
                             }
+                            if let kept = model.tokenFeeText, let rest = model.recipientGetsText {
+                                Divider()
+                                ReviewRow("Token fee") {
+                                    VStack(alignment: .trailing, spacing: 1) {
+                                        Text(kept).monospacedDigit()
+                                        Text("Kept by the token’s issuer. The recipient gets \(rest).")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                             Divider()
                             ReviewRow("Total") {
                                 Text(totalText(request, row)).fontWeight(.semibold).monospacedDigit()
@@ -62,6 +72,9 @@ struct SendReviewView: View {
                         .font(.callout)
                         .card(padding: 14)
 
+                        if let note = row.trustNote {
+                            InlineMessage("\(note) token: \(row.asset.name). Its name and symbol come from its maker, not from Fearless.", kind: .warning)
+                        }
                         InlineMessage("Transfers cannot be undone. Check every character of the address.", kind: .warning)
 
                         VStack(alignment: .leading, spacing: 6) {
