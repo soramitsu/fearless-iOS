@@ -12,6 +12,7 @@ struct TrackingSchedule {
     var rereadDelay: TimeInterval = 2
     var firstDelay: TimeInterval = 1
     var maximumDelay: TimeInterval = 15
+    var tonPauses = TonGateway.pauses
 }
 
 enum FinalityRead {
@@ -70,7 +71,7 @@ extension NetworkServices {
     ) async throws -> TokenAmount? {
         guard let hash = item.hash else { throw WalletError.storage("Missing transaction hash.") }
         if let network = chain.ton {
-            let node = TonNode(network: network, session: session)
+            let node = tonNode(network)
             let sender = try await store.tonAccount(for: item.walletID).rawAddress
             try await beforeWrite?()
             _ = try await node.fetch("blockchain/message", boc: bytes.base64EncodedString())

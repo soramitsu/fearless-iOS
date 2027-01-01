@@ -38,6 +38,7 @@ struct WalletTransaction: Codable {
 actor EngineStore: VaultServicing {
     let files: EngineFiles
     let session: URLSession
+    nonisolated let tonGateway = TonGateway()
     nonisolated let bitcoin: BitcoinNetworkService
     var wrappedBitcoin: [WalletID: BitcoinKeyDerivation.AccountDescriptor] = [:]
     private let clock: @Sendable () -> Date

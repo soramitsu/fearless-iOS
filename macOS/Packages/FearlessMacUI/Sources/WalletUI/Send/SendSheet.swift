@@ -92,7 +92,7 @@ struct SendFormView: View {
     @Bindable var model: SendModel
     let onClose: () -> Void
 
-    private enum Field { case recipient, amount }
+    private enum Field { case recipient, comment, amount }
     @FocusState private var focus: Field?
     @State private var showKeepAliveInfo = false
     @Environment(\.balancesHidden) private var balancesHidden
@@ -103,6 +103,7 @@ struct SendFormView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     assetSection
                     recipientSection
+                    if model.takesComment { commentSection }
                     amountSection
                     if model.chain?.supportsKeepAlive == true { keepAliveSection }
                     feeSection
@@ -232,6 +233,26 @@ struct SendFormView: View {
         }
     }
 
+    // MARK: Comment
+
+    private var commentSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel("Comment (memo)")
+            TextField("Needed by most exchanges", text: $model.commentText)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .focused($focus, equals: .comment)
+                .accessibilityLabel("Comment")
+            if let message = model.commentMessage {
+                InlineMessage(message.text, kind: .error)
+            } else {
+                Text("Everyone can read it on the blockchain.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     // MARK: Amount
 
     private var amountSection: some View {
@@ -308,6 +329,11 @@ struct SendFormView: View {
     private var feeSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             networkFee
+            if let attached = model.attachedText {
+                Text("\(attached) goes with the transfer. What is not used comes back.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let kept = model.tokenFeeText, let rest = model.recipientGetsText {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Token fee").foregroundStyle(.secondary)

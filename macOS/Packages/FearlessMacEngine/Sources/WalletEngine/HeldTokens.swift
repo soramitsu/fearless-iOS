@@ -55,6 +55,14 @@ enum TokenLabel {
         return String(words.prefix(limit)).trimmingCharacters(in: .whitespaces)
     }
 
+    /// The symbol for places that show no warning beside it. One that copies a well-known symbol says that it is not verified.
+    static func symbol(_ text: String, address: String, trust: AssetTrust) -> String {
+        let symbol = clean(text, limit: 12)
+        if symbol.isEmpty { return short(address) }
+        let plain = symbol.uppercased().replacingOccurrences(of: "₮", with: "T").filter { $0.isLetter || $0.isNumber }
+        return trust != .verified && ["TON", "TONCOIN", "GRAM", "SOL", "BTC", "ETH", "USDT", "USDC", "USD"].contains(plain) ? symbol + " (unverified)" : symbol
+    }
+
     /// The head and tail of an address, for a token without a readable symbol.
     static func short(_ address: String) -> String {
         address.count > 10 ? address.prefix(4) + "…" + address.suffix(4) : address
@@ -104,14 +112,14 @@ extension EngineStore {
 }
 
 extension NetworkServices: HeldTokenServicing {
-    nonisolated var heldTokenChains: Set<ChainID> { [.solanaMainnet] }
+    nonisolated var heldTokenChains: Set<ChainID> { [.solanaMainnet, TonNetwork.mainnet.chainID] }
 
     func heldTokens(of walletID: WalletID, on chainID: ChainID) async -> HeldTokens {
         let listed = await Catalog().assets().filter { $0.chainID == chainID && !$0.id.isNative }
         do {
             guard heldTokenChains.contains(chainID) else { throw WalletError.unsupportedChain }
             let address = try await store.address(of: walletID, on: chainID)
-            return await solanaHeldTokens(address, listed: listed)
+            return chainID == .solanaMainnet ? await solanaHeldTokens(address, listed: listed) : await tonHeldTokens(address, listed: listed)
         } catch {
             return HeldTokens(assets: listed, balances: [:], problem: error as? WalletError ?? .network("Could not read the tokens of this account."))
         }
@@ -132,8 +140,9 @@ extension NetworkServices: HeldTokenServicing {
     /// The symbol for Activity of a token that no catalog lists.
     func heldSymbol(_ asset: AssetID, of address: String) async throws -> String? {
         guard heldTokenChains.contains(asset.chainID), try !Catalog.chain(asset.chainID).assets.contains(where: { $0.key == asset.key }) else { return nil }
-        let symbol = try await token(asset, of: address).symbol
-        return symbol.isEmpty ? TokenLabel.short(asset.key.split(separator: ":").last.map(String.init) ?? asset.key) : symbol
+        let record = try await token(asset, of: address)
+        let place = TonJetton.master(asset).map(TonJetton.shown) ?? String(asset.key.dropFirst(4))
+        return TokenLabel.symbol(record.symbol, address: place, trust: record.trust)
     }
 
     /// Puts the catalog's tokens first, then verified ones, then those only the chain names.

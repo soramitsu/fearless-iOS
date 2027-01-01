@@ -204,7 +204,7 @@ extension NetworkServices {
     private static func tokenSymbol(_ asset: AssetID, chain: Catalog.Network, labels: [TokenRecord]) -> String? {
         guard asset.key.hasPrefix("spl:"), !chain.assets.contains(where: { $0.key == asset.key }) else { return nil }
         let mint = String(asset.key.dropFirst(4)), known = labels.first { $0.key == asset.key }?.symbol ?? ""
-        return SolanaVerifiedTokens.entries[mint]?.symbol ?? (known.isEmpty ? TokenLabel.short(mint) : known)
+        return SolanaVerifiedTokens.entries[mint]?.symbol ?? TokenLabel.symbol(known, address: mint, trust: .unverified)
     }
 
     /// How much of one token the wallet gained or lost in a transaction.

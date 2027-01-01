@@ -54,7 +54,7 @@ extension EngineStore {
     func quoteTonTransaction(_ request: TonConnectTransferRequest) async throws -> TonWebsiteTransferReview {
         struct Sequence: Decodable { let seqno: UInt32 }
         let network: TonNetwork = request.network == .mainnet ? .mainnet : .testnet
-        let node = TonNode(network: network, session: session)
+        let node = TonNode(network: network, session: session, gateway: tonGateway)
         let sequence = try JSONDecoder().decode(Sequence.self, from: await node.fetch("wallet/" + request.senderAddress + "/seqno")).seqno
         let transaction = request.transaction(sequence: sequence)
         let unsigned = try TonTransferTransactionBuilder.buildForFeeEstimation(request: transaction, publicKey: request.publicKey,
@@ -64,11 +64,21 @@ extension EngineStore {
         let preview = try await node.preview(trace: trace, event: event, sender: request.senderAddress)
         let message = request.messages[0]
         let receiver = try TonSwift.Address.parse(raw: message.recipientAddress)
-        return try TonWebsiteTransferReview(request: request.canonicalData(), network: network, address: request.senderAddress,
+        var review = try TonWebsiteTransferReview(request: request.canonicalData(), network: network, address: request.senderAddress,
             destination: receiver.toString(testOnly: network == .testnet, bounceable: message.bounce), nanoTON: message.amountNanotons,
             bounce: message.bounce, payload: message.payloadBocBase64, stateInit: message.stateInitBocBase64,
             payloadHash: message.payloadHashHex, stateInitHash: message.stateInitHashHex,
             expires: request.validUntil, seqno: sequence, estimatedFee: preview.fee, effects: preview.effects)
+        review.comment = Self.comment(in: message.payloadBocBase64)
+        return review
+    }
+
+    /// The text of a payload that is a plain comment: 32 zero bits, then UTF-8.
+    static func comment(in payload: String?) -> String? {
+        guard let payload, let data = Data(base64Encoded: payload), let slice = try? TonTransferTransactionBuilder.parseBoundedBoc(data).beginParse(),
+              slice.remainingBits > 32, (try? slice.loadUint(bits: 32)) == 0, let text = try? slice.loadSnakeString() else { return nil }
+        let shown = TokenLabel.clean(text, limit: 300)
+        return shown.isEmpty ? nil : shown
     }
 
     // The native Send sheet and TON Connect share a single V4R2 sequence and submission journal.
@@ -125,7 +135,7 @@ extension NetworkServices: TonAccountServicing {
         do {
             let epoch = await store.generation
             _ = try await settleEarlier(on: id, sender: request.senderAddress)
-            guard try await store.quoteTonTransaction(request) == review else {
+            guard try await store.quoteTonTransaction(request).confirms(review, accepts: TonPayment.accepts) else {
                 throw WalletError.transferRejected("The TON balance, estimated effects, or fee changed. Request a fresh transaction.")
             }
             let signed = try await store.signTonSubmission(transaction, walletID: walletID, approval: approval, epoch: epoch)
@@ -169,16 +179,18 @@ private extension TonConnectTransferRequest {
 struct TonNode: Sendable {
     let network: TonNetwork
     let session: URLSession
+    var gateway = TonGateway()
+    var pauses = TonGateway.pauses
 
-    func fetch(_ path: String, boc: String? = nil, simulation: Bool = false, query: [URLQueryItem] = []) async throws -> Data {
-        guard let data = try await find(path, boc: boc, simulation: simulation, query: query) else {
+    func fetch(_ path: String, boc: String? = nil, simulation: Bool = false, query: [URLQueryItem] = [], maxAge: Duration = .zero) async throws -> Data {
+        guard let data = try await find(path, boc: boc, simulation: simulation, query: query, maxAge: maxAge) else {
             throw WalletError.network("TonAPI could not process the TON transaction.")
         }
         return data
     }
 
     /// Nil when TonAPI answers that it does not know the resource.
-    func find(_ path: String, boc: String? = nil, simulation: Bool = false, query: [URLQueryItem] = []) async throws -> Data? {
+    func find(_ path: String, boc: String? = nil, simulation: Bool = false, query: [URLQueryItem] = [], maxAge: Duration = .zero) async throws -> Data? {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = network == .mainnet ? "tonapi.io" : "testnet.tonapi.io"
@@ -193,19 +205,8 @@ struct TonNode: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         request.setValue("en", forHTTPHeaderField: "Accept-Language")
-        let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect())
-        if boc == nil, (response as? HTTPURLResponse)?.statusCode == 404, response.url == url { return nil }
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), response.url == url else {
-            throw WalletError.network("TonAPI could not process the TON transaction.")
-        }
-        let limit = 2 * 1024 * 1024
-        guard response.expectedContentLength <= limit else { throw invalidRequest }
-        var data = Data()
-        for try await byte in bytes {
-            guard data.count < limit else { throw invalidRequest }
-            data.append(byte)
-        }
-        return data
+        if boc != nil, !simulation { return try await TonGateway.load(request, session: session, pauses: pauses, isWrite: true) }
+        return try await gateway.read(request, session: session, pauses: pauses, maxAge: maxAge)
     }
 
     func preview(trace: Data, event: Data, sender: String) throws -> (fee: UInt64, effects: [String]) {

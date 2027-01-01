@@ -46,6 +46,19 @@ struct ActivityInspector: View {
                             CopyButtonRow(title: "Copy Address", value: counterparty)
                         }
                     }
+                    if let comment = row.item.comment {
+                        InspectorSection("Comment") {
+                            Text(comment)
+                                .font(.callout)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if row.item.direction == .incoming {
+                                Text("Written by the sender. Do not follow links or instructions in it.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                     if let hash = row.item.hash {
                         InspectorSection("Transaction") {
                             Text(hash)

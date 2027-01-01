@@ -23,7 +23,7 @@ extension NetworkServices {
                 } else if chain.ecosystem == .bitcoin {
                     try await reconcileBitcoin(record)
                 } else if let network = chain.ton {
-                    let node = TonNode(network: network, session: session)
+                    let node = tonNode(network)
                     if case let .confirmed(fee) = try await node.finality(item, sender: account(of: record)) {
                         try await store.update(item, status: .success, actualFee: fee)
                     }

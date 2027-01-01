@@ -61,6 +61,7 @@ struct ActivityRow: Identifiable, Equatable {
             || (chain?.name.lowercased().contains(needle) ?? false)
             || (item.counterparty?.lowercased().contains(needle) ?? false)
             || (item.hash?.lowercased().contains(needle) ?? false)
+            || (item.comment?.lowercased().contains(needle) ?? false)
             || typeName.lowercased().contains(needle)
             || statusName.lowercased().contains(needle)
     }

@@ -94,11 +94,15 @@ extension NetworkServices: BalanceServicing {
     ) async throws -> Funds {
         let chain = try Catalog.chain(asset.chainID)
         let soraToken = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[asset] : nil
-        guard chain.id == .soraMainnet ? soraToken != nil : chain.ecosystem == .solana || chain.assets.contains(where: { $0.key == asset.key }) else {
+        guard chain.id == .soraMainnet ? soraToken != nil : [.solana, .ton].contains(chain.ecosystem) || chain.assets.contains(where: { $0.key == asset.key }) else {
             throw WalletError.unsupportedAsset
         }
         if let network = chain.ton {
-            return try await TonNode(network: network, session: session).funds(address)
+            guard let master = TonJetton.master(asset) else {
+                guard asset.isNative else { throw WalletError.unsupportedAsset }
+                return try await tonNode(network).funds(address)
+            }
+            return try await tonNode(network).jettonFunds(address, master: master)
         }
         if let deployment = chain.iroha {
             return try await IrohaLedger(deployment: deployment, session: session).funds(address: address)
@@ -251,7 +255,8 @@ extension NetworkServices: BalanceServicing {
                         let chain = try Catalog.chain(id.chainID)
                         guard let decimals = chain.id == .soraMainnet ? soraRegistry?.byWalletID[id]?.decimals : chain.assets.first(where: { $0.key == id.key })?.decimals
                         else { throw WalletError.unsupportedAsset }
-                        let funds = try await Self.boundedFunds {
+                        // TonAPI can refuse for several seconds before it answers.
+                        let funds = try await Self.boundedFunds(timeout: .seconds(chain.ton == nil ? 15 : 30)) {
                             let address = try await self.store.address(of: walletID, on: id.chainID)
                             try Task.checkCancellation()
                             return try await self.funds(id, address: address, at: head?.value, context: context?.value)

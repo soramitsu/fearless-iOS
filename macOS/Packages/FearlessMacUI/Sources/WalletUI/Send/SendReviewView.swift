@@ -22,6 +22,16 @@ struct SendReviewView: View {
                                 FullAddressText(request.recipient)
                             }
                             Divider()
+                            if model.takesComment {
+                                ReviewRow("Comment") {
+                                    if let comment = request.comment {
+                                        Text(comment).textSelection(.enabled).multilineTextAlignment(.trailing)
+                                    } else {
+                                        Text("None. Exchanges usually need one.").foregroundStyle(.secondary)
+                                    }
+                                }
+                                Divider()
+                            }
                             ReviewRow("Network") {
                                 HStack(spacing: 6) {
                                     ChainIconView(name: row.chain.name, iconName: row.chain.iconName, accentHex: row.chain.accentHex, size: 16)
@@ -40,6 +50,10 @@ struct SendReviewView: View {
                                     Text(model.feeText ?? "—").monospacedDigit()
                                     if let deposit = model.depositText {
                                         Text("Includes \(deposit) for the recipient’s token account")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    if let attached = model.attachedText {
+                                        Text("\(attached) goes with the transfer. What is not used comes back.")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     if let fiat = model.feeFiatText {

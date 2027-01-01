@@ -8,13 +8,16 @@ public struct TransferRequest: Hashable, Sendable {
     /// Substrate: refuse to drop the sender below the existential deposit
     /// (`transfer_keep_alive`). Ignored on EVM chains.
     public var keepAlive: Bool
+    /// TON: the text sent along with the payment. Exchanges ask for one to find the account.
+    public var comment: String?
 
-    public init(walletID: WalletID, assetID: AssetID, recipient: String, amount: TokenAmount, keepAlive: Bool? = nil) {
+    public init(walletID: WalletID, assetID: AssetID, recipient: String, amount: TokenAmount, keepAlive: Bool? = nil, comment: String? = nil) {
         self.walletID = walletID
         self.assetID = assetID
         self.recipient = recipient
         self.amount = amount
         self.keepAlive = keepAlive ?? (assetID.chainID != .soraMainnet)
+        self.comment = comment
     }
 }
 
@@ -36,6 +39,9 @@ public struct FeeEstimate: Hashable, Sendable {
 
     /// What the token's issuer keeps from the sent amount. The recipient gets the rest.
     public var tokenFee: TokenAmount? = nil
+
+    /// TON that travels with a token transfer to pay for it. What is not used comes back, and `amount` is the part that does not.
+    public var attached: TokenAmount? = nil
 
     public init(assetID: AssetID, amount: TokenAmount) {
         self.assetID = assetID
@@ -60,6 +66,8 @@ public enum TransferIssue: Hashable, Sendable {
     case network(String)
     /// The rules of the asset or of an account do not allow this transfer. Trying again does not help.
     case refused(String)
+    /// The comment is missing or cannot be sent.
+    case comment(String)
 
     /// Blocking issues stop the Send button; others are warnings.
     public var isBlocking: Bool { true }

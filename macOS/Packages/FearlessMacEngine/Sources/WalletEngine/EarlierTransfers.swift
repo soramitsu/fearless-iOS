@@ -401,7 +401,7 @@ extension NetworkServices {
     // MARK: TON
 
     private func settleTon(_ transfer: HeldTransfer, network: TonNetwork, now: TimeInterval) async throws -> Finding {
-        let record = transfer.record, node = TonNode(network: network, session: session)
+        let record = transfer.record, node = tonNode(network)
         var sequence: UInt32?
         if let sender = transfer.sender, record.slot?.tonSequence != nil { sequence = try await node.sequence(of: sender) }
         var trace = HoldRule.TonTrace.none, rival = HoldRule.TonTrace.none, fee: TokenAmount?

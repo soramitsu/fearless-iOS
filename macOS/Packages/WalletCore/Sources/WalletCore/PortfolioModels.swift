@@ -122,6 +122,8 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
     public var title: String?
     public var assetSymbol: String?
     public var swapOutputAssetID: AssetID?
+    /// Text sent along with a TON payment. Anybody can write anything there.
+    public var comment: String?
 
     public init(
         id: String,
@@ -137,7 +139,8 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         explorerURL: URL?,
         title: String? = nil,
         assetSymbol: String? = nil,
-        swapOutputAssetID: AssetID? = nil
+        swapOutputAssetID: AssetID? = nil,
+        comment: String? = nil
     ) {
         self.id = id
         self.walletID = walletID
@@ -153,6 +156,7 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         self.title = title
         self.assetSymbol = assetSymbol
         self.swapOutputAssetID = swapOutputAssetID
+        self.comment = comment
     }
 }
 

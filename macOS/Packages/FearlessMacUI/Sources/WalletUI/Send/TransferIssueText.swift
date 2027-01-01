@@ -5,6 +5,7 @@ import WalletCore
 /// Where an issue is shown in the send form.
 enum SendField: Equatable {
     case recipient
+    case comment
     case amount
     case general
 }
@@ -38,6 +39,8 @@ enum TransferIssueText {
             return IssueMessage(field: .amount, text: "Enter an amount greater than zero.")
         case .insufficientBalance(let available):
             return IssueMessage(field: .amount, text: "You can send at most \(amount(available, asset.symbol)) before fees.")
+        case .insufficientBalanceForFee(let fee) where asset.chainID == TonNetwork.mainnet.chainID && !asset.id.isNative:
+            return IssueMessage(field: .amount, text: "Sending \(asset.symbol) needs \(amount(fee, feeSymbol)) in this wallet. Most of it comes back.")
         case .insufficientBalanceForFee(let fee):
             return IssueMessage(field: .amount, text: "Not enough \(feeSymbol) for the network fee of \(amount(fee, feeSymbol)).")
         case .belowMinimumAmount(let minimum):
@@ -52,6 +55,8 @@ enum TransferIssueText {
                 return IssueMessage(field: .amount, text: "Send the full available balance or leave at least \(amount(minimumRemaining, asset.symbol)) for rent exemption.")
             }
             return IssueMessage(field: .amount, text: "This would leave less than \(amount(minimumRemaining, asset.symbol)), the minimum \(chain.name) keeps an account open with. Send less, or turn off \u{201C}Keep my account open\u{201D}.")
+        case .comment(let reason):
+            return IssueMessage(field: .comment, text: reason)
         case .refused(let reason):
             return IssueMessage(field: .general, text: reason)
         case .network(let reason):

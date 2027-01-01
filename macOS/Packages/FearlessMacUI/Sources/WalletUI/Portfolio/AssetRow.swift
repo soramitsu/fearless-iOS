@@ -73,6 +73,10 @@ struct AssetRow: Identifiable, Equatable {
         PolkaswapAsset.currencyID(for: asset.id)
     }
 
+    private var jettonAddress: String? {
+        if case .jetton(let master) = asset.kind { TonNetwork.mainnet.contractAddress(master) } else { nil }
+    }
+
     func matches(_ query: String) -> Bool {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty else { return true }
@@ -81,6 +85,7 @@ struct AssetRow: Identifiable, Equatable {
             || chain.name.lowercased().contains(needle)
             || soraCurrencyID?.localizedCaseInsensitiveContains(needle) == true
             || (needle.count > 5 && asset.id.key.lowercased().contains(needle))
+            || (needle.count > 5 && jettonAddress?.lowercased().contains(needle) == true)
     }
 }
 

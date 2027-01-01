@@ -85,14 +85,18 @@ final class TonWebsiteTransactionTests: XCTestCase {
         XCTAssertEqual(reviewed.effects, ["0.01 TON · Transfer TON"])
         XCTAssertEqual(reviewed.estimatedFee, 1_350_000)
         XCTAssertEqual(reviewed.payloadHash?.count, 64)
+        XCTAssertEqual(reviewed.comment, "Test payment")
+        XCTAssertNil(EngineStore.comment(in: nil))
+        // An order to a contract is not a text.
+        XCTAssertNil(EngineStore.comment(in: try Builder().store(uint: 0x0F8A_7EA5, bits: 32).writeSnakeData(Data("Test".utf8)).endCell().toBoc().base64EncodedString()))
         XCTAssertEqual(reviewed.stateInitHash, String(account.rawAddress.dropFirst(2)))
         let restore = try TonConnectTransferRequest.decodeCanonical(reviewed.request)
         do { _ = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password("wrong")); XCTFail("Missing consent") }
         catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
-        lock.withLock { fee += 1 }
+        lock.withLock { fee += 50000 }
         do { _ = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password(password)); XCTFail("Accepted changed fee") }
         catch { XCTAssertNotNil(error as? WalletError) }
-        lock.withLock { fee -= 1 }
+        lock.withLock { fee -= 49988 }
         XCTAssertTrue(lock.withLock { broadcasts.isEmpty })
         let result = try await signer.sendTonTransaction(walletID: wallet.id, review: reviewed, approval: .password(password))
         await fulfillment(of: [sent], timeout: 1)

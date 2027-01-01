@@ -104,6 +104,8 @@ struct Catalog: ChainCatalogServicing {
                     kind = .native
                 } else if network.id == .solanaMainnet, token.key.hasPrefix("spl:") {
                     kind = .spl(mint: String(token.key.dropFirst(4)))
+                } else if let master = TonJetton.master(id) {
+                    kind = .jetton(master: master)
                 } else if token.key.hasPrefix("asset:") {
                     kind = .substrateAsset(id: String(token.key.dropFirst(6)))
                 } else {
@@ -119,7 +121,7 @@ struct Catalog: ChainCatalogServicing {
                     existentialDeposit: token.minimum.flatMap { TokenAmount(units: $0, decimals: token.decimals) },
                     iconName: id.isNative ? network.icon : nil,
                     isStablecoin: !id.isNative,
-                    tokenIconName: Self.colouredTokenIcons.contains(token.symbol) ? token.symbol : nil
+                    tokenIconName: [token.symbol.replacingOccurrences(of: "₮", with: "T")].first(where: Self.colouredTokenIcons.contains)
                 )
             }
         }

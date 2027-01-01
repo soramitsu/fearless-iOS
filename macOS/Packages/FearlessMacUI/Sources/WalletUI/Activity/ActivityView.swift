@@ -318,6 +318,7 @@ struct ActivityAmountText: View {
     }
 
     private var sign: AmountText.Sign {
+        if row.item.amount.isZero { return .none }
         switch row.item.direction {
         case .incoming, .other: return .plus
         case .outgoing, .swap: return .minus

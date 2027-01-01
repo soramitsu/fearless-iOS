@@ -71,7 +71,7 @@ request arrives during review, finish the current one first. **Connected
 websites** lists active connections with their networks and addresses. Choose
 **Disconnect** next to the site to end that connection.
 
-## Receive and send Toncoin
+## Receive and send Toncoin and TON tokens
 
 Choose **TON Mainnet** or **TON Testnet** in a recovery-phrase wallet. Receive shows
 a non-bounceable V4R2 address with the test-only flag on testnet. Check the network
@@ -79,8 +79,18 @@ before sharing it. The two networks have separate balances and activity. Only ma
 TON contributes to the fiat total.
 
 For a native payment, paste a checksummed address and review the simulated fee.
-A new wallet needs a non-bounceable address. Payments to accounts requiring a memo
-are unavailable. Activity links open the corresponding Tonviewer network.
+A new wallet needs a non-bounceable address. Add a comment (memo) when the recipient
+gives you one. The app does not send without it when the recipient's account says that
+it needs one. Everyone can read comments on the blockchain.
+
+TON Mainnet also shows the TON tokens (jettons) the account holds, with their balances
+and activity. Tokens that TonAPI does not list as verified are marked. A token payment
+carries 0.1 TON, or 0.05 TON when the wallet has less, and most of it comes back. The
+app reads from the token's master contract where the wallet's tokens are held, and
+simulates every payment before you approve it.
+
+TonAPI (tonapi.io) supplies TON data. Activity links open the corresponding Tonviewer
+network.
 
 ## Connect a TON website
 

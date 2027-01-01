@@ -101,6 +101,7 @@ public enum AssetKind: Hashable, Codable, Sendable {
     case native
     case erc20(contract: String)
     case spl(mint: String)
+    case jetton(master: String)
     case substrateAsset(id: String)
 }
 

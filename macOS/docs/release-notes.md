@@ -10,6 +10,10 @@ Status: in development. Not submitted.
   node is down.
 - Send any SPL or Token-2022 token you hold. Review shows the token's own transfer fee, if it has
   one, and the deposit for a recipient who does not have an account for the token yet.
+- See, receive and send TON tokens (jettons) such as USD₮.
+- Add a comment (memo) to a TON payment. Activity shows the comments of your payments.
+- A Toncoin payment no longer stops with "The TON payment or fee changed" when only the rent for
+  the wallet's storage grew while you read the review.
 
 ## 1.0.3 (2026.12.26)
 

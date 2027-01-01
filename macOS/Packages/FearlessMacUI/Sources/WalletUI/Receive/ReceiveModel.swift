@@ -81,7 +81,7 @@ final class ReceiveModel: Identifiable {
         guard let chain else { return "" }
         let list: String
         switch assetSymbols.count {
-        case _ where receivesAnyToken: list = "\(assetSymbols.first ?? chain.name) and SPL tokens"
+        case _ where receivesAnyToken: list = "\(assetSymbols.first ?? chain.name) and \(chain.ecosystem == .ton ? "TON tokens (jettons)" : "SPL tokens")"
         case _ where showsAssetList: list = "supported assets"
         case 0: list = "assets"
         case 1: list = assetSymbols[0]

@@ -418,6 +418,7 @@ extension NetworkServices: TransferServicing {
             var solanaValidity: SolanaBlockhashValidity?
             let mortality: MortalTransfer?
             var bitcoinQuote: BitcoinQuote?
+            var comment: String?
             var signed = SignedSlot(sender: sender)
             let bytes: Data
             let hash: String
@@ -437,6 +438,7 @@ extension NetworkServices: TransferServicing {
                 mortality = nil
                 let message = try await store.signTonSubmission(payment.request,
                     walletID: request.walletID, approval: approval, epoch: store.generation)
+                comment = payment.comment
                 bytes = message.boc
                 hash = message.messageHashHex
                 signed.tonSequence = UInt32(exactly: payment.request.sequenceNumber)
@@ -485,7 +487,8 @@ extension NetworkServices: TransferServicing {
                 status: .pending,
                 hash: hash,
                 explorerURL: chain.explorer?.transactionURL(hash: hash),
-                assetSymbol: id == .soraMainnet ? catalogRegistry().byWalletID[request.assetID]?.symbol : try? heldSymbol(request.assetID, of: sender)
+                assetSymbol: id == .soraMainnet ? catalogRegistry().byWalletID[request.assetID]?.symbol : try? heldSymbol(request.assetID, of: store.address(of: request.walletID, on: id)),
+                comment: comment
             )
             guard reviewed.expires > .now, reviewedFees[request]?.id == reviewed.id else {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")

@@ -279,6 +279,9 @@ private struct AssetInspectorContent: View {
             if case .spl(let mint) = row.asset.kind {
                 InspectorRow("Mint") { AddressChip(mint, head: 6, tail: 4) }
             }
+            if case .jetton(let master) = row.asset.kind {
+                InspectorRow("Token contract") { AddressChip(TonNetwork.mainnet.contractAddress(master), head: 6, tail: 4) }
+            }
             if case .erc20(let contract) = row.asset.kind {
                 InspectorRow("Contract") { AddressChip(contract, head: 6, tail: 4) }
             }
@@ -300,6 +303,7 @@ private struct AssetInspectorContent: View {
         switch row.asset.kind {
         case .native: return "Native token"
         case .spl: return "SPL token"
+        case .jetton: return "TON token (jetton)"
         case .erc20: return "ERC-20 token"
         case .substrateAsset: return row.chain.id == .soraMainnet ? "SORA token" : "Asset Hub token"
         }
