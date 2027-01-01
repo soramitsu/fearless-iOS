@@ -1,5 +1,20 @@
 # Fearless for macOS release notes
 
+## 1.0.4 (2027.1.1)
+
+Status: local release candidate. Not signed, uploaded or submitted.
+
+- See every SPL and Token-2022 token your Solana account holds. Tokens that Fearless has not
+  verified say so. If a lookup fails, the last known amount stays and says it was not updated.
+- Wallets with many Solana tokens load, and website swaps can be reviewed, while the first Solana
+  node is down.
+- Send any SPL or Token-2022 token you hold. Review shows the token's own transfer fee, if it has
+  one, and the deposit for a recipient who does not have an account for the token yet.
+- See, receive and send TON tokens (jettons) such as USD₮.
+- Add a comment (memo) to a TON payment. Activity shows the comments of your payments.
+- A Toncoin payment no longer stops with "The TON payment or fee changed" when only the rent for
+  the wallet's storage grew while you read the review.
+
 ## 1.0.3 (2026.12.26)
 
 Status: release candidate for the Mac App Store. It replaces builds 2026.12.19 and 2026.12.23 on TestFlight, which expect the

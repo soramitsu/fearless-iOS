@@ -92,7 +92,7 @@ struct SendFormView: View {
     @Bindable var model: SendModel
     let onClose: () -> Void
 
-    private enum Field { case recipient, amount }
+    private enum Field { case recipient, comment, amount }
     @FocusState private var focus: Field?
     @State private var showKeepAliveInfo = false
     @Environment(\.balancesHidden) private var balancesHidden
@@ -103,6 +103,7 @@ struct SendFormView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     assetSection
                     recipientSection
+                    if model.takesComment { commentSection }
                     amountSection
                     if model.chain?.supportsKeepAlive == true { keepAliveSection }
                     feeSection
@@ -181,6 +182,9 @@ struct SendFormView: View {
         if showID, let id = row.soraCurrencyID {
             label += " · " + row.asset.name + " · " + id
         }
+        if let note = row.trustNote {
+            label += " · " + row.asset.name + " · " + note
+        }
         guard let transferable = row.transferable, !balancesHidden else { return "\(label) on \(row.chain.name)" }
         return "\(label) — \(transferable.formatted(maximumFractionDigits: 4)) available"
     }
@@ -226,6 +230,26 @@ struct SendFormView: View {
                 .foregroundStyle(BrandColor.gain)
                 .help("Valid \(model.chain?.name ?? "") address")
                 .accessibilityLabel("Valid address")
+        }
+    }
+
+    // MARK: Comment
+
+    private var commentSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel("Comment (memo)")
+            TextField("Needed by most exchanges", text: $model.commentText)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .focused($focus, equals: .comment)
+                .accessibilityLabel("Comment")
+            if let message = model.commentMessage {
+                InlineMessage(message.text, kind: .error)
+            } else {
+                Text("Everyone can read it on the blockchain.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -303,6 +327,28 @@ struct SendFormView: View {
     }
 
     private var feeSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            networkFee
+            if let attached = model.attachedText {
+                Text("\(attached) goes with the transfer. What is not used comes back.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let kept = model.tokenFeeText, let rest = model.recipientGetsText {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Token fee").foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(kept) · recipient gets \(rest)").monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.callout)
+        .padding(12)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private var networkFee: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(model.feeTitle)
                 .foregroundStyle(.secondary)
@@ -319,9 +365,6 @@ struct SendFormView: View {
                 Text("—").foregroundStyle(.tertiary)
             }
         }
-        .font(.callout)
-        .padding(12)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

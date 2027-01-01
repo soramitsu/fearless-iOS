@@ -61,7 +61,11 @@ enum SolanaWire {
         let target = count + 1
         let mint = target + 1
         let program = target + 2
-        guard parsed.keys[program] == SolanaPrograms.token else { return false }
+        guard SolanaPrograms.isToken(parsed.keys[program]), let last = parsed.instructions.last?.data else { return false }
+        // Token-2022 can name the fee that its mint withholds: a longer form of the same payment.
+        let withFee = last.starts(with: [26, 1])
+        guard !withFee || parsed.keys[program] == SolanaPrograms.token2022 else { return false }
+        let tag = withFee ? Data([26, 1]) : Data([12]), length = withFee ? 19 : 10, precision = tag.count + 8
         if create {
             let first = parsed.instructions[0]
             guard parsed.keys[program + 2] == SolanaPrograms.system,
@@ -70,10 +74,10 @@ enum SolanaWire {
                   first.accounts == [0, target, program + 1, mint, program + 2, program] else { return false }
         }
         return parsed.instructions.suffix(count).enumerated().allSatisfy { index, instruction in
-            instruction.program == program && instruction.accounts == [index + 1, mint, target, 0] &&
-                instruction.data.count == 10 && instruction.data.first == 12 &&
-                instruction.data[1 ... 8].contains(where: { $0 != 0 }) &&
-                instruction.data.last == parsed.instructions.last?.data.last
+            let data = Data(instruction.data)
+            return instruction.program == program && instruction.accounts == [index + 1, mint, target, 0] &&
+                data.count == length && data.starts(with: tag) && data[tag.count ..< precision].contains(where: { $0 != 0 }) &&
+                data[precision] == Data(last)[precision]
         }
     }
 

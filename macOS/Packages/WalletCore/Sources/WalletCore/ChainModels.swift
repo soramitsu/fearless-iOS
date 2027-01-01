@@ -101,7 +101,19 @@ public enum AssetKind: Hashable, Codable, Sendable {
     case native
     case erc20(contract: String)
     case spl(mint: String)
+    case jetton(master: String)
     case substrateAsset(id: String)
+}
+
+/// How far a token's name can be believed. Anybody can create a token with any
+/// name, so a name read from the chain proves nothing by itself.
+public enum AssetTrust: String, Codable, Sendable, Hashable {
+    /// Built into the app, or on a list the app relies on.
+    case verified
+    /// Only the token itself says what it is called.
+    case unverified
+    /// A list the app relies on reports it as fraudulent.
+    case flagged
 }
 
 public struct Asset: Identifiable, Hashable, Codable, Sendable {
@@ -121,6 +133,7 @@ public struct Asset: Identifiable, Hashable, Codable, Sendable {
     /// File stem in `remote-config/production/icons/tokens/coloured/`
     /// (e.g. `"USDT"`), if the token has its own coloured icon.
     public var tokenIconName: String?
+    public var trust: AssetTrust
 
     public init(
         id: AssetID,
@@ -132,7 +145,8 @@ public struct Asset: Identifiable, Hashable, Codable, Sendable {
         existentialDeposit: TokenAmount? = nil,
         iconName: String? = nil,
         isStablecoin: Bool = false,
-        tokenIconName: String? = nil
+        tokenIconName: String? = nil,
+        trust: AssetTrust = .verified
     ) {
         self.id = id
         self.symbol = symbol
@@ -144,6 +158,7 @@ public struct Asset: Identifiable, Hashable, Codable, Sendable {
         self.iconName = iconName
         self.isStablecoin = isStablecoin
         self.tokenIconName = tokenIconName
+        self.trust = trust
     }
 
     public var chainID: ChainID { id.chainID }

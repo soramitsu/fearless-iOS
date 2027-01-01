@@ -9,13 +9,36 @@ public struct AssetBalance: Hashable, Sendable {
     /// Reserved, frozen, staked or otherwise locked.
     public var locked: TokenAmount
     public var updatedAt: Date
+    /// False for the last known amount of an account that could not be read
+    /// again: it was right at `updatedAt` and may have changed since.
+    public var isCurrent: Bool
 
-    public init(assetID: AssetID, total: TokenAmount, transferable: TokenAmount, locked: TokenAmount, updatedAt: Date = Date()) {
+    public init(assetID: AssetID, total: TokenAmount, transferable: TokenAmount, locked: TokenAmount, updatedAt: Date = Date(),
+                isCurrent: Bool = true) {
         self.assetID = assetID
         self.total = total
         self.transferable = transferable
         self.locked = locked
         self.updatedAt = updatedAt
+        self.isCurrent = isCurrent
+    }
+}
+
+/// The tokens of one account on a network where the account itself, not the
+/// app's catalog, says which tokens it holds.
+public struct HeldTokens: Hashable, Sendable {
+    /// Catalog tokens of the network and every other token the account holds.
+    public var assets: [Asset]
+    /// Amounts that were read now, and last known amounts with `isCurrent`
+    /// false. An asset without an entry could not be read: never show a zero.
+    public var balances: [AssetID: AssetBalance]
+    /// Why the list is not complete and current; nil when it is.
+    public var problem: WalletError?
+
+    public init(assets: [Asset], balances: [AssetID: AssetBalance], problem: WalletError? = nil) {
+        self.assets = assets
+        self.balances = balances
+        self.problem = problem
     }
 }
 
@@ -99,6 +122,8 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
     public var title: String?
     public var assetSymbol: String?
     public var swapOutputAssetID: AssetID?
+    /// Text sent along with a TON payment. Anybody can write anything there.
+    public var comment: String?
 
     public init(
         id: String,
@@ -114,7 +139,8 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         explorerURL: URL?,
         title: String? = nil,
         assetSymbol: String? = nil,
-        swapOutputAssetID: AssetID? = nil
+        swapOutputAssetID: AssetID? = nil,
+        comment: String? = nil
     ) {
         self.id = id
         self.walletID = walletID
@@ -130,6 +156,7 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         self.title = title
         self.assetSymbol = assetSymbol
         self.swapOutputAssetID = swapOutputAssetID
+        self.comment = comment
     }
 }
 

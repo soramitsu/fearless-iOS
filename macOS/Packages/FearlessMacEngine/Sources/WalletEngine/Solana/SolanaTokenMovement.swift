@@ -134,7 +134,7 @@ struct SolanaTokenMovement {
 
     private static func info(_ action: Record?) -> Record? {
         guard let parsed = action?["parsed"] as? Record,
-              parsed["type"] as? String == "transferChecked" else { return nil }
+              ["transferChecked", "transferCheckedWithFee"].contains(parsed["type"] as? String) else { return nil }
         return parsed["info"] as? Record
     }
 

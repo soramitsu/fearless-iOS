@@ -20,8 +20,8 @@ public enum TonNetwork: String, Codable, CaseIterable, Sendable {
 
     /// How wallets write an account of workchain 0: a tag for "do not bounce" and the network, the workchain, the
     /// account and a CRC-16/XMODEM, in base64url.
-    func address(accountID: Data) -> String {
-        var bytes = Data([self == .testnet ? 0xD1 : 0x51, 0]) + accountID
+    func address(accountID: Data, isContract: Bool = false) -> String {
+        var bytes = Data([(self == .testnet ? 0x80 : 0) | (isContract ? 0x11 : 0x51), 0]) + accountID
         var crc: UInt16 = 0
         for byte in bytes {
             crc ^= UInt16(byte) << 8
@@ -29,6 +29,13 @@ public enum TonNetwork: String, Codable, CaseIterable, Sendable {
         }
         bytes += [UInt8(crc >> 8), UInt8(crc & 0xFF)]
         return bytes.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+    }
+
+    /// The address of a token's contract as explorers write it, from its `0:<hex>` form.
+    public func contractAddress(_ raw: String) -> String {
+        let digits = Array(raw.dropFirst(2)), bytes = stride(from: 0, to: digits.count - 1, by: 2).compactMap { UInt8(String(digits[$0...$0 + 1]), radix: 16) }
+        guard raw.hasPrefix("0:"), digits.count == 64, bytes.count == 32 else { return raw }
+        return address(accountID: Data(bytes), isContract: true)
     }
 }
 
@@ -65,8 +72,17 @@ public struct TonWebsiteTransferReview: Sendable, Equatable {
     public let stateInitHash: String?
     public let expires: UInt64
     public let seqno: UInt32
-    public let estimatedFee: UInt64
+    public private(set) var estimatedFee: UInt64
     public let effects: [String]
+    /// The text that the payload carries for the recipient, if it is a plain comment.
+    public var comment: String? = nil
+
+    /// Whether a new reading describes the reviewed transaction, with a fee that `accepts` allows after the reviewed one.
+    public func confirms(_ review: Self, accepts: (_ fee: UInt64, _ reviewed: UInt64) -> Bool) -> Bool {
+        var same = self
+        same.estimatedFee = review.estimatedFee
+        return same == review && accepts(estimatedFee, review.estimatedFee)
+    }
 
     public init(request: Data, network: TonNetwork, address: String, destination: String, nanoTON: String,
                 bounce: Bool, payload: String?, stateInit: String?, payloadHash: String?, stateInitHash: String?, expires: UInt64,

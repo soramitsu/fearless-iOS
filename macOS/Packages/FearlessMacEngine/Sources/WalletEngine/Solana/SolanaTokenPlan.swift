@@ -15,10 +15,12 @@ struct SolanaTokenPlan: Equatable {
     }
 
     static let limit = 16
+    /// A transfer that names its token fee is longer, so fewer of them fit into one transaction.
+    static let limitWithFee = 15
     let debits: [Amount]
     let total: UInt64
 
-    init(holdings: [Amount], associated: String?, amount: UInt64) throws {
+    init(holdings: [Amount], associated: String?, amount: UInt64, limit: Int = Self.limit) throws {
         guard amount > 0, holdings.allSatisfy({ !$0.address.isEmpty }),
               Set(holdings.map(\.address)).count == holdings.count else {
             throw Failure.invalidAccount
@@ -43,7 +45,7 @@ struct SolanaTokenPlan: Equatable {
         var selected: [Amount] = []
         for holding in ordered {
             let units = min(remaining, holding.units)
-            guard selected.count < Self.limit else {
+            guard selected.count < limit else {
                 throw Failure.tooManyAccounts
             }
             selected.append(Amount(address: holding.address, units: units))

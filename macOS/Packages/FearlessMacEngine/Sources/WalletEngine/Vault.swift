@@ -38,6 +38,7 @@ struct WalletTransaction: Codable {
 actor EngineStore: VaultServicing {
     let files: EngineFiles
     let session: URLSession
+    nonisolated let tonGateway = TonGateway()
     nonisolated let bitcoin: BitcoinNetworkService
     var wrappedBitcoin: [WalletID: BitcoinKeyDerivation.AccountDescriptor] = [:]
     private let clock: @Sendable () -> Date
@@ -51,6 +52,8 @@ actor EngineStore: VaultServicing {
     /// The last message given about an earlier transfer, by activity ID.
     private(set) var noticedTransfers: [String: TransferReceipt.Message] = [:]
     var now: Date { clock() }
+    /// tokens.json as last read or written here.
+    var tokens: TokenBook?
     /// nodes.json as last read or written here (see `preferences()`).
     var nodePreferences: NodePreferences?
     /// How many times `preferences()` had to read nodes.json.
@@ -537,9 +540,10 @@ actor EngineStore: VaultServicing {
         let old = try? document()
         let allowMissing = old?.biometrics != true && old?.biometricRekeyPending != true
         nodePreferences = nil
+        tokens = nil
         acceptedTransfers.removeAll()
         noticedTransfers.removeAll()
-        for name in ["wallet-update.json", "wallets.json", "nodes.json", "activity.json", "ton-submissions.json", "vault.json"] {
+        for name in ["wallet-update.json", "wallets.json", "nodes.json", "activity.json", "ton-submissions.json", "tokens.json", "vault.json"] {
             try files.remove(name)
         }
         try files.removeInterruptedWrites()

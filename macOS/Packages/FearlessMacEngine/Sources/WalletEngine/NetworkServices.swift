@@ -41,8 +41,22 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+/// The accounts have to come from one answer, and no node that reads so many at once is up.
+struct NodesReadTooLittle: Error { let isPinned: Bool }
+
 struct SubmissionNotSent: Error {
     let reason: WalletError
+}
+
+/// The service works and asks for fewer requests (HTTP 429).
+struct RateLimited: Error {
+    let pause: Duration
+
+    /// The time the service names, at most an hour. Nil when it names none.
+    static func pause(asked response: HTTPURLResponse) -> Duration? {
+        response.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            .map { .seconds(min(max($0, 1), 3_600)) }
+    }
 }
 
 actor NetworkServices: NodeServicing {
@@ -64,6 +78,10 @@ actor NetworkServices: NodeServicing {
     var priceCache: [String: AssetPrice] = [:]
     var runtimes: [ChainID: SubstrateRuntime] = [:]
     var loading: [ChainID: (UInt64, Task<SubstrateRuntime, Error>)] = [:]
+    var solanaListingHolds: [SolanaListingSupplier: SolanaListingHold] = [:]
+    var solanaListed: [String: SolanaListedAccounts] = [:]
+    var solanaInventoryTasks: [String: Task<SolanaInventory, Error>] = [:]
+    var solanaMintCache: [String: (mint: SolanaMint, expires: ContinuousClock.Instant)] = [:]
 
     init(store: EngineStore, session: URLSession, tracking: TrackingSchedule = .init()) {
         soraDetailCache.totalCostLimit = 4 * 1024 * 1024
@@ -131,7 +149,7 @@ actor NetworkServices: NodeServicing {
     }
 
     /// The nodes to try, in order, and whether the user pinned one.
-    private func ordered(_ id: ChainID) async -> (nodes: [ChainNode], pinned: Bool) {
+    func ordered(_ id: ChainID) async -> (nodes: [ChainNode], pinned: Bool) {
         let (all, selected) = await endpoints(id)
         if let selected {
             return ([selected], true)
@@ -162,7 +180,8 @@ actor NetworkServices: NodeServicing {
         _ method: String,
         _ params: [Any],
         _ timeout: TimeInterval,
-        write: Bool = false
+        write: Bool = false,
+        reportsLimit: Bool = false
     ) async throws -> Any {
         if url.scheme == "wss" {
             return try await socket(url, chain).request(method, params, timeout: timeout)
@@ -177,6 +196,9 @@ actor NetworkServices: NodeServicing {
             "params": params
         ])
         let (data, response) = try await session.data(for: req, delegate: write ? NoRedirect() : nil)
+        if reportsLimit, !write, let http = response as? HTTPURLResponse, http.statusCode == 429 {
+            throw RateLimited(pause: RateLimited.pause(asked: http) ?? .seconds(3))
+        }
         if chain == .solanaMainnet, let http = response as? HTTPURLResponse,
            http.statusCode == 429 || (500 ... 599).contains(http.statusCode) {
             throw WalletError.network("Solana RPC endpoint is temporarily unavailable.")
@@ -194,7 +216,44 @@ actor NetworkServices: NodeServicing {
         return result
     }
 
-    private func check(_ url: URL, _ chain: Catalog.Network, isolated: Bool = false) async throws {
+    /// Repeats a read that the node put off because too many came at once. It never repeats a payment.
+    private nonisolated static func patiently<Value>(
+        until deadline: Date, isolation _: isolated (any Actor)? = #isolation, _ read: () async throws -> Value
+    ) async throws -> Value {
+        while true {
+            do { return try await read() } catch let limit as RateLimited {
+                guard Date().addingTimeInterval(TimeInterval(limit.pause.components.seconds)) < deadline else { throw limit }
+                try await Task.sleep(for: limit.pause)
+            }
+        }
+    }
+
+    /// Asks one node several questions, at most four at a time, and returns the answers in the same order.
+    /// PublicNode answered about 90 of these at once on 2026-12-31 and then a few each second.
+    private func calls(_ url: URL, _ chain: ChainID, _ method: String, _ parts: [[Any]], until deadline: Date, _ limit: TimeInterval,
+                       write: Bool) async throws -> [Any] {
+        if parts.count == 1 { return try await [call(url, chain, method, parts[0], min(deadline.timeIntervalSinceNow, limit), write: write)] }
+        return try await withThrowingTaskGroup(of: (index: Int, answer: Any).self) { group in
+            var answers = [Int: Any](), next = 0
+            while answers.count < parts.count {
+                while next < parts.count, next - answers.count < 4 {
+                    let index = next
+                    group.addTask {
+                        try await (index, Self.patiently(until: deadline) {
+                            let time = min(deadline.timeIntervalSinceNow, limit)
+                            guard time > 0 else { throw URLError(.timedOut) }
+                            return try await self.call(url, chain, method, parts[index], time, reportsLimit: true)
+                        })
+                    }
+                    next += 1
+                }
+                if let done = try await group.next() { answers[done.index] = done.answer }
+            }
+            return parts.indices.compactMap { answers[$0] }
+        }
+    }
+
+    private func check(_ url: URL, _ chain: Catalog.Network, isolated: Bool = false, reportsLimit: Bool = false) async throws {
         let method: String
         let params: [Any]
         switch chain.ecosystem {
@@ -210,7 +269,7 @@ actor NetworkServices: NodeServicing {
             defer { Task { await probe.close() } }
             value = try await probe.request(method, params, timeout: 6)
         } else {
-            value = try await call(url, chain.id, method, params, 6)
+            value = try await call(url, chain.id, method, params, 6, reportsLimit: reportsLimit)
         }
         if chain.ecosystem == .solana {
             guard value as? String == Self.solanaMainnetGenesis else {
@@ -225,6 +284,13 @@ actor NetworkServices: NodeServicing {
 
     func rpc(_ id: ChainID, _ method: String, _ params: [Any] = [], write: Bool = false,
              beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws -> Any {
+        try await rpc(id, method, write: write, beforeWrite: beforeWrite) { _ in [params] }[0].answer
+    }
+
+    /// One question in as many requests as a node needs. All answers are from the same node:
+    /// if it fails one of them, the next node is asked everything. Nil passes a node over.
+    func rpc(_ id: ChainID, _ method: String, write: Bool = false, beforeWrite: (@Sendable () async throws -> Void)? = nil,
+             parts: (URL) -> [[Any]]?) async throws -> [(params: [Any], answer: Any)] {
         let chain = try Catalog.chain(id)
         let deadline = Date().addingTimeInterval(15)
         let route = await ordered(id)
@@ -234,13 +300,21 @@ actor NetworkServices: NodeServicing {
         if method == "state_getMetadata", !route.pinned {
             endpoints = endpoints.filter { $0.url.scheme == "https" } + endpoints.filter { $0.url.scheme != "https" }
         }
+        var wasPassedOver = false
         for (index, node) in endpoints.enumerated() {
             try Task.checkCancellation()
             guard deadline.timeIntervalSinceNow > 0 else { break }
+            guard let requests = parts(node.url) else {
+                wasPassedOver = true
+                continue
+            }
             var startedRequest = false
+            // A read in many parts may take longer: a second more for each part.
+            let isLong = !write && requests.count > 1
+            let until = isLong ? deadline.addingTimeInterval(TimeInterval(requests.count)) : deadline
             do {
                 if write || (verified[id]?[node.url] ?? .distantPast) < Date() {
-                    try await check(node.url, chain)
+                    try await Self.patiently(until: until) { try await check(node.url, chain, reportsLimit: isLong) }
                     verified[id, default: [:]][node.url] = Date().addingTimeInterval(60)
                 }
                 if let beforeWrite {
@@ -248,17 +322,16 @@ actor NetworkServices: NodeServicing {
                     catch { throw SubmissionNotSent(reason: .transferRejected("The website request is no longer approved.")) }
                 }
                 startedRequest = true
-                return try await call(
+                let answers = try await calls(
                     node.url,
                     id,
                     method,
-                    params,
-                    min(
-                        deadline.timeIntervalSinceNow,
-                        index == endpoints.count - 1 || method == "state_getMetadata" ? 15 : 6
-                    ),
+                    requests,
+                    until: until,
+                    index == endpoints.count - 1 || method == "state_getMetadata" ? 15 : 6,
                     write: write
                 )
+                return zip(requests, answers).map { (params: $0, answer: $1) }
             } catch let unsent as SubmissionNotSent { throw unsent }
             catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
@@ -270,9 +343,11 @@ actor NetworkServices: NodeServicing {
                         continue
                     }
                     if method == "getMultipleAccounts", fault.code == -32016,
-                       (params.last as? [String: Any])?["minContextSlot"] != nil {
+                       (requests.first?.last as? [String: Any])?["minContextSlot"] != nil {
                         continue
                     }
+                    // Another node may read more accounts at once.
+                    if method == "getMultipleAccounts", fault.code == -32602 { continue }
                 }
                 if write, method == "eth_sendRawTransaction" || method == "sendTransaction" {
                     throw fault
@@ -290,6 +365,7 @@ actor NetworkServices: NodeServicing {
                 }
             }
         }
+        if wasPassedOver { throw NodesReadTooLittle(isPinned: route.pinned) }
         let error = WalletError.network("No responding node for \(chain.name).")
         if write {
             throw SubmissionNotSent(reason: error)
@@ -305,11 +381,15 @@ actor NetworkServices: NodeServicing {
 
     /// Asks this one node, after checking that it serves the network.
     func ask(_ url: URL, _ id: ChainID, _ method: String, _ params: [Any] = []) async throws -> Any {
-        if (verified[id]?[url] ?? .distantPast) < Date() {
-            try await check(url, Catalog.chain(id))
-            verified[id, default: [:]][url] = Date().addingTimeInterval(60)
-        }
+        try await proveNetwork(of: url, id)
         return try await call(url, id, method, params, 8)
+    }
+
+    /// Checks that the node serves the network, unless it did within the last minute.
+    func proveNetwork(of url: URL, _ id: ChainID) async throws {
+        guard (verified[id]?[url] ?? .distantPast) < Date() else { return }
+        try await check(url, Catalog.chain(id))
+        verified[id, default: [:]][url] = Date().addingTimeInterval(60)
     }
 
     func watch(_ id: ChainID, extrinsic: String) async throws -> RPCSocket.Subscription {

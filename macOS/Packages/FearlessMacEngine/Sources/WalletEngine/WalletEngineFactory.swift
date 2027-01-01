@@ -81,7 +81,8 @@ public enum WalletEngineFactory {
             evmDApps: store,
             evmTransactions: network,
             irohaConnect: network,
-            tonAccounts: network
+            tonAccounts: network,
+            heldTokens: network
         )
     }
 }

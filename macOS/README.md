@@ -10,8 +10,19 @@ It shares the iOS app's open-source native modules in `../Native`
 recovery phrase gives the same addresses on the Mac as on iPhone, Android and
 the browser extension.
 
-Solana mainnet supports SOL, USDC and USDT balances and payments. Send tokens
-to a Solana wallet address. A payment can draw from up to 16 token accounts for
+Solana mainnet shows SOL and every SPL and Token-2022 token the account holds.
+Tokens outside Fearless's own list are marked **Unverified**, and known copies and
+scams are marked too. Every amount comes from a Solana node that proved it serves
+mainnet. When the nodes do not list the token accounts, the app asks MoltNode and
+then Jupiter for the accounts' addresses, which tells them the wallet's public
+address, and checks each account with a node. If nobody lists them, the last known
+amounts stay on screen marked **Not updated**, and SOL still loads.
+
+Send any of them to a Solana wallet address. The app reads the token's rules from
+the network before each payment. It refuses, with the reason, a token that cannot be
+moved, is paused, runs another program on each transfer, or shows an amount that
+differs from the one on the network. A token's own transfer fee is shown beside the
+network fee, with what the recipient gets. A payment can draw from up to 16 token accounts for
 the same mint. Max uses the largest spendable balances and excludes frozen funds.
 Review shows one SOL network fee and any deposit needed to open the recipient’s
 associated token account. A change to the source accounts or costs requires
@@ -60,7 +71,7 @@ request arrives during review, finish the current one first. **Connected
 websites** lists active connections with their networks and addresses. Choose
 **Disconnect** next to the site to end that connection.
 
-## Receive and send Toncoin
+## Receive and send Toncoin and TON tokens
 
 Choose **TON Mainnet** or **TON Testnet** in a recovery-phrase wallet. Receive shows
 a non-bounceable V4R2 address with the test-only flag on testnet. Check the network
@@ -68,8 +79,19 @@ before sharing it. The two networks have separate balances and activity. Only ma
 TON contributes to the fiat total.
 
 For a native payment, paste a checksummed address and review the simulated fee.
-A new wallet needs a non-bounceable address. Payments to accounts requiring a memo
-are unavailable. Activity links open the corresponding Tonviewer network.
+A new wallet needs a non-bounceable address. Add a comment (memo) when the recipient
+gives you one. The app does not send without it when the recipient's account says that
+it needs one. Everyone can read comments on the blockchain.
+
+TON Mainnet also shows the TON tokens (jettons) the account holds, with their balances
+and activity. Tokens that TonAPI does not list as verified are marked. A token payment
+carries 0.1 TON, or 0.05 TON when the wallet has less, and most of it comes back. The
+app reads from the token's master contract where the wallet's tokens are held, and
+simulates every payment before you approve it.
+
+TonAPI (tonapi.io) supplies TON data. The app asks ti.soramitsu.io first for balances
+as soon as that service proves that it serves TON mainnet. Activity links open the
+corresponding Tonviewer network.
 
 ## Connect a TON website
 
@@ -197,7 +219,10 @@ indexers may link the additional addresses. New deposits and change stay on BIP8
 A payment can combine both kinds of coins after a fresh fee review.
 
 The Mac uses the public Blockstream and mempool.space Esplora endpoints for
-Bitcoin. Balance and history requests send individual public addresses.
+Bitcoin. When one does not answer, the other is asked first for two minutes.
+mempool.space refuses a client after about 21 quick requests, fewer than a wallet
+needs, so while Blockstream is down it serves payments and single lookups, and the
+last known balance stays on screen marked **Not updated**. Balance and history requests send individual public addresses.
 Recovery phrases and private keys stay in the wallet engine.
 
 ## Build and run

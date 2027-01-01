@@ -32,6 +32,10 @@ enum Quote {
         if case let .solana(_, _, validity) = self { return validity.accountDeposit }
         return nil
     }
+    var tokenFee: UInt64? {
+        if case let .solana(_, _, validity) = self { return validity.tokenFee }
+        return nil
+    }
     var cost: BigUInt {
         switch self {
         case let .substrate(_, _, _, fee, _): return fee
@@ -183,14 +187,16 @@ extension NetworkServices: TransferServicing {
                 return try await evaluateXor(req, network: network, review: review)
             }
             let soraAsset = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[req.assetID] : nil
-            guard let decimals = chain.id == .soraMainnet ? soraAsset?.decimals : chain.assets.first(where: { $0.key == req.assetID.key })?.decimals,
+            let wallet = try await store.wallet(req.walletID)
+            let sender = try await store.address(of: req.walletID, on: chain.id)
+            let isHeldToken = chain.ecosystem == .solana && !req.assetID.isNative
+            let known = isHeldToken ? try await token(req.assetID, of: sender).decimals : chain.assets.first(where: { $0.key == req.assetID.key })?.decimals
+            guard let decimals = chain.id == .soraMainnet ? soraAsset?.decimals : known,
                   let native = chain.assets.first, req.amount.decimals == decimals,
                   let amount = BigUInt(req.amount.units) else { throw WalletError.unsupportedAsset }
-            let wallet = try await store.wallet(req.walletID)
             if wallet.isWatchOnly {
                 result.issues.append(.watchOnlyWallet)
             }
-            let sender = try await store.address(of: req.walletID, on: chain.id)
             if amount.isZero {
                 result.issues.append(.amountIsZero)
             }
@@ -223,7 +229,8 @@ extension NetworkServices: TransferServicing {
             if chain.evmID != nil, !req.assetID.isNative {
                 balanceBlock = try await evmHead(chain.id)
             }
-            let balance = try await funds(req.assetID, address: sender, at: balanceBlock)
+            let balance = isHeldToken ? try await solanaTokenFunds(req.assetID, owner: sender, forSending: true)
+                : try await funds(req.assetID, address: sender, at: balanceBlock)
             result.maxSendable = try Self.amount(balance.transferable, decimals: decimals)
             if amount > balance.transferable, let available = result.maxSendable {
                 result.issues.append(.insufficientBalance(available: available))
@@ -270,7 +277,8 @@ extension NetworkServices: TransferServicing {
                 if let review, case let .solana(current, _, _) = quote, !req.assetID.isNative {
                     guard case let .solana(previous, _, _) = review.quote,
                           SolanaWire.samePayment(previous, current),
-                          quote.accountDeposit == review.quote.accountDeposit, quote.cost == review.quote.cost else {
+                          quote.accountDeposit == review.quote.accountDeposit, quote.cost == review.quote.cost,
+                          quote.tokenFee == review.quote.tokenFee else {
                         throw WalletError.transferRejected(
                             "Solana token accounts or costs changed. Review the payment again."
                         )
@@ -287,6 +295,9 @@ extension NetworkServices: TransferServicing {
                     throw WalletError.transferRejected("The recipient account deposit changed. Review the transfer again.")
                 }
                 result.fee?.accountDeposit = try Self.amount(BigUInt(rent), decimals: native.decimals)
+            }
+            if let withheld = quote.tokenFee, withheld > 0 {
+                result.fee?.tokenFee = try Self.amount(BigUInt(withheld), decimals: decimals)
             }
             let feeBalance = req.assetID.isNative ? balance : try await funds(
                 .native(chain.id),
@@ -348,7 +359,12 @@ extension NetworkServices: TransferServicing {
                     decimals: decimals
                 )))
             }
+            if result.canSubmit, case let .solana(message, _, _) = quote { try await simulateSolana(message, on: chain.id) }
             return (result, .success(quote))
+        } catch let refusal as TransferRefusal {
+            result.issues.append(.refused(refusal.reason))
+            result.maxSendable = nil
+            return (result, .failure(.unknown(refusal.reason)))
         } catch {
             let failure = error as? WalletError ?? .network("Could not prepare transfer.")
             switch failure {
@@ -402,6 +418,7 @@ extension NetworkServices: TransferServicing {
             var solanaValidity: SolanaBlockhashValidity?
             let mortality: MortalTransfer?
             var bitcoinQuote: BitcoinQuote?
+            var comment: String?
             var signed = SignedSlot(sender: sender)
             let bytes: Data
             let hash: String
@@ -421,6 +438,7 @@ extension NetworkServices: TransferServicing {
                 mortality = nil
                 let message = try await store.signTonSubmission(payment.request,
                     walletID: request.walletID, approval: approval, epoch: store.generation)
+                comment = payment.comment
                 bytes = message.boc
                 hash = message.messageHashHex
                 signed.tonSequence = UInt32(exactly: payment.request.sequenceNumber)
@@ -469,7 +487,8 @@ extension NetworkServices: TransferServicing {
                 status: .pending,
                 hash: hash,
                 explorerURL: chain.explorer?.transactionURL(hash: hash),
-                assetSymbol: id == .soraMainnet ? catalogRegistry().byWalletID[request.assetID]?.symbol : nil
+                assetSymbol: id == .soraMainnet ? catalogRegistry().byWalletID[request.assetID]?.symbol : try? heldSymbol(request.assetID, of: store.address(of: request.walletID, on: id)),
+                comment: comment
             )
             guard reviewed.expires > .now, reviewedFees[request]?.id == reviewed.id else {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")

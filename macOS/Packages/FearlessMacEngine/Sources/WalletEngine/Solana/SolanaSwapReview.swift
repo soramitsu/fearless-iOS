@@ -167,8 +167,12 @@ struct SolanaSwapPlan {
     static func associated(_ wallet: String, mint: String, token: String) throws -> String {
         guard let owner = SolanaWire.decode(wallet), let mintKey = SolanaWire.decode(mint),
               let tokenProgram = SolanaWire.decode(token), let associatedProgram = SolanaWire.decode(P.associated) else { throw SolanaSwapError.accounts }
-        let seeds = owner + tokenProgram + mintKey
-        let suffix = associatedProgram + Data("ProgramDerivedAddress".utf8)
+        return try derived(seeds: owner + tokenProgram + mintKey, program: associatedProgram)
+    }
+
+    /// The first address off the curve for these seeds, which no private key can own.
+    static func derived(seeds: Data, program: Data) throws -> String {
+        let suffix = program + Data("ProgramDerivedAddress".utf8)
         let prime = (BigUInt(1) << 255) - 19
         let d = BigUInt("37095705934669439343138083508754565189542113879843219016388785533085940283555")
         for bump in stride(from: 255, through: 0, by: -1) {

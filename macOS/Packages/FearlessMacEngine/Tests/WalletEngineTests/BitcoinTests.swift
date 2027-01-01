@@ -193,6 +193,141 @@ final class BitcoinTests: XCTestCase {
         XCTAssertTrue(page.unavailable.isEmpty)
     }
 
+    func testTheSecondIndexerServesEverythingWhileTheFirstIsDown() async throws {
+        for fault in [BitcoinTestIndexer.Fault.unreachable, .status(503), .status(429), .garbage] {
+            let wallet = try await fixture()
+            wallet.indexer.fail("blockstream.info", with: fault)
+            let id = BitcoinNetworkService.assetID
+            let balances = await wallet.network.balances(of: wallet.id, assets: [id])
+            XCTAssertEqual(try balances[id]?.get().transferable.units, "100000", "\(fault)")
+            // Two branches of five addresses are asked at once. Then the failed service rests.
+            XCTAssertLessThanOrEqual(wallet.indexer.requests(to: "blockstream.info"), 10)
+            XCTAssertGreaterThan(wallet.indexer.requests(to: "mempool.space"), 40)
+            let history = try await wallet.network.activity(of: wallet.id, assets: [id], before: nil, limit: 5)
+            XCTAssertEqual(history.items.map(\.hash), [Self.sourceTx])
+            XCTAssertTrue(history.unavailable.isEmpty)
+            let request = try payment(wallet.id)
+            let prepared = await wallet.network.prepare(request)
+            XCTAssertTrue(prepared.canSubmit, "\(prepared.issues)")
+            let stream = try await wallet.network.submit(request, approval: .password(password))
+            let progress = try await collect(stream)
+            XCTAssertEqual(progress.last, .finalized)
+            XCTAssertLessThanOrEqual(wallet.indexer.requests(to: "blockstream.info"), 12)
+            try removeStorage(directory)
+        }
+    }
+
+    /// A wallet has at least 40 addresses to ask about.
+    func testABackupThatAsksForPausesStillServesTheWholeWallet() async throws {
+        let wallet = try await fixture(), id = BitcoinNetworkService.assetID
+        wallet.indexer.fail("blockstream.info", with: .unreachable)
+        wallet.indexer.fail("mempool.space", with: .limited(answers: 21, seconds: 1))
+        let balances = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertEqual(try balances[id]?.get().total.units, "100000")
+        XCTAssertGreaterThan(wallet.indexer.refusals, 0)
+        // Ten requests are on their way at once. After a refusal nothing more is asked until the pause is over.
+        XCTAssertLessThanOrEqual(wallet.indexer.refusals, 10 * wallet.indexer.pauses)
+        let history = try await wallet.network.activity(of: wallet.id, assets: [id], before: nil, limit: 5)
+        XCTAssertEqual(history.items.map(\.hash), [Self.sourceTx])
+        XCTAssertTrue(history.unavailable.isEmpty)
+    }
+
+    /// mempool.space gives about 21 answers and refuses without naming a time. Asking on makes it refuse for longer.
+    func testAServiceThatRefusesWithoutNamingATimeIsLeftAlone() async throws {
+        let wallet = try await fixture(), id = BitcoinNetworkService.assetID
+        wallet.indexer.fail("blockstream.info", with: .unreachable)
+        wallet.indexer.fail("mempool.space", with: .status(429))
+        let first = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertThrowsError(try XCTUnwrap(first[id]).get())
+        let asked = wallet.indexer.requests(to: "mempool.space")
+        XCTAssertLessThanOrEqual(asked, 10)
+        let second = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertThrowsError(try XCTUnwrap(second[id]).get())
+        XCTAssertEqual(wallet.indexer.requests(to: "mempool.space"), asked, "It is not asked again so soon")
+        // The first service is still tried, and serves the wallet as soon as it is back.
+        wallet.indexer.fail("blockstream.info", with: nil)
+        let third = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertEqual(try third[id]?.get().total.units, "100000")
+        XCTAssertEqual(wallet.indexer.requests(to: "mempool.space"), asked)
+    }
+
+    func testAPauseLongerThanAReadMayWaitIsAnErrorAndNeverAZeroBalance() async throws {
+        let wallet = try await fixture(), id = BitcoinNetworkService.assetID
+        wallet.indexer.fail("blockstream.info", with: .unreachable)
+        wallet.indexer.fail("mempool.space", with: .limited(answers: 21, seconds: 3_600))
+        let began = ContinuousClock.now
+        let balances = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertThrowsError(try XCTUnwrap(balances[id]).get())
+        XCTAssertLessThan(ContinuousClock.now - began, BitcoinIndexer.patience, "It does not wait for a pause that it cannot sit out")
+    }
+
+    func testAServiceThatAskedForAPauseIsLeftAloneAndThenPreferredToAFailedOne() {
+        let order = BitcoinIndexerOrder(), now = ContinuousClock.now
+        let usual = BitcoinIndexerNetwork.mainnet.baseURLs, backup = usual[1]
+        XCTAssertNil(order.pausedUntil(backup, at: now))
+        XCTAssertNil(order.repeats(backup, at: now), "A service that never refused has simply failed")
+        order.failed(usual[0], at: now)
+        order.refused(backup, pause: .seconds(4), at: now)
+        XCTAssertEqual(order.endpoints(at: now), [backup, usual[0]])
+        XCTAssertEqual(order.pausedUntil(backup, at: now), now.advanced(by: .seconds(4)))
+        // One more pause for a request that is dropped just after the first one. Then it counts as down.
+        let after = now.advanced(by: .seconds(5))
+        XCTAssertNil(order.pausedUntil(backup, at: after))
+        XCTAssertEqual(order.repeats(backup, at: after), now.advanced(by: .seconds(8)))
+        XCTAssertNil(order.repeats(backup, at: now.advanced(by: .seconds(8))))
+        order.refused(backup, pause: nil, at: now)
+        XCTAssertEqual(order.pausedUntil(backup, at: now), now.advanced(by: BitcoinIndexerOrder.pause))
+        // A service that only asked for a pause comes after one that did not.
+        order.answered(usual[0])
+        XCTAssertEqual(order.endpoints(at: now), usual)
+        order.refused(usual[0], pause: nil, at: now)
+        order.answered(backup)
+        XCTAssertEqual(order.endpoints(at: now.advanced(by: BitcoinIndexerOrder.rest)), usual)
+    }
+
+    func testFailedIndexersAreAnErrorAndNeverAZeroBalance() async throws {
+        let wallet = try await fixture()
+        let id = BitcoinNetworkService.assetID
+        for host in ["blockstream.info", "mempool.space"] { wallet.indexer.fail(host, with: .status(500)) }
+        let balances = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertThrowsError(try XCTUnwrap(balances[id]).get())
+        let history = try await wallet.network.activity(of: wallet.id, assets: [id], before: nil, limit: 5)
+        XCTAssertNotNil(history.unavailable[Catalog.bitcoinID])
+        let prepared = await wallet.network.prepare(try payment(wallet.id))
+        XCTAssertFalse(prepared.canSubmit)
+        XCTAssertNil(prepared.maxSendable)
+        // Both services rest now. They are still asked.
+        for host in ["blockstream.info", "mempool.space"] { wallet.indexer.fail(host, with: nil) }
+        let again = await wallet.network.balances(of: wallet.id, assets: [id])
+        XCTAssertEqual(try again[id]?.get().total.units, "100000")
+    }
+
+    /// Blockstream lists 25 payments on a page. On 2026-12-31 mempool.space listed 50 on one of its first pages.
+    func testHistoryIsReadToTheEndWhateverThePageSize() async throws {
+        for sizes in [[25, 25, 25, 5], [50, 25, 5], [10, 10, 10], [25], [3]] {
+            let wallet = try await fixture()
+            wallet.indexer.list(pages: sizes)
+            let page = try await wallet.network.activity(of: wallet.id, assets: [BitcoinNetworkService.assetID], before: nil, limit: 200)
+            XCTAssertEqual(Set(page.items.compactMap(\.hash)).count, sizes.reduce(0, +), "Pages of \(sizes)")
+            XCTAssertTrue(page.unavailable.isEmpty)
+            try removeStorage(directory)
+        }
+    }
+
+    func testAFailedIndexerIsAskedLastForAWhile() {
+        let order = BitcoinIndexerOrder(), now = ContinuousClock.now
+        let usual = BitcoinIndexerNetwork.mainnet.baseURLs
+        XCTAssertEqual(usual.compactMap(\.host), ["blockstream.info", "mempool.space"])
+        XCTAssertEqual(order.endpoints(at: now), usual)
+        order.failed(usual[0], at: now)
+        XCTAssertEqual(order.endpoints(at: now), usual.reversed())
+        XCTAssertEqual(order.endpoints(at: now.advanced(by: BitcoinIndexerOrder.rest)), usual)
+        order.failed(usual[1], at: now)
+        XCTAssertEqual(order.endpoints(at: now), usual)
+        order.answered(usual[1])
+        XCTAssertEqual(order.endpoints(at: now), usual.reversed())
+    }
+
     func testImmatureCoinbaseIsExcludedUntilSpendable() async throws {
         let wallet = try await fixture()
         wallet.indexer.fundWithCoinbase()
@@ -329,17 +464,52 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
     var submittedBytes: [Data] { lock.withLock { broadcasts } }
     var hasBroadcast: Bool { !submittedBytes.isEmpty }
 
+    private var pages: [Int] = []
+    func list(pages: [Int]) { lock.withLock { self.pages = pages } }
+
+    enum Fault { case unreachable, garbage, status(Int), limited(answers: Int, seconds: Int) }
+    /// The answers a limited service has given since its last pause, and when that pause ends.
+    private var given = 0
+    private var resumes = Date.distantPast
+    private var counts = (refusals: 0, pauses: 0)
+    var refusals: Int { lock.withLock { counts.refusals } }
+    var pauses: Int { lock.withLock { counts.pauses } }
+
+    private func isRefused(_ answers: Int, _ seconds: Int) -> Bool {
+        lock.withLock {
+            if Date() < resumes { counts.refusals += 1; return true }
+            guard given == answers else { given += 1; return false }
+            (given, resumes) = (0, Date().addingTimeInterval(Double(seconds)))
+            counts.refusals += 1
+            counts.pauses += 1
+            return true
+        }
+    }
+    private var faults: [String: Fault] = [:]
+    private var hosts: [String: Int] = [:]
+    func fail(_ host: String, with fault: Fault?) { lock.withLock { faults[host] = fault } }
+    func requests(to host: String) -> Int { lock.withLock { hosts[host] ?? 0 } }
+
     func makeBroadcastAmbiguous() { lock.withLock { ambiguous = true } }
     func acceptBroadcasts() { lock.withLock { ambiguous = false } }
     func confirmConflict() { lock.withLock { conflict = true } }
     func fundWithCoinbase() { lock.withLock { coinbase = true } }
     func advanceTip() { lock.withLock { tip = 900_098 } }
 
+    struct Limited: Error { let seconds: Int }
+
     func respond(_ request: URLRequest) throws -> (Int, Data) {
-        let path = try XCTUnwrap(request.url).path
+        let path = try XCTUnwrap(request.url).path, host = try XCTUnwrap(request.url?.host)
+        switch lock.withLock({ hosts[host, default: 0] += 1; return faults[host] }) {
+        case .unreachable?: throw URLError(.timedOut)
+        case .garbage?: return (200, Data("<html>".utf8))
+        case let .status(code)?: return (code, Data())
+        case let .limited(answers, seconds)?: if isRefused(answers, seconds) { throw Limited(seconds: seconds) }
+        case nil: break
+        }
         let parts = path.split(separator: "/").map(String.init)
         let hash = String(repeating: "aa", count: 32)
-        let (coinbase, tip, funded) = lock.withLock { (coinbase, tip, funded) }
+        let (coinbase, tip, funded, pages) = lock.withLock { (coinbase, tip, funded, pages) }
         let confirmed: [String: Any] = [
             "confirmed": true, "block_hash": BitcoinTests.block,
             "block_height": coinbase ? 899_999 : 800_000, "block_time": 1_700_000_000
@@ -360,11 +530,20 @@ private final class BitcoinTestIndexer: @unchecked Sendable {
         if path.hasSuffix("/fee-estimates") { return (200, try json(["1": 2.5, "2": 2])) }
         if parts.count >= 3, parts[1] == "address" {
             let active = parts[2] == funded
+            if active, !pages.isEmpty, parts.dropFirst(3).starts(with: ["txs", "chain"]) {
+                let ids = (0 ..< pages.reduce(0, +)).map { String(format: "%064x", 9999 - $0) }
+                let start = parts.count == 6 ? (ids.firstIndex(of: parts[5]) ?? ids.count) + 1 : 0
+                var end = 0
+                for size in pages where end <= start { end += size }
+                return (200, try json(ids[min(start, ids.count) ..< max(end, min(start, ids.count))].map { id in
+                    incoming.merging(["txid": id]) { $1 }
+                }))
+            }
             switch parts.dropFirst(3).joined(separator: "/") {
             case "":
                 let empty = stats(tx: 0, funded: 0)
                 return (200, try json([
-                    "address": parts[2], "chain_stats": active ? stats(tx: 1, funded: 100_000) : empty,
+                    "address": parts[2], "chain_stats": active ? stats(tx: max(1, pages.reduce(0, +)), funded: 100_000) : empty,
                     "mempool_stats": empty
                 ]))
             case "utxo":
@@ -433,9 +612,13 @@ private final class BitcoinTestURLProtocol: URLProtocol {
     override func startLoading() {
         do {
             let indexer = try XCTUnwrap(Self.lock.withLock { Self.indexer })
-            let (status, bytes) = try indexer.respond(request)
+            var headers: [String: String]?
+            let (status, bytes): (Int, Data)
+            do { (status, bytes) = try indexer.respond(request) } catch let limit as BitcoinTestIndexer.Limited {
+                (status, bytes, headers) = (429, Data(), ["Retry-After": String(limit.seconds)])
+            }
             let url = try XCTUnwrap(request.url)
-            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil))
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers))
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: bytes)
             client?.urlProtocolDidFinishLoading(self)

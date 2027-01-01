@@ -234,6 +234,28 @@ final class NamespacesTests: XCTestCase {
         }
     }
 
+    /// The Mac app offers Solana's methods and two Ethereum questions. A wallet that does not name them never grants them.
+    func testSolanaMethodsAndEthereumQuestionsAreGrantedOnlyWhereTheWalletOffersThem() throws {
+        let solana = try XCTUnwrap(Blockchain("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"))
+        let accounts = [
+            try XCTUnwrap(Account(blockchain: ethereum, address: evmAddress)),
+            try XCTUnwrap(Account(blockchain: solana, address: String(repeating: "1", count: 32)))
+        ]
+        let signing = WalletConnectSigningMethod.allCases.map(\.rawValue), questions = ["eth_accounts", "eth_chainId"]
+        let solanaMethods = WalletConnectSolanaMethod.allCases.map(\.rawValue)
+        for (method, own, other) in solanaMethods.map({ ($0, solana, ethereum) }) + questions.map({ ($0, ethereum, solana) }) {
+            func grant(_ chain: Blockchain, _ methods: [String]) throws -> [String: SessionNamespace] {
+                try AutoNamespaces.build(
+                    sessionProposal: proposal(required: [chain.absoluteString: ProposalNamespace(methods: [method], events: [])]),
+                    chains: [ethereum, solana], methods: methods, events: [], accounts: accounts
+                )
+            }
+            XCTAssertEqual(try grant(own, signing + solanaMethods + questions)[own.namespace]?.methods, [method])
+            XCTAssertThrowsError(try grant(other, signing + solanaMethods + questions))
+            XCTAssertThrowsError(try grant(own, signing), "The iPhone app offers only the signing list")
+        }
+    }
+
     func testNoOptionalGrantOnARequiredChainWithoutExplicitSelection() throws {
         let request = proposal(
             required: ["eip155": ProposalNamespace(chains: [ethereum], methods: [], events: ["chainChanged"])],

@@ -160,6 +160,16 @@ extension CovM2 {
             try await WebsiteGalleryTests.capture(view, state: "iroha-bridge", height: 900)
         }
 
+        @Test func theCommentOfATonRequestIsReadBeforeItIsApproved() async throws {
+            let sites = try await TestWebsites(StoppingWebsites(engine: StoppingEngine(nil)))
+            try await sites.bridge.request(1)
+            #expect(await waitUntil { sites.ton.transferReview != nil })
+            let (app, _) = try await CovM1Make.unlockedApp()
+            let host = CovM2Host(ScrollView { TonWebsitesView(app: app, model: sites.ton).padding(20) }, size: CGSize(width: 590, height: 900))
+            defer { host.close() }
+            #expect(await host.waitFor { $0.hasFragment("Comment (memo)") && $0.hasFragment("Invoice 104857") })
+        }
+
         @Test func aDismissedPromptLeavesTheTonRequestOpen() async throws {
             let sites = try await TestWebsites(StoppingWebsites(engine: StoppingEngine(nil), sendError: WalletError.biometricsCancelled))
             let model = sites.ton

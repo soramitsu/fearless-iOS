@@ -42,6 +42,10 @@ final class SendModel: Identifiable {
     var amountText = "" {
         didSet { if amountText != oldValue { amountEdited() } }
     }
+    /// TON only: text for the recipient, which exchanges use to find the account.
+    var commentText = "" {
+        didSet { if commentText != oldValue { schedulePreparation() } }
+    }
     private(set) var amountUnit: AmountUnit = .asset
     var keepAlive = true {
         didSet { if keepAlive != oldValue { schedulePreparation() } }
@@ -156,6 +160,12 @@ final class SendModel: Identifiable {
     /// Replaces the balances (after a refresh) without touching the input.
     func updateRows(_ newRows: [AssetRow]) {
         rows = Self.quotedRows(newRows, in: fiat)
+    }
+
+    var takesComment: Bool { chain?.ecosystem == .ton }
+    private var comment: String? {
+        let text = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return takesComment && !text.isEmpty ? text : nil
     }
 
     var isSubstrate: Bool { chain?.ecosystem == .substrate }
@@ -319,7 +329,8 @@ final class SendModel: Identifiable {
             assetID: assetID,
             recipient: recipient,
             amount: parsedAmount ?? .zero(decimals: asset.decimals),
-            keepAlive: chain?.supportsKeepAlive == true ? keepAlive : nil
+            keepAlive: chain?.supportsKeepAlive == true ? keepAlive : nil,
+            comment: comment
         )
     }
 
@@ -388,6 +399,11 @@ final class SendModel: Identifiable {
         return issueMessages.first { $0.field == .recipient }
     }
 
+    /// Shown at once: whether a comment is needed depends on the recipient alone.
+    var commentMessage: IssueMessage? {
+        takesComment && isRecipientValid ? issueMessages.first { $0.field == .comment } : nil
+    }
+
     var isRecipientWrongNetwork: Bool {
         if case .wrongNetwork = recipientValidation { return true }
         return false
@@ -436,6 +452,23 @@ final class SendModel: Identifiable {
     var depositText: String? {
         guard let deposit = preparation?.fee?.accountDeposit else { return nil }
         return Money.token(deposit, symbol: "SOL", maximumFractionDigits: 9, locale: locale)
+    }
+
+    /// What the token's issuer keeps from the amount, and what the recipient gets then.
+    var tokenFeeText: String? {
+        guard let kept = preparation?.fee?.tokenFee, let asset else { return nil }
+        return Money.token(kept, symbol: asset.symbol, maximumFractionDigits: asset.decimals, locale: locale)
+    }
+
+    var recipientGetsText: String? {
+        guard let preparation, let kept = preparation.fee?.tokenFee, let asset, let rest = preparation.request.amount.subtracting(kept) else { return nil }
+        return Money.token(rest, symbol: asset.symbol, maximumFractionDigits: asset.decimals, locale: locale)
+    }
+
+    /// TON that travels with a token transfer.
+    var attachedText: String? {
+        guard let attached = preparation?.fee?.attached, let feeAsset else { return nil }
+        return Money.token(attached, symbol: feeAsset.symbol, maximumFractionDigits: feeAsset.decimals, locale: locale)
     }
 
     var feeText: String? {

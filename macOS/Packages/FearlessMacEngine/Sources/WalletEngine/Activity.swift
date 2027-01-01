@@ -406,9 +406,7 @@ extension NetworkServices: ActivityServicing {
         _ chain: Catalog.Network, wallet: WalletID, address: String, assets: Set<AssetID>?, after: HistoryBoundary?, limit: Int
     ) async throws -> HistoryBatch {
         if let network = chain.ton {
-            guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
-            return try await TonNode(network: network, session: session)
-                .history(chain, wallet: wallet, address: address, after: after, limit: limit)
+            return try await tonNode(network).history(chain, wallet: wallet, address: address, assets: assets, after: after, limit: limit)
         }
         if let deployment = chain.iroha {
             guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
@@ -441,7 +439,7 @@ extension NetworkServices: ActivityServicing {
             throw WalletError.network("The configured history indexer is unavailable.")
         }
         if let network = chain.ton {
-            let page = try await TonNode(network: network, session: session)
+            let page = try await tonNode(network)
                 .history(chain, wallet: wallet, address: address, after: after, limit: limit)
             return page.rows.filter { hash == nil || $0.item?.hash == hash }
         }
@@ -648,6 +646,9 @@ extension NetworkServices: ActivityServicing {
         var items = localItems
         for row in merged.rows {
             guard let item = row.item, filter?.contains(item.assetID) != false else { continue }
+            // A website's payment is recorded here as one contract interaction. TonAPI can split it up.
+            if (try? Catalog.chain(item.assetID.chainID).ton) != nil, item.direction != .incoming,
+               localItems.contains(where: { $0.assetID.chainID == item.assetID.chainID && $0.hash?.lowercased() == item.hash?.lowercased() }) { continue }
             guard let hash = item.hash, let index = localItems.indices.first(where: {
                 (item.assetID.chainID == .solanaMainnet ? items[$0].hash == hash : items[$0].hash?.lowercased() == hash.lowercased()) &&
                     items[$0].assetID.chainID == item.assetID.chainID &&

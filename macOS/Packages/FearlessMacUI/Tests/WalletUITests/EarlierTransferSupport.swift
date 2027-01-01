@@ -151,8 +151,10 @@ struct StoppingWebsites: EVMWebsiteTransactionServicing, SolanaDAppSigning, TonA
     func reviewTonTransaction(walletID _: WalletID, address: String, network: TonNetwork, requestID _: String,
                               parameters _: String) async throws -> TonWebsiteTransferReview {
         if let reviewError { throw reviewError }
-        return .init(request: Data(), network: network, address: address, destination: address, nanoTON: "1", bounce: false, payload: nil,
-                     stateInit: nil, payloadHash: nil, stateInitHash: nil, expires: .max, seqno: 1, estimatedFee: 1, effects: [])
+        var review = TonWebsiteTransferReview(request: Data(), network: network, address: address, destination: address, nanoTON: "1", bounce: false, payload: nil,
+                                              stateInit: nil, payloadHash: nil, stateInitHash: nil, expires: .max, seqno: 1, estimatedFee: 1, effects: [])
+        review.comment = "Invoice 104857"
+        return review
     }
 
     func sendTonTransaction(walletID _: WalletID, review _: TonWebsiteTransferReview, approval _: UserApproval) async throws -> TonWebsiteSubmission {

@@ -95,7 +95,11 @@ final class ServicesTests: XCTestCase {
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
         XCTAssertEqual(chains.first?.id, .soraMainnet)
         XCTAssertEqual(Set(chains.map(\.id)).count, 16)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 23 + SoraAssetRegistry.bundled.tokens.count)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 24 + SoraAssetRegistry.bundled.tokens.count)
+        let ton = assets.filter { $0.chainID == ChainID("ton:mainnet") }
+        XCTAssertEqual(ton.map(\.symbol), ["TON", "USD₮"])
+        XCTAssertEqual(ton.map(\.decimals), [9, 6])
+        XCTAssertEqual(ton.last?.id.key, "jetton:0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe")
         let solana = assets.filter { $0.chainID == .solanaMainnet }
         XCTAssertEqual(Set(solana.map(\.symbol)), ["SOL", "USDC", "USDT"])
         let usdc = try XCTUnwrap(solana.first { $0.symbol == "USDC" })
@@ -124,6 +128,7 @@ final class ServicesTests: XCTestCase {
                 XCTAssertEqual(ton.symbol, "TON")
                 XCTAssertEqual(ton.decimals, 9)
                 XCTAssertEqual(ton.priceID, chain.isTestnet ? nil : "the-open-network")
+                XCTAssertEqual(assets.filter { $0.id.chainID == chain.id && !$0.id.isNative }.map(\.symbol), chain.isTestnet ? [] : ["USD₮"])
                 XCTAssertEqual(chain.id, (chain.isTestnet ? TonNetwork.testnet : .mainnet).chainID)
                 XCTAssertEqual(chain.explorer?.transactionURL(hash: "a")?.host, chain.isTestnet ? "testnet.tonviewer.com" : "tonviewer.com")
             } else if chain.ecosystem == .iroha {

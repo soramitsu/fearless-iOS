@@ -34,6 +34,8 @@ final class SolanaTransferTests: XCTestCase {
         var wrongMint = false
         var submissions = 0
         var calls: [String] = []
+        var simulationError: Any = NSNull()
+        var simulationLogs: [String] = []
     }
 
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -71,8 +73,11 @@ final class SolanaTransferTests: XCTestCase {
                 result = ["context": ["slot": node.value.height], "value": value] as [String: Any]
             case "getTokenAccountsByOwner":
                 XCTAssertEqual(params.first as? String, "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
-                XCTAssertNotNil((params[1] as? [String: String])?["mint"])
                 let host = try XCTUnwrap(request.url?.host)
+                // Only payments ask for one mint. The other services list every token of the wallet.
+                guard (params[1] as? [String: String])?["mint"] != nil else {
+                    return EngineStubURLProtocol.Response(status: 403, body: ["error": "No list"])
+                }
                 node.mutate { $0.indexHosts.append(host) }
                 if host == "api.mainnet-beta.solana.com", let code = node.value.indexFault {
                     return ["id": 1, "jsonrpc": "2.0", "error": ["code": code, "message": "Lookup failed"] as [String: Any]]
@@ -130,6 +135,12 @@ final class SolanaTransferTests: XCTestCase {
                 node.mutate { $0.feeMessage = msg }
                 result = ["context": ["slot": node.value.height], "value": node.value.fee] as [String: Any]
             case "getMinimumBalanceForRentExemption": result = 890_880
+            case "simulateTransaction":
+                // The unsigned form of the quoted payment.
+                let wire = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(params.first as? String)))
+                XCTAssertEqual(wire.prefix(65), Data([1]) + Data(count: 64))
+                XCTAssertEqual(Data(wire.dropFirst(65)), node.value.feeMessage)
+                result = ["context": ["slot": node.value.height], "value": ["err": node.value.simulationError, "logs": node.value.simulationLogs] as [String: Any]] as [String: Any]
             case "sendTransaction":
                 let base64 = try XCTUnwrap(params.first as? String)
                 let wire = try XCTUnwrap(Data(base64Encoded: base64))
@@ -192,12 +203,20 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(node.value.requestedSlots, [481_049_210])
     }
 
-    func testDiscoveryRejectsMissingAndMalformedInventorySlotsBeforeReadingBalances() async {
+    /// A malformed list is never used. Only the associated account is read then, and
+    /// its absence does not say that the wallet holds none of the token.
+    func testDiscoveryIgnoresAListWithAMissingOrMalformedSlot() async throws {
+        let listed = SolanaWire.base58(Data(repeating: 10, count: 32))
         for slot: Any? in [nil, NSNull(), false, -1, 3.25, "100"] {
-            node.mutate { $0.inventorySlot = slot }
+            node.mutate {
+                $0.inventorySlot = slot
+                $0.extraAccounts = [listed]
+                $0.missingAssociated = true
+            }
             await expectUnavailableBalance()
+            node.mutate { $0.missingAssociated = false }
+            try await readTokenBalance()
         }
-        XCTAssertTrue(node.value.balanceHosts.isEmpty)
     }
 
     func testDiscoveryRejectsStaleMalformedOrMissingBalanceContext() async {
@@ -220,9 +239,13 @@ final class SolanaTransferTests: XCTestCase {
             XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com", "solana-rpc.publicnode.com"])
         }
         await network.selectNode(first, for: .solanaMainnet)
-        node.mutate { $0.indexHosts = [] }
+        node.mutate { $0.indexHosts = []; $0.balanceHosts = [] }
+        // The associated account can still be read from the selected node.
+        try await readTokenBalance()
+        node.mutate { $0.missingAssociated = true }
         await expectUnavailableBalance()
-        XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com"])
+        XCTAssertEqual(Set(node.value.indexHosts), ["api.mainnet-beta.solana.com"])
+        XCTAssertEqual(Set(node.value.balanceHosts), ["api.mainnet-beta.solana.com"])
     }
 
     func testDiscoveryRetriesMinimumSlotErrorWithTheSameLowerBound() async throws {
@@ -242,11 +265,11 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(node.value.requestedSlots, [100])
     }
 
-    func testDiscoveryDoesNotRetryUnrelatedErrors() async {
-        node.mutate { $0.indexFault = -32602 }
+    func testARefusedListNeverReadsAsZero() async throws {
+        node.mutate { $0.indexFault = -32602; $0.missingAssociated = true }
         await expectUnavailableBalance()
-        XCTAssertEqual(node.value.indexHosts, ["api.mainnet-beta.solana.com"])
-        XCTAssertTrue(node.value.balanceHosts.isEmpty)
+        node.mutate { $0.missingAssociated = false }
+        try await readTokenBalance()
     }
 
     private func request() async throws -> TransferRequest {
@@ -442,6 +465,27 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(rows.first?.status, .success)
         XCTAssertEqual(rows.first?.amount.units, "123456789")
         XCTAssertEqual(rows.first?.fee?.units, "5000")
+    }
+
+    func testAFailedTestRunStopsThePaymentBeforeItIsSigned() async throws {
+        let req = try await request()
+        node.mutate {
+            $0.simulationError = ["InstructionError": [0, ["Custom": 1]]] as [String: Any]
+            $0.simulationLogs = ["Program 11111111111111111111111111111111 invoke [1]", "Program log: Error: insufficient funds"]
+        }
+        let refused = await network.prepare(req)
+        XCTAssertEqual(refused.issues, [.refused("A test run of this transfer failed, so nothing was sent. Error: insufficient funds")])
+        XCTAssertFalse(refused.canSubmit)
+        node.mutate { $0.simulationError = NSNull() }
+        let ready = await network.prepare(req)
+        XCTAssertTrue(ready.canSubmit, "\(ready.issues)")
+        // It is run again right before signing.
+        node.mutate { $0.simulationError = "AccountNotFound"; $0.simulationLogs = [] }
+        do {
+            _ = try await network.submit(req, approval: .password(password))
+            XCTFail("Signed a payment that a test run refused")
+        } catch { XCTAssertEqual(error as? WalletError, .unknown("A test run of this transfer failed, so nothing was sent. Check the recipient and the amount.")) }
+        XCTAssertEqual(node.value.submissions, 0)
     }
 
     func testProgramOwnedSenderShowsItsBalanceButCannotSpendIt() async throws {

@@ -65,6 +65,8 @@ public struct PreviewScenario: Sendable {
     public var olderHistoryCount: Int
     /// Adds Polkaswap with a few SORA tokens, some of them held.
     public var swaps: Bool
+    /// Adds Solana tokens that only the account itself names.
+    public var heldTokens: Bool
 
     public init(
         vault: VaultStart = .unlocked,
@@ -77,7 +79,8 @@ public struct PreviewScenario: Sendable {
         pricesFail: Bool = false,
         password: String = PreviewWalletServices.samplePassword,
         olderHistoryCount: Int = 0,
-        swaps: Bool = false
+        swaps: Bool = false,
+        heldTokens: Bool = false
     ) {
         self.vault = vault
         self.wallets = wallets
@@ -90,6 +93,7 @@ public struct PreviewScenario: Sendable {
         self.password = password
         self.olderHistoryCount = olderHistoryCount
         self.swaps = swaps
+        self.heldTokens = heldTokens
     }
 
     /// Unlocked, three wallets, everything healthy.

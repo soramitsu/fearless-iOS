@@ -22,6 +22,16 @@ struct SendReviewView: View {
                                 FullAddressText(request.recipient)
                             }
                             Divider()
+                            if model.takesComment {
+                                ReviewRow("Comment") {
+                                    if let comment = request.comment {
+                                        Text(comment).textSelection(.enabled).multilineTextAlignment(.trailing)
+                                    } else {
+                                        Text("None. Exchanges usually need one.").foregroundStyle(.secondary)
+                                    }
+                                }
+                                Divider()
+                            }
                             ReviewRow("Network") {
                                 HStack(spacing: 6) {
                                     ChainIconView(name: row.chain.name, iconName: row.chain.iconName, accentHex: row.chain.accentHex, size: 16)
@@ -42,8 +52,22 @@ struct SendReviewView: View {
                                         Text("Includes \(deposit) for the recipient’s token account")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
+                                    if let attached = model.attachedText {
+                                        Text("\(attached) goes with the transfer. What is not used comes back.")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                     if let fiat = model.feeFiatText {
                                         Text(fiat).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                    }
+                                }
+                            }
+                            if let kept = model.tokenFeeText, let rest = model.recipientGetsText {
+                                Divider()
+                                ReviewRow("Token fee") {
+                                    VStack(alignment: .trailing, spacing: 1) {
+                                        Text(kept).monospacedDigit()
+                                        Text("Kept by the token’s issuer. The recipient gets \(rest).")
+                                            .font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -62,6 +86,9 @@ struct SendReviewView: View {
                         .font(.callout)
                         .card(padding: 14)
 
+                        if let note = row.trustNote {
+                            InlineMessage("\(note) token: \(row.asset.name). Its name and symbol come from its maker, not from Fearless.", kind: .warning)
+                        }
                         InlineMessage("Transfers cannot be undone. Check every character of the address.", kind: .warning)
 
                         VStack(alignment: .leading, spacing: 6) {

@@ -30,6 +30,10 @@ struct TonWebsitesView: View {
                 ForEach(review.effects.indices, id: \.self) { index in
                     Text(verbatim: review.effects[index])
                 }
+                if let comment = review.comment {
+                    Text("Comment (memo)").font(.headline)
+                    Text(verbatim: comment).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
                 if let hash = review.payloadHash, let boc = review.payload {
                     Text("Contract payload hash").font(.headline)
                     Text(verbatim: hash).font(.caption.monospaced()).textSelection(.enabled)
